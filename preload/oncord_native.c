@@ -224,7 +224,7 @@ static void build_page(void *out) {
                         "inside Phoenix with Discord's own parts.");
         add_text(&page, "The oncord DM (in your DM list) has the same switches, plus commands: type help there.");
         add_text(&page, "Settings are in ~/.config/oncord/settings.json. Logs: ~/.local/share/oncord/.");
-        add_text(&page, "Source: github.com/orqz/oncord-phoenix");
+        add_text(&page, "Source: github.com/orqz/oncord");
     } else {
         size_t on = 0;
         for (size_t i = 0; i < nplugins; i++) on += plugins[i].on;

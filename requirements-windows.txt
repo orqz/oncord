@@ -1,0 +1,2 @@
+# Extra tools to build the Windows release (PyInstaller bundles the proxy).
+pyinstaller==6.11.1

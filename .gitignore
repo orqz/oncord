@@ -1,3 +1,13 @@
 .venv/
 __pycache__/
 preload/oncord_preload.so
+
+# Windows build output
+windows/*.dll
+windows/*.exe
+windows/*.o
+windows/*.a
+windows/*.lib
+build/
+dist/
+*.spec

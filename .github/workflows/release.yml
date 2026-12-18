@@ -1,0 +1,99 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the preload library and the Windows hooks
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc gcc-mingw-w64-x86-64
+          make -C preload
+          make -C windows CC=x86_64-w64-mingw32-gcc
+      - name: Package the Linux release
+        run: |
+          staging=oncord
+          mkdir -p "$staging"
+          cp -r core plugins preload assets oncord install.sh requirements.txt README.md LICENSE "$staging"/
+          rm -f "$staging"/preload/*.o
+          tar czf oncord-linux.tar.gz "$staging"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hooks
+          path: |
+            windows/oncord.dll
+            windows/oncord-inject.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: oncord-linux.tar.gz
+
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/download-artifact@v4
+        with:
+          name: hooks
+          path: windows
+      - name: Install build tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-windows.txt
+      - name: Bundle the proxy and the launcher
+        run: |
+          pyinstaller --onefile --name oncord-proxy --console `
+            --collect-all mitmproxy --collect-submodules plugins `
+            --add-data "core;core" --add-data "plugins;plugins" `
+            core/oncord.py
+          pyinstaller --onefile --name oncord --console `
+            --add-data "core;core" --add-data "plugins;plugins" `
+            windows/oncord.py
+      - name: Build the installer
+        run: |
+          copy windows\oncord.dll dist\
+          copy windows\oncord-inject.exe dist\
+          
+          choco install nsis -y --no-progress
+          cd dist
+          copy ..\windows\installer.nsi .
+          copy ..\windows\oncord.dll .
+          copy ..\windows\oncord-inject.exe .
+          copy ..\windows\app.ico app.ico
+          & "C:\Program Files (x86)\NSIS\makensis.exe" installer.nsi
+          Compress-Archive -Path oncord.exe,oncord-proxy.exe,oncord-inject.exe,oncord.dll,app.ico -DestinationPath ..\oncord-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/oncord-setup.exe
+            oncord-windows.zip
+
+  release:
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: linux, path: out }
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: out }
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/oncord-linux.tar.gz
+            out/oncord-setup.exe
+            out/oncord-windows.zip
+          generate_release_notes: true
