@@ -1,0 +1,2 @@
+mitmproxy==12.3.2
+websockets==17.4

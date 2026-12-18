@@ -1,0 +1,54 @@
+name: Bug report
+description: Something in oncord doesn't work or crashes Phoenix
+labels: [bug]
+title: "[Bug] <title>"
+
+body:
+    - type: textarea
+      id: bug-description
+      attributes:
+          label: What happens?
+          placeholder: When I switch on ..., Phoenix ...
+      validations:
+          required: true
+
+    - type: textarea
+      id: expected-behaviour
+      attributes:
+          label: What should happen?
+      validations:
+          required: true
+
+    - type: textarea
+      id: steps
+      attributes:
+          label: How do you make it happen?
+          placeholder: |
+              1. Start oncord
+              2. ...
+      validations:
+          required: true
+
+    - type: input
+      id: phoenix-version
+      attributes:
+          label: Phoenix version
+          description: The folder name in `~/.config/discord/`, e.g. `phoenix-2.0.101652`
+      validations:
+          required: true
+
+    - type: textarea
+      id: logs
+      attributes:
+          label: Logs
+          description: The end of `~/.local/share/oncord/oncord.log` and `proxy.log`. Remove tokens, IDs and message text first.
+          render: text
+
+    - type: checkboxes
+      id: checks
+      attributes:
+          label: Checks
+          options:
+              - label: I searched the existing issues
+                required: true
+              - label: "`tests/check_native.py` passes on my Phoenix (for bugs in the oncord Settings section)"

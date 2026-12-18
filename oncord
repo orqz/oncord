@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ONCORD_DIR=$(dirname "$(readlink -f "$0")")
+DATA=${XDG_DATA_HOME:-$HOME/.local/share}/oncord
+PORT=${ONCORD_PORT:-47443}
+mkdir -p "$DATA"
+
+if [[ "${1:-}" == "settings" ]]; then
+    setsid /usr/bin/python3 "$ONCORD_DIR/settings/oncord_settings.py" </dev/null >>"$DATA/settings.log" 2>&1 &
+    exit 0
+fi
+
+PHX=${ONCORD_PHOENIX:-$(ls -d "$HOME"/.config/discord/phoenix-*/ 2>/dev/null | sort -V | tail -1)}
+PHX=${PHX%/}
+if [[ -z "$PHX" || ! -x "$PHX/bin/discord-phoenix" ]]; then
+    echo "oncord: no Phoenix found in ~/.config/discord/phoenix-*" >&2
+    exit 1
+fi
+
+PRELOAD=$ONCORD_DIR/preload/oncord_preload.so
+make -s -C "$ONCORD_DIR/preload"   # rebuilds only if a .c file changed
+
+port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; }
+
+if [[ "${1:-}" == "--proxy-daemon" ]]; then
+    "$ONCORD_DIR/.venv/bin/mitmdump" -q \
+        --listen-host 127.0.0.1 \
+        --set confdir="$DATA/mitmproxy" \
+        --mode "reverse:https://discord.com@$PORT" \
+        --set keep_host_header=true \
+        -s "$ONCORD_DIR/core/oncord.py" &
+    MITM=$!
+    trap 'kill $MITM 2>/dev/null' EXIT
+    sleep 20  # give Phoenix time to start
+    idle=0
+    while kill -0 $MITM 2>/dev/null; do
+        if pgrep -x discord-phoenix >/dev/null; then idle=0; else idle=$((idle + 5)); fi
+        (( idle >= 30 )) && break
+        sleep 5
+    done
+    exit 0
+fi
+
+if port_open; then
+    echo "oncord: proxy already running on :$PORT"
+else
+    setsid "$0" --proxy-daemon >>"$DATA/proxy.log" 2>&1 </dev/null &
+    for _ in $(seq 50); do port_open && break; sleep 0.2; done
+    port_open || { echo "oncord: proxy didn't start, see $DATA/proxy.log" >&2; exit 1; }
+fi
+
+cat "$DATA/mitmproxy/mitmproxy-ca-cert.pem" /etc/ssl/certs/ca-certificates.crt >"$DATA/ca-bundle.pem"
+
+if pgrep -x discord-phoenix >/dev/null; then
+    echo "oncord: Phoenix is already running. Quit it first (tray icon -> Quit), then run oncord again." >&2
+    exit 1
+fi
+
+echo "oncord: starting $(basename "$PHX")"
+echo "        plugin log: $DATA/oncord.log   Phoenix output: $DATA/phoenix.log"
+# setsid: Phoenix keeps running when you close this terminal
+LD_PRELOAD="$PRELOAD${LD_PRELOAD:+:$LD_PRELOAD}" \
+ONCORD_PORT=$PORT \
+SSL_CERT_FILE="$DATA/ca-bundle.pem" \
+    setsid "$PHX/bin/discord-phoenix" "$@" >>"$DATA/phoenix.log" 2>&1 </dev/null &

@@ -1,0 +1,779 @@
+#define _GNU_SOURCE
+#include <link.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <signal.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+
+enum {
+    SECTION,
+    DIV_NEW,         // div(out, &Location) -> Div (0x88 bytes)
+    DIV_CHILD_TEXT,
+    DIV_CHILD_DIV,
+    DIV_INTO_ANY,    // Div::into_any_element(out, div) -> AnyElement (32 bytes)
+    TRANSLATE,       // t!(out, key, key_len, key_hash, &fallback) -> SharedString (24 bytes)
+    SWITCH_NEW,
+    SWITCH_LABEL,
+    SWITCH_DESC,
+    SWITCH_WRAP,
+    RUST_ALLOC,      // __rust_alloc(size, align) -> ptr: Rust frees what we give it, so Rust allocates it
+    PAGE_SET,
+    PAGE_SELECTED,   // selected(page: u8) -> u8: which sidebar row is lit for a page
+    NFN,
+    ROW_RENDER = NFN,
+    MESSAGE_BODY,
+    CHILDREN_PUSH,   // the push onto a Div's children (div + 0x40, &AnyElement)
+    TEXTBLOCK_NEW,
+    DIV_CHILD_TEXTBLOCK,
+    DIV_FLEX,
+    DIV_FLEX_COL,
+    NCHAT,
+    // the oncord category in the Settings sidebar
+    SIDEBAR_ROW = NCHAT, // row(out, id, id_len, &label, icon: u16, selected, danger, &closure) -> entry (Log Out's)
+    SIDEBAR_LOGOUT,  // the sidebar render's Log Out step: its stack layout (Vec of 0xa8-byte entries) is relied on
+    VEC_GROW,        // grow the sidebar's Vec<Entry> by at least one
+    NMENU,
+    NAME_RENDER = NMENU, // DisplayName::render(out: AnyElement, self, window, cx): every display name
+    ICON_RENDER,     // mana Icon::render(out: AnyElement, &Icon, &style, cx)
+    THEME,           // cx -> theme state (where an icon's style comes from)
+    NAME_VIEW,       // the element around a DisplayName: request_layout(out, self, .., window, ..)
+    NALL
+};
+
+struct fn { uintptr_t addr; size_t len; uint64_t fnv; };
+static const struct fn FN[NALL] = {
+    [SECTION]        = {0xa5f56f1,  0x40,  0x90b773bb3cfbfbf4},
+    [DIV_NEW]        = {0x1515c0f0, 0x170, 0x3803c18bd534d767},
+    [DIV_CHILD_TEXT] = {0x1501b470, 0x70,  0x5793fdea7c4378ba},
+    [DIV_CHILD_DIV]  = {0x1501b400, 0x70,  0xbd744d2607ceac2c},
+    [DIV_INTO_ANY]   = {0x14f58730, 0x1d0, 0x0a8657984897b6a2},
+    [TRANSLATE]      = {0x140dd3e0, 0x740, 0x2768cc3d64c18748},
+    [SWITCH_NEW]     = {0x11394f42, 0x186, 0x8b12185745c10105},
+    [SWITCH_LABEL]   = {0x1334f810, 0xf0,  0x2b386286d621accb},
+    [SWITCH_DESC]    = {0x11350275, 0xd5,  0x3003ef1744fdc5be},
+    [SWITCH_WRAP]    = {0xa6290fa,  0xe8,  0x97a586864a8afed0},
+    [RUST_ALLOC]     = {0xff6ea27,  0x5c,  0x262ecd937aace4ce},
+    [PAGE_SET]       = {0xa6ead44,  0x62,  0xcc9237df2d8f8432},
+    [PAGE_SELECTED]  = {0x12b459d3, 0xf,   0x768b7bc6c5200803},
+    [ROW_RENDER]     = {0xfae0a64,  0x40,  0x17057247b904995b},  // its start only
+    [MESSAGE_BODY]   = {0xf842507,  0x40,  0xd4ad9a03f221caec},  // its start only
+    [CHILDREN_PUSH]  = {0x150166d0, 0x200, 0x558b0b1fba9c5c21},
+    [TEXTBLOCK_NEW]  = {0x1059d53a, 0x73,  0x8ef5c69cf254e99a},
+    [DIV_CHILD_TEXTBLOCK] = {0x105a14a3, 0x76, 0x19dcf7a4b71aad13},
+    [DIV_FLEX]       = {0x151a0ee0, 0x80,  0xa84827a6519f4066},
+    [DIV_FLEX_COL]   = {0x151a1200, 0x80,  0x36ae4d7de64f67c5},
+    [SIDEBAR_ROW]    = {0xa615ca2,  0x40,  0x01166bf37c20346c},  // its start only
+    [SIDEBAR_LOGOUT] = {0xa7221f5,  0xeb,  0x152f259963e4eb2d},
+    [VEC_GROW]       = {0xa708750,  0x30,  0xa8ed324645a9ca0d},
+    [NAME_RENDER]    = {0x1333a5c6, 0x40,  0xb56e338321db852d},  // its start only
+    [ICON_RENDER]    = {0x1400f770, 0x40,  0x2b5c38d780b70ff8},  // its start only
+    [THEME]          = {0x14091f10, 0x40,  0x2b71f846c615f7b1},  // its start only
+    [NAME_VIEW]      = {0x1333f94c, 0x40,  0x59411e6da22fe647},  // its start only
+};
+
+// Settings page numbers (Phoenix's order; tools/re/phx.py can list them).
+#define PAGE_CONNECTED_APPS 19
+#define PAGE_PHOENIX        16
+
+#define DIV_LOCATION 0x193ed380
+
+#define SWITCH_HANDLER 0x240
+#define STATE_PAGE 0x614
+
+typedef void *(*section_fn)(void *out, uint32_t span, void **args);
+typedef void *(*div_new_fn)(void *out, const void *location);
+typedef void *(*div_child_fn)(void *out, void *div, void *child);
+typedef void *(*into_any_fn)(void *out, void *div);
+typedef void *(*translate_fn)(void *out, const char *key, size_t key_len, uint64_t hash, const void *fallback);
+typedef void *(*switch_new_fn)(void *out, const char *id, size_t id_len, uint32_t checked);
+typedef void *(*switch_set_fn)(void *out, void *sw, void *text);
+typedef void *(*wrap_fn)(void *out, void *sw);
+typedef void *(*alloc_fn)(size_t size, size_t align);
+typedef void (*page_set_fn)(void *state, uint32_t page, void *cx);
+
+static uintptr_t base;                 // where Phoenix is loaded
+static section_fn orig_section;
+static page_set_fn orig_page_set;
+static int log_on, our_page = PAGE_PHOENIX;
+static int oncord_tab;
+static int menu_click = -1;
+static int last_page = -1;       // the settings page on screen
+#define at(f) ((void *)(base + FN[f].addr))
+#define LOG(...) do { if (log_on) fprintf(stderr, "[oncord] native: " __VA_ARGS__); } while (0)
+
+
+struct plugin { char *name, *desc, *id, *label; int on; };
+static struct plugin *plugins, *options;
+static size_t nplugins, noptions;
+static char state_path[512], requests_path[512], active_path[512];
+static struct timespec state_mtime;
+
+static void load_state(void) {
+    struct stat st;
+    if (stat(state_path, &st) != 0) return;
+    if (st.st_mtim.tv_sec == state_mtime.tv_sec && st.st_mtim.tv_nsec == state_mtime.tv_nsec) return;
+    FILE *f = fopen(state_path, "r");
+    if (!f) return;
+    state_mtime = st.st_mtim;
+    struct plugin *list = NULL, *opts = NULL;
+    size_t n = 0, cap = 0, no = 0, ocap = 0;
+    char *line = NULL;
+    size_t len = 0;
+    while (getline(&line, &len, f) > 0) {
+        line[strcspn(line, "\n")] = 0;
+        int option = line[0] == '@';
+        char *name = strtok(line + option, "\t"), *on = strtok(NULL, "\t");
+        char *label = option ? strtok(NULL, "\t") : NULL, *desc = strtok(NULL, "");
+        if (!name || !on) continue;
+        struct plugin p = {strdup(name), strdup(desc ? desc : ""), NULL, strdup(label ? label : name), on[0] == '1'};
+        if (asprintf(&p.id, option ? "oncord-option-%s" : "oncord-plugin-%s", name) < 0) p.id = p.name;
+        if (option) {
+            if (no == ocap) opts = realloc(opts, (ocap = ocap ? ocap * 2 : 8) * sizeof *opts);
+            opts[no++] = p;
+        } else {
+            if (n == cap) list = realloc(list, (cap = cap ? cap * 2 : 32) * sizeof *list);
+            list[n++] = p;
+        }
+    }
+    free(line);
+    fclose(f);
+    plugins = list;
+    nplugins = n;
+    options = opts;
+    noptions = no;
+    LOG("%zu plugins\n", n);
+}
+
+
+struct rc_box { size_t strong, weak; size_t index; };
+
+#define OPTION 0x10000
+static void on_toggle(size_t *index, uint32_t checked, void *window, void *app) {
+    (void)window; (void)app;
+    int option = *index >= OPTION;
+    size_t i = *index - (option ? OPTION : 0);
+    if (i >= (option ? noptions : nplugins)) return;
+    struct plugin *p = option ? &options[i] : &plugins[i];
+    p->on = checked & 1;   // show the new state right away; the proxy confirms it
+    FILE *f = fopen(requests_path, "a");
+    if (f) { fprintf(f, "%s%s\t%d\n", option ? "@" : "", p->name, p->on); fclose(f); }
+    LOG("%s -> %s\n", p->name, p->on ? "on" : "off");
+}
+
+static const struct { void *drop; size_t size, align; void *call_once, *call_mut, *call; } TOGGLE_VTABLE = {
+    NULL, sizeof(size_t), _Alignof(size_t), (void *)on_toggle, (void *)on_toggle, (void *)on_toggle,
+};
+
+
+static void text(void *out, const char *s) {
+    struct { const char *p; size_t n; size_t one, zero; } fallback = {s, strlen(s), 1, 0};
+    ((translate_fn)at(TRANSLATE))(out, "ONCORD", 6, 0x6f6e636f72640001ull, &fallback);
+}
+
+typedef uint8_t buf[0x300] __attribute__((aligned(16)));
+
+static void add_text(buf *page, const char *s) {
+    buf t, next;
+    text(t, s);
+    ((div_child_fn)at(DIV_CHILD_TEXT))(next, page, t);
+    memcpy(page, next, sizeof next);
+}
+
+static void add_switch(buf *page, struct plugin *p, size_t index) {
+    buf a, b, t, row, next;
+    ((switch_new_fn)at(SWITCH_NEW))(a, p->id, strlen(p->id), p->on);
+    text(t, p->label);
+    ((switch_set_fn)at(SWITCH_LABEL))(b, a, t);
+    text(t, p->desc);
+    ((switch_set_fn)at(SWITCH_DESC))(a, b, t);
+    void **handler = (void **)(a + SWITCH_HANDLER);
+    if (!handler[0]) {
+        struct rc_box *rc = ((alloc_fn)at(RUST_ALLOC))(sizeof *rc, _Alignof(struct rc_box));
+        if (rc) {
+            *rc = (struct rc_box){1, 1, index};
+            handler[0] = rc;
+            handler[1] = (void *)&TOGGLE_VTABLE;
+        }
+    }
+    ((wrap_fn)at(SWITCH_WRAP))(row, a);
+    ((div_child_fn)at(DIV_CHILD_DIV))(next, page, row);
+    memcpy(page, next, sizeof next);
+}
+
+static void build_page(void *out) {
+    load_state();
+    buf page;
+    static char line[256];
+    ((div_new_fn)at(DIV_NEW))(page, (void *)(base + DIV_LOCATION));
+    if (oncord_tab == 1) {
+        add_text(&page, "oncord's own settings. They apply right away.");
+        if (!noptions) add_text(&page, "No settings found. Is the oncord proxy running?");
+        for (size_t i = 0; i < noptions; i++) add_switch(&page, &options[i], OPTION + i);
+    } else if (oncord_tab == 2) {
+        size_t on = 0;
+        for (size_t i = 0; i < nplugins; i++) on += plugins[i].on;
+        add_text(&page, "oncord: a client mod for Discord Phoenix, the native Discord app.");
+        snprintf(line, sizeof line, "%zu plugins, %zu on.", nplugins, on);
+        add_text(&page, line);
+        add_text(&page, "Plugins run in oncord's proxy, between Phoenix and Discord. This menu is drawn "
+                        "inside Phoenix with Discord's own parts.");
+        add_text(&page, "The oncord DM (in your DM list) has the same switches, plus commands: type help there.");
+        add_text(&page, "Settings are in ~/.config/oncord/settings.json. Logs: ~/.local/share/oncord/.");
+        add_text(&page, "Source: github.com/orqz/oncord-phoenix");
+    } else {
+        size_t on = 0;
+        for (size_t i = 0; i < nplugins; i++) on += plugins[i].on;
+        snprintf(line, sizeof line, "%zu plugins, %zu on. Each switch turns a plugin on or off right away.", nplugins, on);
+        add_text(&page, line);
+        if (!nplugins) add_text(&page, "No plugins found. Is the oncord proxy running?");
+        for (size_t i = 0; i < nplugins; i++) add_switch(&page, &plugins[i], i);
+    }
+    ((into_any_fn)at(DIV_INTO_ANY))(out, page);
+}
+
+
+#define MESSAGE_ID 0x1e8
+
+typedef void *(*row_render_fn)(void *out, uint32_t flag, void *args);
+typedef void *(*body_fn)(void *a, void *msg, void *c, void *d, void *e, void *f,
+                         void *s0, void *s1, void *s2, void *s3);
+static row_render_fn orig_row_render;
+static body_fn orig_body;
+static __thread uint64_t rendering_id;
+
+static void *body_hook(void *a, void *msg, void *c, void *d, void *e, void *f,
+                       void *s0, void *s1, void *s2, void *s3) {
+    if (msg && !rendering_id) rendering_id = *(uint64_t *)((uint8_t *)msg + MESSAGE_ID);
+    return orig_body(a, msg, c, d, e, f, s0, s1, s2, s3);
+}
+
+struct decoration { uint64_t id; char *text; };
+static struct decoration *decorations;
+static size_t ndecorations;
+static char decorations_path[512], platforms_path[512];
+static struct timespec decorations_mtime;
+static int chat_test;
+
+static void load_decorations(void) {
+    struct stat st;
+    if (stat(decorations_path, &st) != 0) { ndecorations = 0; return; }
+    if (st.st_mtim.tv_sec == decorations_mtime.tv_sec && st.st_mtim.tv_nsec == decorations_mtime.tv_nsec) return;
+    FILE *f = fopen(decorations_path, "r");
+    if (!f) return;
+    decorations_mtime = st.st_mtim;
+    struct decoration *list = NULL;
+    size_t n = 0, cap = 0;
+    char line[2048];
+    while (fgets(line, sizeof line, f)) {
+        char *tab = strchr(line, '\t');
+        if (!tab) continue;
+        *tab = 0;
+        tab[strcspn(tab + 1, "\n") + 1] = 0;
+        if (n == cap && !(list = realloc(list, (cap = cap ? cap * 2 : 64) * sizeof *list))) break;
+        list[n++] = (struct decoration){strtoull(line, NULL, 10), strdup(tab + 1)};
+    }
+    fclose(f);
+    decorations = list;
+    ndecorations = n;
+}
+
+static const char *decoration_for(uint64_t id) {
+    if (chat_test) return "oncord: this line is drawn by oncord";
+    for (size_t i = ndecorations; i-- > 0;)
+        if (decorations[i].id == id) return decorations[i].text;
+    return NULL;
+}
+
+typedef void (*push_fn)(void *children, void *element);
+typedef void *(*textblock_new_fn)(void *out, uint32_t style, void *text);
+static uint32_t text_style = 2;
+
+static void *row_render_hook(void *out, uint32_t flag, void *args) {
+    uint64_t outer = rendering_id;
+    rendering_id = 0;
+    void *r = orig_row_render(out, flag, args);
+    uint64_t id = rendering_id;
+    rendering_id = outer;
+    static int logged;
+    if (logged < 200) { logged++; LOG("chat: row %lu\n", (unsigned long)id); }
+    if (!id) return r;
+    load_decorations();
+    const char *label = decoration_for(id);
+    if (!label) return r;
+    static int mode = -1;
+    if (mode < 0) { mode = getenv("ONCORD_CHAT_MODE") ? atoi(getenv("ONCORD_CHAT_MODE")) : 3; LOG("chat: mode %d label '%s'\n", mode, label); }
+    buf box, t, next, block;
+    ((div_new_fn)at(DIV_NEW))(box, (void *)(base + DIV_LOCATION));
+    if (mode & 1) {
+        ((into_any_fn)at(DIV_FLEX))(next, box);
+        ((into_any_fn)at(DIV_FLEX_COL))(box, next);
+    }
+    if (!(mode & 8)) {
+        ((push_fn)at(CHILDREN_PUSH))(box + 0x40, out);
+    }
+    if (!(mode & 4)) {
+        text(t, label);
+        if (mode & 2) {
+            ((textblock_new_fn)at(TEXTBLOCK_NEW))(block, text_style, t);
+            ((div_child_fn)at(DIV_CHILD_TEXTBLOCK))(next, box, block);
+        } else {
+            ((div_child_fn)at(DIV_CHILD_TEXT))(next, box, t);
+        }
+        memcpy(box, next, sizeof next);
+    }
+    ((into_any_fn)at(DIV_INTO_ANY))(out, box);
+    return r;
+}
+
+
+typedef void *(*name_render_fn)(void *out, void *self, void *window, void *cx);
+typedef void *(*icon_render_fn)(void *out, void *icon, void *style, void *cx);
+typedef uint8_t *(*theme_fn)(void *cx);
+static name_render_fn orig_name_render;
+
+#define NAME_ID 0x88   // DisplayName: its element id's number
+enum { DESKTOP, MOBILE, WEB, EMBEDDED, NDEVICES };
+static const char *const DEVICE_NAME[NDEVICES] = {"desktop", "mobile", "web", "embedded"};
+static const char *const DEVICE_ICON[NDEVICES] = {"Screen", "MobilePhone", "GlobeEarth", "GameController"};
+static int device_icon[NDEVICES] = {0x220, 0x19d, 0x141, 0x13e};
+static int icons_checked;
+
+#define ICON_LIST 0x19dddb38
+static int find_icons(void) {
+    if (icons_checked) return icons_checked > 0;
+    const uint64_t *list = *(const uint64_t **)(base + ICON_LIST);
+    if (!list || !list[0]) return 1;   // not made yet: this build's numbers
+    int found[NDEVICES] = {-1, -1, -1, -1};
+    for (uint64_t i = 0; i < list[1] && i < 0xffff; i++) {
+        const uint8_t *e = (const uint8_t *)list[0] + i * 0x50;
+        const char *name = *(const char **)e;
+        size_t n = *(const size_t *)(e + 8);
+        for (int k = 0; k < NDEVICES; k++)
+            if (n == strlen(DEVICE_ICON[k]) && !memcmp(name, DEVICE_ICON[k], n)) found[k] = (int)i;
+    }
+    for (int k = 0; k < NDEVICES; k++)
+        if (found[k] < 0) { LOG("platforms: no %s icon\n", DEVICE_ICON[k]); icons_checked = -1; return 0; }
+    memcpy(device_icon, found, sizeof found);
+    icons_checked = 1;
+    LOG("platforms: icons %#x %#x %#x %#x\n", device_icon[0], device_icon[1], device_icon[2], device_icon[3]);
+    return 1;
+}
+struct devices { uint64_t id; uint32_t rgba[NDEVICES]; };   // 0: not on that device
+static struct devices *dev_table;
+static size_t dev_mask;
+static struct timespec platforms_mtime;
+
+static uint32_t status_colour(const char *s) {   // Discord's status colours, RGBA
+    if (!strcmp(s, "online")) return 0x23a55aff;
+    if (!strcmp(s, "idle")) return 0xf0b232ff;
+    if (!strcmp(s, "dnd")) return 0xf23f43ff;
+    return 0x80848eff;
+}
+
+static void load_platforms(void) {
+    struct stat st;
+    if (stat(platforms_path, &st) != 0) return;
+    if (st.st_mtim.tv_sec == platforms_mtime.tv_sec && st.st_mtim.tv_nsec == platforms_mtime.tv_nsec) return;
+    FILE *f = fopen(platforms_path, "r");
+    if (!f) return;
+    platforms_mtime = st.st_mtim;
+    size_t lines = 0;
+    int c;
+    while ((c = fgetc(f)) != EOF) lines += c == '\n';
+    rewind(f);
+    size_t slots = 64;
+    while (slots < lines * 2) slots *= 2;
+    struct devices *t = calloc(slots, sizeof *t);
+    if (!t) { fclose(f); return; }
+    char *line = NULL;
+    size_t len = 0;
+    while (getline(&line, &len, f) > 0) {
+        char *rest;
+        uint64_t id = strtoull(line, &rest, 10);
+        if (!id || *rest != '\t') continue;
+        struct devices d = {id, {0}};
+        for (char *w = strtok(rest + 1, " \n"); w; w = strtok(NULL, " \n")) {
+            char *colon = strchr(w, ':');
+            if (!colon) continue;
+            *colon = 0;
+            for (int k = 0; k < NDEVICES; k++)
+                if (!strcmp(w, DEVICE_NAME[k])) d.rgba[k] = status_colour(colon + 1);
+        }
+        size_t i = (id * 0x9e3779b97f4a7c15ull) & (slots - 1);
+        while (t[i].id && t[i].id != id) i = (i + 1) & (slots - 1);
+        t[i] = d;
+    }
+    free(line);
+    fclose(f);
+    free(dev_table);
+    dev_table = t;
+    dev_mask = slots - 1;
+}
+
+static const struct devices *devices_for(uint64_t id) {
+    if (!dev_table || !id) return NULL;
+    for (size_t i = (id * 0x9e3779b97f4a7c15ull) & dev_mask; dev_table[i].id; i = (i + 1) & dev_mask)
+        if (dev_table[i].id == id) return &dev_table[i];
+    return NULL;
+}
+
+static int platforms_on(void) {
+    load_state();
+    for (size_t i = 0; i < nplugins; i++)
+        if (!strcmp(plugins[i].name, "PlatformIndicators")) return plugins[i].on;
+    return 0;
+}
+
+// A mana Icon, laid out as Phoenix's own code builds one (0x78 bytes).
+static void make_icon(uint8_t icon[0x78], uint16_t name, uint32_t rgba, uint32_t size) {
+    memset(icon, 0, 0x78);
+    *(int64_t *)icon = -1;                 // no fixed image
+    *(uint32_t *)(icon + 0x20) = 1;        // Some(colour)
+    *(uint32_t *)(icon + 0x24) = rgba;
+    *(uint32_t *)(icon + 0x40) = size;     // 0 tiny .. 2 about the name's text height
+    icon[0x48] = 0xff;
+    *(float *)(icon + 0x68) = 1.0f;        // scale
+    *(uint16_t *)(icon + 0x70) = name;
+}
+
+static void *name_render_hook(void *out, uint8_t *self, void *window, void *cx) {
+    uint64_t id = *(uint64_t *)(self + NAME_ID);
+    void *r = orig_name_render(out, self, window, cx);
+    load_platforms();
+    const struct devices *d = devices_for(id);
+    if (!d || !platforms_on() || !find_icons()) return r;
+    uint8_t *theme = ((theme_fn)at(THEME))(cx);
+    uint64_t kind = *(uint64_t *)(theme + 0x10);
+    uint8_t *style = *(uint8_t **)(theme + 0x18);
+    if (kind) style += kind == 2 ? 0x10 : 0x70;
+    buf box, next;
+    ((div_new_fn)at(DIV_NEW))(box, (void *)(base + DIV_LOCATION));
+    ((into_any_fn)at(DIV_FLEX))(next, box);           // a row
+    memcpy(box, next, sizeof next);
+    ((push_fn)at(CHILDREN_PUSH))(box + 0x40, out);    // the name, moved in
+    for (int k = 0; k < NDEVICES; k++) {
+        if (!d->rgba[k]) continue;
+        static uint8_t icon[0x200] __attribute__((aligned(16)));
+        buf any;
+        memset(icon, 0, sizeof icon);
+        memset(any, 0, sizeof any);
+        make_icon(icon, (uint16_t)device_icon[k], d->rgba[k], 2);
+        ((icon_render_fn)at(ICON_RENDER))(any, icon, style, cx);
+        ((push_fn)at(CHILDREN_PUSH))(box + 0x40, any);
+    }
+    ((into_any_fn)at(DIV_INTO_ANY))(out, box);
+    return r;
+}
+
+typedef void *(*name_view_fn)(void *out, uint8_t *self, void *a, void *b, void *window, void *c);
+static name_view_fn orig_name_view;
+static void *name_view_hook(void *out, uint8_t *self, void *a, void *b, void *window, void *c) {
+    if (dev_table && platforms_on()) *(uint32_t *)(self + 0x450) = 0;
+    return orig_name_view(out, self, a, b, window, c);
+}
+
+
+typedef void *(*row_fn)(void *out, const char *id, size_t id_len, void *label, uint32_t icon,
+                        uint32_t selected, uint32_t danger, void *closure);
+typedef void (*grow_fn)(void *entries);
+typedef void (*click_fn)(void *self, void *event, void *window, void *app);
+static row_fn orig_row;
+
+#define ENTRY_SIZE 0xa8
+#define ENTRY_ID 0x08
+#define ENTRY_CLICK 0x50
+#define LOGOUT_ENTRIES (0x18 - 0xa70)
+enum { ROW = 0, HEADING = 2, UNTITLED = 3, SEPARATOR = 7 };
+struct entries { size_t cap; uint8_t *ptr; size_t len; };
+struct dyn_vtable { void *drop; size_t size, align; void *call_once, *call_mut, *call; };
+
+static const struct { const char *id, *label; uint16_t icon; } TABS[] = {
+    {"oncord-plugins",  "Plugins",  0x7},
+    {"oncord-settings", "Settings", 0x177},
+    {"oncord-about",    "About",    0x17e},
+};
+#define NTABS (sizeof TABS / sizeof *TABS)
+
+static uint8_t page_click[0x100];
+static click_fn page_click_call;
+static struct dyn_vtable menu_vtable;   // Log Out's closure layout, our call, no drop
+
+static void on_menu_click(uint64_t *tab, void *event, void *window, void *app) {
+    if (!page_click_call || *tab >= NTABS) return;
+    menu_click = (int)*tab;
+    page_click_call(page_click, event, window, app);
+    menu_click = -1;
+}
+
+static int entry_id_is(const uint8_t *e, const char *id) {
+    size_t n = strlen(id);
+    return *(const uint32_t *)e == ROW && e[ENTRY_ID] == n && !memcmp(e + ENTRY_ID + 1, id, n);
+}
+
+static void add_entries(struct entries *v) {
+    // the Connected Apps row's click, to borrow
+    page_click_call = NULL;
+    for (size_t i = 0; i < v->len; i++) {
+        uint8_t *e = v->ptr + i * ENTRY_SIZE;
+        if (!entry_id_is(e, "us-Connected Apps")) continue;
+        struct dyn_vtable *vt = *(struct dyn_vtable **)(e + ENTRY_CLICK + 8);
+        void *data = *(void **)(e + ENTRY_CLICK);
+        if (vt && data && vt->size <= sizeof page_click) {
+            memcpy(page_click, data, vt->size);
+            page_click_call = vt->call;
+        }
+    }
+    if (!page_click_call) return;
+
+    size_t at = v->len;
+    for (size_t i = v->len; i-- > 0;)
+        if (*(uint32_t *)(v->ptr + i * ENTRY_SIZE) == UNTITLED) { at = i; break; }
+    if (at > 0 && *(uint32_t *)(v->ptr + (at - 1) * ENTRY_SIZE) == SEPARATOR) at--;
+
+    uint8_t add[2 + NTABS][ENTRY_SIZE] __attribute__((aligned(16)));
+    memset(add, 0, sizeof add);
+    *(uint32_t *)add[0] = SEPARATOR;
+    static const char title[] = "oncord";
+    *(uint32_t *)add[1] = HEADING;
+    add[1][0x08] = sizeof title - 1;
+    memcpy(add[1] + 0x09, title, sizeof title - 1);
+    for (size_t t = 0; t < NTABS; t++) {
+        buf label;
+        uint64_t closure[4] = {t, 0, 0, 0};
+        text(label, TABS[t].label);
+        orig_row(add[2 + t], TABS[t].id, strlen(TABS[t].id), label, TABS[t].icon,
+                 last_page == our_page && oncord_tab == (int)t, 0, closure);
+        struct dyn_vtable **vt = (struct dyn_vtable **)(add[2 + t] + ENTRY_CLICK + 8);
+        if (!menu_vtable.call) {   // Log Out's layout, so Discord frees the box right
+            menu_vtable = (struct dyn_vtable){NULL, (*vt)->size, (*vt)->align,
+                                              (void *)on_menu_click, (void *)on_menu_click, (void *)on_menu_click};
+        }
+        *vt = &menu_vtable;
+    }
+
+    size_t n = sizeof add / ENTRY_SIZE;
+    while (v->cap < v->len + n) ((grow_fn)at(VEC_GROW))(v);
+    memmove(v->ptr + (at + n) * ENTRY_SIZE, v->ptr + at * ENTRY_SIZE, (v->len - at) * ENTRY_SIZE);
+    memcpy(v->ptr + at * ENTRY_SIZE, add, sizeof add);
+    v->len += n;
+}
+
+static void *row_hook(void *out, const char *id, size_t id_len, void *label, uint32_t icon,
+                      uint32_t selected, uint32_t danger, void *closure) {
+    if (id_len == 9 && !memcmp(id, "us-logout", 9))
+        add_entries((struct entries *)((uint8_t *)out + LOGOUT_ENTRIES));
+    return orig_row(out, id, id_len, label, icon, selected, danger, closure);
+}
+
+
+volatile uintptr_t oncord_page_byte;
+
+static void *section_hook(void *out, uint32_t span, void **args) {
+    int page = *((uint8_t *)args[0] + STATE_PAGE);
+    if (!oncord_page_byte) {
+        oncord_page_byte = (uintptr_t)args[0] + STATE_PAGE;
+        LOG("page byte at %#lx (Phoenix at %#lx)\n", (unsigned long)oncord_page_byte, (unsigned long)base);
+        if (getenv("ONCORD_NATIVE_TRAP")) raise(SIGTRAP);
+    }
+    if (page != last_page) { LOG("settings page %d\n", page); last_page = page; }
+    if (page == our_page) {
+        build_page(out);
+        return out;
+    }
+    return orig_section(out, span, args);
+}
+
+static void page_set_hook(void *state, uint32_t page, void *cx) {
+    LOG("set page %u (from %p)\n", page & 0xff, (void *)((uintptr_t)__builtin_return_address(0) - base));
+    if ((page & 0xff) == PAGE_CONNECTED_APPS && menu_click >= 0) {
+        oncord_tab = menu_click;
+        page = (page & ~0xffu) | (uint32_t)our_page;
+    }
+    orig_page_set(state, page, cx);
+}
+
+static uint32_t page_selected(uint32_t page) {
+    uint8_t p = page & 0xff;
+    if (p == our_page) return 0xff;
+    return (p & 0x1c) == 4 ? 1 : p;
+}
+
+// jmp qword ptr [rip+0]; .quad target   (14 bytes, reaches anywhere)
+static void write_jump(uint8_t *at_, void *target) {
+    at_[0] = 0xff; at_[1] = 0x25;
+    memset(at_ + 2, 0, 4);
+    memcpy(at_ + 6, &target, 8);
+}
+
+static int make_writable(void *at_, size_t n, int on) {
+    long ps = sysconf(_SC_PAGESIZE);
+    uintptr_t s = (uintptr_t)at_ & ~(ps - 1), e = ((uintptr_t)at_ + n + ps - 1) & ~(ps - 1);
+    return mprotect((void *)s, e - s, PROT_READ | PROT_EXEC | (on ? PROT_WRITE : 0));
+}
+
+static void *hook(uint8_t *fn, const uint8_t *expect, size_t n, void *detour) {
+    if (n < 14 || memcmp(fn, expect, n)) return NULL;
+    static uint8_t *tramps;
+    static size_t used;
+    if (!tramps) {
+        tramps = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (tramps == MAP_FAILED) { tramps = NULL; return NULL; }
+    } else if (mprotect(tramps, 4096, PROT_READ | PROT_WRITE)) return NULL;
+    uint8_t *t = tramps + used;
+    memcpy(t, fn, n);
+    write_jump(t + n, fn + n);
+    used += (n + 14 + 15) & ~15ul;
+    if (mprotect(tramps, 4096, PROT_READ | PROT_EXEC)) return NULL;
+    if (make_writable(fn, n, 1)) return NULL;
+    write_jump(fn, detour);
+    memset(fn + 14, 0xcc, n - 14);   // int3: never reached
+    make_writable(fn, n, 0);
+    __builtin___clear_cache((char *)fn, (char *)fn + n);
+    return t;
+}
+
+// Replace a whole function (at least 14 bytes long) with a jump to ours.
+static int replace(uint8_t *fn, size_t len, void *with) {
+    if (len < 14 || make_writable(fn, len, 1)) return -1;
+    write_jump(fn, with);
+    memset(fn + 14, 0xcc, len - 14);
+    make_writable(fn, len, 0);
+    __builtin___clear_cache((char *)fn, (char *)fn + len);
+    return 0;
+}
+
+static const uint8_t SECTION_START[17] = {
+    0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x48, 0x02, 0x00, 0x00,
+};
+static const uint8_t PAGE_SET_START[18] = {
+    0x41, 0x57, 0x41, 0x56, 0x53, 0x48, 0x89, 0xd3, 0x49, 0x89, 0xfe, 0x40, 0x88, 0xb7, 0x14, 0x06, 0x00, 0x00,
+};
+
+static uint64_t fnv1a(const uint8_t *p, size_t n);
+static const uint8_t ROW_RENDER_START[15] = {
+    0x41, 0x57, 0x41, 0x56, 0x53, 0x48, 0x81, 0xec, 0xb0, 0x01, 0x00, 0x00, 0x49, 0x89, 0xd6,
+};
+static const uint8_t BODY_START[17] = {
+    0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0xc8, 0x0f, 0x00, 0x00,
+};
+
+static void install_chat(void) {
+    const char *on = getenv("ONCORD_CHAT");
+    if (!on || strcmp(on, "1")) return;
+    for (int i = NFN; i < NCHAT; i++)
+        if (fnv1a(at(i), FN[i].len) != FN[i].fnv) {
+            fprintf(stderr, "[oncord] chat: this Phoenix build differs (function %d), chat decorations off\n", i);
+            return;
+        }
+    orig_body = hook(at(MESSAGE_BODY), BODY_START, sizeof BODY_START, (void *)body_hook);
+    if (orig_body)
+        orig_row_render = hook(at(ROW_RENDER), ROW_RENDER_START, sizeof ROW_RENDER_START, (void *)row_render_hook);
+    LOG("chat: %s\n", orig_row_render ? "hooked message rows" : "couldn't hook message rows");
+}
+
+static const uint8_t ROW_START[15] = {   // push rbp, r15, r14, r12, rbx; sub rsp, 0x70; mov ebp, r9d
+    0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x70, 0x44, 0x89, 0xcd,
+};
+
+static void install_menu(void) {
+    for (int i = NCHAT; i < NMENU; i++)
+        if (fnv1a(at(i), FN[i].len) != FN[i].fnv) {
+            fprintf(stderr, "[oncord] menu: this Phoenix build differs (function %d), no oncord category\n", i);
+            return;
+        }
+    orig_row = hook(at(SIDEBAR_ROW), ROW_START, sizeof ROW_START, (void *)row_hook);
+    LOG("menu: %s\n", orig_row ? "hooked the sidebar" : "couldn't hook the sidebar");
+}
+
+static const uint8_t NAME_START[17] = {   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x1000
+    0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x00, 0x10, 0x00, 0x00,
+};
+
+static const uint8_t NAME_VIEW_START[14] = {   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x78
+    0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x78,
+};
+
+static void install_platforms(void) {
+    static const int need[] = {NAME_RENDER, NAME_VIEW, ICON_RENDER, THEME, DIV_NEW, DIV_FLEX, CHILDREN_PUSH, DIV_INTO_ANY};
+    for (size_t i = 0; i < sizeof need / sizeof *need; i++)
+        if (fnv1a(at(need[i]), FN[need[i]].len) != FN[need[i]].fnv) {
+            fprintf(stderr, "[oncord] platforms: this Phoenix build differs (function %d), no device icons\n", need[i]);
+            return;
+        }
+    orig_name_render = hook(at(NAME_RENDER), NAME_START, sizeof NAME_START, (void *)name_render_hook);
+    LOG("platforms: %s\n", orig_name_render ? "hooked display names" : "couldn't hook display names");
+    if (orig_name_render) orig_name_view = hook(at(NAME_VIEW), NAME_VIEW_START, sizeof NAME_VIEW_START, (void *)name_view_hook);
+}
+
+static int install_hooks(void) {
+    orig_section = hook(at(SECTION), SECTION_START, sizeof SECTION_START, (void *)section_hook);
+    if (!orig_section) return -1;
+    orig_page_set = hook(at(PAGE_SET), PAGE_SET_START, sizeof PAGE_SET_START, (void *)page_set_hook);
+    if (!orig_page_set) return -1;
+    return replace(at(PAGE_SELECTED), FN[PAGE_SELECTED].len, (void *)page_selected);
+}
+
+
+static uint64_t fnv1a(const uint8_t *p, size_t n) {
+    uint64_t h = 0xcbf29ce484222325ull;
+    while (n--) h = (h ^ *p++) * 0x100000001b3ull;
+    return h;
+}
+
+static int find_base(struct dl_phdr_info *info, size_t size, void *data) {
+    (void)size; (void)data;
+    base = info->dlpi_addr;   // the first object is the program itself
+    return 1;
+}
+
+__attribute__((constructor)) static void oncord_native_init(void) {
+    char exe[256] = {0};
+    if (readlink("/proc/self/exe", exe, sizeof exe - 1) < 0 || !strstr(exe, "discord-phoenix")) return;
+    char parent[256] = {0}, ppath[64];
+    snprintf(ppath, sizeof ppath, "/proc/%d/exe", (int)getppid());
+    if (readlink(ppath, parent, sizeof parent - 1) > 0 && !strcmp(parent, exe)) return;
+    const char *off = getenv("ONCORD_NATIVE");
+    if (off && !strcmp(off, "0")) return;
+    log_on = getenv("ONCORD_DEBUG") != NULL;
+    const char *page = getenv("ONCORD_NATIVE_PAGE");
+    if (page) our_page = atoi(page);
+    chat_test = getenv("ONCORD_CHAT_TEST") != NULL;
+    if (getenv("ONCORD_CHAT_STYLE")) text_style = atoi(getenv("ONCORD_CHAT_STYLE"));
+
+    dl_iterate_phdr(find_base, NULL);
+    for (int i = 0; i < NFN; i++) {
+        if (fnv1a(at(i), FN[i].len) != FN[i].fnv) {
+            fprintf(stderr, "[oncord] native page: this Phoenix build differs (function %d), page off\n", i);
+            return;
+        }
+    }
+    const char *cfg = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
+    if (cfg && *cfg) {
+        snprintf(state_path, sizeof state_path, "%s/oncord/native-state.txt", cfg);
+        snprintf(requests_path, sizeof requests_path, "%s/oncord/native-requests.txt", cfg);
+        snprintf(active_path, sizeof active_path, "%s/oncord/native-active", cfg);
+        snprintf(decorations_path, sizeof decorations_path, "%s/oncord/native-decorations.txt", cfg);
+        snprintf(platforms_path, sizeof platforms_path, "%s/oncord/native-platforms.txt", cfg);
+    } else {
+        snprintf(state_path, sizeof state_path, "%s/.config/oncord/native-state.txt", home ? home : "");
+        snprintf(requests_path, sizeof requests_path, "%s/.config/oncord/native-requests.txt", home ? home : "");
+        snprintf(active_path, sizeof active_path, "%s/.config/oncord/native-active", home ? home : "");
+        snprintf(decorations_path, sizeof decorations_path, "%s/.config/oncord/native-decorations.txt", home ? home : "");
+        snprintf(platforms_path, sizeof platforms_path, "%s/.config/oncord/native-platforms.txt", home ? home : "");
+    }
+    if (install_hooks() != 0) {
+        fprintf(stderr, "[oncord] native page: couldn't hook settings, page off\n");
+        return;
+    }
+    FILE *f = fopen(active_path, "w");
+    if (f) { fprintf(f, "%d\n", (int)getpid()); fclose(f); }
+    LOG("hooked settings (oncord page = %d)\n", our_page);
+    install_chat();
+    install_menu();
+    install_platforms();
+}
