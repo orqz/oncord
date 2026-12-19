@@ -128,7 +128,7 @@ def apply_linux(url, version):
             elif dest.exists() or dest.is_symlink():
                 dest.unlink()
             shutil.move(str(entry), str(dest))
-    subprocess.run(["bash", str(ROOT / "install.sh")], cwd=ROOT, check=True,
+    subprocess.run(["bash", str(ROOT / "install.sh"), "--update"], cwd=ROOT, check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=600)
 
 

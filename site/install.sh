@@ -26,4 +26,4 @@ fi
 mkdir -p "$DEST"
 find "$DEST" -mindepth 1 -maxdepth 1 ! -name .venv -exec rm -rf {} +
 cp -r "$tmp/oncord/." "$DEST/"
-bash "$DEST/install.sh"
+bash "$DEST/install.sh" "$@"   # e.g. --no-inject

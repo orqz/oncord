@@ -1,0 +1,452 @@
+import base64
+import hashlib
+import json
+import os
+import plistlib
+import shlex
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+MARK = "oncord-launcher"
+ROOT = Path(__file__).resolve().parent.parent
+WINDOWS = sys.platform == "win32"
+MAC = sys.platform == "darwin"
+
+
+def data_dir():
+    if WINDOWS:
+        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "oncord"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "oncord"
+
+
+def manifest_path():
+    return data_dir() / "launcher.json"
+
+
+def backup_dir():
+    return data_dir() / "launcher-backup"
+
+
+def enabled():
+    return manifest_path().exists()
+
+
+def load_manifest():
+    try:
+        return json.loads(manifest_path().read_text())
+    except (OSError, ValueError):
+        return {"files": []}
+
+
+def save_manifest(entries):
+    path = manifest_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps({"version": 1, "files": entries}, indent=2) + "\n")
+    tmp.replace(path)
+
+
+def _backup_name(path):
+    digest = hashlib.sha1(str(path).encode()).hexdigest()[:8]
+    return f"{digest}-{Path(path).name}"
+
+
+# ---------------------------------------------------------------- Linux
+
+def _xdg_data():
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+
+
+def _bin_dir():
+    return Path(os.environ.get("XDG_BIN_HOME") or Path.home() / ".local/bin")
+
+
+def _desktop_quote(arg):
+    arg = arg.replace("%", "%%")
+    if not any(c in arg for c in ' \t\n"\'\\><~|&;$*?#()`'):
+        return arg
+    out = "".join("\\" + c if c in '"`$\\' else c for c in arg)
+    return f'"{out}"'.replace("\\", "\\\\")   # the string-value level escapes \ once more
+
+
+def _original_icon(apps):
+    dirs = [apps] + [Path(d) / "applications" for d in
+                     (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")]
+    for d in dirs:
+        try:
+            for line in (d / "discord.desktop").read_text().splitlines():
+                if line.startswith("Icon="):
+                    return line[5:].strip()
+        except OSError:
+            continue
+    return str(ROOT / "assets" / "plug-256.png")
+
+
+def linux_files():
+    apps = _xdg_data() / "applications"
+    script = str(ROOT / "oncord")
+    desktop = "\n".join([
+        "[Desktop Entry]",
+        "Type=Application",
+        "Name=Discord",
+        "GenericName=Internet Messenger",
+        "Comment=Discord with oncord. Run 'oncord uninject' to get the normal Discord back",
+        f"Exec={_desktop_quote(script)} --discord %u",
+        f"Icon={_original_icon(apps)}",
+        "Terminal=false",
+        "Categories=Network;InstantMessaging;",
+        "MimeType=x-scheme-handler/discord;",
+        "StartupWMClass=discord",
+        f"X-{MARK}=true",
+        "",
+    ])
+    wrapper = "\n".join([
+        "#!/bin/sh",
+        f"# {MARK}: opens Discord with oncord. `oncord uninject` removes this file.",
+        f'exec {shlex.quote(script)} --discord "$@"',
+        "",
+    ])
+    return {apps / "discord.desktop": (desktop, 0o644),
+            _bin_dir() / "discord": (wrapper, 0o755)}
+
+
+def _is_ours_file(path):
+    try:
+        head = path.read_bytes()[:4096].decode(errors="replace").splitlines()
+    except OSError:
+        return False
+    return f"X-{MARK}=true" in head or any(line.startswith(f"# {MARK}:") for line in head)
+
+
+def _inject_linux():
+    entries = {e["path"]: e for e in load_manifest()["files"]}
+    done = []
+    for path, (content, mode) in linux_files().items():
+        entry = entries.get(str(path), {"path": str(path), "backup": None})
+        if path.exists() or path.is_symlink():
+            if not _is_ours_file(path):
+                backup = backup_dir() / _backup_name(path)
+                backup.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, backup, follow_symlinks=False)
+                entry["backup"] = str(backup)
+            if path.is_symlink():
+                path.unlink()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".oncord-tmp")
+        tmp.write_text(content)
+        tmp.chmod(mode)
+        tmp.replace(path)
+        done.append(entry)
+    save_manifest(done)
+    return [f"{e['path']}" + (" (the old one is kept in launcher-backup)" if e["backup"] else "")
+            for e in done]
+
+
+def _uninject_linux():
+    notes = []
+    for e in load_manifest()["files"]:
+        path = Path(e["path"])
+        backup = Path(e["backup"]) if e.get("backup") else None
+        if path.exists() or path.is_symlink():
+            if not _is_ours_file(path):
+                notes.append(f"{path}: changed since, left as it is")
+                if backup:
+                    backup.unlink(missing_ok=True)
+                continue
+            path.unlink()
+        if backup and (backup.exists() or backup.is_symlink()):
+            os.replace(backup, path)
+            notes.append(f"{path}: put back")
+        else:
+            notes.append(f"{path}: removed")
+    return notes
+
+
+def _status_linux():
+    if not enabled():
+        return "not injected", []
+    files = [Path(e["path"]) for e in load_manifest()["files"]]
+    missing = [str(p) for p in files if not _is_ours_file(p)]
+    if missing or not files:
+        return "broken (run 'oncord inject' to repair)", missing
+    return "injected", [str(p) for p in files]
+
+
+# ---------------------------------------------------------------- Windows
+
+class PowerShellLinks:
+    """Reads and writes .lnk shortcuts through WScript.Shell (no pywin32)."""
+
+    _READ = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:ONCORD_LNK);"
+             "ConvertTo-Json @{target=$s.TargetPath;args=$s.Arguments;"
+             "icon=$s.IconLocation;workdir=$s.WorkingDirectory}")
+    _WRITE = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:ONCORD_LNK);"
+              "$s.TargetPath=$env:ONCORD_TARGET;$s.Arguments=$env:ONCORD_ARGS;"
+              "$s.IconLocation=$env:ONCORD_ICON;$s.WorkingDirectory=$env:ONCORD_WORKDIR;"
+              "$s.Description='Discord with oncord';$s.WindowStyle=7;$s.Save()")
+
+    def _run(self, script, env):
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        return subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                              env=dict(os.environ, **env), capture_output=True, text=True,
+                              creationflags=flags, check=True).stdout
+
+    def read(self, path):
+        return json.loads(self._run(self._READ, {"ONCORD_LNK": str(path)}))
+
+    def write(self, path, target, args, icon, workdir):
+        self._run(self._WRITE, {"ONCORD_LNK": str(path), "ONCORD_TARGET": target,
+                                "ONCORD_ARGS": args, "ONCORD_ICON": icon, "ONCORD_WORKDIR": workdir})
+
+
+LINKS = PowerShellLinks()
+
+
+def oncord_exe():
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent / "oncord.exe"
+    return ROOT / "oncord.exe"
+
+
+def shortcut_dirs():
+    appdata = Path(os.environ.get("APPDATA", Path.home()))
+    profile = Path(os.environ.get("USERPROFILE", Path.home()))
+    return [appdata / "Microsoft/Windows/Start Menu/Programs",
+            profile / "Desktop",
+            profile / "OneDrive/Desktop",
+            appdata / "Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar",
+            appdata / "Microsoft/Internet Explorer/Quick Launch"]
+
+
+def _discord_root():
+    return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Discord"
+
+
+def _is_ours_link(info):
+    return Path(info.get("target") or "").name.lower() == "oncord.exe"
+
+
+def _is_discord_link(info):
+    target = (info.get("target") or "").lower()
+    return target.startswith(str(_discord_root()).lower())
+
+
+def find_shortcuts(links=None):
+    """Discord.lnk files in the Start menu (any subfolder), desktop and taskbar."""
+    links = links or LINKS
+    found = []
+    seen = set()
+    for d in shortcut_dirs():
+        if not d.is_dir():
+            continue
+        pattern = "**/Discord.lnk" if d.name == "Programs" else "Discord.lnk"
+        for p in d.glob(pattern):
+            if str(p).lower() in seen:
+                continue
+            seen.add(str(p).lower())
+            try:
+                info = links.read(p)
+            except Exception:
+                continue
+            if _is_ours_link(info) or _is_discord_link(info):
+                found.append((p, info))
+    return found
+
+
+def _inject_windows(links=None):
+    links = links or LINKS
+    exe = oncord_exe()
+    entries = {e["path"].lower(): e for e in load_manifest()["files"]}
+    done, notes = [], []
+    for path, info in find_shortcuts(links):
+        entry = entries.pop(str(path).lower(), {"path": str(path), "backup": None})
+        if not _is_ours_link(info):
+            backup = backup_dir() / _backup_name(path)
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, backup)
+            entry["backup"] = str(backup)
+            entry["icon"] = info.get("icon") or ""
+            notes.append(str(path))
+        icon = entry.get("icon") or ""
+        if not icon or icon.startswith(","):
+            ico = _discord_root() / "app.ico"
+            icon = f"{ico},0" if ico.exists() else f"{exe},0"
+        links.write(path, str(exe), "", icon, str(exe.parent))
+        done.append(entry)
+    for e in entries.values():
+        if e.get("backup"):
+            Path(e["backup"]).unlink(missing_ok=True)
+    save_manifest(done)
+    return notes or [e["path"] for e in done] or ["no Discord shortcuts found; oncord.exe will look again each start"]
+
+
+def _uninject_windows(links=None):
+    links = links or LINKS
+    notes = []
+    for e in load_manifest()["files"]:
+        path = Path(e["path"])
+        backup = Path(e["backup"]) if e.get("backup") else None
+        try:
+            ours = path.exists() and _is_ours_link(links.read(path))
+        except Exception:
+            ours = False
+        if backup and backup.exists():
+            if ours or not path.exists():
+                os.replace(backup, path)
+                notes.append(f"{path}: put back")
+            else:
+                backup.unlink()
+                notes.append(f"{path}: Discord replaced it already")
+        elif ours:
+            path.unlink()
+            notes.append(f"{path}: removed")
+    return notes
+
+
+# ---------------------------------------------------------------- macOS
+
+class DefaultsDock:
+
+    def read(self):
+        out = subprocess.run(["defaults", "export", "com.apple.dock", "-"],
+                             capture_output=True, check=True).stdout
+        return plistlib.loads(out)
+
+    def write(self, data):
+        subprocess.run(["defaults", "import", "com.apple.dock", "-"],
+                       input=plistlib.dumps(data), check=True)
+        subprocess.run(["killall", "Dock"], check=False)
+
+
+DOCK = DefaultsDock()
+
+
+def oncord_app():
+    return Path.home() / "Applications" / "oncord.app"
+
+
+def _tile_url(tile):
+    return ((tile.get("tile-data") or {}).get("file-data") or {}).get("_CFURLString", "")
+
+
+def _is_discord_tile(tile):
+    url = _tile_url(tile).rstrip("/")
+    return url.endswith("/Discord.app") and "/oncord/" not in url
+
+
+def _is_ours_tile(tile):
+    return _tile_url(tile).rstrip("/").endswith("/oncord.app")
+
+
+def _inject_mac(dock=None):
+    dock = dock or DOCK
+    if not oncord_app().exists():
+        raise RuntimeError(f"{oncord_app()} is missing: run install.sh first")
+    data = dock.read()
+    apps = data.get("persistent-apps", [])
+    old = load_manifest()["files"]
+    entries = [e for e in old if any(_is_ours_tile(t) for t in apps)]
+    changed = False
+    for i, tile in enumerate(apps):
+        if not _is_discord_tile(tile):
+            continue
+        original = base64.b64encode(plistlib.dumps(tile)).decode()
+        ours = dict(tile)
+        td = dict(tile.get("tile-data") or {})
+        td.pop("book", None)                       # a bookmark to Discord.app would win over the URL
+        td["file-data"] = {"_CFURLString": oncord_app().as_uri() + "/", "_CFURLStringType": 15}
+        td["bundle-identifier"] = "dev.oncord.launcher"
+        ours["tile-data"] = td
+        apps[i] = ours
+        entries.append({"path": f"dock:{i}", "backup": None, "tile": original})
+        changed = True
+    if changed:
+        dock.write(data)
+    save_manifest(entries)
+    if entries:
+        return ["Dock: the Discord icon now opens oncord"]
+    return ["Discord isn't in your Dock: open oncord from Launchpad or Spotlight "
+            "(or drag ~/Applications/oncord.app to the Dock)"]
+
+
+def _uninject_mac(dock=None):
+    dock = dock or DOCK
+    saved = [e["tile"] for e in load_manifest()["files"] if e.get("tile")]
+    if not saved:
+        return ["Dock: nothing to put back"]
+    data = dock.read()
+    apps = data.get("persistent-apps", [])
+    notes = []
+    for i, tile in enumerate(apps):
+        if _is_ours_tile(tile) and saved:
+            apps[i] = plistlib.loads(base64.b64decode(saved.pop(0)))
+            notes.append("Dock: Discord's icon put back")
+    if notes:
+        dock.write(data)
+    return notes or ["Dock: oncord's icon was removed meanwhile, nothing to put back"]
+
+
+def _chosen():
+    data_dir().mkdir(parents=True, exist_ok=True)
+    (data_dir() / "launcher-chosen").touch()
+
+
+def inject():
+    _chosen()
+    return _inject_windows() if WINDOWS else _inject_mac() if MAC else _inject_linux()
+
+
+def uninject():
+    _chosen()
+    if not enabled():
+        return ["not injected, nothing to undo"]
+    notes = _uninject_windows() if WINDOWS else _uninject_mac() if MAC else _uninject_linux()
+    manifest_path().unlink(missing_ok=True)
+    try:
+        backup_dir().rmdir()
+    except OSError:
+        pass
+    return notes
+
+
+def status():
+    if WINDOWS or MAC:
+        if not enabled():
+            return "not injected", []
+        return "injected", [e["path"] for e in load_manifest()["files"]]
+    return _status_linux()
+
+
+def refresh():
+    if enabled():
+        try:
+            inject()
+        except Exception:
+            pass
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else "status"
+    if cmd in ("inject", "repair"):
+        for line in inject():
+            print("oncord: now opens oncord:", line)
+        print("oncord: starting Discord now opens it with oncord. Undo with 'oncord uninject'.")
+    elif cmd == "uninject":
+        for line in uninject():
+            print("oncord:", line)
+        print("oncord: Discord opens normally again. 'oncord inject' turns it back on.")
+    elif cmd == "status":
+        state, files = status()
+        print("oncord:", state)
+        for f in files:
+            print("   ", f)
+    else:
+        print("usage: oncord inject | uninject | status", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

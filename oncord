@@ -11,8 +11,30 @@ if [[ "${1:-}" == "settings" ]]; then
     exit 0
 fi
 
+case "${1:-}" in
+    inject|uninject|repair|status) exec /usr/bin/python3 "$ONCORD_DIR/core/launcher.py" "$1" ;;
+esac
+
 PHX=${ONCORD_PHOENIX:-$(ls -d "$HOME"/.config/discord/phoenix-*/ 2>/dev/null | sort -V | tail -1)}
 PHX=${PHX%/}
+
+FROM_DISCORD=0
+if [[ "${1:-}" == "--discord" ]]; then
+    shift
+    if [[ -z "$PHX" || ! -x "$PHX/bin/discord-phoenix" ]]; then
+        while read -r real; do
+            grep -q '^# oncord-launcher:' "$real" 2>/dev/null && continue   # our own wrapper
+            exec "$real" "$@"
+        done < <(type -ap discord)
+        echo "oncord: neither Phoenix nor the normal Discord is installed" >&2
+        exit 1
+    fi
+    links=()
+    for a in "$@"; do if [[ $a == discord:* ]]; then links+=("$a"); fi; done
+    set -- "${links[@]}"
+    FROM_DISCORD=1
+fi
+
 if [[ -z "$PHX" || ! -x "$PHX/bin/discord-phoenix" ]]; then
     echo "oncord: no Phoenix found in ~/.config/discord/phoenix-*" >&2
     exit 1
@@ -72,6 +94,7 @@ if (( ${#ELECTRON[@]} )); then
 fi
 
 if pgrep -x discord-phoenix >/dev/null; then
+    (( FROM_DISCORD )) && exit 0
     echo "oncord: Phoenix is already running. Quit it first (tray icon -> Quit), then run oncord again." >&2
     exit 1
 fi

@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT / "core"))
 import oncord_api  # noqa: E402
 import oncord_dm  # noqa: E402
 import oncord_native  # noqa: E402
+import launcher  # noqa: E402
 import updater  # noqa: E402
 
 DEFAULT_ENABLED = False
@@ -292,6 +293,9 @@ def options():
         ("auto_update", "Update oncord automatically",
          "Download new oncord versions by itself; they're used the next time you start oncord",
          bool(data.get("auto_update", True))),
+        ("launcher", "Open oncord when I start Discord",
+         "Your normal Discord shortcut opens Discord with oncord. Off puts it back as it was",
+         launcher.enabled()),
         ("debug", "Debug logging", "Log every request and gateway event name to oncord.log",
          bool(data.get("debug"))),
     ]
@@ -300,6 +304,12 @@ def options():
 def set_option(key, on):
     if key == "animated_logo":
         oncord_dm.logo_command(on)
+    elif key == "launcher":
+        try:
+            for line in (launcher.inject() if on else launcher.uninject()):
+                log.info("launcher: %s", line)
+        except Exception as e:
+            log.warning("launcher: couldn't %s: %s", "inject" if on else "uninject", e)
     elif key in ("debug", "auto_update"):
         data = load_settings()
         data[key] = on

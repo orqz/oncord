@@ -34,5 +34,14 @@ Terminal=false
 Categories=Network;InstantMessaging;
 StartupWMClass=discord
 EOF
-echo "oncord: installed. Open 'oncord' from your app launcher, or run 'oncord'."
+STATE=${XDG_DATA_HOME:-$HOME/.local/share}/oncord
+if [[ " $* " == *" --no-inject "* ]]; then
+  if [[ -e "$STATE/launcher.json" ]]; then python3 core/launcher.py uninject; fi
+elif [[ -e "$STATE/launcher.json" ]] ||
+     [[ ! -e "$STATE/launcher-chosen" && " $* " != *" --update "* && -t 1 ]]; then
+  python3 core/launcher.py inject
+fi
+if [[ -t 1 || " $* " == *" --no-inject "* ]]; then mkdir -p "$STATE" && touch "$STATE/launcher-chosen"; fi
+echo "oncord: installed. Open 'Discord' or 'oncord' from your app launcher, or run 'oncord'."
+echo "oncord: to open the normal Discord again: 'oncord uninject' (turn it back on: 'oncord inject')."
 case ":$PATH:" in *":$BIN:"*) ;; *) echo "oncord: add $BIN to your PATH to run it by name";; esac

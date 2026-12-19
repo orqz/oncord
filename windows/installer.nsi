@@ -11,9 +11,12 @@ SetCompressor /SOLID lzma
 
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
+!include "LogicLib.nsh"
+!include "Sections.nsh"
 !define MUI_ICON "app.ico"
 !define MUI_UNICON "app.ico"
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\oncord.exe"
@@ -23,7 +26,8 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
-Section "oncord"
+Section "oncord" SecMain
+  SectionIn RO
   SetOutPath "$INSTDIR"
   ; an update (core/updater.py): the old proxy and launcher must let go of their files
   nsExec::Exec 'taskkill /F /IM oncord-proxy.exe'
@@ -51,7 +55,28 @@ Section "oncord"
     Exec '"$INSTDIR\oncord.exe"'
 SectionEnd
 
+Section "Open oncord when I start Discord" SecLauncher
+  ${IfNot} ${Silent}
+    nsExec::ExecToLog '"$INSTDIR\oncord.exe" inject'
+  ${EndIf}
+SectionEnd
+
+; unticked on a reinstall: put Discord's shortcuts back
+Section "-launcher off"
+  ${IfNot} ${Silent}
+  ${AndIfNot} ${SectionIsSelected} ${SecLauncher}
+    nsExec::ExecToLog '"$INSTDIR\oncord.exe" uninject'
+  ${EndIf}
+SectionEnd
+
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} "oncord itself, with its own Start menu and desktop shortcut."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecLauncher} "Discord's own shortcuts open Discord with oncord. Undo any time in oncord's settings, with 'oncord.exe uninject', or by uninstalling."
+!insertmacro MUI_FUNCTION_DESCRIPTION_END
+
 Section "Uninstall"
+  ; put Discord's own shortcuts back first, while oncord.exe is still here
+  nsExec::ExecToLog '"$INSTDIR\oncord.exe" uninject'
   ExecWait '"$INSTDIR\oncord.exe" stop'
   Delete "$INSTDIR\VERSION"
   Delete "$INSTDIR\oncord.exe"

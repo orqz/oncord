@@ -88,19 +88,36 @@ def run_pending_update():
         sys.exit(0)
 
 
+def launcher_module():
+    sys.path.insert(0, str(HERE / "core" if getattr(sys, "frozen", False) else ROOT / "core"))
+    import launcher
+    return launcher
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "stop":
         stop_proxy()
         return
+    if len(sys.argv) > 1 and sys.argv[1] in ("inject", "uninject", "repair", "status"):
+        sys.exit(launcher_module().main(sys.argv))
     run_pending_update()
     phoenix = newest_phoenix()
     if not phoenix:
+        # opened from Discord's own (taken over) shortcut: open the normal Discord
+        update = LOCAL / "Update.exe"
+        if update.exists():
+            subprocess.Popen([str(update), "--processStart", "Discord.exe"])
+            return
         sys.exit("oncord: no Discord Phoenix found under %LOCALAPPDATA%\\Discord")
     start_proxy()
     env = dict(os.environ, ONCORD_PORT=str(PORT), ONCORD_CA=str(ca_bundle()))
     inject = ROOT / "oncord-inject.exe"
     dll = ROOT / "oncord.dll"
     subprocess.Popen([str(inject), str(dll), str(phoenix)] + sys.argv[1:], env=env)
+    try:
+        launcher_module().refresh()
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":

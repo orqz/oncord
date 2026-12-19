@@ -116,8 +116,53 @@ jobs:
           name: macos
           path: oncord-macos.zip
 
+  installer:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Tk for the Linux build
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y tk8.6
+      - name: Tests and smoke test
+        shell: bash
+        run: |
+          python -c "import tkinter; print('Tk', tkinter.TkVersion)"
+          python installer/oncord_installer.py status
+          if [ "$RUNNER_OS" = Linux ]; then python tests/test_installer.py; python tests/test_launcher.py; fi
+      - run: python -m pip install pyinstaller
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          pyinstaller --onefile --name oncord-installer-linux --add-data assets/plug-256.png:assets installer/oncord_installer.py
+          ./dist/oncord-installer-linux status
+          mv dist/oncord-installer-linux .
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          pyinstaller --onefile --windowed --name oncord-installer --icon windows/app.ico --add-data "assets/plug-256.png;assets" installer/oncord_installer.py
+          move dist\oncord-installer.exe .
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          pyinstaller --windowed --name "oncord installer" --add-data assets/plug-256.png:assets installer/oncord_installer.py
+          ditto -c -k --keepParent "dist/oncord installer.app" oncord-installer-macos.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ runner.os }}
+          path: |
+            oncord-installer-linux
+            oncord-installer.exe
+            oncord-installer-macos.zip
+          if-no-files-found: error
+
   release:
-    needs: [linux, windows, macos]
+    needs: [linux, windows, macos, installer]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -126,6 +171,8 @@ jobs:
         with: { name: windows, path: out }
       - uses: actions/download-artifact@v4
         with: { name: macos, path: out }
+      - uses: actions/download-artifact@v4
+        with: { pattern: installer-*, path: out, merge-multiple: true }
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
@@ -134,6 +181,9 @@ jobs:
             out/oncord-setup.exe
             out/oncord-windows.zip
             out/oncord-macos.zip
+            out/oncord-installer.exe
+            out/oncord-installer-linux
+            out/oncord-installer-macos.zip
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
           make_latest: ${{ !contains(github.ref_name, '-') }}
