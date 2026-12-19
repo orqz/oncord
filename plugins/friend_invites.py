@@ -1,27 +1,44 @@
+from datetime import datetime, timezone
+
 from oncord_api import api
 
 NAME = "FriendInvites"
-DESCRIPTION = "Create, list and revoke friend invite links (`friendinvites create`)"
+DESCRIPTION = ("Create and manage friend invite links via slash commands "
+               "(/create friend invite, /view friend invites, /revoke friend invites).")
 ENABLED_BY_DEFAULT = False
 
 
-def line(inv):
-    left = inv.get("max_uses", 0) - inv.get("uses", 0) if inv.get("max_uses") else "unlimited"
-    return "https://discord.gg/{} · {} uses left · expires {}".format(
-        inv.get("code"), left, (inv.get("expires_at") or "never")[:10])
+def unix(when):
+    try:
+        t = datetime.fromisoformat(str(when).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return "NaN"
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return round(t.timestamp())
+
+
+def created_line(inv):
+    return "discord.gg/{} · Expires: <t:{}:R> · Max uses: `{}`".format(
+        inv.get("code"), unix(inv.get("expires_at")), inv.get("max_uses"))
+
+
+def list_line(inv):
+    return "_discord.gg/{}_ · Expires: <t:{}:R> · Times used: `{}/{}`".format(
+        inv.get("code"), unix(inv.get("expires_at")), inv.get("uses"), inv.get("max_uses"))
 
 
 def on_command(args):
-    cmd = args.strip().lower()
-    if cmd == "create":
+    cmd = " ".join(args.lower().split())
+    if cmd in ("create", "create friend invite"):
         status, inv = api("POST", "/users/@me/invites", {})
-        return line(inv) if status == 200 and isinstance(inv, dict) else "Couldn't make one ({}).".format(status)
-    if cmd == "list":
+        return created_line(inv) if status == 200 and isinstance(inv, dict) else "Couldn't make one ({}).".format(status)
+    if cmd in ("list", "view", "view friend invites"):
         status, invs = api("GET", "/users/@me/invites")
         if status != 200 or not isinstance(invs, list):
             return "Couldn't get them ({}).".format(status)
-        return "\n".join(line(i) for i in invs) or "No friend invites. `friendinvites create` makes one."
-    if cmd == "revoke":
+        return "\n".join(list_line(i) for i in invs) or "You have no active friend invites!"
+    if cmd in ("revoke", "revoke friend invites"):
         status, _ = api("DELETE", "/users/@me/invites")
-        return "All friend invites deleted." if 200 <= status < 300 else "Couldn't delete them ({}).".format(status)
+        return "All friend invites have been revoked." if 200 <= status < 300 else "Couldn't revoke them ({}).".format(status)
     return None

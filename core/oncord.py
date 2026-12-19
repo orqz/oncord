@@ -181,11 +181,88 @@ def set_ui(key, value):
     tmp.replace(CONFIG)
 
 
+def plugin_settings(plugin):
+    s = getattr(plugin, "SETTINGS", None)
+    return s if isinstance(s, oncord_api.PluginSettings) else None
+
+
+def show_value(d, value):
+    if d["type"] == "bool":
+        return "on" if value else "off"
+    if d["type"] == "select":
+        return dict(d["options"]).get(value, value)
+    return value if value != "" else "(empty)"
+
+
+def settings_text(plugin, s):
+    lines = [f"**{plugin.NAME} settings**"]
+    for key, d, value in s.items():
+        extra = ""
+        if d["type"] == "select":
+            extra = " (" + ", ".join(f"`{v}`" for v, _l in d["options"]) + ")"
+        lines.append(f"`{key}` = **{show_value(d, value)}**{extra}: {d.get('description', '')}")
+    lines.append(f"Change one with `{plugin.NAME.lower()} set <setting> <value>`.")
+    return "\n".join(lines)
+
+
+def settings_command(plugin, args):
+    s = plugin_settings(plugin)
+    words = args.strip().split(maxsplit=2)
+    if s is None or not words or words[0].lower() not in ("settings", "set", "options"):
+        return None
+    if words[0].lower() != "set":
+        return settings_text(plugin, s)
+    if len(words) < 2:
+        return f"Use `{plugin.NAME.lower()} set <setting> <value>`."
+    key = next((k for k in s.defs if k.lower() == words[1].lower()), None)
+    if key is None:
+        if hasattr(plugin, "on_command"):
+            answer = _call(plugin, "on_command", args)
+            if answer is not None:
+                return answer
+        return f"{plugin.NAME} has no setting `{words[1]}`. " + ", ".join(f"`{k}`" for k in s.defs)
+    try:
+        value = s.set(key, words[2] if len(words) > 2 else "")
+    except ValueError as e:
+        return f"`{key}` must be {e}."
+    log.info("%s.%s set to %r", plugin.NAME, key, value)
+    return f"**{plugin.NAME}** `{key}` is now **{show_value(s.defs[key], value)}**."
+
+
 def plugin_command(name, args):
     for p in PLUGINS:
-        if p.NAME == name and hasattr(p, "on_command"):
+        if p.NAME != name:
+            continue
+        answer = settings_command(p, args)
+        if answer is not None:
+            return answer
+        if hasattr(p, "on_command"):
             return _call(p, "on_command", args)
     return None
+
+
+def plugin_setting_rows():
+    rows = []
+    for p in PLUGINS:
+        s = plugin_settings(p)
+        if s is None:
+            continue
+        for key, d, value in s.items():
+            rows.append((p.NAME, key, d["type"], value, d.get("label", key), d.get("description", ""),
+                         d.get("options", [])))
+    return rows
+
+
+def set_plugin_setting(name, key, value):
+    for p in PLUGINS:
+        s = plugin_settings(p)
+        if p.NAME == name and s is not None and key in s.defs:
+            try:
+                s.set(key, value)
+                log.info("%s.%s set to %r", name, key, value)
+            except ValueError as e:
+                log.warning("%s.%s: bad value %r (%s)", name, key, value, e)
+            return
 
 
 oncord_dm.hooks.update(
@@ -234,7 +311,9 @@ def set_option(key, on):
         threading.Thread(target=updater.check_once, daemon=True).start()
 
 
-oncord_native.hooks.update(options=options, set_option=set_option, about=updater.about_lines)
+oncord_native.hooks.update(options=options, set_option=set_option, about=updater.about_lines,
+                           plugin_settings=plugin_setting_rows, set_plugin_setting=set_plugin_setting,
+                           plugin_action=plugin_command)
 if "pytest" not in sys.modules and not os.environ.get("ONCORD_NO_NATIVE_BRIDGE"):
     oncord_native.start(settings_mtime)
 

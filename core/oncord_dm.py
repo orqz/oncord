@@ -131,6 +131,7 @@ HELP = """**oncord commands**
 `on <plugin>` / `off <plugin>`: set it
 `list`: show all plugins
 `<plugin> <command>`: a plugin's own commands, e.g. `keywordnotify add phoenix`, `textreplace add brb => be right back`
+`<plugin> settings`: a plugin's settings; `<plugin> set <setting> <value>` changes one, e.g. `messagelogger set ignoreBots off`
 `animated` / `static`: animated or still oncord logo
 Changes apply right away."""
 

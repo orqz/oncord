@@ -1,0 +1,99 @@
+import sys, pathlib, json, tempfile
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from parity_common import P, ME, turn_on, answer
+import oncord
+from mitmproxy.test import tflow, tutils
+
+ob = P["OncordBadges"]
+tmp = pathlib.Path(tempfile.mkdtemp())
+ob.CACHE = tmp / "badges.json"
+ob.ICONS = tmp / "badges"
+ob.badges = {}
+ob.images.clear()
+assert ob.ENABLED_BY_DEFAULT
+
+PNG = b"\x89PNG\r\n\x1a\nfake"
+LIST = {
+    "11": [{"id": "oncord-dev", "description": "oncord developer", "icon": "dev"}],
+    ME: [{"id": "oncord-contributor", "description": "oncord contributor", "icon": "contributor"}],
+    "not-an-id": [{"id": "x", "icon": "dev"}],                 # dropped
+    "12": [{"id": "bad", "icon": "../../etc/passwd"}],          # dropped
+}
+fetched = []
+online = True
+
+
+def fake_fetch(url, timeout=8):
+    fetched.append(url)
+    if not online:
+        raise OSError("offline")
+    if url == ob.LIST_URL:
+        return json.dumps(LIST).encode()
+    if url == ob.ICON_URL.format("dev"):
+        return PNG
+    raise OSError("404")
+
+
+ob.fetch = fake_fetch
+
+# the whole list is downloaded; nothing about anyone is sent
+assert ob.refresh()
+assert fetched == ["https://oncord.dev/badges.json"], fetched
+assert set(ob.badges) == {"11", ME}, ob.badges
+assert json.loads(ob.CACHE.read_text()) == ob.badges          # kept on disk
+
+# offline: the list we have stays, and a restart reads it from disk
+online = False
+assert not ob.refresh()
+assert "11" in ob.badges
+ob.badges = {}
+ob.load_cache()
+assert set(ob.badges) == {"11", ME}
+online = True
+
+turn_on("OncordBadges")
+
+# a profile gets its badges in Discord's format, before Discord's own (Vencord: START)
+real = {"id": "hypesquad_house_1", "description": "HypeSquad Bravery", "icon": "8a88d63823d8a71cd5e390baa45efa02"}
+got = answer("/api/v9/users/11/profile?with_mutual_guilds=true", {"user": {"id": "11"}, "badges": [real]})
+assert got["badges"] == [{"id": "oncord-dev", "description": "oncord developer",
+                          "icon": "oncord_dev", "link": "https://oncord.dev"}, real], got["badges"]
+
+# no badges list at all: one is made; someone not on the list is left alone
+got = answer("/api/v9/users/" + ME + "/profile", {"user": {"id": ME}})
+assert [b["id"] for b in got["badges"]] == ["oncord-contributor"]
+got = answer("/api/v9/users/99/profile", {"user": {"id": "99"}, "badges": []})
+assert got["badges"] == []
+
+# not twice (e.g. Discord already sent it, or two plugins pass)
+got = answer("/api/v9/users/11/profile", {"badges": [{"id": "oncord-dev", "icon": "oncord_dev"}]})
+assert len(got["badges"]) == 1
+
+# other answers are untouched
+got = answer("/api/v9/users/11", {"id": "11"})
+assert "badges" not in got
+
+
+def cdn(path):
+    f = tflow.tflow()
+    f.request = tutils.treq(method=b"GET", path=path.encode(), host="cdn.discordapp.com", port=443)
+    f.request.headers["host"] = "cdn.discordapp.com"
+    oncord.request(f)
+    return f.response
+
+
+fetched.clear()
+r = cdn("/badge-icons/oncord_dev.png?size=64")
+assert r is not None and r.status_code == 200 and r.content == PNG
+assert r.headers["content-type"] == "image/png"
+assert fetched == ["https://oncord.dev/badges/dev.png"], fetched
+assert (ob.ICONS / "dev.png").read_bytes() == PNG
+ob.images.clear()
+online = False
+assert cdn("/badge-icons/oncord_dev.webp").content == PNG     # from disk, offline
+online = True
+assert cdn("/badge-icons/8a88d63823d8a71cd5e390baa45efa02.png") is None
+assert cdn("/badge-icons/oncord_missing.png") is None          # 404 on the site: Discord's answer
+assert cdn("/badge-icons/oncord_..%2fx.png") is None
+
+print("badges ok")

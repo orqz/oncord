@@ -5,7 +5,7 @@ import sys
 
 import numpy as np
 
-EXE = os.path.expanduser("~/.config/discord/phoenix-2.0.101652/bin/discord-phoenix")
+EXE = os.environ.get("PHX") or sorted(__import__("glob").glob(os.path.expanduser("~/.config/discord/phoenix-*/bin/discord-phoenix")))[-1]
 
 
 class Image:

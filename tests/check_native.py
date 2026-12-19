@@ -3,7 +3,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = (ROOT / "preload" / "oncord_native.c").read_text()
-TABLE = re.findall(r"\[(\w+)\]\s*=\s*\{(0x[0-9a-f]+),\s*(0x[0-9a-f]+),\s*(0x[0-9a-f]+)\}", SRC)
+ENTRY = r"\[(\w+)\]\s*=\s*\{(0x[0-9a-f]+),\s*(0x[0-9a-f]+),\s*(0x[0-9a-f]+)\}"
+# {"version", { [NAME] = {addr, len, fnv}, ... }, ...}
+BUILDS = [(v, re.findall(ENTRY, body)) for v, body in
+          re.findall(r'\{"([\d.]+)", \{(.*?)\n    \}', SRC, re.S)]
+CORE = re.findall(r"^\s*(\w+),", re.search(r"enum \{(.*?)NFN,", SRC, re.S).group(1), re.M)
+VIEWS = re.findall(r"^\s*(\w+),", re.search(r"enum \{.*?\n\s*(PHX_RENDER,.*?)NALL", SRC, re.S).group(1), re.M)
+MENU = {"SIDEBAR_ROW", "SIDEBAR_LOGOUT", "VEC_GROW"}
+FEATURES = {
+    "native page + oncord category": [set(CORE) | MENU,
+                                      set(VIEWS) | {"TRANSLATE", "RUST_ALLOC", "PAGE_SELECTED", "THEME"} | MENU],
+    "device icons (PlatformIndicators)": [{"NAME_RENDER", "NAME_VIEW", "ICON_RENDER", "THEME", "DIV_NEW",
+                                           "DIV_FLEX", "CHILDREN_PUSH", "DIV_INTO_ANY"}],
+}
 
 
 def fnv1a(b):
@@ -31,13 +43,24 @@ def main(exe):
                     return m[o + va - v:o + va - v + n]
             return b""
 
-        ok = True
-        for name, addr, length, want in TABLE:
-            good = fnv1a(read(int(addr, 16), int(length, 16))) == int(want, 16)
-            ok &= good
-            print(f"{'ok ' if good else 'BAD'} {name:16} {addr}")
-    print("native page fits this Phoenix" if ok else "native page would stay off (Phoenix runs as normal)")
-    return 0 if ok and TABLE else 1
+        fits = None
+        for version, table in BUILDS:
+            good = {name: fnv1a(read(int(addr, 16), int(length, 16))) == int(want, 16)
+                    for name, addr, length, want in table}
+            if all(good.values()):
+                fits = version
+                print(f"Phoenix {version}:")
+                for name, addr, _l, _w in table:
+                    print(f"ok  {name:20} {addr}")
+                break
+            print(f"not {version} ({sum(good.values())}/{len(good)} functions fit)")
+    if fits is None:
+        print("no build oncord knows: native features stay off (Phoenix runs as normal)")
+        return 1
+    have = {name for name, *_ in table}
+    for feature, ways in FEATURES.items():
+        print(f"{feature}: {'on' if any(need <= have for need in ways) else 'not ported to this build'}")
+    return 0
 
 
 if __name__ == "__main__":

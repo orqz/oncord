@@ -9,6 +9,10 @@ hooks = {
     "options": lambda: [],          # -> [(key, label, description, on)]: oncord's own settings
     "set_option": lambda key, on: None,
     "about": lambda: [],            # -> [line]: version and update status, for the About tab
+    # -> [(plugin, key, type, value, label, description, [(value, label)])]
+    "plugin_settings": lambda: [],
+    "set_plugin_setting": lambda plugin, key, value: None,
+    "plugin_action": lambda plugin, command: None,
     "log": None,
 }
 
@@ -38,6 +42,10 @@ def write_state():
     lines = [f"{clean(name)}\t{1 if on else 0}\t{clean(desc)}\n" for name, desc, on in hooks["plugins"]()]
     lines += [f"@{clean(key)}\t{1 if on else 0}\t{clean(label)}\t{clean(desc)}\n"
               for key, label, desc, on in hooks["options"]()]
+    for plugin, key, typ, value, label, desc, options in hooks["plugin_settings"]():
+        shown = (1 if value else 0) if typ == "bool" else value
+        opts = "|".join(f"{clean(v)}={clean(lab)}" for v, lab in options)
+        lines.append("\t".join(["%" + clean(plugin), clean(key), typ, clean(shown), clean(label), clean(desc), opts]) + "\n")
     lines += [f"#{clean(line)}\n" for line in hooks["about"]()]
     DIR.mkdir(parents=True, exist_ok=True)
     tmp = STATE.with_suffix(".tmp")
@@ -56,6 +64,14 @@ def apply_requests():
     changed = False
     for line in work.read_text(errors="replace").splitlines():
         parts = line.split("\t")
+        if line.startswith("%") and len(parts) == 3:
+            hooks["set_plugin_setting"](parts[0][1:], parts[1], parts[2])
+            changed = True
+            continue
+        if line.startswith("!") and len(parts) == 2:
+            hooks["plugin_action"](parts[0][1:], parts[1])
+            changed = True
+            continue
         if len(parts) != 2 or parts[1] not in ("0", "1"):
             continue
         if parts[0] in names:
