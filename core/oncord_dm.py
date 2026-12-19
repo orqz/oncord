@@ -190,6 +190,11 @@ def notify(text):
     if shutil.which("notify-send"):
         subprocess.Popen(["notify-send", "-a", "oncord", "oncord", plain],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif shutil.which("osascript"):          # macOS
+        subprocess.Popen(["osascript", "-e", "on run argv",
+                          "-e", 'display notification (item 1 of argv) with title "oncord"',
+                          "-e", "end run", plain],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def channel_object(with_recipients=True):

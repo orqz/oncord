@@ -1,0 +1,135 @@
+#!/bin/bash
+set -euo pipefail
+
+SELF=$0
+while [ -L "$SELF" ]; do
+    link=$(readlink "$SELF")
+    case $link in /*) SELF=$link ;; *) SELF=$(dirname "$SELF")/$link ;; esac
+done
+ONCORD_DIR=$(cd "$(dirname "$SELF")/.." && pwd)
+
+DATA=${XDG_DATA_HOME:-$HOME/.local/share}/oncord
+PORT=${ONCORD_PORT:-47443}
+COPIES=$DATA/phoenix
+mkdir -p "$DATA"
+
+if [ "${1:-}" = "settings" ]; then
+    echo "oncord: the settings window is Linux-only. Change settings in Discord: User Settings -> Connections -> oncord." >&2
+    exit 1
+fi
+
+
+port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; }
+phoenix_running() { pgrep -f "$COPIES/.*/Contents/MacOS/Discord" >/dev/null; }
+
+if [ "${1:-}" = "--proxy-daemon" ]; then
+    "$ONCORD_DIR/.venv/bin/mitmdump" -q \
+        --listen-host 127.0.0.1 \
+        --set confdir="$DATA/mitmproxy" \
+        --mode "reverse:https://discord.com@$PORT" \
+        --set keep_host_header=true \
+        -s "$ONCORD_DIR/core/oncord.py" &
+    MITM=$!
+    trap 'kill $MITM 2>/dev/null' EXIT
+    sleep 20  # give Phoenix time to start
+    idle=0
+    while kill -0 $MITM 2>/dev/null; do
+        if phoenix_running; then idle=0; else idle=$((idle + 5)); fi
+        [ $idle -ge 30 ] && break
+        sleep 5
+    done
+    exit 0
+fi
+
+
+is_phoenix() {   # Phoenix has a Media Engine helper; the Electron Discord doesn't
+    [ -x "$1/Contents/MacOS/Discord" ] && [ -d "$1/Contents/Helpers/Discord Helper (Media Engine).app" ]
+}
+app_version() { /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$1/Contents/Info.plist" 2>/dev/null; }
+
+find_phoenix() {
+    if [ -n "${ONCORD_PHOENIX:-}" ]; then echo "${ONCORD_PHOENIX%/}"; return; fi
+    local best="" bestv="" app v
+    # Discord downloads each version to its own folder, like phoenix-2.0.101989
+    for app in "$HOME/Library/Application Support/discord"/phoenix-*/Discord.app \
+               "$HOME/Library/Application Support/discord"/phoenix-*/*/Discord.app \
+               "/Applications/Discord.app" "$HOME/Applications/Discord.app"; do
+        is_phoenix "$app" || continue
+        v=$(app_version "$app") || continue
+        if [ -z "$best" ] || [ "$(printf '%s\n%s\n' "$bestv" "$v" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" = "$v" ]; then
+            best=$app; bestv=$v
+        fi
+    done
+    echo "$best"
+}
+
+PHX=$(find_phoenix)
+if [ -z "$PHX" ] || ! is_phoenix "$PHX"; then
+    echo "oncord: Discord Phoenix isn't installed. Get it from Discord first (it downloads into" >&2
+    echo "        ~/Library/Application Support/discord/phoenix-<version>), or point ONCORD_PHOENIX at its Discord.app." >&2
+    exit 1
+fi
+VERSION=$(app_version "$PHX")
+
+# ----------------------------------------------------- oncord's copy of Phoenix
+
+COPY=$COPIES/$VERSION/Discord.app
+if [ ! -f "$COPIES/$VERSION/.ready" ]; then
+    echo "oncord: preparing Phoenix $VERSION (once per Discord update)"
+    rm -rf "$COPIES/$VERSION"
+    mkdir -p "$COPIES/$VERSION"
+    cp -Rc "$PHX" "$COPY" 2>/dev/null || cp -R "$PHX" "$COPY"   # -c: APFS clone
+    xattr -cr "$COPY" 2>/dev/null || true
+    # Discord's provisioning profile only fits Discord's own signature
+    rm -f "$COPY/Contents/embedded.provisionprofile"
+    codesign --force --sign - "$COPY"
+    touch "$COPIES/$VERSION/.ready"
+fi
+# drop copies of old Phoenix versions
+for old in "$COPIES"/*; do
+    if [ -d "$old" ] && [ "$old" != "$COPIES/$VERSION" ] && ! pgrep -f "$old/" >/dev/null; then rm -rf "$old"; fi
+done
+
+
+DYLIB=$ONCORD_DIR/macos/oncord_mac.dylib
+if [ ! -f "$DYLIB" ] || [ "$ONCORD_DIR/macos/oncord_mac.c" -nt "$DYLIB" ]; then
+    make -s -C "$ONCORD_DIR/macos" 2>/dev/null || [ -f "$DYLIB" ] || {
+        echo "oncord: macos/oncord_mac.dylib is missing; install Xcode's command line tools (xcode-select --install)" >&2; exit 1; }
+fi
+
+if port_open; then
+    echo "oncord: proxy already running on :$PORT"
+else
+    nohup "$SELF" --proxy-daemon >>"$DATA/proxy.log" 2>&1 </dev/null &
+    disown 2>/dev/null || true
+    for _ in $(seq 50); do port_open && break; sleep 0.2; done
+    port_open || { echo "oncord: proxy didn't start, see $DATA/proxy.log" >&2; exit 1; }
+fi
+
+CA=$DATA/mitmproxy/mitmproxy-ca-cert.pem
+for _ in $(seq 50); do [ -f "$CA" ] && break; sleep 0.1; done
+
+others() {
+    { pgrep -f '/Discord\.app/Contents/MacOS/Discord( |$)' 2>/dev/null || true; } | while read -r pid; do
+        ps -o command= -p "$pid" 2>/dev/null | grep -q "^$COPIES/" || echo "$pid"
+    done
+}
+PIDS=$(others)
+if [ -n "$PIDS" ]; then
+    echo "oncord: closing the normal Discord first"
+    kill $PIDS 2>/dev/null || true
+    for _ in $(seq 50); do [ -z "$(others)" ] && break; sleep 0.2; done
+fi
+
+if phoenix_running; then
+    echo "oncord: Phoenix is already running. Quit it first (Discord -> Quit), then run oncord again." >&2
+    exit 1
+fi
+
+echo "oncord: starting Phoenix $VERSION"
+echo "        plugin log: $DATA/oncord.log   Phoenix output: $DATA/phoenix.log"
+DYLD_INSERT_LIBRARIES=$DYLIB \
+ONCORD_PORT=$PORT \
+ONCORD_CA=$CA \
+    nohup "$COPY/Contents/MacOS/Discord" "$@" >>"$DATA/phoenix.log" 2>&1 </dev/null &
+disown 2>/dev/null || true

@@ -93,6 +93,16 @@ assert json.loads(updater.PENDING.read_text())["version"] == "0.4.0"
 (root / "VERSION").write_text("0.4.0")                            # after it installed
 assert updater.pending_windows_update() is None and not updater.PENDING.exists()
 
+# ---- macOS: the zip, through the same in-place update as Linux
+got = []
+real_apply = updater.apply_linux
+updater.apply_linux = lambda url, version: got.append((url, version))
+updater.install_kind = lambda: "macos"
+fake_release("0.5.0", {"oncord-linux.tar.gz": "linux-url", "oncord-macos.zip": "mac-url"})
+updater.check_once()
+assert got == [("mac-url", "0.5.0")] and updater.status["state"] == "ready", (got, updater.status)
+updater.apply_linux = real_apply
+
 # ---- GitHub unreachable
 def offline():
     raise OSError("no network")

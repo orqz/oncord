@@ -3,6 +3,8 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 cd "$ROOT"
 
+if [[ $(uname -s) == Darwin ]]; then exec bash "$ROOT/macos/install.sh" "$@"; fi
+
 command -v python3 >/dev/null || { echo "oncord: install Python 3.14+ first" >&2; exit 1; }
 command -v cc >/dev/null || { echo "oncord: install a C compiler (gcc or clang) first" >&2; exit 1; }
 command -v make >/dev/null || { echo "oncord: install make first" >&2; exit 1; }

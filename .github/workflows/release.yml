@@ -19,7 +19,7 @@ jobs:
           make -C preload
           make -C windows CC=x86_64-w64-mingw32-gcc
       - name: Check the tag matches VERSION
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-')
         run: |
           test "${GITHUB_REF_NAME#v}" = "$(cat VERSION)" || { echo "tag $GITHUB_REF_NAME but VERSION says $(cat VERSION)"; exit 1; }
       - name: Package the Linux release
@@ -89,14 +89,43 @@ jobs:
             oncord-setup.exe
             oncord-windows.zip
 
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Build the hook library (universal)
+        run: |
+          make -C macos
+          lipo -info macos/oncord_mac.dylib
+      - name: Install the way a user would
+        run: bash install.sh
+      - name: Smoke test (hooks, proxy certificate, keychain)
+        run: bash tests/macos/smoke.sh
+      - name: Package the macOS release
+        run: |
+          staging=dist/oncord
+          mkdir -p "$staging"
+          cp -R core plugins assets macos oncord install.sh requirements.txt README.md LICENSE VERSION "$staging"/
+          find "$staging" -name __pycache__ -prune -exec rm -rf {} +
+          ditto -c -k --keepParent "$staging" oncord-macos.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: oncord-macos.zip
+
   release:
-    needs: [linux, windows]
+    needs: [linux, windows, macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with: { name: linux, path: out }
       - uses: actions/download-artifact@v4
         with: { name: windows, path: out }
+      - uses: actions/download-artifact@v4
+        with: { name: macos, path: out }
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
@@ -104,5 +133,8 @@ jobs:
             out/oncord-linux.tar.gz
             out/oncord-setup.exe
             out/oncord-windows.zip
+            out/oncord-macos.zip
           generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ !contains(github.ref_name, '-') }}
           fail_on_unmatched_files: true

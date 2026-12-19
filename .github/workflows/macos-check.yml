@@ -1,0 +1,25 @@
+name: macos-check
+on:
+  workflow_dispatch:
+  push:
+    paths: ["macos/**", "tests/macos/**", ".github/workflows/macos-check.yml"]
+
+jobs:
+  phoenix:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: make -C macos
+      - run: bash install.sh
+      - run: bash tests/macos/smoke.sh phoenix
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phoenix-logs
+          path: |
+            ~/.local/share/oncord/*.log
+            phoenix-ci.png
+          if-no-files-found: ignore

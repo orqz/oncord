@@ -44,7 +44,7 @@
       <pre><code>curl -fsSL https://oncord.dev/install.sh | bash</code></pre>
       <button class="copy" id="copy" type="button">Copy</button>
     </div>
-    <p class="meta"><span id="version">v0.1.1</span> · <a href="#install" id="other">Other platforms</a> · GPL-3.0</p>
+    <p class="meta"><span id="version">v0.1.0</span> · <a href="#install" id="other">Other platforms</a> · GPL-3.0</p>
   </section>
 
   <section class="dm">
@@ -84,12 +84,11 @@
         <p>Download and run <a href="https://github.com/orqz/oncord/releases/latest/download/oncord-setup.exe"><b>oncord-setup.exe</b></a>, then start Discord from the oncord shortcut.</p>
       </div>
       <div>
-        <h3>Linux</h3>
+        <h3>Linux and macOS</h3>
         <p>Run this, then open <b>oncord</b> from your app launcher:</p>
 <pre><code>curl -fsSL https://oncord.dev/install.sh | bash</code></pre>
       </div>
     </div>
-    <p class="note">macOS: being worked on. Join the <a href="https://discord.gg/hejyA25MtU">Discord</a> to hear when it's out.</p>
     <p class="note">oncord never edits Discord's files. Starting Discord the normal way gives you plain Discord.</p>
   </section>
 
@@ -109,14 +108,10 @@
            : /mac/i.test(plat) || /Mac OS X/.test(ua) ? "mac"
            : /linux|x11/i.test(plat) || /Linux/.test(ua) && !/Android/.test(ua) ? "linux" : "other";
   const btn = document.getElementById("download"), cmd = document.getElementById("linux-cmd");
-  if (os === "linux") {
-    btn.textContent = "Install on Linux";
+  if (os === "linux" || os === "mac") {
+    btn.textContent = os === "mac" ? "Install on macOS" : "Install on Linux";
     btn.href = "#linux-cmd";
     btn.addEventListener("click", e => { e.preventDefault(); cmd.hidden = false; btn.hidden = true; });
-  } else if (os === "mac") {
-    btn.textContent = "macOS: coming soon";
-    btn.href = "https://discord.gg/hejyA25MtU";
-    btn.classList.add("soon");
   } else if (os === "other") {
     btn.textContent = "Download";
     btn.href = "#install";

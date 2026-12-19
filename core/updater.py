@@ -63,7 +63,12 @@ def install_kind():
         return "git"
     if os.name == "nt":
         return "windows" if FROZEN else "git"
+    if sys.platform == "darwin":
+        return "macos"
     return "linux"
+
+
+ASSETS = {"linux": "oncord-linux.tar.gz", "macos": "oncord-macos.zip", "windows": "oncord-setup.exe"}
 
 
 def _log(msg, *args):
@@ -100,14 +105,19 @@ def _set(**kw):
         pass
 
 
-# ---------------------------------------------------------------- Linux
+# ---------------------------------------------------------- Linux and macOS
 
 def apply_linux(url, version):
     with tempfile.TemporaryDirectory(prefix="oncord-update-") as tmp:
         tmp = Path(tmp)
-        _download(url, tmp / "oncord.tar.gz")
-        with tarfile.open(tmp / "oncord.tar.gz") as t:
-            t.extractall(tmp, filter="data")
+        if url.endswith(".zip"):
+            _download(url, tmp / "oncord.zip")
+            subprocess.run(["ditto", "-x", "-k", str(tmp / "oncord.zip"), str(tmp)],
+                           check=True, timeout=120)
+        else:
+            _download(url, tmp / "oncord.tar.gz")
+            with tarfile.open(tmp / "oncord.tar.gz") as t:
+                t.extractall(tmp, filter="data")
         new = tmp / "oncord"
         if not (new / "VERSION").exists() or not (new / "oncord").exists():
             raise RuntimeError("the download doesn't look like an oncord release")
@@ -167,7 +177,7 @@ def check_once():
         return
     if status.get("state") == "ready" and status.get("latest") == latest:
         return
-    asset = "oncord-setup.exe" if kind == "windows" else "oncord-linux.tar.gz"
+    asset = ASSETS[kind]
     if asset not in assets:
         _set(state="available", latest=latest)
         return
