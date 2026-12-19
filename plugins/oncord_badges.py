@@ -17,7 +17,8 @@ ENABLED_BY_DEFAULT = True
 
 SITE = "https://oncord.dev"
 LIST_URL = SITE + "/badges.json"
-ICON_URL = SITE + "/badges/{}.png"
+ICON_URL = SITE + "/badges/{}"
+KINDS = (".png", ".webp")
 PREFIX = "oncord_"              # Discord's icon names are hashes; ours can't clash with them
 REFRESH = 4 * 3600
 DATA = Path.home() / ".local/share/oncord"
@@ -134,29 +135,41 @@ def on_response(req, data):
     return bool(added)
 
 
+def image_type(data):
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
 def icon_bytes(name):
     if name in images:
         return images[name]
-    path = ICONS / (name + ".png")
-    try:
-        images[name] = path.read_bytes()
-        return images[name]
-    except Exception:
-        pass
-    try:
-        data = fetch(ICON_URL.format(name))
-    except Exception as e:
-        log_line("OncordBadges: could not download icon {} ({})".format(name, e))
-        return None
-    if not data.startswith(b"\x89PNG"):
-        return None
-    images[name] = data
-    try:
-        ICONS.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-    except Exception:
-        pass
-    return data
+    for kind in KINDS:
+        try:
+            data = (ICONS / (name + kind)).read_bytes()
+        except Exception:
+            continue
+        if image_type(data):
+            images[name] = data
+            return data
+    for kind in KINDS:
+        try:
+            data = fetch(ICON_URL.format(name) + kind)
+        except Exception:
+            continue
+        if not image_type(data):
+            continue
+        images[name] = data
+        try:
+            ICONS.mkdir(parents=True, exist_ok=True)
+            (ICONS / (name + kind)).write_bytes(data)
+        except Exception:
+            pass
+        return data
+    log_line("OncordBadges: could not download icon {}".format(name))
+    return None
 
 
 def on_cdn(req):
@@ -166,5 +179,5 @@ def on_cdn(req):
     data = icon_bytes(m.group(1))
     if data is None:
         return None
-    return http.Response.make(200, data, {"content-type": "image/png",
+    return http.Response.make(200, data, {"content-type": image_type(data),
                                           "cache-control": "public, max-age=86400"})

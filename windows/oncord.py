@@ -1,4 +1,5 @@
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -13,16 +14,65 @@ CONFDIR = DATA / "mitmproxy"
 LOCAL = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Discord"
 
 
+def fail(msg):
+    try:
+        DATA.mkdir(parents=True, exist_ok=True)
+        with open(DATA / "launcher.log", "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+    except OSError:
+        pass
+    print(msg, file=sys.stderr)
+    if sys.platform == "win32" and not os.environ.get("ONCORD_NO_DIALOG"):
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, msg, "oncord", 0x10)   # MB_ICONERROR
+    sys.exit(1)
+
+
+def version_key(path):
+    return [int(n) for n in re.findall(r"\d+", path.name)]
+
+
+def installed_phoenix():
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Uninstall\DiscordPhoenix") as k:
+            return Path(winreg.QueryValueEx(k, "InstallLocation")[0])
+    except (ImportError, OSError):
+        return None
+
+
 def newest_phoenix():
     override = os.environ.get("ONCORD_PHOENIX")
     if override:
         return Path(override)
-    builds = sorted(LOCAL.glob("phoenix-*"), key=lambda p: p.name)
-    for b in reversed(builds):
-        exe = b / "Discord.exe"
-        if exe.exists():
-            return exe
+    # Phoenix that the normal Discord downloaded (as on Linux, beside its app-*)
+    for b in sorted(LOCAL.glob("phoenix-*"), key=version_key, reverse=True):
+        if (b / "Discord.exe").exists():
+            return b / "Discord.exe"
+    loc = installed_phoenix()
+    if loc and loc.is_dir():
+        if (loc / "Discord.exe").exists():
+            return loc / "Discord.exe"
+        for b in sorted((d for d in loc.iterdir() if d.is_dir()), key=version_key, reverse=True):
+            if (b / "Discord.exe").exists():
+                return b / "Discord.exe"
     return None
+
+
+def tasklist(*args):
+    """Process IDs tasklist reports for these filters (empty if it can't run)."""
+    try:
+        out = subprocess.run(["tasklist", "/fo", "csv", "/nh", *args], capture_output=True, text=True,
+                             creationflags=subprocess.CREATE_NO_WINDOW, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    return {line.split('","')[1] for line in out.splitlines() if line.count('","') >= 1}
+
+
+def discord_without_oncord():
+    running = tasklist("/fi", "imagename eq Discord.exe")
+    return bool(running - tasklist("/m", "oncord.dll", "/fi", "imagename eq Discord.exe"))
 
 
 def port_open():
@@ -55,7 +105,7 @@ def start_proxy():
         if port_open():
             return
         time.sleep(0.1)
-    sys.exit("oncord: the proxy didn't start; see " + str(DATA / "proxy.log"))
+    fail("oncord: the proxy didn't start. See " + str(DATA / "proxy.log"))
 
 
 def ca_bundle():
@@ -108,11 +158,17 @@ def main():
         if update.exists():
             subprocess.Popen([str(update), "--processStart", "Discord.exe"])
             return
-        sys.exit("oncord: no Discord Phoenix found under %LOCALAPPDATA%\\Discord")
+        fail("oncord: Discord Phoenix isn't installed (looked in %LOCALAPPDATA%\\Discord\\phoenix-*).")
+    if discord_without_oncord():
+        fail("oncord: Discord is already running without oncord. Quit it first "
+             "(right-click its tray icon, Quit Discord), then open oncord again.")
     start_proxy()
     env = dict(os.environ, ONCORD_PORT=str(PORT), ONCORD_CA=str(ca_bundle()))
     inject = ROOT / "oncord-inject.exe"
     dll = ROOT / "oncord.dll"
+    for f in (inject, dll):
+        if not f.exists():
+            fail(f"oncord: {f} is missing. Reinstall oncord (your antivirus may have removed it).")
     subprocess.Popen([str(inject), str(dll), str(phoenix)] + sys.argv[1:], env=env)
     try:
         launcher_module().refresh()
@@ -121,4 +177,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception as e:   # anything unexpected: say so instead of closing silently
+        fail(f"oncord couldn't start: {type(e).__name__}: {e}")

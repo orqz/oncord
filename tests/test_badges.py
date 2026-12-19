@@ -13,6 +13,7 @@ ob.images.clear()
 assert ob.ENABLED_BY_DEFAULT
 
 PNG = b"\x89PNG\r\n\x1a\nfake"
+WEBP = b"RIFF\x10\x00\x00\x00WEBPVP8Xfake"
 LIST = {
     "11": [{"id": "oncord-dev", "description": "oncord developer", "icon": "dev"}],
     ME: [{"id": "oncord-contributor", "description": "oncord contributor", "icon": "contributor"}],
@@ -29,8 +30,12 @@ def fake_fetch(url, timeout=8):
         raise OSError("offline")
     if url == ob.LIST_URL:
         return json.dumps(LIST).encode()
-    if url == ob.ICON_URL.format("dev"):
+    if url == "https://oncord.dev/badges/dev.png":
         return PNG
+    if url == "https://oncord.dev/badges/contributor.webp":    # only a WebP on the site
+        return WEBP
+    if url == "https://oncord.dev/badges/junk.png":
+        return b"<html>not found</html>"
     raise OSError("404")
 
 
@@ -88,12 +93,18 @@ assert r is not None and r.status_code == 200 and r.content == PNG
 assert r.headers["content-type"] == "image/png"
 assert fetched == ["https://oncord.dev/badges/dev.png"], fetched
 assert (ob.ICONS / "dev.png").read_bytes() == PNG
+fetched.clear()
+r = cdn("/badge-icons/oncord_contributor.webp")
+assert r.content == WEBP and r.headers["content-type"] == "image/webp"
+assert fetched == ["https://oncord.dev/badges/contributor.png", "https://oncord.dev/badges/contributor.webp"], fetched
 ob.images.clear()
 online = False
-assert cdn("/badge-icons/oncord_dev.webp").content == PNG     # from disk, offline
+assert cdn("/badge-icons/oncord_dev.png").content == PNG       # from disk, offline
+assert cdn("/badge-icons/oncord_contributor.png").content == WEBP
 online = True
 assert cdn("/badge-icons/8a88d63823d8a71cd5e390baa45efa02.png") is None
 assert cdn("/badge-icons/oncord_missing.png") is None          # 404 on the site: Discord's answer
+assert cdn("/badge-icons/oncord_junk.png") is None             # not an image: Discord's answer
 assert cdn("/badge-icons/oncord_..%2fx.png") is None
 
 print("badges ok")

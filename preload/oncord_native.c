@@ -58,6 +58,8 @@ enum {
     MSG_RC,          // Rc::new(SystemMsg): the switch row's click message
     PHX_MSG,         // PhoenixPage's message handler: (&page, &Rc<dyn Any>, cx, window)
     PHX_MSG2,        // the same, by value
+    SVG_RENDER,
+    STR_OF,          // SharedString -> &str (ptr, len)
     NALL
 };
 
@@ -126,6 +128,8 @@ static const struct build BUILDS[] = {
         [MSG_RC]         = {0x10aff2cc, 0x40,  0xfad2a5ac73e5454f},
         [PHX_MSG]        = {0x10a70278, 0x40,  0x550b123f0c4f8f06},
         [PHX_MSG2]       = {0x10ab7ff5, 0x40,  0xf65ad880d24afa6a},
+        [SVG_RENDER]     = {0x165ef510, 0x40,  0x828cf6288fe244e4},
+        [STR_OF]         = {0x16763ee0, 0x40,  0x0d18841d0bb31dab},
         [DIV_NEW]        = {0x1671b3a0, 0x170, 0x691d678e61e5d84a},
         [DIV_INTO_ANY]   = {0x164f8c70, 0x1d0, 0x64b80954ed59d38c},
         [NAME_RENDER]    = {0x1498cdec, 0x40,  0x446d04cb65ad96f5},  // its start only
@@ -158,7 +162,8 @@ typedef void *(*alloc_fn)(size_t size, size_t align);
 static uintptr_t base;                 // where Phoenix is loaded
 static section_fn orig_section;
 static int log_on, our_page = PAGE_PHOENIX;
-static int oncord_tab;
+enum { TAB_ONCORD, TAB_PLUGINS, TAB_UPDATER };   // oncord's tabs, as its sidebar rows
+static int oncord_tab = TAB_PLUGINS;   // which tab its page shows
 static int last_page = -1;       // the settings page on screen
 #define at(f) ((void *)(base + FN[f].addr))
 #define LOG(...) do { if (log_on) fprintf(stderr, "[oncord] native: " __VA_ARGS__); } while (0)
@@ -239,6 +244,10 @@ static const struct { void *drop; size_t size, align; void *call_once, *call_mut
 };
 
 
+static int option_tab(const struct plugin *o) {
+    return !strcmp(o->name, "auto_update") ? TAB_UPDATER : TAB_ONCORD;
+}
+
 static void text(void *out, const char *s) {
     struct { const char *p; size_t n; size_t one, zero; } fallback = {s, strlen(s), 1, 0};
     ((translate_fn)at(TRANSLATE))(out, "ONCORD", 6, 0x6f6e636f72640001ull, &fallback);
@@ -279,29 +288,30 @@ static void build_page(void *out) {
     buf page;
     static char line[256];
     ((div_new_fn)at(DIV_NEW))(page, (void *)(base + B->div_location));
-    if (oncord_tab == 1) {
-        add_text(&page, "oncord's own settings. They apply right away.");
-        if (!noptions) add_text(&page, "No settings found. Is the oncord proxy running?");
-        for (size_t i = 0; i < noptions; i++) add_switch(&page, &options[i], OPTION + i);
-    } else if (oncord_tab == 2) {
-        size_t on = 0;
-        for (size_t i = 0; i < nplugins; i++) on += plugins[i].on;
+    size_t on = 0;
+    for (size_t i = 0; i < nplugins; i++) on += plugins[i].on;
+    if (oncord_tab == TAB_PLUGINS) {
+        snprintf(line, sizeof line, "%zu plugins, %zu on. Each switch turns a plugin on or off right away.", nplugins, on);
+        add_text(&page, line);
+        if (!nplugins) add_text(&page, "No plugins found. Is the oncord proxy running?");
+        for (size_t i = 0; i < nplugins; i++) add_switch(&page, &plugins[i], i);
+        ((into_any_fn)at(DIV_INTO_ANY))(out, page);
+        return;
+    }
+    if (oncord_tab == TAB_UPDATER) {
         for (size_t i = 0; i < nabout; i++) add_text(&page, about[i]);
-        add_text(&page, "oncord: a client mod for Discord Phoenix, the native Discord app.");
-        snprintf(line, sizeof line, "%zu plugins, %zu on.", nplugins, on);
+        if (!nabout) add_text(&page, "No version information. Is the oncord proxy running?");
+    } else {
+        snprintf(line, sizeof line, "%s. A client mod for Discord Phoenix, the native Discord app. %zu plugins, %zu on.",
+                 nabout ? about[0] : "oncord", nplugins, on);
         add_text(&page, line);
         add_text(&page, "Plugins run in oncord's proxy, between Phoenix and Discord. This menu is drawn "
                         "inside Phoenix with Discord's own parts.");
         add_text(&page, "Settings are in ~/.config/oncord/settings.json. Logs: ~/.local/share/oncord/.");
         add_text(&page, "Source: github.com/orqz/oncord");
-    } else {
-        size_t on = 0;
-        for (size_t i = 0; i < nplugins; i++) on += plugins[i].on;
-        snprintf(line, sizeof line, "%zu plugins, %zu on. Each switch turns a plugin on or off right away.", nplugins, on);
-        add_text(&page, line);
-        if (!nplugins) add_text(&page, "No plugins found. Is the oncord proxy running?");
-        for (size_t i = 0; i < nplugins; i++) add_switch(&page, &plugins[i], i);
     }
+    for (size_t i = 0; i < noptions; i++)
+        if (option_tab(&options[i]) == oncord_tab) add_switch(&page, &options[i], OPTION + i);
     ((into_any_fn)at(DIV_INTO_ANY))(out, page);
 }
 
@@ -411,6 +421,16 @@ static const char *const DEVICE_NAME[NDEVICES] = {"desktop", "mobile", "web", "e
 static const char *const DEVICE_ICON[NDEVICES] = {"Screen", "MobilePhone", "GlobeEarth", "GameController"};
 static int device_icon[NDEVICES] = {0x220, 0x19d, 0x141, 0x13e};
 static int icons_checked;
+
+static uint16_t icon_named(const char *want, uint16_t fallback) {
+    const uint64_t *list = *(const uint64_t **)(base + B->icon_list);
+    if (!list || !list[0]) return fallback;
+    for (uint64_t i = 0; i < list[1] && i < 0xffff; i++) {
+        const uint8_t *e = (const uint8_t *)list[0] + i * 0x50;
+        if (*(const size_t *)(e + 8) == strlen(want) && !memcmp(*(const char **)e, want, strlen(want))) return (uint16_t)i;
+    }
+    return fallback;
+}
 
 static int find_icons(void) {
     if (icons_checked) return icons_checked > 0;
@@ -563,10 +583,10 @@ enum { ROW = 0, HEADING = 2, UNTITLED = 3, SEPARATOR = 7 };
 struct entries { size_t cap; uint8_t *ptr; size_t len; };
 struct dyn_vtable { void *drop; size_t size, align; void *call_once, *call_mut, *call; };
 
-static const struct { const char *id, *label; uint16_t icon; } TABS[] = {
-    {"oncord-plugins",  "Plugins",  0x7},
-    {"oncord-settings", "Settings", 0x177},
-    {"oncord-about",    "About",    0x17e},
+static struct { const char *id, *label, *icon; uint16_t number; } TABS[] = {
+    {"oncord-general", "oncord",  "Settings",    0x22a},
+    {"oncord-plugins", "Plugins", "PuzzlePiece", 0x201},   // or PLUG_ICON, see install_plug_icon
+    {"oncord-updater", "Updater", "Download",    0xa6},
 };
 #define NTABS (sizeof TABS / sizeof *TABS)
 
@@ -612,24 +632,26 @@ static void add_entries(struct entries *v) {
     if (!page_click_call) return;
 
     size_t at = v->len;
-    for (size_t i = v->len; i-- > 0;)
-        if (*(uint32_t *)(v->ptr + i * ENTRY_SIZE) == UNTITLED) { at = i; break; }
-    if (at > 0 && *(uint32_t *)(v->ptr + (at - 1) * ENTRY_SIZE) == SEPARATOR) at--;
+    for (size_t i = 0; i < v->len; i++)
+        if (*(uint32_t *)(v->ptr + i * ENTRY_SIZE) == HEADING) { at = i; break; }
 
     uint8_t add[2 + NTABS][ENTRY_SIZE] __attribute__((aligned(16)));
     memset(add, 0, sizeof add);
-    *(uint32_t *)add[0] = SEPARATOR;
-    static const char title[] = "oncord";
-    *(uint32_t *)add[1] = HEADING;
-    add[1][0x08] = sizeof title - 1;
-    memcpy(add[1] + 0x09, title, sizeof title - 1);
+    static const char title[] = "oncord Settings";
+    *(uint32_t *)add[0] = HEADING;
+    add[0][0x08] = sizeof title - 1;
+    memcpy(add[0] + 0x09, title, sizeof title - 1);
+    *(uint32_t *)add[1 + NTABS] = SEPARATOR;   // then the line above Billing
+    static int named;
+    if (!named && *(void **)(base + B->icon_list) && (named = 1))
+        for (size_t t = 0; t < NTABS; t++) TABS[t].number = icon_named(TABS[t].icon, TABS[t].number);
     for (size_t t = 0; t < NTABS; t++) {
         buf label;
         uint64_t closure[4] = {t, 0, 0, 0};
         text(label, TABS[t].label);
-        orig_row(add[2 + t], TABS[t].id, strlen(TABS[t].id), label, TABS[t].icon,
+        orig_row(add[1 + t], TABS[t].id, strlen(TABS[t].id), label, TABS[t].number,
                  last_page == our_page && oncord_tab == (int)t, 0, closure);
-        struct dyn_vtable **vt = (struct dyn_vtable **)(add[2 + t] + ENTRY_CLICK + 8);
+        struct dyn_vtable **vt = (struct dyn_vtable **)(add[1 + t] + ENTRY_CLICK + 8);
         if (!menu_vtable.call) {   // Log Out's layout, so Discord frees the box right
             menu_vtable = (struct dyn_vtable){NULL, (*vt)->size, (*vt)->align,
                                               (void *)on_menu_click, (void *)on_menu_click, (void *)on_menu_click};
@@ -744,36 +766,43 @@ static void *view_page(void *cx) {
     static char line[512];   // text is kept by pointer and painted later: not on our stack
 
     void *head = gap(col(flex(((node0_fn)at(NODE_NEW))())), rem(2));
-    static const char *TITLES[] = {"Plugins", "Settings", "About"};
-    const char *title = oncord_tab == 2 && nabout ? about[0] : TITLES[oncord_tab];
-    head = add(head, view_text((node_text_fn)at(TITLE_TEXT), title, style));
-    if (oncord_tab == 2)
-        for (size_t i = 1; i < nabout; i++) head = add(head, view_text((node_text_fn)at(DESC_TEXT), about[i], style));
-    struct plugin *list = oncord_tab == 1 ? options : plugins;
-    size_t n = oncord_tab == 1 ? noptions : nplugins, on = 0, first = oncord_tab == 1 ? OPTION : 0;
+    static const char *TITLES[] = {"oncord", "Plugins", "Updater"};
+    head = add(head, view_text((node_text_fn)at(TITLE_TEXT), TITLES[oncord_tab], style));
+    size_t on = 0;
     for (size_t i = 0; i < nplugins; i++) on += plugins[i].on;
-    if (oncord_tab == 0)
+    if (oncord_tab == TAB_PLUGINS) {
         snprintf(line, sizeof line, "%zu plugins, %zu on. Each switch turns a plugin on or off right away.", nplugins, on);
-    else if (oncord_tab == 1)
-        snprintf(line, sizeof line, "oncord's own settings. They apply right away.");
-    else
-        snprintf(line, sizeof line, "oncord: a client mod for Discord Phoenix, the native Discord app. %zu plugins, %zu on. "
-                 "Plugins run in oncord's proxy, between Phoenix and Discord; this menu is drawn inside Phoenix with "
-                 "Discord's own parts. Settings: ~/.config/oncord/settings.json. Logs: ~/.local/share/oncord/. "
-                 "Source: github.com/orqz/oncord", nplugins, on);
-    head = add(head, view_text((node_text_fn)at(DESC_TEXT), line, style));
-    if (oncord_tab != 2 && !n)
-        head = add(head, view_text((node_text_fn)at(DESC_TEXT), "Nothing here. Is the oncord proxy running?", style));
+        head = add(head, view_text((node_text_fn)at(DESC_TEXT), line, style));
+        if (!nplugins)
+            head = add(head, view_text((node_text_fn)at(DESC_TEXT), "No plugins found. Is the oncord proxy running?", style));
+    } else if (oncord_tab == TAB_UPDATER) {
+        for (size_t i = 0; i < nabout; i++) head = add(head, view_text((node_text_fn)at(DESC_TEXT), about[i], style));
+        if (!nabout)
+            head = add(head, view_text((node_text_fn)at(DESC_TEXT), "No version information. Is the oncord proxy running?", style));
+    } else {
+        snprintf(line, sizeof line, "%s. A client mod for Discord Phoenix, the native Discord app. %zu plugins, %zu on.",
+                 nabout ? about[0] : "oncord", nplugins, on);
+        head = add(head, view_text((node_text_fn)at(DESC_TEXT), line, style));
+        head = add(head, view_text((node_text_fn)at(DESC_TEXT),
+            "Plugins run in oncord's proxy, between Phoenix and Discord; this menu is drawn inside Phoenix with "
+            "Discord's own parts. Settings: ~/.config/oncord/settings.json. Logs: ~/.local/share/oncord/. "
+            "Source: github.com/orqz/oncord", style));
+    }
 
     void *page = gap(col(flex(((node0_fn)at(NODE_NEW))())), rem(8));
     page = add(page, head);
-    if (oncord_tab != 2 && n) {
-        void **rows = malloc(n * sizeof *rows);
-        for (size_t i = 0; i < n; i++) rows[i] = view_switch(&list[i], first + i, style);
+    size_t cap = oncord_tab == TAB_PLUGINS ? nplugins : noptions, n = 0;
+    void **rows = cap ? malloc(cap * sizeof *rows) : NULL;
+    if (oncord_tab == TAB_PLUGINS)
+        for (size_t i = 0; i < nplugins; i++) rows[n++] = view_switch(&plugins[i], i, style);
+    else
+        for (size_t i = 0; i < noptions; i++)
+            if (option_tab(&options[i]) == oncord_tab) rows[n++] = view_switch(&options[i], OPTION + i, style);
+    if (n) {
         void *group = view_group(rows, n);
-        free(rows);
         if (group) page = add(page, group);
     }
+    free(rows);
     return page;
 }
 
@@ -925,6 +954,32 @@ static const uint8_t MSG_RC_START[16] = {       // push r14, rbx; sub rsp, 0x48;
     0x41, 0x56, 0x53, 0x48, 0x83, 0xec, 0x48, 0xb8, 0x01, 0x00, 0x00, 0x00, 0x48, 0x89, 0x04, 0x24,
 };
 
+#define PLUG_ICON "ExperimentalPineappleHouse"
+static const char PLUG_SVG[] =
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\">"
+    "<path fill=\"#000\" d=\"M8 2a1 1 0 0 1 1 1v4h6V3a1 1 0 1 1 2 0v4h1.5A1.5 1.5 0 0 1 20 8.5V11a7 7 0 0 1-6 6.93"
+    "V20a2 2 0 0 1-2 2h-1a1 1 0 1 1 0-2h1v-2.07A7 7 0 0 1 4 11V8.5A1.5 1.5 0 0 1 5.5 7H7V3a1 1 0 0 1 1-1z\"/></svg>";
+struct str { const char *p; size_t n; };
+typedef struct str (*str_of_fn)(const void *shared);
+typedef void *(*svg_render_fn)(void *out, void **args);
+static svg_render_fn orig_svg_render;
+
+static void *svg_render_hook(void *out, void **args) {
+    static const char want[] = "icons/" PLUG_ICON ".svg";
+    struct str path = ((str_of_fn)at(STR_OF))(args[1]);
+    if (path.n != sizeof want - 1 || memcmp(path.p, want, path.n)) return orig_svg_render(out, args);
+    static const struct str bytes = {PLUG_SVG, sizeof PLUG_SVG - 1};
+    void *saved = args[2];
+    args[2] = (void *)&bytes;   // Some(&[u8]): render these, load nothing
+    void *r = orig_svg_render(out, args);
+    args[2] = saved;
+    return r;
+}
+
+static const uint8_t SVG_RENDER_START[16] = {   // push r15, r14, r13, r12, rbx; sub rsp, 0x50; mov rbx, rdi
+    0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x50, 0x48, 0x89, 0xfb,
+};
+
 static int install_view_page(void) {
     static const int need[] = {TRANSLATE, RUST_ALLOC, PAGE_SELECTED, THEME};
     for (size_t i = 0; i < sizeof need / sizeof *need; i++)
@@ -937,6 +992,8 @@ static int install_view_page(void) {
     if (!orig_msg_rc || !orig_phx_msg || !orig_phx_msg2) return -1;
     orig_phx_render = hook(at(PHX_RENDER), PHX_RENDER_START, sizeof PHX_RENDER_START, (void *)phx_render_hook);
     if (!orig_phx_render) return -1;
+    orig_svg_render = hook(at(SVG_RENDER), SVG_RENDER_START, sizeof SVG_RENDER_START, (void *)svg_render_hook);
+    if (orig_svg_render) TABS[TAB_PLUGINS].icon = PLUG_ICON;
     return replace(at(PAGE_SELECTED), FN[PAGE_SELECTED].len, (void *)page_selected);
 }
 

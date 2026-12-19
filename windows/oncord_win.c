@@ -21,13 +21,21 @@ static unsigned short proxy_port = 47443;
 static PCCERT_CONTEXT ca;      // oncord's CA, or NULL
 static int debug;
 
+static char log_path[MAX_PATH];   // ONCORD_LOG: Phoenix is a GUI app, its stderr goes nowhere
+
 static void say(const char *fmt, const char *a, int n) {
     if (!debug) return;
     char line[512];
     wsprintfA(line, fmt, a ? a : "", n);
     OutputDebugStringA(line);
-    HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
     DWORD w;
+    if (log_path[0]) {
+        HANDLE f = CreateFileA(log_path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                               OPEN_ALWAYS, 0, NULL);
+        if (f != INVALID_HANDLE_VALUE) { WriteFile(f, line, lstrlenA(line), &w, NULL); CloseHandle(f); }
+        return;
+    }
+    HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
     if (err && err != INVALID_HANDLE_VALUE) WriteFile(err, line, lstrlenA(line), &w, NULL);
 }
 
@@ -99,6 +107,7 @@ static BOOL WINAPI my_chain(HCERTCHAINENGINE engine, PCCERT_CONTEXT cert, LPFILE
                             PCERT_CHAIN_PARA para, DWORD flags, LPVOID reserved, PCCERT_CHAIN_CONTEXT *out) {
     BOOL ok = real_chain(engine, cert, time, extra, para, flags, reserved, out);
     if (ok && out && chain_is_ours(*out)) {
+        say("[oncord] trusting the proxy's certificate\n", NULL, 0);
         CERT_CHAIN_CONTEXT *c = (CERT_CHAIN_CONTEXT *)*out;
         c->TrustStatus.dwErrorStatus &= ~OURS_OK;
         for (DWORD i = 0; i < c->cChain; i++) {
@@ -169,6 +178,7 @@ static void *patch(HMODULE mod, const char *dll, const char *name, void *mine) {
 static void install(void) {
     char v[32];
     debug = GetEnvironmentVariableA("ONCORD_DEBUG", v, sizeof v) > 0;
+    if (!GetEnvironmentVariableA("ONCORD_LOG", log_path, sizeof log_path)) log_path[0] = 0;
     if (GetEnvironmentVariableA("ONCORD_PORT", v, sizeof v)) {
         int p = 0;
         for (char *c = v; *c >= '0' && *c <= '9'; c++) p = p * 10 + (*c - '0');
