@@ -18,7 +18,7 @@ pyinstaller --noconfirm --onefile --name oncord-proxy --console `
     windows\proxy_main.py
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-pyinstaller --noconfirm --onefile --name oncord --console --icon windows\app.ico `
+pyinstaller --noconfirm --onefile --name oncord --windowed --icon windows\app.ico `
     --paths core @launcherHidden @data `
     windows\oncord.py
 if ($LASTEXITCODE) { exit $LASTEXITCODE }

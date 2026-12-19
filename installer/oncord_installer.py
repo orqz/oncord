@@ -17,13 +17,22 @@ HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
+def use_system_certificates():
+    try:
+        import truststore
+        truststore.inject_into_ssl()
+    except Exception:
+        pass
+
+
 def version_key(path):
     return [int(n) for n in re.findall(r"\d+", Path(path).name)] or [0]
 
 
 class Backend:
-    def __init__(self, log=print):
+    def __init__(self, log=print, step=None):
         self.log = log
+        self.step = step or (lambda text, pct=None: None)   # the window's progress line
         home = Path.home()
         if WINDOWS:
             local = Path(os.environ.get("LOCALAPPDATA", home))
@@ -99,6 +108,19 @@ class Backend:
                 "version": self.version(root) if root else None,
                 "injected": self.injected(), "source": self.from_source(root)}
 
+    def open_discord(self):
+        root = self.root()
+        if WINDOWS and root:
+            cmd = [root / "oncord.exe"]
+        elif MAC:
+            app = Path.home() / "Applications/oncord.app"
+            cmd = ["open", app if app.exists() else "-a", *([] if app.exists() else ["Discord"])]
+        else:
+            wrapper = self.bin / "discord"
+            cmd = [wrapper] if wrapper.exists() else ([root / "oncord", "--discord"] if root else ["discord"])
+        subprocess.Popen([str(c) for c in cmd], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, creationflags=NO_WINDOW, start_new_session=not WINDOWS)
+
     # ------------------------------------------------------------ helpers
 
     def run(self, cmd, **kw):
@@ -121,6 +143,7 @@ class Backend:
             return dest
         url = f"https://github.com/{REPO}/releases/latest/download/{name}"
         self.log(f"downloading {name}")
+        self.step("Downloading oncord", 0)
         req = urllib.request.Request(url, headers={"User-Agent": "oncord-installer"})
         with urllib.request.urlopen(req, timeout=60) as r, open(dest, "wb") as f:
             total = int(r.headers.get("Content-Length") or 0)
@@ -131,6 +154,8 @@ class Backend:
                 if total and done * 10 // total != shown:
                     shown = done * 10 // total
                     self.log(f"  {done * 100 // total}%")
+                if total:
+                    self.step(f"Downloading oncord  ·  {done >> 20} / {total >> 20} MB", done * 100 // total)
         return dest
 
     def launcher(self, root, cmd):
@@ -154,6 +179,7 @@ class Backend:
                      "Only setting up the Discord launcher.")
         else:
             root = self._install_posix()
+        self.step("Connecting Discord to oncord")
         self.launcher(root, "inject")
         self.log("done: starting Discord now opens it with oncord.")
 
@@ -163,10 +189,12 @@ class Backend:
         with tempfile.TemporaryDirectory() as tmp:
             setup = self.fetch("oncord-setup.exe", tmp)
             self.log("installing (oncord-setup.exe)")
+            self.step("Installing")
             self.run([setup, "/S"])
         root = self.root()
         if not root:
             raise RuntimeError("the setup finished but oncord.exe isn't there")
+        self.step("Connecting Discord's shortcuts to oncord")
         self.launcher(root, "inject")
         self.log("done: Discord's shortcuts now open it with oncord.")
 
@@ -175,6 +203,7 @@ class Backend:
         with tempfile.TemporaryDirectory() as tmp:
             archive = self.fetch(name, tmp)
             self.log("unpacking")
+            self.step("Unpacking")
             if MAC:
                 subprocess.run(["ditto", "-x", "-k", str(archive), tmp], check=True)
             else:
@@ -190,13 +219,16 @@ class Backend:
             for item in new.iterdir():
                 shutil.move(str(item), self.dest / item.name)
         self.log("setting up (install.sh)")
+        self.step("Setting up (this takes a minute the first time)")
         self.run(["bash", self.dest / "install.sh", "--update"], cwd=self.dest)
         return self.dest
 
     def uninstall(self):
         root = self.root()
+        self.step("Putting Discord back")
         if self.injected() and root:
             self.launcher(root, "uninject")
+        self.step("Removing oncord's files")
         if WINDOWS:
             return self._uninstall_windows(root)
         if self.from_source(root):
@@ -249,7 +281,91 @@ class Backend:
 BG, PANEL, LINE, TEXT, MUTED, ACCENT = "#0f0f10", "#161618", "#232326", "#ececec", "#8b8b8f", "#8b93ff"
 
 
+class Api:
+
+    def __init__(self):
+        self._window = None
+        self._busy = False
+        self._backend = Backend(log=lambda line: self._js("log", line),
+                               step=lambda text, pct=None: self._js("step", text, pct))
+
+    def _js(self, fn, *args):
+        import json
+        if self._window:
+            self._window.evaluate_js(f"window.oncord.{fn}(" + ",".join(json.dumps(a) for a in args) + ")")
+
+    def refresh(self):
+        s = self._backend.state()
+        logo = HERE / "assets" / "plug-256.png"
+        import base64
+        self._js("state", {
+            "phoenix": s["phoenix"][0] if s["phoenix"] else None,
+            "installed": s["root"] is not None, "version": s["version"],
+            "injected": s["injected"], "source": s["source"],
+            "installer_version": (HERE / "VERSION").read_text().strip() if (HERE / "VERSION").exists() else "",
+            "logo": "data:image/png;base64," + base64.b64encode(logo.read_bytes()).decode() if logo.exists() else "",
+        })
+
+    def run(self, action):
+        if self._busy or action not in ("install", "repair", "uninstall"):
+            return
+        self._busy = True
+        self._js("log", f"--- {action}")
+
+        def work():
+            try:
+                getattr(self._backend, action)()
+                msg = {"uninstall": "Discord opens normally again. Your oncord settings are kept, in case you come back.",
+                       }.get(action, "Open Discord the way you always do, and oncord comes with it. "
+                                     "Turn plugins on in Settings → oncord.")
+                self._js("done", True, msg)
+            except Exception as e:      # shown in the window, never a crash
+                self._js("log", f"error: {e}")
+                self._js("done", False, str(e))
+            finally:
+                self._busy = False
+        threading.Thread(target=work, daemon=True).start()
+
+    def open_discord(self):
+        try:
+            self._backend.open_discord()
+        except Exception as e:
+            self._js("log", f"error: {e}")
+
+    def open_url(self, url):
+        if url.startswith("https://"):
+            import webbrowser
+            webbrowser.open(url)
+
+    def minimize(self):
+        self._window.minimize()
+
+    def close(self):
+        self._window.destroy()
+
+
+def run_webview():
+    import webview
+    api = Api()
+    api._window = webview.create_window(
+        "oncord installer", html=(HERE / "installer" / "ui.html").read_text(encoding="utf-8"),
+        js_api=api, width=500, height=560, resizable=False, frameless=True, easy_drag=False,
+        background_color="#0f0f10")
+    # and Python fills it in once the page is up (the page asks too)
+    api._window.events.loaded += api.refresh
+    webview.start()
+
+
 def run_app():
+    try:
+        import webview  # noqa: F401
+        run_webview()
+    except Exception as e:
+        print(f"oncord installer: the new window can't start ({e}); using the simple one", file=sys.stderr)
+        run_tk()
+
+
+def run_tk():
     import tkinter as tk
     from tkinter import font as tkfont
 
@@ -366,6 +482,7 @@ def run_app():
 
 
 if __name__ == "__main__":
+    use_system_certificates()
     if len(sys.argv) > 1 and sys.argv[1] in ("install", "repair", "uninstall", "status"):
         b = Backend()
         if sys.argv[1] == "status":

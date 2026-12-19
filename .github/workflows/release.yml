@@ -129,21 +129,24 @@ jobs:
           python installer/oncord_installer.py status
           if [ "$RUNNER_OS" = Linux ]; then python tests/test_installer.py; python tests/test_launcher.py; fi
       - run: python -m pip install pyinstaller
+      - name: The installer's window (WebView2 on Windows, WebKit on macOS)
+        if: runner.os != 'Linux'
+        run: python -m pip install pywebview==6.2.1 truststore==0.10.5
       - name: Build (Linux)
         if: runner.os == 'Linux'
         run: |
-          pyinstaller --onefile --name oncord-installer-linux --add-data assets/plug-256.png:assets installer/oncord_installer.py
+          pyinstaller --onefile --name oncord-installer-linux --add-data assets/plug-256.png:assets --add-data VERSION:. installer/oncord_installer.py
           ./dist/oncord-installer-linux status
           mv dist/oncord-installer-linux .
       - name: Build (Windows)
         if: runner.os == 'Windows'
         run: |
-          pyinstaller --onefile --windowed --name oncord-installer --icon windows/app.ico --add-data "assets/plug-256.png;assets" installer/oncord_installer.py
+          pyinstaller --onefile --windowed --name oncord-installer --icon windows/app.ico --add-data "assets/plug-256.png;assets" --add-data "assets/plug-loop-128.webp;assets" --add-data "installer/ui.html;installer" --add-data "VERSION;." installer/oncord_installer.py
           move dist\oncord-installer.exe .
       - name: Build (macOS)
         if: runner.os == 'macOS'
         run: |
-          pyinstaller --windowed --name "oncord installer" --add-data assets/plug-256.png:assets installer/oncord_installer.py
+          pyinstaller --windowed --name "oncord installer" --add-data assets/plug-256.png:assets --add-data assets/plug-loop-128.webp:assets --add-data installer/ui.html:installer --add-data VERSION:. installer/oncord_installer.py
           ditto -c -k --keepParent "dist/oncord installer.app" oncord-installer-macos.zip
       - uses: actions/upload-artifact@v4
         with:

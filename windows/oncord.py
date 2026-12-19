@@ -169,7 +169,8 @@ def main():
     for f in (inject, dll):
         if not f.exists():
             fail(f"oncord: {f} is missing. Reinstall oncord (your antivirus may have removed it).")
-    subprocess.Popen([str(inject), str(dll), str(phoenix)] + sys.argv[1:], env=env)
+    subprocess.Popen([str(inject), str(dll), str(phoenix)] + sys.argv[1:], env=env,
+                     creationflags=subprocess.CREATE_NO_WINDOW)
     try:
         launcher_module().refresh()
     except Exception:
@@ -177,6 +178,9 @@ def main():
 
 
 if __name__ == "__main__":
+    for _name in ("stdout", "stderr"):
+        if getattr(sys, _name) is None:
+            setattr(sys, _name, open(os.devnull, "w"))
     try:
         main()
     except SystemExit:
