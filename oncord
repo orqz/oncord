@@ -52,6 +52,25 @@ fi
 
 cat "$DATA/mitmproxy/mitmproxy-ca-cert.pem" /etc/ssl/certs/ca-certificates.crt >"$DATA/ca-bundle.pem"
 
+electron_pids() {
+    local exe
+    for p in /proc/[0-9]*; do
+        exe=$(readlink "$p/exe" 2>/dev/null) || continue
+        [[ $exe == "$HOME"/.config/discord/app-*/Discord ]] || continue
+        tr '\0' ' ' <"$p/cmdline" 2>/dev/null | grep -q -- '--type=' && continue   # its helpers
+        echo "${p#/proc/}"
+    done
+}
+mapfile -t ELECTRON < <(electron_pids)
+if (( ${#ELECTRON[@]} )); then
+    echo "oncord: closing the normal Discord first"
+    kill "${ELECTRON[@]}" 2>/dev/null || true
+    for _ in $(seq 50); do
+        [[ -z "$(electron_pids)" ]] && break
+        sleep 0.2
+    done
+fi
+
 if pgrep -x discord-phoenix >/dev/null; then
     echo "oncord: Phoenix is already running. Quit it first (tray icon -> Quit), then run oncord again." >&2
     exit 1

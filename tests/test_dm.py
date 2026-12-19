@@ -3,8 +3,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "core"))
 import os; os.environ["ONCORD_NO_NATIVE_BRIDGE"] = "1"  # no bridge thread, no live files
-import oncord, oncord_dm
-import oncord_dm as _dm; _dm.hooks["native_page"] = lambda: False   # tests use the fallback page
+import oncord, oncord_dm; oncord.DEFAULT_ENABLED = True
+import oncord_dm as _dm; _dm.ENABLED = True; _dm.hooks["native_page"] = lambda: False   # tests use the fallback page
 from compression import zstd
 from mitmproxy.test import tflow, tutils
 from mitmproxy import websocket

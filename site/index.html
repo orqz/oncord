@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>oncord · a client mod for Discord Phoenix</title>
+<meta name="description" content="oncord is a client mod for Discord Phoenix, the new native Discord client. 38 plugins, Linux and Windows, GPL-3.0.">
+<meta property="og:title" content="oncord">
+<meta property="og:description" content="A client mod for Discord Phoenix, the new native Discord client.">
+<meta property="og:image" content="https://oncord.dev/assets/plug-256.png">
+<meta property="og:url" content="https://oncord.dev/">
+<meta name="theme-color" content="#0f0f10">
+<link rel="icon" href="assets/plug.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <a class="mark" href="/"><img src="assets/plug.svg" alt="" width="22" height="22">oncord</a>
+  <nav>
+    <a href="#plugins">Plugins</a>
+    <a href="#install">Install</a>
+    <a href="https://discord.gg/hejyA25MtU">Discord</a>
+    <a href="https://github.com/orqz/oncord">GitHub</a>
+  </nav>
+</header>
+
+<main>
+
+  <section class="hero">
+    <p class="label">client mod for discord phoenix</p>
+    <h1>Discord Phoenix,<br>the way you want it.</h1>
+    <p class="lead">Phoenix is Discord's new native app. There's no web page inside it to patch, so Vencord can't reach it.
+      oncord works on the traffic between Phoenix and Discord instead, and adds 38 plugins on top.</p>
+    <div class="actions">
+      <a class="button" href="https://github.com/orqz/oncord/releases/latest/download/oncord-setup.exe">Download for Windows</a>
+      <a class="link" href="https://github.com/orqz/oncord">Source on GitHub →</a>
+      <a class="link" href="https://discord.gg/hejyA25MtU">Join the Discord →</a>
+    </div>
+    <p class="meta">v0.1.0 · Linux · Windows · GPL-3.0</p>
+  </section>
+
+  <section class="dm">
+    <p class="label">settings → oncord → plugins</p>
+    <div class="toggles">
+      <p><span>SilentTyping</span><span class="sw on">on</span></p>
+      <p><span>MessageLogger</span><span class="sw on">on</span></p>
+      <p><span>PlatformIndicators</span><span class="sw">off</span></p>
+      <p><span>CustomRPC</span><span class="sw">off</span></p>
+    </div>
+    <p class="note">oncord adds its own section to Discord's Settings. Every plugin starts off; switch on what you want and it applies right away.</p>
+  </section>
+
+  <section id="plugins">
+    <h2>Plugins</h2>
+    <p class="sub">All 38 come built in and start off. Most are ports of <a href="https://github.com/Vendicated/Vencord">Vencord</a> plugins. A few of them:</p>
+    <dl class="list">
+      <dt>SilentTyping</dt><dd>Nobody sees you typing.</dd>
+      <dt>MessageLogger</dt><dd>Deleted messages stay, and edits show the old text.</dd>
+      <dt>PlatformIndicators</dt><dd>Shows if people are on desktop, phone, web or console.</dd>
+      <dt>CustomRPC</dt><dd>Show any activity you like on your profile.</dd>
+      <dt>TextReplace</dt><dd>Your own find-and-replace rules for what you send.</dd>
+      <dt>ClearURLs</dt><dd>Strips tracking junk from links you send.</dd>
+      <dt>ShowMeYourName</dt><dd>Shows usernames next to nicknames.</dd>
+      <dt>NoTrack</dt><dd>Blocks Discord's analytics.</dd>
+      <dt>KeywordNotify</dt><dd>Pings you when someone says your words.</dd>
+      <dt>NewGuildSettings</dt><dd>Servers you join start muted.</dd>
+    </dl>
+    <a class="link" href="https://github.com/orqz/oncord/blob/main/docs/plugins.md">All 38 plugins →</a>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <div class="cols">
+      <div>
+        <h3>Windows</h3>
+        <p>Download and run <a href="https://github.com/orqz/oncord/releases/latest/download/oncord-setup.exe"><b>oncord-setup.exe</b></a>, then start Discord from the oncord shortcut.</p>
+      </div>
+      <div>
+        <h3>Linux</h3>
+        <p>Run this, then open <b>oncord</b> from your app launcher:</p>
+<pre><code>curl -fsSL https://oncord.dev/install.sh | bash</code></pre>
+      </div>
+    </div>
+    <p class="note">oncord never edits Discord's files. Starting Discord the normal way gives you plain Discord.</p>
+  </section>
+
+</main>
+
+<footer>
+  <p>Built on the work of <a href="https://vencord.dev">Vencord</a> and its plugin authors: most oncord plugins are ports of theirs.</p>
+  <p>oncord is not affiliated with Discord. Client mods are against Discord's Terms of Service, so use it on an account you're okay risking.</p>
+  <p><a href="https://github.com/orqz/oncord">GitHub</a> · <a href="https://discord.gg/hejyA25MtU">Discord</a> · <a href="https://github.com/orqz/oncord/releases">Releases</a> · <a href="https://github.com/orqz/oncord/blob/main/LICENSE">GPL-3.0</a></p>
+</footer>
+
+</body>
+</html>

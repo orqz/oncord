@@ -1,12 +1,17 @@
 import itertools
 import json
+import os
 import re
+import shutil
+import subprocess
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from mitmproxy import http
+
+ENABLED = os.environ.get("ONCORD_DM") == "1"
 
 BOT_ID = "1000000000000000001"
 CHANNEL_ID = "1000000000000000003"
@@ -69,6 +74,8 @@ def on_cdn_request(req):
 
 
 def push_logo():
+    if not ENABLED:
+        return
     set_logo()
     hooks["send_event"]("PRESENCE_UPDATE", {"user": BOT_USER, "status": "online",
                                             "client_status": {}, "activities": []})
@@ -175,7 +182,13 @@ def run_command(text):
 
 
 def notify(text):
-    hooks["send_event"]("MESSAGE_CREATE", message(BOT_USER, text))
+    if ENABLED:
+        hooks["send_event"]("MESSAGE_CREATE", message(BOT_USER, text))
+        return
+    plain = re.sub(r"[*`]", "", text)
+    if shutil.which("notify-send"):
+        subprocess.Popen(["notify-send", "-a", "oncord", "oncord", plain],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def channel_object(with_recipients=True):
@@ -202,6 +215,8 @@ def on_ready(d):
 
     channels = d.setdefault("private_channels", [])
     channels[:] = [c for c in channels if c.get("id") != CHANNEL_ID]
+    if not ENABLED:
+        return True
     uses_ids = any("recipient_ids" in c for c in channels) or (not channels and "users" in d)
     channels.insert(0, channel_object(with_recipients=not uses_ids))
     if uses_ids and isinstance(d.get("users"), list):
@@ -217,7 +232,7 @@ def on_request(req):
     path = req.oncord_path
 
     res = on_connection_request(req)
-    if res is not None:
+    if res is not None or not ENABLED:
         return res
 
     if req.method == "POST" and path == "/users/@me/channels":

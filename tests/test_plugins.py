@@ -5,7 +5,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "core"))
 import os; os.environ["ONCORD_NO_NATIVE_BRIDGE"] = "1"  # no bridge thread, no live files
 import oncord
-import oncord_dm as _dm; _dm.hooks["native_page"] = lambda: False   # tests use the fallback page
+oncord.DEFAULT_ENABLED = True
+import oncord_dm as _dm; _dm.ENABLED = True; _dm.hooks["native_page"] = lambda: False   # tests use the fallback page
 oncord.CONFIG = Path(tempfile.mkdtemp()) / "settings.json"   # never touch your real settings
 import oncord_api, oncord_dm
 from mitmproxy.test import tflow, tutils

@@ -20,11 +20,12 @@ jobs:
           make -C windows CC=x86_64-w64-mingw32-gcc
       - name: Package the Linux release
         run: |
-          staging=oncord
+          # build in dist/: a folder called "oncord" would clash with the launcher script
+          staging=dist/oncord
           mkdir -p "$staging"
           cp -r core plugins preload assets oncord install.sh requirements.txt README.md LICENSE "$staging"/
           rm -f "$staging"/preload/*.o
-          tar czf oncord-linux.tar.gz "$staging"
+          tar czf oncord-linux.tar.gz -C dist oncord
       - uses: actions/upload-artifact@v4
         with:
           name: hooks
@@ -74,11 +75,12 @@ jobs:
           copy ..\windows\app.ico app.ico
           & "C:\Program Files (x86)\NSIS\makensis.exe" installer.nsi
           Compress-Archive -Path oncord.exe,oncord-proxy.exe,oncord-inject.exe,oncord.dll,app.ico -DestinationPath ..\oncord-windows.zip
+          copy oncord-setup.exe ..\
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           path: |
-            dist/oncord-setup.exe
+            oncord-setup.exe
             oncord-windows.zip
 
   release:
@@ -97,3 +99,4 @@ jobs:
             out/oncord-setup.exe
             out/oncord-windows.zip
           generate_release_notes: true
+          fail_on_unmatched_files: true

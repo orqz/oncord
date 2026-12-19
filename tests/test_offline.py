@@ -4,7 +4,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "core"))
 import os; os.environ["ONCORD_NO_NATIVE_BRIDGE"] = "1"  # no bridge thread, no live files
 import oncord  # loads plugins
-import oncord_dm as _dm; _dm.hooks["native_page"] = lambda: False   # tests use the fallback page
+oncord.DEFAULT_ENABLED = True
+import oncord_dm as _dm; _dm.ENABLED = True; _dm.hooks["native_page"] = lambda: False   # tests use the fallback page
 import tempfile
 oncord.CONFIG = Path(tempfile.mkdtemp()) / "settings.json"  # never read your real settings
 from compression import zstd

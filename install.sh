@@ -18,5 +18,19 @@ make -s -C preload
 BIN=${XDG_BIN_HOME:-$HOME/.local/bin}
 mkdir -p "$BIN"
 ln -sf "$ROOT/oncord" "$BIN/oncord"
-echo "oncord: installed. Run 'oncord' to start Discord with oncord."
+APPS=${XDG_DATA_HOME:-$HOME/.local/share}/applications
+mkdir -p "$APPS"
+cat > "$APPS/oncord.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=oncord
+GenericName=Discord with oncord
+Comment=Discord Phoenix with oncord's plugins
+Exec=$ROOT/oncord
+Icon=$ROOT/assets/plug-256.png
+Terminal=false
+Categories=Network;InstantMessaging;
+StartupWMClass=discord
+EOF
+echo "oncord: installed. Open 'oncord' from your app launcher, or run 'oncord'."
 case ":$PATH:" in *":$BIN:"*) ;; *) echo "oncord: add $BIN to your PATH to run it by name";; esac

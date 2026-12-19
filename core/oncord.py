@@ -23,6 +23,7 @@ import oncord_api  # noqa: E402
 import oncord_dm  # noqa: E402
 import oncord_native  # noqa: E402
 
+DEFAULT_ENABLED = False
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "oncord" / "settings.json"
 LOG_FILE = Path.home() / ".local/share/oncord/oncord.log"
 
@@ -84,7 +85,7 @@ def settings():
 
 
 def is_enabled(plugin, data):
-    return bool(data.get("plugins", {}).get(plugin.NAME, getattr(plugin, "ENABLED_BY_DEFAULT", True)))
+    return bool(data.get("plugins", {}).get(plugin.NAME, getattr(plugin, "ENABLED_BY_DEFAULT", DEFAULT_ENABLED)))
 
 
 def active_plugins():
