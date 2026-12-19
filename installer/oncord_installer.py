@@ -44,6 +44,21 @@ class Backend:
         self.bin = Path(os.environ.get("XDG_BIN_HOME") or home / ".local/bin")
 
 
+    def phoenix_all(self):
+        best = self.phoenix()
+        if not best:
+            return []
+        root = best[1].parent
+        builds = [(p.name.removeprefix("phoenix-"), p) for p in root.glob("phoenix-*") if p.is_dir()]
+        return sorted(builds, key=lambda b: version_key(b[1]), reverse=True) or [best]
+
+    def latest_release(self):
+        import json
+        req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/releases/latest",
+                                     headers={"User-Agent": "oncord-installer", "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.load(r)["tag_name"].lstrip("v")
+
     def phoenix(self):
         """(version, path) of the newest Discord Phoenix, or None."""
         home = Path.home()
@@ -286,6 +301,7 @@ class Api:
     def __init__(self):
         self._window = None
         self._busy = False
+        self._latest = "checking"
         self._backend = Backend(log=lambda line: self._js("log", line),
                                step=lambda text, pct=None: self._js("step", text, pct))
 
@@ -294,11 +310,25 @@ class Api:
         if self._window:
             self._window.evaluate_js(f"window.oncord.{fn}(" + ",".join(json.dumps(a) for a in args) + ")")
 
+    def _check_latest(self):
+        try:
+            self._latest = self._backend.latest_release()
+        except Exception as e:
+            self._latest = None
+            self._js("log", f"couldn't reach GitHub: {e}")
+        self.refresh()
+
     def refresh(self):
+        if self._latest == "checking" and not getattr(self, "_checking", False):
+            self._checking = True
+            threading.Thread(target=self._check_latest, daemon=True).start()
         s = self._backend.state()
         logo = HERE / "assets" / "plug-256.png"
         import base64
+        home = str(Path.home())
         self._js("state", {
+            "installs": [{"version": v, "path": str(f).replace(home, "~", 1)} for v, f in self._backend.phoenix_all()],
+            "latest": self._latest,
             "phoenix": s["phoenix"][0] if s["phoenix"] else None,
             "installed": s["root"] is not None, "version": s["version"],
             "injected": s["injected"], "source": s["source"],
@@ -315,9 +345,9 @@ class Api:
         def work():
             try:
                 getattr(self._backend, action)()
-                msg = {"uninstall": "Discord opens normally again. Your oncord settings are kept, in case you come back.",
-                       }.get(action, "Open Discord the way you always do, and oncord comes with it. "
-                                     "Turn plugins on in Settings → oncord.")
+                msg = {"uninstall": "oncord has been uninstalled! Discord opens normally again.",
+                       }.get(action, "oncord was successfully installed! Open Discord the way you always do, "
+                                     "and turn plugins on in Settings → oncord.")
                 self._js("done", True, msg)
             except Exception as e:      # shown in the window, never a crash
                 self._js("log", f"error: {e}")
@@ -348,8 +378,8 @@ def run_webview():
     import webview
     api = Api()
     api._window = webview.create_window(
-        "oncord installer", html=(HERE / "installer" / "ui.html").read_text(encoding="utf-8"),
-        js_api=api, width=500, height=560, resizable=False, frameless=True, easy_drag=False,
+        "oncord Installer", html=(HERE / "installer" / "ui.html").read_text(encoding="utf-8"),
+        js_api=api, width=860, height=600, min_size=(720, 540),
         background_color="#0f0f10")
     # and Python fills it in once the page is up (the page asks too)
     api._window.events.loaded += api.refresh

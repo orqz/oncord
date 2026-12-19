@@ -2,180 +2,205 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>oncord installer</title>
+<title>oncord Installer</title>
 <style>
   :root {
-    --bg: #0f0f10; --text: #ececec; --muted: #8b8b8f; --rule: #232326; --link: #8b93ff; --bad: #ff6b6b;
+    --bg: #0f0f10; --card: #18181b; --rule: #27272b; --text: #ececec; --muted: #8b8b8f;
+    --accent: #8b93ff; --green: #2f9e5b; --blue: #4a6cf7; --red: #d9434b; --yellow: #e0b53c;
     --sans: "Inter Tight", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
     --mono: "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, Menlo, monospace;
   }
   * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; overflow: hidden; }
+  html, body { height: 100%; margin: 0; }
   body {
-    background: var(--bg); color: var(--text); font: 15px/1.6 var(--sans);
+    background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans);
     -webkit-font-smoothing: antialiased; user-select: none; cursor: default;
-    display: flex; flex-direction: column;
+    display: flex; flex-direction: column; padding: 26px 30px 0; overflow: hidden;
   }
-  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-  a { color: inherit; cursor: pointer; }
+  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+  a { color: var(--accent); cursor: pointer; text-decoration: none; }
+  a:hover { text-decoration: underline; }
 
-  .top { display: flex; align-items: center; height: 44px; padding-left: 28px; flex: none; }
-  .mark { flex: 1; height: 100%; display: flex; align-items: center; gap: 8px; font-weight: 600; }
-  .mark img { width: 20px; height: 20px; }
-  .win { width: 46px; height: 44px; color: var(--muted); font: 15px var(--mono); }
-  .win:hover { color: var(--text); }
+  header { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; flex: none; }
+  header img { width: 52px; height: 52px; }
+  header h1 { margin: 0; font-size: 30px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.15; }
+  .meta { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  .sep { margin: 0 8px; opacity: .6; }
+  .ok { color: #4cc67f; } .bad { color: #ff6b6b; }
 
-  main { flex: 1; padding: 30px 28px 0; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-  .label { font: 13px var(--mono); color: var(--muted); margin: 0 0 12px; }
-  h1 { font-size: 36px; line-height: 1.1; letter-spacing: -0.03em; font-weight: 700; margin: 0 0 26px; }
-  .lead { color: #c4c4c8; margin: -12px 0 26px; }
+  .notice { flex: none; border-left: 3px solid var(--yellow); background: rgba(224, 181, 60, .07); padding: 10px 14px; border-radius: 0 6px 6px 0; margin-bottom: 18px; font-size: 14px; color: #d8d3c2; }
+  .notice b { color: var(--yellow); font-weight: 600; }
 
-  .list { display: grid; grid-template-columns: 120px 1fr; margin: 0 0 30px; border-top: 1px solid var(--rule); }
-  .list dt, .list dd { margin: 0; padding: 10px 0; border-bottom: 1px solid var(--rule); }
-  .list dt { font: 13px var(--mono); color: var(--muted); padding-top: 12px; }
-  .list dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .list dd.off { color: var(--muted); }
+  .card { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--card); border-radius: 10px; padding: 16px 18px; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; border-bottom: 1px solid var(--rule); margin-bottom: 8px; }
+  .card-head h2 { margin: 0; font-size: 19px; font-weight: 600; }
+  .small { background: #26262a; padding: 6px 16px; border-radius: 6px; font-size: 14px; font-weight: 600; }
+  .small:hover { background: #303036; }
 
-  .actions { display: flex; align-items: center; gap: 24px; }
-  .button { background: var(--text); color: var(--bg); font-weight: 600; padding: 11px 24px; border-radius: 8px; }
-  .button:hover { background: #fff; }
-  .button:disabled { background: transparent; color: var(--muted); border: 1px solid var(--rule); cursor: default; }
-  .link { color: var(--link); font-weight: 500; }
-  .link:hover { text-decoration: underline; }
-  .link.bad { color: var(--bad); }
-  .link:disabled { color: var(--muted); text-decoration: none; cursor: default; opacity: .5; }
+  .installs { overflow: auto; }
+  .install { display: flex; align-items: center; gap: 12px; padding: 10px 6px; border-radius: 6px; cursor: pointer; }
+  .install:hover { background: rgba(255, 255, 255, .03); }
+  .radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #5a5a60; flex: none; display: grid; place-items: center; }
+  .install.sel .radio { border-color: var(--accent); }
+  .install.sel .radio::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .install .name { font-weight: 600; white-space: nowrap; }
+  .tag { font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 4px; white-space: nowrap; background: rgba(47, 158, 91, .18); color: #4cc67f; }
+  .install .path { color: var(--muted); font: 13px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty { color: #c4c4c8; padding: 14px 6px; font-size: 16px; }
+  .empty a { display: inline-block; margin-top: 8px; }
 
-  .step { font: 14px var(--mono); color: var(--muted); margin: 0 0 10px; }
-  .bar { height: 2px; background: var(--rule); margin: 0 0 30px; }
-  .bar i { display: block; height: 100%; width: 0; background: var(--text); transition: width .2s; }
+  .buttons { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; }
+  .big { height: 50px; border-radius: 8px; font-size: 17px; font-weight: 650; color: #fff; transition: filter .12s; }
+  .big:hover:not(:disabled) { filter: brightness(1.12); }
+  .big:disabled { opacity: .35; cursor: default; }
+  .install-b { background: var(--green); } .repair-b { background: var(--blue); } .remove-b { background: var(--red); }
 
-  .view { display: none; flex-direction: column; }
-  .view.show { display: flex; }
+  footer { flex: none; padding: 14px 0 16px; color: var(--muted); font-size: 14px; }
+  footer a { color: var(--muted); } footer a:hover { color: var(--text); }
 
-  .more { margin-top: auto; padding-bottom: 6px; }
-  .more summary { font: 13px var(--mono); color: var(--muted); list-style: none; cursor: pointer; display: inline; }
-  .more summary:hover { color: var(--text); }
-  .more[open] summary::after { content: " (hide)"; }
-  pre {
-    margin: 10px 0 0; height: 120px; overflow: auto; user-select: text;
-    font: 12px/1.6 var(--mono); color: var(--muted); white-space: pre-wrap; word-break: break-all;
-    border-top: 1px solid var(--rule); padding: 8px 0 0;
-  }
-
-  footer { flex: none; padding: 14px 28px 18px; border-top: 1px solid var(--rule); font: 13px var(--mono); color: var(--muted); display: flex; gap: 6px; }
-  footer a { color: var(--muted); }
-  footer a:hover { color: var(--text); }
-  footer .v { margin-left: auto; }
+  
+  .shade { position: fixed; inset: 0; background: rgba(0, 0, 0, .6); display: none; align-items: center; justify-content: center; padding: 30px; }
+  .shade.show { display: flex; }
+  .modal { background: #1b1b1f; border: 1px solid var(--rule); border-radius: 12px; padding: 22px 24px 20px; width: 100%; max-width: 520px; }
+  .modal h3 { margin: 0 0 8px; font-size: 22px; font-weight: 650; color: var(--accent); }
+  .modal h3.ok { color: #4cc67f; } .modal h3.bad { color: #ff6b6b; }
+  .modal p { margin: 0 0 6px; color: #d0d0d4; }
+  .modal .step { font: 13px var(--mono); color: var(--muted); margin: 10px 0 8px; }
+  .bar { height: 4px; background: #2a2a2f; border-radius: 2px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .bar.busy i { width: 30%; animation: slide 1.2s ease-in-out infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+  .modal pre { margin: 10px 0 0; max-height: 150px; overflow: auto; background: #121214; border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; font: 12px/1.5 var(--mono); color: #b9b9be; white-space: pre-wrap; word-break: break-all; user-select: text; }
+  .modal .row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+  .modal .row button { padding: 9px 22px; border-radius: 7px; font-weight: 600; }
+  .primary { background: var(--accent); color: #0f0f10; } .secondary { background: #2a2a2f; }
 </style>
 </head>
 <body>
-  <div class="top">
-    <div class="mark pywebview-drag-region"><img id="logo" alt="">oncord</div>
-    <button class="win" onclick="api('minimize')" title="Minimize">–</button>
-    <button class="win" onclick="api('close')" title="Close">×</button>
+  <header>
+    <img id="logo" alt="">
+    <div>
+      <h1>oncord Installer</h1>
+      <div class="meta" id="meta">Checking…</div>
+    </div>
+  </header>
+
+  <div class="notice"><b>Official download:</b> oncord.dev and GitHub are the only official places to get oncord. Anything else claiming to be us is malware.</div>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Select a Discord install</h2>
+      <button class="small" onclick="api('refresh')">Refresh</button>
+    </div>
+    <div class="installs" id="installs"></div>
+  </section>
+
+  <div class="buttons">
+    <button class="big install-b" id="b-install" onclick="go('install')" disabled>Install</button>
+    <button class="big repair-b" id="b-repair" onclick="go('repair')" disabled>Reinstall / Repair</button>
+    <button class="big remove-b" id="b-uninstall" onclick="go('uninstall')" disabled>Uninstall</button>
   </div>
 
-  <main>
-    <section class="view show" id="home">
-      <p class="label">installer</p>
-      <h1 id="h-home">Install oncord</h1>
-      <dl class="list">
-        <dt>discord</dt><dd id="v-discord">…</dd>
-        <dt>oncord</dt><dd id="v-oncord">…</dd>
-        <dt>on launch</dt><dd id="v-launch">…</dd>
-      </dl>
-      <div class="actions">
-        <button class="button" id="b-install" onclick="go('install')">Install</button>
-        <button class="link" id="b-repair" onclick="go('repair')">Repair</button>
-        <button class="link bad" id="b-uninstall" onclick="go('uninstall')">Uninstall</button>
-      </div>
-    </section>
-
-    <section class="view" id="work">
-      <p class="label">installer</p>
-      <h1 id="h-work">Installing…</h1>
-      <p class="step" id="step">starting</p>
-      <div class="bar"><i id="fill"></i></div>
-    </section>
-
-    <section class="view" id="done">
-      <p class="label" id="d-label">done</p>
-      <h1 id="h-done"></h1>
-      <p class="lead" id="d-text"></p>
-      <div class="actions" id="d-actions"></div>
-    </section>
-
-    <details class="more" id="more">
-      <summary>log</summary>
-      <pre id="log"></pre>
-    </details>
-  </main>
-
   <footer>
-    <a onclick="api('open_url', 'https://oncord.dev')">oncord.dev</a> ·
-    <a onclick="api('open_url', 'https://discord.gg/hejyA25MtU')">Discord</a> ·
-    <a onclick="api('open_url', 'https://github.com/orqz/oncord')">GitHub</a>
-    <span class="v" id="ver"></span>
+    <a onclick="api('open_url', 'https://oncord.dev')">oncord.dev</a><span class="sep">|</span><a onclick="api('open_url', 'https://discord.gg/hejyA25MtU')">Support &amp; Discord</a><span class="sep">|</span><a onclick="api('open_url', 'https://github.com/orqz/oncord')">GitHub</a>
   </footer>
+
+  <div class="shade" id="shade">
+    <div class="modal">
+      <h3 id="m-title"></h3>
+      <div id="m-body"></div>
+      <div class="row" id="m-row"></div>
+    </div>
+  </div>
 
 <script>
 const $ = id => document.getElementById(id);
-const WORKING = { install: "Installing…", repair: "Repairing…", uninstall: "Uninstalling…" };
-let current = null;
+const DOING = { install: "Installing oncord", repair: "Reinstalling oncord", uninstall: "Uninstalling oncord" };
+let current = null, logText = "";
 
 function api(name, ...args) {
   if (window.pywebview && window.pywebview.api) return window.pywebview.api[name](...args);
   return Promise.resolve(null);
 }
-function show(id) { for (const v of document.querySelectorAll(".view")) v.classList.toggle("show", v.id === id); }
-function row(id, text, on) { $(id).textContent = text; $(id).classList.toggle("off", !on); }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function sep() { return el("span", "sep", "|"); }
+
+function modal(title, cls, body, buttons) {
+  $("m-title").textContent = title;
+  $("m-title").className = cls || "";
+  const b = $("m-body"); b.innerHTML = ""; body.forEach(x => b.appendChild(x));
+  const r = $("m-row"); r.innerHTML = "";
+  buttons.forEach(([label, kind, fn]) => { const x = el("button", kind, label); x.onclick = fn; r.appendChild(x); });
+  $("shade").classList.add("show");
+}
+function closeModal() { $("shade").classList.remove("show"); }
 
 // called from Python
 window.oncord = {
   state(s) {
     if (s.logo) $("logo").src = s.logo;
-    $("ver").textContent = s.installer_version ? "v" + s.installer_version : "";
-    row("v-discord", s.phoenix ? "Phoenix " + s.phoenix : "Phoenix not found. Open Discord once first.", !!s.phoenix);
-    row("v-oncord", s.installed ? "v" + s.version + (s.source ? " (source folder)" : "") : "not installed", s.installed);
-    row("v-launch", s.injected ? "opens with oncord" : "opens normal Discord", s.injected);
-    const ready = s.installed && s.injected;
-    $("h-home").textContent = ready ? "oncord is installed" : "Install oncord";
-    $("b-install").textContent = ready ? "Installed" : "Install";
-    $("b-install").disabled = ready;
-    $("b-repair").disabled = !s.installed;
+    // header line: installer version | latest oncord | installed
+    const m = $("meta"); m.innerHTML = "";
+    m.append("Installer v" + (s.installer_version || "?"));
+    m.appendChild(sep());
+    if (s.latest === "checking") m.append("Checking latest oncord…");
+    else if (!s.latest) m.appendChild(el("span", "bad", "Offline: couldn't reach GitHub"));
+    else {
+      m.append("Latest oncord: v" + s.latest);
+      if (s.installed && s.version === s.latest) { m.append(" "); m.appendChild(el("span", "ok", "(Up to date)")); }
+      else if (s.installed) { m.appendChild(sep()); m.append("Installed: v" + s.version); }
+    }
+    // the Discord installs
+    const list = $("installs"); list.innerHTML = "";
+    if (!s.installs.length) {
+      const e = el("div", "empty");
+      e.append("No Discord Phoenix found. Install Discord, switch to Phoenix in Discord's Settings, then press Refresh.");
+      e.appendChild(el("br"));
+      const a = el("a", null, "Get Discord →"); a.onclick = () => api("open_url", "https://discord.com/download"); e.appendChild(a);
+      list.appendChild(e);
+    }
+    s.installs.forEach((ins, i) => {
+      const row = el("div", "install" + (i === 0 ? " sel" : ""));
+      row.appendChild(el("span", "radio"));
+      row.appendChild(el("span", "name", "Discord Phoenix " + ins.version));
+      if (i === 0 && s.installed && s.injected) row.appendChild(el("span", "tag", "[oncord Installed]"));
+      row.appendChild(el("span", "path", ins.path));
+      list.appendChild(row);
+    });
+    const any = s.installs.length > 0;
+    $("b-install").disabled = !any || s.latest === null;
+    $("b-repair").disabled = !(s.installed || s.injected) || s.latest === null;
     $("b-uninstall").disabled = !(s.installed || s.injected);
   },
-  log(line) {
-    const el = $("log");
-    const stick = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
-    el.textContent += line + "\n";
-    if (stick) el.scrollTop = el.scrollHeight;
-  },
+  log(line) { logText += line + "\n"; },
   step(text, pct) {
-    $("step").textContent = text.toLowerCase();
-    if (pct != null) $("fill").style.width = pct + "%";
+    const st = document.querySelector(".modal .step"), bar = document.querySelector(".modal .bar");
+    if (!st) return;
+    st.textContent = text;
+    if (pct == null) bar.classList.add("busy");
+    else { bar.classList.remove("busy"); bar.firstChild.style.width = pct + "%"; }
   },
   done(ok, message) {
     const removing = current === "uninstall";
-    $("d-label").textContent = ok ? "done" : "error";
-    $("h-done").textContent = ok ? (removing ? "Uninstalled." : "Installed.") : "That didn't work.";
-    $("d-text").textContent = message;
-    const box = $("d-actions");
-    box.innerHTML = "";
-    const add = (label, cls, fn) => { const b = document.createElement("button"); b.className = cls; b.textContent = label; b.onclick = fn; box.appendChild(b); };
-    if (ok && !removing) add("Open Discord", "button", () => api("open_discord").then(() => api("close")));
-    if (!ok) { add("Try again", "button", () => go(current)); $("more").open = true; }
-    add(ok && removing ? "Close" : "Back", "link", () => ok && removing ? api("close") : (show("home"), api("refresh")));
-    show("done");
+    if (ok) {
+      modal(removing ? "Uninstalled" : "Installed!", removing ? "" : "ok", [el("p", null, message)],
+        removing ? [["Ok", "primary", () => { closeModal(); api("refresh"); }]]
+                 : [["Open Discord", "primary", () => api("open_discord").then(() => api("close"))],
+                    ["Close", "secondary", () => { closeModal(); api("refresh"); }]]);
+    } else {
+      const info = el("pre", null, (message + "\n\n" + logText).trim());
+      const help = el("p"); help.append("If this keeps happening, ask for help in ");
+      const a = el("a", null, "our Discord"); a.onclick = () => api("open_url", "https://discord.gg/hejyA25MtU");
+      help.appendChild(a); help.append(".");
+      modal("Failed to " + current + " oncord", "bad", [help, info], [["Ok", "primary", () => { closeModal(); api("refresh"); }]]);
+    }
   },
 };
 
 function go(action) {
-  current = action;
-  $("h-work").textContent = WORKING[action];
-  $("step").textContent = "starting";
-  $("fill").style.width = "0";
-  show("work");
+  current = action; logText = "";
+  const bar = el("div", "bar busy"); bar.appendChild(el("i"));
+  modal(DOING[action] + "…", "", [el("div", "step", "Starting"), bar], []);
   api("run", action);
 }
 
