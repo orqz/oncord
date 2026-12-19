@@ -8,6 +8,7 @@ hooks = {
     "set_plugin": lambda name, on: None,
     "options": lambda: [],          # -> [(key, label, description, on)]: oncord's own settings
     "set_option": lambda key, on: None,
+    "about": lambda: [],            # -> [line]: version and update status, for the About tab
     "log": None,
 }
 
@@ -37,6 +38,7 @@ def write_state():
     lines = [f"{clean(name)}\t{1 if on else 0}\t{clean(desc)}\n" for name, desc, on in hooks["plugins"]()]
     lines += [f"@{clean(key)}\t{1 if on else 0}\t{clean(label)}\t{clean(desc)}\n"
               for key, label, desc, on in hooks["options"]()]
+    lines += [f"#{clean(line)}\n" for line in hooks["about"]()]
     DIR.mkdir(parents=True, exist_ok=True)
     tmp = STATE.with_suffix(".tmp")
     tmp.write_text("".join(lines))

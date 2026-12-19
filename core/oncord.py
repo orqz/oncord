@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import sys
+import threading
 import time
 import zlib
 from pathlib import Path
@@ -22,6 +23,7 @@ sys.path.insert(0, str(ROOT / "core"))
 import oncord_api  # noqa: E402
 import oncord_dm  # noqa: E402
 import oncord_native  # noqa: E402
+import updater  # noqa: E402
 
 DEFAULT_ENABLED = False
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "oncord" / "settings.json"
@@ -210,8 +212,9 @@ oncord_dm.hooks["native_page"] = oncord_native.active
 def options():
     data = settings()
     return [
-        ("animated_logo", "Animated oncord logo", "The oncord DM's avatar moves (off: a still logo)",
-         bool(data.get("ui", {}).get("animated_logo", True))),
+        ("auto_update", "Update oncord automatically",
+         "Download new oncord versions by itself; they're used the next time you start oncord",
+         bool(data.get("auto_update", True))),
         ("debug", "Debug logging", "Log every request and gateway event name to oncord.log",
          bool(data.get("debug"))),
     ]
@@ -220,18 +223,30 @@ def options():
 def set_option(key, on):
     if key == "animated_logo":
         oncord_dm.logo_command(on)
-    elif key == "debug":
+    elif key in ("debug", "auto_update"):
         data = load_settings()
-        data["debug"] = on
+        data[key] = on
         tmp = CONFIG.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
         tmp.replace(CONFIG)
     log.info("option %s turned %s", key, "on" if on else "off")
+    if key == "auto_update" and on:
+        threading.Thread(target=updater.check_once, daemon=True).start()
 
 
-oncord_native.hooks.update(options=options, set_option=set_option)
+oncord_native.hooks.update(options=options, set_option=set_option, about=updater.about_lines)
 if "pytest" not in sys.modules and not os.environ.get("ONCORD_NO_NATIVE_BRIDGE"):
     oncord_native.start(settings_mtime)
+
+updater.hooks.update(
+    enabled=lambda: bool(settings().get("auto_update", True)),
+    notify=lambda text: oncord_dm.notify(text),
+    changed=lambda: oncord_native.write_state(),
+    log=log,
+)
+if "pytest" not in sys.modules and not os.environ.get("ONCORD_NO_NATIVE_BRIDGE"):
+    updater.start()
+    log.info("oncord v%s (%s install)", updater.current_version(), updater.install_kind())
 
 oncord_api.hooks.update(
     send_event=send_event,

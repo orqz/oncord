@@ -72,10 +72,27 @@ def stop_proxy():
                    creationflags=subprocess.CREATE_NO_WINDOW)
 
 
+def run_pending_update():
+    if not getattr(sys, "frozen", False):
+        return
+    sys.path.insert(0, str(HERE / "core"))
+    try:
+        import updater
+        exe = updater.pending_windows_update()
+    except Exception:
+        return
+    if exe:
+        updater.PENDING.unlink(missing_ok=True)   # one try: a failed install won't loop
+        subprocess.Popen([str(exe), "/S", "/RELAUNCH", f"/D={ROOT}"],
+                         creationflags=subprocess.DETACHED_PROCESS)
+        sys.exit(0)
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "stop":
         stop_proxy()
         return
+    run_pending_update()
     phoenix = newest_phoenix()
     if not phoenix:
         sys.exit("oncord: no Discord Phoenix found under %LOCALAPPDATA%\\Discord")

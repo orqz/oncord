@@ -36,11 +36,15 @@
     <p class="lead">Phoenix is Discord's new native app. There's no web page inside it to patch, so Vencord can't reach it.
       oncord works on the traffic between Phoenix and Discord instead, and adds 38 plugins on top.</p>
     <div class="actions">
-      <a class="button" href="https://github.com/orqz/oncord/releases/latest/download/oncord-setup.exe">Download for Windows</a>
+      <a class="button" id="download" href="https://github.com/orqz/oncord/releases/latest/download/oncord-setup.exe">Download for Windows</a>
       <a class="link" href="https://github.com/orqz/oncord">Source on GitHub →</a>
       <a class="link" href="https://discord.gg/hejyA25MtU">Join the Discord →</a>
     </div>
-    <p class="meta">v0.1.0 · Linux · Windows · GPL-3.0</p>
+    <div class="linux-cmd" id="linux-cmd" hidden>
+      <pre><code>curl -fsSL https://oncord.dev/install.sh | bash</code></pre>
+      <button class="copy" id="copy" type="button">Copy</button>
+    </div>
+    <p class="meta"><span id="version">v0.1.0</span> · <a href="#install" id="other">Other platforms</a> · GPL-3.0</p>
   </section>
 
   <section class="dm">
@@ -85,6 +89,7 @@
 <pre><code>curl -fsSL https://oncord.dev/install.sh | bash</code></pre>
       </div>
     </div>
+    <p class="note">macOS: being worked on. Join the <a href="https://discord.gg/hejyA25MtU">Discord</a> to hear when it's out.</p>
     <p class="note">oncord never edits Discord's files. Starting Discord the normal way gives you plain Discord.</p>
   </section>
 
@@ -96,5 +101,36 @@
   <p><a href="https://github.com/orqz/oncord">GitHub</a> · <a href="https://discord.gg/hejyA25MtU">Discord</a> · <a href="https://github.com/orqz/oncord/releases">Releases</a> · <a href="https://github.com/orqz/oncord/blob/main/LICENSE">GPL-3.0</a></p>
 </footer>
 
+<script>
+// Pick the right download for the visitor's computer.
+(() => {
+  const ua = navigator.userAgent, plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+  const os = /win/i.test(plat) || /Windows/.test(ua) ? "windows"
+           : /mac/i.test(plat) || /Mac OS X/.test(ua) ? "mac"
+           : /linux|x11/i.test(plat) || /Linux/.test(ua) && !/Android/.test(ua) ? "linux" : "other";
+  const btn = document.getElementById("download"), cmd = document.getElementById("linux-cmd");
+  if (os === "linux") {
+    btn.textContent = "Install on Linux";
+    btn.href = "#linux-cmd";
+    btn.addEventListener("click", e => { e.preventDefault(); cmd.hidden = false; btn.hidden = true; });
+  } else if (os === "mac") {
+    btn.textContent = "macOS: coming soon";
+    btn.href = "https://discord.gg/hejyA25MtU";
+    btn.classList.add("soon");
+  } else if (os === "other") {
+    btn.textContent = "Download";
+    btn.href = "#install";
+  }
+  document.getElementById("copy").addEventListener("click", e => {
+    navigator.clipboard.writeText(cmd.querySelector("code").textContent);
+    e.target.textContent = "Copied";
+  });
+  // the real latest version, if GitHub answers
+  fetch("https://api.github.com/repos/orqz/oncord/releases/latest")
+    .then(r => r.ok ? r.json() : null)
+    .then(r => { if (r && r.tag_name) document.getElementById("version").textContent = r.tag_name; })
+    .catch(() => {});
+})();
+</script>
 </body>
 </html>

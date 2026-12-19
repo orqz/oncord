@@ -1,0 +1,103 @@
+import io
+import json
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "core"))
+import updater  # noqa: E402
+
+# ---- versions
+assert updater.parse("v0.1.10") == (0, 1, 10)
+assert updater.newer("0.1.10", "0.1.9") and not updater.newer("0.1.2", "0.1.2")
+assert not updater.newer("garbage", "0.1.0")
+assert updater.current_version() == (Path(__file__).resolve().parent.parent / "VERSION").read_text().strip()
+assert updater.install_kind() == "git"          # this checkout
+
+# ---- a fake GitHub
+tmp = Path(tempfile.mkdtemp(prefix="oncord-updater-test-"))
+
+
+def fake_release(version, assets):
+    updater.latest_release = lambda: (version, assets)
+
+
+notes = []
+updater.hooks.update(notify=notes.append, enabled=lambda: True)
+
+# a git checkout only says a new version is out
+fake_release("99.0.0", {"oncord-linux.tar.gz": "x"})
+updater.check_once()
+assert updater.status["state"] == "available"
+assert "git pull" in updater.about_lines()[1] and not notes
+
+fake_release(updater.current_version(), {})
+updater.check_once()
+assert updater.about_lines() == [f"oncord v{updater.current_version()}", "Up to date."]
+
+# ---- a Linux release install gets updated in place
+root = tmp / "app"
+(root / ".venv").mkdir(parents=True)
+(root / ".venv" / "keep").write_text("venv")
+(root / "VERSION").write_text("0.1.0")
+(root / "old-file").write_text("old")
+(root / "preload").mkdir()
+lib = root / "preload" / "oncord_preload.so"
+lib.write_text("old library")
+held = open(lib)                                 # stands in for Phoenix having it mapped
+
+buf = io.BytesIO()
+with tarfile.open(fileobj=buf, mode="w:gz") as t:
+    for name, text in {"oncord/VERSION": "0.2.0", "oncord/oncord": "#!/bin/sh\n",
+                       "oncord/install.sh": "echo installed > installed.txt\n",
+                       "oncord/preload/oncord_preload.so": "new library"}.items():
+        data = text.encode()
+        info = tarfile.TarInfo(name)
+        info.size = len(data)
+        t.addfile(info, io.BytesIO(data))
+(tmp / "oncord-linux.tar.gz").write_bytes(buf.getvalue())
+
+updater.ROOT = updater.BUNDLE = root
+updater.install_kind = lambda: "linux"
+fake_release("0.2.0", {"oncord-linux.tar.gz": (tmp / "oncord-linux.tar.gz").as_uri()})
+updater.check_once()
+assert updater.status["state"] == "ready", updater.status
+assert (root / "VERSION").read_text() == "0.2.0"
+assert (root / ".venv" / "keep").read_text() == "venv"            # Python environment kept
+assert (root / "installed.txt").exists()                          # install.sh ran
+assert (root / "preload" / "oncord_preload.so").read_text() == "new library"
+assert held.read() == "old library"                               # the old one was replaced, not overwritten
+assert notes and "v0.2.0" in notes[0]
+assert "Restart Discord" in updater.about_lines()[1]
+
+# switched off: only says it's out
+notes.clear()
+updater.hooks["enabled"] = lambda: False
+fake_release("0.3.0", {"oncord-linux.tar.gz": "x"})
+updater.check_once()
+assert updater.status["state"] == "available" and not notes
+assert "Turn on automatic updates" in updater.about_lines()[1]
+
+# ---- Windows: the installer waits for the next launch
+updater.hooks["enabled"] = lambda: True
+updater.UPDATE_DIR = tmp / "update"
+updater.PENDING = updater.UPDATE_DIR / "pending.json"
+updater.install_kind = lambda: "windows"
+(tmp / "setup.exe").write_bytes(b"MZ")
+fake_release("0.4.0", {"oncord-setup.exe": (tmp / "setup.exe").as_uri()})
+updater.check_once()
+exe = updater.pending_windows_update()
+assert exe and exe.name == "oncord-setup-0.4.0.exe" and exe.read_bytes() == b"MZ"
+assert json.loads(updater.PENDING.read_text())["version"] == "0.4.0"
+(root / "VERSION").write_text("0.4.0")                            # after it installed
+assert updater.pending_windows_update() is None and not updater.PENDING.exists()
+
+# ---- GitHub unreachable
+def offline():
+    raise OSError("no network")
+updater.latest_release = offline
+updater.check_once()
+assert updater.status["state"] == "error" and "GitHub" in updater.about_lines()[1]
+
+print("ALL UPDATER TESTS PASSED")

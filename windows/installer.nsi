@@ -1,5 +1,8 @@
 Unicode true
 Name "oncord"
+!ifndef VERSION
+  !define VERSION "0.0.0"
+!endif
 OutFile "oncord-setup.exe"
 InstallDir "$LOCALAPPDATA\oncord\app"
 InstallDirRegKey HKCU "Software\oncord" "InstallDir"
@@ -7,6 +10,7 @@ RequestExecutionLevel user
 SetCompressor /SOLID lzma
 
 !include "MUI2.nsh"
+!include "FileFunc.nsh"
 !define MUI_ICON "app.ico"
 !define MUI_UNICON "app.ico"
 !insertmacro MUI_PAGE_WELCOME
@@ -21,6 +25,10 @@ SetCompressor /SOLID lzma
 
 Section "oncord"
   SetOutPath "$INSTDIR"
+  ; an update (core/updater.py): the old proxy and launcher must let go of their files
+  nsExec::Exec 'taskkill /F /IM oncord-proxy.exe'
+  Sleep 1500
+  File "VERSION"
   File "oncord.exe"
   File "oncord-proxy.exe"
   File "oncord-inject.exe"
@@ -34,10 +42,18 @@ Section "oncord"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\oncord" "DisplayIcon" "$INSTDIR\app.ico"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\oncord" "UninstallString" "$INSTDIR\uninstall.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\oncord" "Publisher" "orqz"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\oncord" "DisplayVersion" "${VERSION}"
+  ; started by the launcher for an update: open Discord with oncord again
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/RELAUNCH" $R1
+  IfErrors +2 0
+    Exec '"$INSTDIR\oncord.exe"'
 SectionEnd
 
 Section "Uninstall"
   ExecWait '"$INSTDIR\oncord.exe" stop'
+  Delete "$INSTDIR\VERSION"
   Delete "$INSTDIR\oncord.exe"
   Delete "$INSTDIR\oncord-proxy.exe"
   Delete "$INSTDIR\oncord-inject.exe"

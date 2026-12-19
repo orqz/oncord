@@ -1,0 +1,221 @@
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+REPO = "orqz/oncord"
+API = f"https://api.github.com/repos/{REPO}/releases/latest"
+CHECK_EVERY = 6 * 3600
+
+FROZEN = getattr(sys, "frozen", False)
+ROOT = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent.parent
+BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))
+
+if os.name == "nt":
+    DATA = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "oncord"
+else:
+    DATA = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "oncord"
+UPDATE_DIR = DATA / "update"
+PENDING = UPDATE_DIR / "pending.json"        # Windows: {"version": "0.1.3", "installer": "..."}
+
+hooks = {
+    "enabled": lambda: True,
+    "notify": lambda text: None,
+    "changed": lambda: None,                 # status changed: redraw the About tab
+    "log": None,
+}
+
+status = {"state": "checking", "latest": None, "error": None}
+
+
+def current_version():
+    for d in (BUNDLE, ROOT):
+        try:
+            return (d / "VERSION").read_text().strip()
+        except OSError:
+            pass
+    return "0.0.0"
+
+
+def parse(v):
+    """'v0.1.10' -> (0, 1, 10). Anything odd sorts as oldest."""
+    try:
+        return tuple(int(x) for x in str(v).strip().lstrip("vV").split("."))
+    except ValueError:
+        return (0,)
+
+
+def newer(latest, current):
+    return parse(latest) > parse(current)
+
+
+def install_kind():
+    if os.environ.get("ONCORD_NO_UPDATE") == "1":
+        return "off"
+    if (ROOT / ".git").exists():
+        return "git"
+    if os.name == "nt":
+        return "windows" if FROZEN else "git"
+    return "linux"
+
+
+def _log(msg, *args):
+    if hooks["log"]:
+        hooks["log"].info("updater: " + msg, *args)
+
+
+def _get(url, timeout=15):
+    req = urllib.request.Request(url, headers={"User-Agent": "oncord-updater",
+                                               "Accept": "application/vnd.github+json"})
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+def latest_release():
+    """-> (version, {asset name: download url})"""
+    with _get(API) as r:
+        data = json.load(r)
+    assets = {a["name"]: a["browser_download_url"] for a in data.get("assets", [])}
+    return data["tag_name"].lstrip("vV"), assets
+
+
+def _download(url, dest):
+    tmp = dest.with_name(dest.name + ".part")
+    with _get(url, timeout=60) as r, open(tmp, "wb") as f:
+        shutil.copyfileobj(r, f)
+    tmp.replace(dest)
+
+
+def _set(**kw):
+    status.update(kw)
+    try:
+        hooks["changed"]()
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------- Linux
+
+def apply_linux(url, version):
+    with tempfile.TemporaryDirectory(prefix="oncord-update-") as tmp:
+        tmp = Path(tmp)
+        _download(url, tmp / "oncord.tar.gz")
+        with tarfile.open(tmp / "oncord.tar.gz") as t:
+            t.extractall(tmp, filter="data")
+        new = tmp / "oncord"
+        if not (new / "VERSION").exists() or not (new / "oncord").exists():
+            raise RuntimeError("the download doesn't look like an oncord release")
+        for entry in new.iterdir():
+            dest = ROOT / entry.name
+            if dest.is_dir() and not dest.is_symlink():
+                shutil.rmtree(dest)
+            elif dest.exists() or dest.is_symlink():
+                dest.unlink()
+            shutil.move(str(entry), str(dest))
+    subprocess.run(["bash", str(ROOT / "install.sh")], cwd=ROOT, check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=600)
+
+
+# ---------------------------------------------------------------- Windows
+
+def apply_windows(url, version):
+    UPDATE_DIR.mkdir(parents=True, exist_ok=True)
+    exe = UPDATE_DIR / f"oncord-setup-{version}.exe"
+    if not exe.exists():
+        _download(url, exe)
+    PENDING.write_text(json.dumps({"version": version, "installer": str(exe)}))
+
+
+def pending_windows_update():
+    try:
+        p = json.loads(PENDING.read_text())
+    except (OSError, ValueError):
+        return None
+    exe = Path(p.get("installer", ""))
+    if newer(p.get("version"), current_version()) and exe.exists():
+        return exe
+    PENDING.unlink(missing_ok=True)       # already installed, or gone
+    return None
+
+
+def check_once():
+    kind = install_kind()
+    if kind == "off":
+        _set(state="off")
+        return
+    try:
+        latest, assets = latest_release()
+    except Exception as e:
+        _log("couldn't check for updates: %s", e)
+        _set(state="error", error="couldn't reach GitHub")
+        return
+    current = current_version()
+    if not newer(latest, current):
+        _set(state="current", latest=latest, error=None)
+        return
+    if kind == "git":
+        _set(state="available", latest=latest)
+        return
+    if not hooks["enabled"]():
+        _set(state="available", latest=latest)
+        return
+    if status.get("state") == "ready" and status.get("latest") == latest:
+        return
+    asset = "oncord-setup.exe" if kind == "windows" else "oncord-linux.tar.gz"
+    if asset not in assets:
+        _set(state="available", latest=latest)
+        return
+    _set(state="updating", latest=latest)
+    _log("updating %s -> %s", current, latest)
+    try:
+        (apply_windows if kind == "windows" else apply_linux)(assets[asset], latest)
+    except Exception as e:
+        _log("update failed: %s", e)
+        _set(state="error", error=f"update to v{latest} failed")
+        return
+    _set(state="ready", latest=latest)
+    hooks["notify"](f"oncord v{latest} is installed. Restart Discord through oncord to use it.")
+
+
+def about_lines():
+    v = current_version()
+    s, latest = status["state"], status.get("latest")
+    kind = install_kind()
+    lines = [f"oncord v{v}"]
+    if s == "checking":
+        lines.append("Checking for updates...")
+    elif s == "current":
+        lines.append("Up to date.")
+    elif s == "available" and kind == "git":
+        lines.append(f"v{latest} is out. This is a git checkout: update it with git pull.")
+    elif s == "available":
+        lines.append(f"v{latest} is out. Turn on automatic updates in Settings, or download it from oncord.dev.")
+    elif s == "updating":
+        lines.append(f"Downloading v{latest}...")
+    elif s == "ready":
+        lines.append(f"v{latest} is installed. Restart Discord through oncord to use it.")
+    elif s == "off":
+        lines.append("Update checks are off (ONCORD_NO_UPDATE).")
+    else:
+        lines.append(f"Couldn't check for updates: {status.get('error')}.")
+    return lines
+
+
+def _loop():
+    time.sleep(5)          # let Discord connect first
+    while True:
+        try:
+            check_once()
+        except Exception as e:
+            _log("check failed: %s", e)
+        time.sleep(CHECK_EVERY)
+
+
+def start():
+    threading.Thread(target=_loop, daemon=True, name="oncord-updater").start()
