@@ -7,6 +7,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import time
 import urllib.request
 from pathlib import Path
 
@@ -136,6 +137,28 @@ class Backend:
         subprocess.Popen([str(c) for c in cmd], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, creationflags=NO_WINDOW, start_new_session=not WINDOWS)
 
+    def close_discord(self):
+        if WINDOWS:
+            names = ["Discord*", "oncord.exe", "oncord-proxy.exe", "oncord-inject.exe"]
+            cmds = [["taskkill", "/F", "/T", "/IM", n] for n in names]
+        elif MAC:
+            cmds = [["pkill", "-9", "-x", "Discord"], ["pkill", "-9", "-f", "oncord.app/Contents/MacOS/"]]
+        else:
+            # Phoenix's process is discord-phoenix (the classic client is Discord)
+            cmds = [["pkill", "-9", "-x", n] for n in ("discord-phoenix", "Discord")]
+        closed = False
+        for c in cmds:
+            try:
+                r = subprocess.run(c, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   stdin=subprocess.DEVNULL, creationflags=NO_WINDOW, timeout=15)
+                closed |= r.returncode == 0
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        if closed:
+            self.log("closed Discord")
+            time.sleep(1)   # let Windows release the files
+        return closed
+
     # ------------------------------------------------------------ helpers
 
     def run(self, cmd, **kw):
@@ -183,6 +206,7 @@ class Backend:
     # ------------------------------------------------------------ the buttons
 
     def install(self):
+        self.close_discord()
         if not self.phoenix():
             self.log("note: no Discord Phoenix found yet. oncord installs anyway; "
                      "open Discord once so it downloads Phoenix.")
@@ -239,6 +263,7 @@ class Backend:
         return self.dest
 
     def uninstall(self):
+        self.close_discord()
         root = self.root()
         self.step("Putting Discord back")
         if self.injected() and root:
@@ -387,6 +412,7 @@ def run_webview():
 
 
 def run_app():
+    Backend(log=lambda line: None).close_discord()
     try:
         import webview  # noqa: F401
         run_webview()

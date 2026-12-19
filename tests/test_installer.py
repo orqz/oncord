@@ -46,6 +46,8 @@ mine = "[Desktop Entry]\nName=Discord\nExec=/usr/bin/discord --url -- %u\nType=A
 (apps / "discord.desktop").write_text(mine)
 
 lines = []
+# never close the real Discord on the machine running the tests
+oi.Backend.close_discord = lambda self: False
 b = oi.Backend(log=lines.append)
 s = b.state()
 assert s["phoenix"][0] == "2.0.10", s          # by version, not by name

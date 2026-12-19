@@ -71,7 +71,7 @@ SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} "oncord itself, with its own Start menu and desktop shortcut."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecLauncher} "Discord's own shortcuts open Discord with oncord. Undo any time in oncord's settings, with 'oncord.exe uninject', or by uninstalling."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecLauncher} "Discord's own shortcuts and $\"Open Discord on startup$\" open Discord with oncord. Undo any time in oncord's settings, with 'oncord.exe uninject', or by uninstalling."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"

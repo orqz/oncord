@@ -40,11 +40,14 @@ def load_manifest():
         return {"files": []}
 
 
-def save_manifest(entries):
+def save_manifest(entries, autostart=None):
     path = manifest_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps({"version": 1, "files": entries}, indent=2) + "\n")
+    data = {"version": 1, "files": entries}
+    if autostart:
+        data["autostart"] = autostart     # Discord's own "open on startup" command
+    tmp.write_text(json.dumps(data, indent=2) + "\n")
     tmp.replace(path)
 
 
@@ -204,6 +207,32 @@ class PowerShellLinks:
 LINKS = PowerShellLinks()
 
 
+class RunKey:
+
+    KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+    NAME = "Discord"
+
+    def read(self):
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, self.KEY) as k:
+                return winreg.QueryValueEx(k, self.NAME)[0]
+        except OSError:
+            return None
+
+    def write(self, value):
+        import winreg
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, self.KEY) as k:
+            winreg.SetValueEx(k, self.NAME, 0, winreg.REG_SZ, value)
+
+
+RUN = RunKey()
+
+
+def _is_ours_run(value):
+    return "oncord.exe" in (value or "").lower()
+
+
 def oncord_exe():
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent / "oncord.exe"
@@ -278,7 +307,13 @@ def _inject_windows(links=None):
     for e in entries.values():
         if e.get("backup"):
             Path(e["backup"]).unlink(missing_ok=True)
-    save_manifest(done)
+    autostart = load_manifest().get("autostart")
+    run = RUN.read()
+    if run and not _is_ours_run(run):
+        autostart = run
+        RUN.write(f'"{exe}" --start-inactive')
+        notes.append("Open Discord on startup")
+    save_manifest(done, autostart)
     return notes or [e["path"] for e in done] or ["no Discord shortcuts found; oncord.exe will look again each start"]
 
 
@@ -302,6 +337,10 @@ def _uninject_windows(links=None):
         elif ours:
             path.unlink()
             notes.append(f"{path}: removed")
+    original = load_manifest().get("autostart")
+    if _is_ours_run(RUN.read()) and original:
+        RUN.write(original)
+        notes.append("Open Discord on startup: put back")
     return notes
 
 

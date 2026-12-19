@@ -121,8 +121,21 @@ class FakeLinks:
         Path(path).write_text(json.dumps({"target": target, "args": args, "icon": icon, "workdir": workdir}))
 
 
+class FakeRun:
+    value = None
+
+    def read(self):
+        return self.value
+
+    def write(self, value):
+        self.value = value
+
+
 launcher.WINDOWS = True
 launcher.LINKS = FakeLinks()
+launcher.RUN = FakeRun()
+discord_run = '"C:\\Discord\\Discord.exe" --processStart Discord.exe --process-start-args "--start-inactive"'
+launcher.RUN.value = discord_run
 win = Path(tempfile.mkdtemp(prefix="oncord-lt-win-"))
 os.environ.update(LOCALAPPDATA=str(win / "Local"), APPDATA=str(win / "Roaming"), USERPROFILE=str(win / "me"))
 update = str(win / "Local/Discord/Update.exe")
@@ -151,9 +164,27 @@ launcher.refresh()
 assert Path(json.loads(desk.read_text())["target"]).name == "oncord.exe"
 assert len(list(launcher.backup_dir().iterdir())) == 2
 
+# auto-start at login opens oncord, and the original is kept
+assert launcher.RUN.value.endswith('oncord.exe" --start-inactive'), launcher.RUN.value
+assert launcher.load_manifest()["autostart"] == discord_run
+launcher.refresh()                                     # a second inject keeps the original
+assert launcher.load_manifest()["autostart"] == discord_run
+
 launcher.uninject()
 assert start.read_text() == original and desk.read_text() == original
+assert launcher.RUN.value == discord_run               # auto-start put back
 assert not launcher.manifest_path().exists() and not launcher.backup_dir().exists()
+
+# Discord rewrote its auto-start (setting toggled): the next start takes it over again
+launcher.inject()
+launcher.RUN.value = discord_run
+launcher.refresh()
+assert "oncord.exe" in launcher.RUN.value
+# turned off in Discord while oncord was on: uninject doesn't turn it back on
+launcher.RUN.value = None
+launcher.uninject()
+assert launcher.RUN.value is None
+launcher.RUN.value = None
 
 # Discord replaced a taken-over shortcut with its own: uninject keeps Discord's
 launcher.inject()

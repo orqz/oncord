@@ -1,0 +1,11 @@
+# What's new in each version, newest first. The Updater page shows the
+# lines under the running version. One change per line, short.
+v0.1.2
+oncord Settings on Windows and Mac, not just Linux
+Fixed an empty black window that opened with Discord on Windows
+If Discord opens at sign-in, it opens with oncord too
+Device icons next to names on Windows and Mac
+v0.1.1
+Discord's own shortcuts open Discord with oncord
+An installer app with Install, Repair and Uninstall
+oncord Settings sits above Billing, like Vencord

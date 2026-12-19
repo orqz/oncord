@@ -84,3 +84,30 @@ static const char *config_dir(void) {
     else snprintf(dir, sizeof dir, "%s\\.config\\oncord", home ? home : ".");
     return dir;
 }
+
+static const struct { const char *version; struct fn site; uint32_t text; } PAGE_NAMES[] = {
+    {"2.0.101989", {0xa0a0deb, 0x3d, 0xea25e0360b57a9f4}, 0x174b69fe},
+};
+
+static void rename_page(void) {
+    extern int __attribute__((ms_abi)) VirtualProtect(void *, size_t, uint32_t, uint32_t *);
+    for (size_t i = 0; i < sizeof PAGE_NAMES / sizeof *PAGE_NAMES; i++) {
+        if (strcmp(PAGE_NAMES[i].version, B->version)) continue;
+        const struct fn *s = &PAGE_NAMES[i].site;
+        uint8_t *p = (uint8_t *)(base + s->addr);
+        char *name = (char *)(base + PAGE_NAMES[i].text);
+        if (s->addr < code_start || s->addr + s->len > code_end || fnv1a(p, s->len) != s->fnv ||
+            memcmp(name, "PhoenixPHOENIX", 14)) break;
+        uint32_t old;
+        if (!VirtualProtect(name, 7, 0x04 /* PAGE_READWRITE */, &old)) break;
+        memcpy(name, "oncord", 6);
+        VirtualProtect(name, 7, old, &old);
+        if (make_writable(p, s->len, 1)) break;
+        p[0x13] = 6;
+        p[0x35] ^= 0x6f;      // movabs r9, (another hash)
+        make_writable(p, s->len, 0);
+        LOG("page title: oncord\n");
+        return;
+    }
+    fprintf(stderr, "[oncord] native: page title not found, it says Phoenix\n");
+}

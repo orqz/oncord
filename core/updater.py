@@ -214,7 +214,32 @@ def about_lines():
         lines.append("Update checks are off (ONCORD_NO_UPDATE).")
     else:
         lines.append(f"Couldn't check for updates: {status.get('error')}.")
+    changes = whats_new(v)
+    if changes:   # the page shows "*" as a heading and "-" as a list item
+        lines.append(f"*What's new in v{v}")
+        lines += ["-" + c for c in changes]
     return lines
+
+
+def whats_new(version):
+    for d in (Path(__file__).resolve().parent, BUNDLE / "core", ROOT / "core"):
+        try:
+            text = (d / "changelog.txt").read_text(encoding="utf-8")
+        except OSError:
+            continue
+        out, mine = [], False
+        for line in text.splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("v") and line[1:2].isdigit():
+                if mine:
+                    break
+                mine = line[1:] == version
+            elif mine:
+                out.append(line)
+        return out
+    return []
 
 
 def _loop():

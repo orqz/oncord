@@ -34,7 +34,10 @@ assert "git pull" in updater.about_lines()[1] and not notes
 
 fake_release(updater.current_version(), {})
 updater.check_once()
-assert updater.about_lines() == [f"oncord v{updater.current_version()}", "Up to date."]
+lines = updater.about_lines()
+assert lines[:2] == [f"oncord v{updater.current_version()}", "Up to date."], lines
+assert lines[2] == f"*What's new in v{updater.current_version()}" and all(l.startswith("-") for l in lines[3:])
+assert len(lines) > 3 and updater.whats_new("0.0.0-none") == []
 
 # ---- a Linux release install gets updated in place
 root = tmp / "app"

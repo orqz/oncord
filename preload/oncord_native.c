@@ -345,8 +345,8 @@ static void build_page(void *out) {
         for (size_t i = 0; i < nabout; i++) add_text(&page, about[i]);
         if (!nabout) add_text(&page, "No version information. Is the oncord proxy running?");
     } else {
-        snprintf(line, sizeof line, "%s. A client mod for Discord Phoenix, the native Discord app. %zu plugins, %zu on.",
-                 nabout ? about[0] : "oncord", nplugins, on);
+        snprintf(line, sizeof line, "A client mod for Discord Phoenix, the native Discord app. %zu plugins, %zu on.",
+                 nplugins, on);
         add_text(&page, line);
         add_text(&page, "Plugins run in oncord's proxy, between Phoenix and Discord. This menu is drawn "
                         "inside Phoenix with Discord's own parts.");
@@ -839,6 +839,19 @@ static const char *showcase_fit(const char *s) {
     return to;
 }
 
+static const char *kept(const char *s) {
+    static char *texts[64];
+    size_t i = 0;
+    for (; i < sizeof texts / sizeof *texts && texts[i]; i++)
+        if (!strcmp(texts[i], s)) return texts[i];
+    if (i == sizeof texts / sizeof *texts) i = 0;
+    char *c = malloc(strlen(s) + 1);
+    if (!c) return "";
+    memcpy(c, s, strlen(s) + 1);
+    texts[i] = c;
+    return c;
+}
+
 static void *view_text(node_text_fn f, const char *s, void *style) {
     buf t;
     text(t, f == (node_text_fn)at(DESC_TEXT) ? showcase_fit(s) : s);
@@ -862,6 +875,24 @@ static void *view_group(void **rows, size_t n) {
     return ((group_fn)at(GROUP))(&v);
 }
 
+// Updater: "What's new in v…" ("*" line) and its changes ("-" lines).
+static void *view_whats_new(void *style) {
+    node1_fn flex = (node1_fn)at(NODE_FLEX), col = (node1_fn)at(NODE_COL);
+    node2_fn add = (node2_fn)at(NODE_ADD);
+    void *box = NULL;
+    char item[300];
+    for (size_t i = 0; i < nabout; i++) {
+        if (about[i][0] == '*') {
+            box = ((gap_fn)at(NODE_GAP))(col(flex(((node0_fn)at(NODE_NEW))())), ((rem_fn)at(REM))(2));
+            box = add(box, view_text((node_text_fn)at(TITLE_TEXT), about[i] + 1, style));
+        } else if (about[i][0] == '-' && box) {
+            snprintf(item, sizeof item, "\xe2\x80\xa2  %s", about[i] + 1);   // "•  change"
+            box = add(box, view_text((node_text_fn)at(DESC_TEXT), kept(item), style));
+        }
+    }
+    return box;
+}
+
 static void *view_page_styled(void *style) {
     load_state();
     node1_fn flex = (node1_fn)at(NODE_FLEX), col = (node1_fn)at(NODE_COL);
@@ -872,22 +903,27 @@ static void *view_page_styled(void *style) {
 
     void *head = gap(col(flex(((node0_fn)at(NODE_NEW))())), rem(2));
     static const char *TITLES[] = {"oncord", "Plugins", "Updater"};
-    head = add(head, view_text((node_text_fn)at(TITLE_TEXT), TITLES[oncord_tab], style));
+    // Updater's title is the version itself ("oncord v0.1.2")
+    const char *title = oncord_tab == TAB_UPDATER && nabout ? about[0] : TITLES[oncord_tab];
+    head = add(head, view_text((node_text_fn)at(TITLE_TEXT), title, style));
     size_t on = 0;
     for (size_t i = 0; i < nplugins; i++) on += plugins[i].on;
     if (oncord_tab == TAB_PLUGINS) {
         snprintf(line, sizeof line, "%zu plugins, %zu on. Each switch turns a plugin on or off right away.", nplugins, on);
-        head = add(head, view_text((node_text_fn)at(DESC_TEXT), line, style));
+        head = add(head, view_text((node_text_fn)at(DESC_TEXT), kept(line), style));
         if (!nplugins)
             head = add(head, view_text((node_text_fn)at(DESC_TEXT), "No plugins found. Is the oncord proxy running?", style));
     } else if (oncord_tab == TAB_UPDATER) {
-        for (size_t i = 0; i < nabout; i++) head = add(head, view_text((node_text_fn)at(DESC_TEXT), about[i], style));
+        char build[64];
+        snprintf(build, sizeof build, "Phoenix %s", B->version);
+        if (nabout > 1) head = add(head, view_text((node_text_fn)at(DESC_TEXT), about[1], style));
+        if (nabout) head = add(head, view_text((node_text_fn)at(DESC_TEXT), kept(build), style));
         if (!nabout)
             head = add(head, view_text((node_text_fn)at(DESC_TEXT), "No version information. Is the oncord proxy running?", style));
     } else {
-        snprintf(line, sizeof line, "%s. A client mod for Discord Phoenix, the native Discord app. %zu plugins, %zu on.",
-                 nabout ? about[0] : "oncord", nplugins, on);
-        head = add(head, view_text((node_text_fn)at(DESC_TEXT), line, style));
+        snprintf(line, sizeof line, "A client mod for Discord Phoenix, the native Discord app. %zu plugins, %zu on.",
+                 nplugins, on);
+        head = add(head, view_text((node_text_fn)at(DESC_TEXT), kept(line), style));
         head = add(head, view_text((node_text_fn)at(DESC_TEXT),
             "Plugins run in oncord's proxy, between Phoenix and Discord; this menu is drawn inside Phoenix with "
             "Discord's own parts. Settings: ~/.config/oncord/settings.json. Logs: ~/.local/share/oncord/. "
@@ -908,6 +944,10 @@ static void *view_page_styled(void *style) {
         if (group) page = add(page, group);
     }
     free(rows);
+    if (oncord_tab == TAB_UPDATER) {
+        void *news = view_whats_new(style);
+        if (news) page = add(page, news);
+    }
     return page;
 }
 
@@ -1332,6 +1372,9 @@ static int oncord_native_start(void) {
     FILE *f = fopen(active_path, "w");
     if (f) { fprintf(f, "%d\n", (int)getpid()); fclose(f); }
     LOG("hooked settings (oncord page = %d)\n", our_page);
+#ifdef _WIN32
+    rename_page();
+#endif
     install_menu();
     if (views) install_showcase();
     return 1;
