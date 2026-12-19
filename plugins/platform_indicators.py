@@ -122,7 +122,7 @@ def lines():
 def write():
     FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = FILE.with_suffix(".tmp")
-    tmp.write_text("".join(l + "\n" for l in lines()))
+    tmp.write_text("".join(l + "\n" for l in lines()), encoding="utf-8", newline="\n")
     tmp.replace(FILE)
 
 

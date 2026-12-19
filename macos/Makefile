@@ -3,8 +3,10 @@
 ARCHS ?= -arch arm64 -arch arm64e -arch x86_64  # Phoenix on Apple Silicon is arm64e
 CFLAGS ?= -O2 -Wall -Wextra -mmacosx-version-min=13.0
 
-oncord_mac.dylib: oncord_mac.c
-	cc $(CFLAGS) $(ARCHS) -dynamiclib -o $@.tmp $< -framework CoreFoundation -framework Security
+SRC = oncord_mac.c ../preload/oncord_native.c
+
+oncord_mac.dylib: $(SRC) native_builds.h native_mac.c
+	cc $(CFLAGS) $(ARCHS) -dynamiclib -o $@.tmp $(SRC) -framework CoreFoundation -framework Security
 	mv -f $@.tmp $@  # a new file, so a running Phoenix keeps its old copy
 
 clean:

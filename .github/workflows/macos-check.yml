@@ -2,7 +2,8 @@ name: macos-check
 on:
   workflow_dispatch:
   push:
-    paths: ["macos/**", "tests/macos/**", ".github/workflows/macos-check.yml"]
+    paths: ["macos/**", "tests/macos/**", "preload/oncord_native.c", "tests/check_native.py",
+            "core/oncord_native.py", ".github/workflows/macos-check.yml"]
 
 jobs:
   phoenix:
@@ -21,5 +22,7 @@ jobs:
           name: phoenix-logs
           path: |
             ~/.local/share/oncord/*.log
+            ~/.config/oncord/native-state.txt
             phoenix-ci.png
+            oncord-*.png
           if-no-files-found: ignore

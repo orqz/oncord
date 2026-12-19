@@ -85,13 +85,82 @@ if (-not $seen["resolve discord.com"]) { Fail "Phoenix never resolved discord.co
 if (-not $seen["connect -> proxy"]) { Fail "Phoenix never connected to the proxy" }
 if (-not $seen["trusting the proxy"]) { Fail "Phoenix didn't trust the proxy's certificate" }
 
-try {
-    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-    $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-    $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
-    [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
-    $bmp.Save("$out\phoenix-ci.png")
-} catch { Write-Host "no screenshot: $_" }
+$ours = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -like "oncord*" } | ForEach-Object { $_.ProcessId })
+$consoles = Get-CimInstance Win32_Process | Where-Object { $_.Name -in "conhost.exe", "OpenConsole.exe" -and $ours -contains $_.ParentProcessId }
+Write-Host "---- console hosts under oncord: $(@($consoles).Count)"
+$consoles | Format-Table Name, ProcessId, ParentProcessId
+if ($consoles) { Fail "an oncord process opened a console window" }
+
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+function Shot($name) {
+    try {
+        $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
+        [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+        $bmp.Save("$out\$name")
+    } catch { Write-Host "no screenshot: $_" }
+}
+Shot "phoenix-ci.png"
+
+Write-Host "== 4. oncord's Settings menu"
+$log = if (Test-Path "$data\dll.log") { Get-Content -Raw "$data\dll.log" } else { "" }
+foreach ($k in "native: Phoenix 2.0.", "native: hooked settings", "native: menu: hooked the sidebar",
+              "native: platforms: hooked display names") {
+    if ($log -notmatch [regex]::Escape($k)) { Fail "no '$k' in dll.log" }
+}
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Win {
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+}
+"@
+$cfg = Join-Path $env:USERPROFILE ".config\oncord"   # the proxy and the page trade files here
+function Stop-Phoenix {
+    Get-Process Discord -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep 3
+}
+function First-State { (Get-Content "$cfg\native-state.txt" -ErrorAction SilentlyContinue | Select-Object -First 1) }
+foreach ($tab in 0, 1, 2) {
+    $name = @("about", "plugins", "updater")[$tab]
+    Stop-Phoenix
+    $env:ONCORD_NATIVE_SHOWCASE = "$tab"
+    $env:ONCORD_LOG = "$data\dll-$name.log"
+    Start-Process -WindowStyle Hidden (Join-Path $dist "oncord.exe") | Out-Null
+    $shown = $false
+    for ($i = 0; $i -lt 30 -and -not $shown; $i++) {
+        Start-Sleep 2
+        $shown = (Test-Path $env:ONCORD_LOG) -and ((Get-Content -Raw $env:ONCORD_LOG) -match "showcase: .*\(tab $tab\)")
+    }
+    if (-not $shown) { Fail "the $name page wasn't drawn (see dll-$name.log)"; continue }
+    Start-Sleep 8   # let it draw
+    $win = Get-Process Discord -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+    if ($win) { [Win]::ShowWindow($win.MainWindowHandle, 3) | Out-Null; [Win]::SetForegroundWindow($win.MainWindowHandle) | Out-Null }
+    Start-Sleep 3
+    Shot "oncord-$name.png"
+    # device icons: signed out no names are drawn, but the icons they use must be found
+    if ((Get-Content -Raw $env:ONCORD_LOG) -notmatch "platforms: icons( 0x[0-9a-f]+){4}") {
+        Fail "the device icons weren't found in Phoenix's icon list (see dll-$name.log)"
+    }
+    if ($name -ne "plugins") { continue }
+    $before = First-State
+    Write-Host "native-state.txt before: $before"
+    [Windows.Forms.SendKeys]::SendWait("{TAB}"); Start-Sleep 1
+    [Windows.Forms.SendKeys]::SendWait(" ")
+    $after = $before
+    for ($i = 0; $i -lt 15 -and $after -eq $before; $i++) { Start-Sleep 1; $after = First-State }
+    Write-Host "native-state.txt after:  $after"
+    Shot "oncord-plugins-toggled.png"
+    $plugin = ($before -split "`t")[0]
+    if (-not $before -or $after -eq $before) { Fail "flipping $plugin's switch didn't reach the proxy" }
+    else {
+        $json = "$(Get-Content -Raw "$cfg\settings.json" -ErrorAction SilentlyContinue)"
+        if ($json -match "`"$plugin`": \w+") { Write-Host "settings.json: $($Matches[0])" }
+        Write-Host "$plugin turned $(if (($after -split "`t")[1] -eq '1') { 'on' } else { 'off' }) through the proxy"
+    }
+}
+Stop-Phoenix
+Copy-Item "$cfg\native-state.txt", "$cfg\settings.json" $out -ErrorAction SilentlyContinue
 
 Copy-Item "$data\*.log" $out -ErrorAction SilentlyContinue
 Copy-Item "$env:USERPROFILE\.local\share\oncord\*.log" $out -ErrorAction SilentlyContinue

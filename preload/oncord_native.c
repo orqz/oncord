@@ -1,5 +1,11 @@
+#ifdef _WIN32
+#include "../windows/native_libc.h"
+#define __thread
+#else
+#ifndef __APPLE__
 #define _GNU_SOURCE
 #include <link.h>
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,6 +14,20 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
+
+#ifdef __APPLE__
+#define st_mtim st_mtimespec
+#endif
+
+#if defined(__APPLE__) && defined(__arm64e__)
+#include <ptrauth.h>
+#define CODE(p) ptrauth_sign_unauthenticated((void *)(p), ptrauth_key_function_pointer, 0)
+#define RAW(p) ptrauth_strip((void *)(p), ptrauth_key_function_pointer)
+#else
+#define CODE(p) ((void *)(p))
+#define RAW(p) ((void *)(p))
+#endif
 
 
 enum {
@@ -60,6 +80,11 @@ enum {
     PHX_MSG2,        // the same, by value
     SVG_RENDER,
     STR_OF,          // SharedString -> &str (ptr, len)
+    NVIEW,
+    LOGIN_FORM = NVIEW, // the sign-in form: (&view, ?, style) -> node
+    LOGIN_MSG,       // the sign-in view's message handler: (&view, &Rc<dyn Any>, cx, window)
+    NODE_FULL,       // (node) -> node: full width and height of its parent
+    QR_COLUMN,       // the sign-in screen's QR code side: (...) -> node
     NALL
 };
 
@@ -76,6 +101,12 @@ struct build {
     long logout_state;        // -> settings state, from Log Out's entry, in the sidebar render's frame
 };
 
+#ifdef __APPLE__
+#include "../macos/native_builds.h"
+#else
+#ifdef _WIN32
+#include "../windows/native_builds.h"
+#else
 static const struct build BUILDS[] = {
     {"2.0.101652", {
         [SECTION]        = {0xa5f56f1,  0x40,  0x90b773bb3cfbfbf4},
@@ -139,8 +170,14 @@ static const struct build BUILDS[] = {
         [CHILDREN_PUSH]  = {0x165bbc20, 0x200, 0xc739c205be01718d},
         [DIV_FLEX]       = {0x16760120, 0x80,  0x6281c94b4c347326},
         [DIV_FLEX_COL]   = {0x16760440, 0x80,  0xe170e055f42753a5},
+        [LOGIN_FORM]     = {0x119e424a, 0x40,  0xc35dd3caa749bd7e},  // (these: their start only)
+        [LOGIN_MSG]      = {0x119a5358, 0x40,  0x5b1a4a42290aaa0c},
+        [NODE_FULL]      = {0x11a601ae, 0x5a,  0x517e093927cc2637},
+        [QR_COLUMN]      = {0x119e683d, 0x40,  0xe5cfc3ebe6abb8e8},  // its start only
     }, 0x1ab2c0e8, 0x1b567a68, 0x3e8, 0x248, 0x38 - 0xcc0, 0x1aea0e38, 0x18 - 0xcc0},
 };
+#endif
+#endif
 #define NBUILDS (sizeof BUILDS / sizeof *BUILDS)
 static const struct build *B;
 #define FN (B->fn)
@@ -165,7 +202,7 @@ static int log_on, our_page = PAGE_PHOENIX;
 enum { TAB_ONCORD, TAB_PLUGINS, TAB_UPDATER };   // oncord's tabs, as its sidebar rows
 static int oncord_tab = TAB_PLUGINS;   // which tab its page shows
 static int last_page = -1;       // the settings page on screen
-#define at(f) ((void *)(base + FN[f].addr))
+#define at(f) CODE(base + FN[f].addr)
 #define LOG(...) do { if (log_on) fprintf(stderr, "[oncord] native: " __VA_ARGS__); } while (0)
 
 
@@ -250,7 +287,13 @@ static int option_tab(const struct plugin *o) {
 
 static void text(void *out, const char *s) {
     struct { const char *p; size_t n; size_t one, zero; } fallback = {s, strlen(s), 1, 0};
+#ifdef __APPLE__
+    typedef struct { uint8_t b[24]; } shared_string;
+    *(shared_string *)out = ((shared_string (*)(const char *, size_t, uint64_t, const void *))at(TRANSLATE))(
+        "ONCORD", 6, 0x6f6e636f72640001ull, &fallback);
+#else
     ((translate_fn)at(TRANSLATE))(out, "ONCORD", 6, 0x6f6e636f72640001ull, &fallback);
+#endif
 }
 
 typedef uint8_t buf[0x300] __attribute__((aligned(16)));
@@ -422,8 +465,17 @@ static const char *const DEVICE_ICON[NDEVICES] = {"Screen", "MobilePhone", "Glob
 static int device_icon[NDEVICES] = {0x220, 0x19d, 0x141, 0x13e};
 static int icons_checked;
 
+static const uint64_t *icon_list(void) {
+#ifdef __APPLE__   // the list itself is at icon_list
+    return (const uint64_t *)(base + B->icon_list);
+#else              // a pointer to it is
+    return *(const uint64_t **)(base + B->icon_list);
+#endif
+}
+
+// An icon's number by its name, or `fallback` if the list isn't made yet.
 static uint16_t icon_named(const char *want, uint16_t fallback) {
-    const uint64_t *list = *(const uint64_t **)(base + B->icon_list);
+    const uint64_t *list = icon_list();
     if (!list || !list[0]) return fallback;
     for (uint64_t i = 0; i < list[1] && i < 0xffff; i++) {
         const uint8_t *e = (const uint8_t *)list[0] + i * 0x50;
@@ -434,7 +486,7 @@ static uint16_t icon_named(const char *want, uint16_t fallback) {
 
 static int find_icons(void) {
     if (icons_checked) return icons_checked > 0;
-    const uint64_t *list = *(const uint64_t **)(base + B->icon_list);
+    const uint64_t *list = icon_list();
     if (!list || !list[0]) return 1;   // not made yet: this build's numbers
     int found[NDEVICES] = {-1, -1, -1, -1};
     const char *dump = getenv("ONCORD_ICON_DUMP");   // RE: every icon's number and name, to this file
@@ -533,9 +585,13 @@ static void make_icon(uint8_t icon[0x78], uint16_t name, uint32_t rgba, uint32_t
     *(uint16_t *)(icon + 0x70) = name;
 }
 
+#ifndef CALL_OUT
+#define CALL_OUT(f, out, ...) (f)((out), __VA_ARGS__)
+#endif
+
 static void *name_render_hook(void *out, uint8_t *self, void *window, void *cx) {
     uint64_t id = *(uint64_t *)(self + NAME_ID);
-    void *r = orig_name_render(out, self, window, cx);
+    void *r = CALL_OUT(orig_name_render, out, self, window, cx);
     load_platforms();
     const struct devices *d = devices_for(id);
     if (!d || !platforms_on() || !find_icons()) return r;
@@ -544,8 +600,8 @@ static void *name_render_hook(void *out, uint8_t *self, void *window, void *cx) 
     uint8_t *style = *(uint8_t **)(theme + 0x18);
     if (kind) style += kind == 2 ? 0x10 : 0x70;
     buf box, next;
-    ((div_new_fn)at(DIV_NEW))(box, (void *)(base + B->div_location));
-    ((into_any_fn)at(DIV_FLEX))(next, box);           // a row
+    CALL_OUT((div_new_fn)at(DIV_NEW), box, (void *)(base + B->div_location));
+    CALL_OUT((into_any_fn)at(DIV_FLEX), next, box);   // a row
     memcpy(box, next, sizeof next);
     ((push_fn)at(CHILDREN_PUSH))(box + 0x40, out);    // the name, moved in
     for (int k = 0; k < NDEVICES; k++) {
@@ -555,19 +611,26 @@ static void *name_render_hook(void *out, uint8_t *self, void *window, void *cx) 
         memset(icon, 0, sizeof icon);
         memset(any, 0, sizeof any);
         make_icon(icon, (uint16_t)device_icon[k], d->rgba[k], 2);
-        ((icon_render_fn)at(ICON_RENDER))(any, icon, style, cx);
+        CALL_OUT((icon_render_fn)at(ICON_RENDER), any, icon, style, cx);
         ((push_fn)at(CHILDREN_PUSH))(box + 0x40, any);
     }
-    ((into_any_fn)at(DIV_INTO_ANY))(out, box);
+    CALL_OUT((into_any_fn)at(DIV_INTO_ANY), out, box);
     return r;
 }
 
 typedef void *(*name_view_fn)(void *out, uint8_t *self, void *a, void *b, void *window, void *c);
 static name_view_fn orig_name_view;
-static void *name_view_hook(void *out, uint8_t *self, void *a, void *b, void *window, void *c) {
+__attribute__((used, visibility("hidden"))) void oncord_name_view_seen(uint8_t *self) {
     if (dev_table && platforms_on()) *(uint32_t *)(self + 0x450) = 0;
+}
+#ifndef __APPLE__   // macOS: an arm64 stub calls oncord_name_view_seen (macos/native_mac.c)
+static void *name_view_hook(void *out, uint8_t *self, void *a, void *b, void *window, void *c) {
+    oncord_name_view_seen(self);
     return orig_name_view(out, self, a, b, window, c);
 }
+#define NAME_DETOUR name_render_hook
+#define NAME_VIEW_DETOUR name_view_hook
+#endif
 
 
 typedef void *(*row_fn)(void *out, const char *id, size_t id_len, void *label, uint32_t icon,
@@ -575,6 +638,18 @@ typedef void *(*row_fn)(void *out, const char *id, size_t id_len, void *label, u
 typedef void (*grow_fn)(void *entries);
 typedef void (*click_fn)(void *self, void *event, void *window, void *app);
 static row_fn orig_row;
+
+// A sidebar row, made by Phoenix's own row function (see row_seen).
+static void call_row(void *out, const char *id, size_t id_len, void *label, uint32_t icon,
+                     uint32_t selected, uint32_t danger, void *closure) {
+#ifdef __APPLE__
+    typedef struct { uint8_t b[0xa8]; } entry;
+    *(entry *)out = ((entry (*)(const char *, size_t, void *, uint32_t, uint32_t, uint32_t, void *))(void *)orig_row)(
+        id, id_len, label, icon, selected, danger, closure);
+#else
+    orig_row(out, id, id_len, label, icon, selected, danger, closure);
+#endif
+}
 
 #define ENTRY_SIZE 0xa8
 #define ENTRY_ID 0x08
@@ -626,7 +701,7 @@ static void add_entries(struct entries *v) {
         void *data = *(void **)(e + ENTRY_CLICK);
         if (vt && data && vt->size <= sizeof page_click) {
             memcpy(page_click, data, vt->size);
-            page_click_call = vt->call;
+            page_click_call = (click_fn)CODE(vt->call);
         }
     }
     if (!page_click_call) return;
@@ -643,18 +718,18 @@ static void add_entries(struct entries *v) {
     memcpy(add[0] + 0x09, title, sizeof title - 1);
     *(uint32_t *)add[1 + NTABS] = SEPARATOR;   // then the line above Billing
     static int named;
-    if (!named && *(void **)(base + B->icon_list) && (named = 1))
+    if (!named && icon_list() && icon_list()[0] && (named = 1))
         for (size_t t = 0; t < NTABS; t++) TABS[t].number = icon_named(TABS[t].icon, TABS[t].number);
     for (size_t t = 0; t < NTABS; t++) {
         buf label;
         uint64_t closure[4] = {t, 0, 0, 0};
         text(label, TABS[t].label);
-        orig_row(add[1 + t], TABS[t].id, strlen(TABS[t].id), label, TABS[t].number,
+        call_row(add[1 + t], TABS[t].id, strlen(TABS[t].id), label, TABS[t].number,
                  last_page == our_page && oncord_tab == (int)t, 0, closure);
         struct dyn_vtable **vt = (struct dyn_vtable **)(add[1 + t] + ENTRY_CLICK + 8);
         if (!menu_vtable.call) {   // Log Out's layout, so Discord frees the box right
             menu_vtable = (struct dyn_vtable){NULL, (*vt)->size, (*vt)->align,
-                                              (void *)on_menu_click, (void *)on_menu_click, (void *)on_menu_click};
+                                              RAW(on_menu_click), RAW(on_menu_click), RAW(on_menu_click)};
         }
         *vt = &menu_vtable;
     }
@@ -666,8 +741,7 @@ static void add_entries(struct entries *v) {
     v->len += n;
 }
 
-static void *row_hook(void *out, const char *id, size_t id_len, void *label, uint32_t icon,
-                      uint32_t selected, uint32_t danger, void *closure) {
+__attribute__((used, visibility("hidden"))) void oncord_row_seen(void *out, const char *id, size_t id_len) {
     if (id_len == 9 && !memcmp(id, "us-logout", 9)) {
         if (B->logout_state) {
             uint8_t *state = *(uint8_t **)((uint8_t *)out + B->logout_state);
@@ -677,8 +751,15 @@ static void *row_hook(void *out, const char *id, size_t id_len, void *label, uin
         }
         add_entries((struct entries *)((uint8_t *)out + B->logout_entries));
     }
+}
+
+#ifndef __APPLE__   // macOS: an arm64 stub calls oncord_row_seen (macos/native_mac.c)
+static void *row_hook(void *out, const char *id, size_t id_len, void *label, uint32_t icon,
+                      uint32_t selected, uint32_t danger, void *closure) {
+    oncord_row_seen(out, id, id_len);
     return orig_row(out, id, id_len, label, icon, selected, danger, closure);
 }
+#endif
 
 
 typedef void *(*node0_fn)(void);
@@ -691,7 +772,8 @@ typedef void *(*switch_row_fn)(const char *id, size_t id_len, void *label, void 
                                uint32_t checked, uint32_t disabled, void *style);
 typedef void *(*wrap_node_fn)(const char *key, size_t key_len, void *row);
 typedef void *(*group_fn)(void *rows);
-typedef void *(*msg_rc_fn)(uint64_t *msg);
+struct rc_dyn { void *box, *vtable; };   // Rc<dyn Any>: returned in two registers
+typedef struct rc_dyn (*msg_rc_fn)(uint64_t *msg);
 typedef void (*phx_msg_fn)(void *page, void **msg, void *cx, void *window);
 #define VIEW_MSG 0x4f4e0000u   // well past SystemMsg's own variants
 
@@ -699,11 +781,18 @@ static void *(*orig_phx_render)(void *page, void **cx);
 static msg_rc_fn orig_msg_rc;
 static phx_msg_fn orig_phx_msg, orig_phx_msg2;
 static long building = -1;   // the switch being built (MSG_RC hook), or -1
+static size_t max_rows = (size_t)-1;
 
-static void *msg_rc_hook(uint64_t *msg) {
+static void msg_rc_retag(uint64_t *msg) {
     if (building >= 0 && msg[0] == 4) msg[0] = VIEW_MSG + (uint64_t)building;
+}
+
+#ifndef _WIN32
+static struct rc_dyn msg_rc_hook(uint64_t *msg) {
+    msg_rc_retag(msg);
     return orig_msg_rc(msg);
 }
+#endif
 
 static uint64_t *our_msg(void **msg) {
     size_t *vt = msg[1];
@@ -730,16 +819,36 @@ static void phx_msg2_hook(void *page, void **msg, void *cx, void *window) {
     orig_phx_msg2(page, msg, cx, window);
 }
 
+static const char *showcase_fit(const char *s) {
+    enum { MAX = 60 };
+    static struct { char *from, *to; } kept[48];
+    if (max_rows == (size_t)-1 || strlen(s) <= MAX) return s;
+    size_t i = 0;
+    for (; i < sizeof kept / sizeof *kept && kept[i].from; i++)
+        if (!strcmp(kept[i].from, s)) return kept[i].to;
+    if (i == sizeof kept / sizeof *kept) return s;
+    size_t n = MAX;
+    while (n > MAX / 2 && s[n] != ' ') n--;
+    char *to = malloc(n + 4), *from = malloc(strlen(s) + 1);
+    if (!to || !from) { free(to); free(from); return s; }
+    memcpy(to, s, n);
+    memcpy(to + n, "\xe2\x80\xa6", 4);
+    memcpy(from, s, strlen(s) + 1);
+    kept[i].from = from;
+    kept[i].to = to;
+    return to;
+}
+
 static void *view_text(node_text_fn f, const char *s, void *style) {
     buf t;
-    text(t, s);
+    text(t, f == (node_text_fn)at(DESC_TEXT) ? showcase_fit(s) : s);
     return f(t, style);
 }
 
 static void *view_switch(struct plugin *p, size_t index, void *style) {
     buf label, desc;
     text(label, p->label);
-    text(desc, p->desc);
+    text(desc, showcase_fit(p->desc));
     building = (long)index;
     void *row = ((switch_row_fn)at(SWITCH_ROW))(p->id, strlen(p->id), label, desc, p->on, 0, style);
     building = -1;
@@ -753,12 +862,8 @@ static void *view_group(void **rows, size_t n) {
     return ((group_fn)at(GROUP))(&v);
 }
 
-static void *view_page(void *cx) {
+static void *view_page_styled(void *style) {
     load_state();
-    uint8_t *theme = ((theme_fn)at(THEME))(cx);
-    uint64_t kind = *(uint64_t *)(theme + 0x10);
-    uint8_t *style = *(uint8_t **)(theme + 0x18);
-    style += kind == 2 ? 0x10 : kind ? 0x70 : 0;
     node1_fn flex = (node1_fn)at(NODE_FLEX), col = (node1_fn)at(NODE_COL);
     node2_fn add = (node2_fn)at(NODE_ADD);
     gap_fn gap = (gap_fn)at(NODE_GAP);
@@ -794,9 +899,9 @@ static void *view_page(void *cx) {
     size_t cap = oncord_tab == TAB_PLUGINS ? nplugins : noptions, n = 0;
     void **rows = cap ? malloc(cap * sizeof *rows) : NULL;
     if (oncord_tab == TAB_PLUGINS)
-        for (size_t i = 0; i < nplugins; i++) rows[n++] = view_switch(&plugins[i], i, style);
+        for (size_t i = 0; i < nplugins && n < max_rows; i++) rows[n++] = view_switch(&plugins[i], i, style);
     else
-        for (size_t i = 0; i < noptions; i++)
+        for (size_t i = 0; i < noptions && n < max_rows; i++)
             if (option_tab(&options[i]) == oncord_tab) rows[n++] = view_switch(&options[i], OPTION + i, style);
     if (n) {
         void *group = view_group(rows, n);
@@ -804,6 +909,13 @@ static void *view_page(void *cx) {
     }
     free(rows);
     return page;
+}
+
+static void *view_page(void *cx) {
+    uint8_t *theme = ((theme_fn)at(THEME))(cx);
+    uint64_t kind = *(uint64_t *)(theme + 0x10);
+    uint8_t *style = *(uint8_t **)(theme + 0x18);
+    return view_page_styled(style + (kind == 2 ? 0x10 : kind ? 0x70 : 0));
 }
 
 static void *phx_render_hook(void *page, void **cx) {
@@ -818,7 +930,9 @@ static void *section_hook(void *out, uint32_t span, void **args) {
     if (!oncord_page_byte) {
         oncord_page_byte = (uintptr_t)args[0] + B->state_page;
         LOG("page byte at %#lx (Phoenix at %#lx)\n", (unsigned long)oncord_page_byte, (unsigned long)base);
+#ifndef _WIN32
         if (getenv("ONCORD_NATIVE_TRAP")) raise(SIGTRAP);
+#endif
     }
     if (page != last_page) { LOG("settings page %d\n", page); last_page = page; }
     if (page == our_page) {
@@ -834,6 +948,10 @@ static uint32_t page_selected(uint32_t page) {
     return (p & 0x1c) == 4 ? 1 : p;
 }
 
+static void *hook(uint8_t *fn, const uint8_t *expect, size_t n, void *detour);
+static int replace(uint8_t *fn, size_t len, void *with);
+
+#ifndef __APPLE__
 // jmp qword ptr [rip+0]; .quad target   (14 bytes, reaches anywhere)
 static void write_jump(uint8_t *at_, void *target) {
     at_[0] = 0xff; at_[1] = 0x25;
@@ -877,6 +995,7 @@ static int replace(uint8_t *fn, size_t len, void *with) {
     __builtin___clear_cache((char *)fn, (char *)fn + len);
     return 0;
 }
+#endif
 
 static const uint8_t SECTION_START[17] = {
     0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x48, 0x02, 0x00, 0x00,
@@ -907,9 +1026,14 @@ static void install_chat(void) {
     LOG("chat: %s\n", orig_row_render ? "hooked message rows" : "couldn't hook message rows");
 }
 
+#ifndef __APPLE__   // macOS: in macos/native_builds.h, with what replaces row_hook
+#ifndef _WIN32      // Windows: in native_builds.h, with its addresses
 static const uint8_t ROW_START[15] = {   // push rbp, r15, r14, r12, rbx; sub rsp, 0x70; mov ebp, r9d
     0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x70, 0x44, 0x89, 0xcd,
 };
+#endif
+#define ROW_DETOUR row_hook
+#endif
 
 static void install_menu(void) {
     for (int i = NCHAT; i < NMENU; i++)
@@ -917,10 +1041,14 @@ static void install_menu(void) {
             fprintf(stderr, "[oncord] menu: this Phoenix build differs (function %d), no oncord category\n", i);
             return;
         }
-    orig_row = hook(at(SIDEBAR_ROW), ROW_START, sizeof ROW_START, (void *)row_hook);
+    orig_row = hook(at(SIDEBAR_ROW), ROW_START, sizeof ROW_START, (void *)ROW_DETOUR);
+#ifdef __APPLE__
+    oncord_row_tramp = (uintptr_t)RAW(orig_row);   // where the arm64 stub goes on to
+#endif
     LOG("menu: %s\n", orig_row ? "hooked the sidebar" : "couldn't hook the sidebar");
 }
 
+#if !defined(__APPLE__) && !defined(_WIN32)   // macOS, Windows: in their native_builds.h
 static const uint8_t NAME_START[17] = {   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x1000
     0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x00, 0x10, 0x00, 0x00,
 };
@@ -928,19 +1056,30 @@ static const uint8_t NAME_START[17] = {   // push rbp, r15, r14, r13, r12, rbx; 
 static const uint8_t NAME_VIEW_START[14] = {   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x78
     0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x78,
 };
+#endif
 
 static void install_platforms(void) {
+    if (!B->fn[NAME_RENDER].addr) { LOG("platforms: not ported to this build\n"); return; }
     static const int need[] = {NAME_RENDER, NAME_VIEW, ICON_RENDER, THEME, DIV_NEW, DIV_FLEX, CHILDREN_PUSH, DIV_INTO_ANY};
+    for (size_t i = 0; i < sizeof need / sizeof *need; i++)
+        if (!B->fn[need[i]].addr) {
+            LOG("platforms: device icons aren't ported to this Phoenix build yet\n");
+            return;
+        }
     for (size_t i = 0; i < sizeof need / sizeof *need; i++)
         if (!fits(B, need[i])) {
             fprintf(stderr, "[oncord] platforms: this Phoenix build differs (function %d), no device icons\n", need[i]);
             return;
         }
-    orig_name_render = hook(at(NAME_RENDER), NAME_START, sizeof NAME_START, (void *)name_render_hook);
+    orig_name_render = hook(at(NAME_RENDER), NAME_START, sizeof NAME_START, (void *)NAME_DETOUR);
     LOG("platforms: %s\n", orig_name_render ? "hooked display names" : "couldn't hook display names");
-    if (orig_name_render) orig_name_view = hook(at(NAME_VIEW), NAME_VIEW_START, sizeof NAME_VIEW_START, (void *)name_view_hook);
+    if (orig_name_render) orig_name_view = hook(at(NAME_VIEW), NAME_VIEW_START, sizeof NAME_VIEW_START, (void *)NAME_VIEW_DETOUR);
+#ifdef __APPLE__
+    oncord_name_view_tramp = (uintptr_t)RAW(orig_name_view);
+#endif
 }
 
+#if !defined(__APPLE__) && !defined(_WIN32)   // macOS, Windows: in their native_builds.h
 static const uint8_t PHX_RENDER_START[17] = {   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x7e8
     0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0xe8, 0x07, 0x00, 0x00,
 };
@@ -953,6 +1092,7 @@ static const uint8_t PHX_MSG2_START[15] = {     // push r15, r14, rbx; sub rsp, 
 static const uint8_t MSG_RC_START[16] = {       // push r14, rbx; sub rsp, 0x48; mov eax, 1; mov [rsp], rax
     0x41, 0x56, 0x53, 0x48, 0x83, 0xec, 0x48, 0xb8, 0x01, 0x00, 0x00, 0x00, 0x48, 0x89, 0x04, 0x24,
 };
+#endif
 
 #define PLUG_ICON "ExperimentalPineappleHouse"
 static const char PLUG_SVG[] =
@@ -960,7 +1100,11 @@ static const char PLUG_SVG[] =
     "<path fill=\"#000\" d=\"M8 2a1 1 0 0 1 1 1v4h6V3a1 1 0 1 1 2 0v4h1.5A1.5 1.5 0 0 1 20 8.5V11a7 7 0 0 1-6 6.93"
     "V20a2 2 0 0 1-2 2h-1a1 1 0 1 1 0-2h1v-2.07A7 7 0 0 1 4 11V8.5A1.5 1.5 0 0 1 5.5 7H7V3a1 1 0 0 1 1-1z\"/></svg>";
 struct str { const char *p; size_t n; };
+#ifdef _WIN32
+#include "../windows/native_win.h"   // its own svg hook (gpui's arguments differ there)
+#else
 typedef struct str (*str_of_fn)(const void *shared);
+#ifndef __APPLE__   // macOS: its render takes the svg bytes in registers, see macos/native_mac.c
 typedef void *(*svg_render_fn)(void *out, void **args);
 static svg_render_fn orig_svg_render;
 
@@ -979,22 +1123,81 @@ static void *svg_render_hook(void *out, void **args) {
 static const uint8_t SVG_RENDER_START[16] = {   // push r15, r14, r13, r12, rbx; sub rsp, 0x50; mov rbx, rdi
     0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x50, 0x48, 0x89, 0xfb,
 };
+#define SVG_DETOUR svg_render_hook
+#endif
+#endif
 
 static int install_view_page(void) {
     static const int need[] = {TRANSLATE, RUST_ALLOC, PAGE_SELECTED, THEME};
     for (size_t i = 0; i < sizeof need / sizeof *need; i++)
         if (!fits(B, need[i])) return -1;
-    for (int i = PHX_RENDER; i < NALL; i++)
+    for (int i = PHX_RENDER; i < NVIEW; i++)
         if (!fits(B, i)) return -1;
+#ifdef _WIN32
+    orig_msg_rc = hook(at(MSG_RC), MSG_RC_START, sizeof MSG_RC_START, (void *)oncord_msg_rc_hook);
+    oncord_orig_msg_rc = (void *)orig_msg_rc;
+#else
     orig_msg_rc = hook(at(MSG_RC), MSG_RC_START, sizeof MSG_RC_START, (void *)msg_rc_hook);
+#endif
     orig_phx_msg = hook(at(PHX_MSG), PHX_MSG_START, sizeof PHX_MSG_START, (void *)phx_msg_hook);
     orig_phx_msg2 = hook(at(PHX_MSG2), PHX_MSG2_START, sizeof PHX_MSG2_START, (void *)phx_msg2_hook);
     if (!orig_msg_rc || !orig_phx_msg || !orig_phx_msg2) return -1;
     orig_phx_render = hook(at(PHX_RENDER), PHX_RENDER_START, sizeof PHX_RENDER_START, (void *)phx_render_hook);
     if (!orig_phx_render) return -1;
-    orig_svg_render = hook(at(SVG_RENDER), SVG_RENDER_START, sizeof SVG_RENDER_START, (void *)svg_render_hook);
+    orig_svg_render = hook(at(SVG_RENDER), SVG_RENDER_START, sizeof SVG_RENDER_START, (void *)SVG_DETOUR);
+#ifdef __APPLE__
+    oncord_svg_tramp = (uintptr_t)RAW(orig_svg_render);
+#endif
     if (orig_svg_render) TABS[TAB_PLUGINS].icon = PLUG_ICON;
     return replace(at(PAGE_SELECTED), FN[PAGE_SELECTED].len, (void *)page_selected);
+}
+
+#if !defined(_WIN32) && !defined(__APPLE__)   // Windows, macOS: in their native_builds.h
+static const uint8_t LOGIN_FORM_START[17] = {   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x788
+    0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x88, 0x07, 0x00, 0x00,
+};
+static const uint8_t LOGIN_MSG_START[14] = {    // push r15, r14, r12, rbx; sub rsp, 0x58; mov rbx, rcx
+    0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x58, 0x48, 0x89, 0xcb,
+};
+static const uint8_t QR_COLUMN_START[17] = {    // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x668
+    0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x68, 0x06, 0x00, 0x00,
+};
+#endif
+static void *(*orig_login_form)(void *view, void *a, void *style);
+static phx_msg_fn orig_login_msg;
+
+static void *login_form_hook(void *view, void *a, void *style) {
+    (void)view; (void)a;
+    if (orig_name_render && !icons_checked) find_icons();
+    return ((node1_fn)at(NODE_FULL))(view_page_styled(style));   // as wide as the form
+}
+
+static void *qr_column_hook(void) {
+    return ((node0_fn)at(NODE_NEW))();
+}
+
+static void login_msg_hook(void *view, void **msg, void *cx, void *window) {
+    uint64_t *m = our_msg(msg);
+    if (m) { take_msg(m); return; }
+    orig_login_msg(view, msg, cx, window);
+}
+
+static void install_showcase(void) {
+    const char *tab = getenv("ONCORD_NATIVE_SHOWCASE");
+    if (!tab || !*tab) return;
+    for (int i = NVIEW; i < NALL; i++)
+        if (!fits(B, i)) {
+            fprintf(stderr, "[oncord] showcase: not in this Phoenix build\n");
+            return;
+        }
+    oncord_tab = atoi(tab) % 3;
+    max_rows = 4;
+    orig_login_msg = hook(at(LOGIN_MSG), LOGIN_MSG_START, sizeof LOGIN_MSG_START, (void *)login_msg_hook);
+    if (orig_login_msg)
+        orig_login_form = hook(at(LOGIN_FORM), LOGIN_FORM_START, sizeof LOGIN_FORM_START, (void *)login_form_hook);
+    if (orig_login_form) hook(at(QR_COLUMN), QR_COLUMN_START, sizeof QR_COLUMN_START, (void *)qr_column_hook);
+    fprintf(stderr, "[oncord] showcase: %s (tab %d)\n", orig_login_form ? "oncord's page in the sign-in form's place"
+                                                        : "couldn't hook the sign-in screen", oncord_tab);
 }
 
 static int install_hooks(void) {
@@ -1012,6 +1215,7 @@ static uint64_t fnv1a(const uint8_t *p, size_t n) {
 
 static uintptr_t code_start, code_end;   // Phoenix's code, as its own addresses
 
+#if !defined(__APPLE__) && !defined(_WIN32)   // Windows: find_image (native_win.h)
 static int find_base(struct dl_phdr_info *info, size_t size, void *data) {
     (void)size; (void)data;
     base = info->dlpi_addr;   // the first object is the program itself
@@ -1024,6 +1228,7 @@ static int find_base(struct dl_phdr_info *info, size_t size, void *data) {
     }
     return 1;
 }
+#endif
 
 static int fits(const struct build *b, int i) {
     const struct fn *f = &b->fn[i];
@@ -1032,9 +1237,12 @@ static int fits(const struct build *b, int i) {
 }
 
 static int misfit(const struct build *b) {
-    for (int i = 0; i < NALL; i++)
+    int any = 0;
+    for (int i = 0; i < NALL; i++) {
         if (b->fn[i].addr && !fits(b, i)) return i;
-    return -1;
+        any |= b->fn[i].addr != 0;
+    }
+    return any ? -1 : 0;
 }
 
 static int has(const struct build *b, int from, int to) {
@@ -1043,6 +1251,15 @@ static int has(const struct build *b, int from, int to) {
     return 1;
 }
 
+static int oncord_native_start(void);
+
+#ifdef _WIN32
+// called by oncord.dll's DllMain, in Phoenix only (oncord-inject.exe starts it)
+void oncord_native_init(void) {
+    find_image();
+    oncord_native_start();
+}
+#elif !defined(__APPLE__)   // macOS: macos/native_mac.c finds Phoenix there
 __attribute__((constructor)) static void oncord_native_init(void) {
     char exe[256] = {0};
     // Phoenix itself, not its helpers (which live in lib/discord-phoenix/)
@@ -1052,15 +1269,22 @@ __attribute__((constructor)) static void oncord_native_init(void) {
     char parent[256] = {0}, ppath[64];
     snprintf(ppath, sizeof ppath, "/proc/%d/exe", (int)getppid());
     if (readlink(ppath, parent, sizeof parent - 1) > 0 && !strcmp(parent, exe)) return;
+    dl_iterate_phdr(find_base, NULL);
+    oncord_native_start();
+}
+#else
+#include "../macos/native_mac.c"
+#endif
+
+static int oncord_native_start(void) {
     const char *off = getenv("ONCORD_NATIVE");
-    if (off && !strcmp(off, "0")) return;
+    if (off && !strcmp(off, "0")) return 0;
     log_on = getenv("ONCORD_DEBUG") != NULL;
     const char *page = getenv("ONCORD_NATIVE_PAGE");
     if (page) our_page = atoi(page);
     chat_test = getenv("ONCORD_CHAT_TEST") != NULL;
     if (getenv("ONCORD_CHAT_STYLE")) text_style = atoi(getenv("ONCORD_CHAT_STYLE"));
 
-    dl_iterate_phdr(find_base, NULL);
     for (size_t k = 0; k < NBUILDS && !B; k++)
         if (misfit(&BUILDS[k]) < 0) B = &BUILDS[k];
     if (!B) {
@@ -1068,8 +1292,16 @@ __attribute__((constructor)) static void oncord_native_init(void) {
         for (size_t k = 0; k < NBUILDS; k++)   // where each known build differs
             fprintf(stderr, "%s%s: function %d", k ? ", " : "", BUILDS[k].version, misfit(&BUILDS[k]));
         fprintf(stderr, "), native features off\n");
-        return;
+        return 0;
     }
+#ifdef _WIN32
+    const char *dir = config_dir();
+    snprintf(state_path, sizeof state_path, "%s\\native-state.txt", dir);
+    snprintf(requests_path, sizeof requests_path, "%s\\native-requests.txt", dir);
+    snprintf(active_path, sizeof active_path, "%s\\native-active", dir);
+    snprintf(decorations_path, sizeof decorations_path, "%s\\native-decorations.txt", dir);
+    snprintf(platforms_path, sizeof platforms_path, "%s\\native-platforms.txt", dir);
+#else
     const char *cfg = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
     if (cfg && *cfg) {
         snprintf(state_path, sizeof state_path, "%s/oncord/native-state.txt", cfg);
@@ -1084,20 +1316,23 @@ __attribute__((constructor)) static void oncord_native_init(void) {
         snprintf(decorations_path, sizeof decorations_path, "%s/.config/oncord/native-decorations.txt", home ? home : "");
         snprintf(platforms_path, sizeof platforms_path, "%s/.config/oncord/native-platforms.txt", home ? home : "");
     }
+#endif
     LOG("Phoenix %s\n", B->version);
     install_platforms();
     install_chat();
-    int views = has(B, PHX_RENDER, NALL);
+    int views = has(B, PHX_RENDER, NVIEW);
     if (!views && !has(B, 0, NFN)) {
         fprintf(stderr, "[oncord] native page: not ported to Phoenix %s yet, page off\n", B->version);
-        return;
+        return 0;
     }
     if ((views ? install_view_page() : install_hooks()) != 0) {
         fprintf(stderr, "[oncord] native page: couldn't hook settings, page off\n");
-        return;
+        return 0;
     }
     FILE *f = fopen(active_path, "w");
     if (f) { fprintf(f, "%d\n", (int)getpid()); fclose(f); }
     LOG("hooked settings (oncord page = %d)\n", our_page);
     install_menu();
+    if (views) install_showcase();
+    return 1;
 }

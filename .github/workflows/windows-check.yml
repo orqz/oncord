@@ -2,7 +2,7 @@ name: windows-check
 on:
   workflow_dispatch:
   push:
-    paths: ["windows/**", "tests/windows/**", ".github/workflows/windows-check.yml"]
+    paths: ["windows/**", "tests/windows/**", "preload/oncord_native.c", "core/oncord_native.py", ".github/workflows/windows-check.yml"]
 
 jobs:
   hooks:

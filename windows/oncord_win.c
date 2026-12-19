@@ -175,6 +175,8 @@ static void *patch(HMODULE mod, const char *dll, const char *name, void *mine) {
     return NULL;
 }
 
+void oncord_native_init(void);
+
 static void install(void) {
     char v[32];
     debug = GetEnvironmentVariableA("ONCORD_DEBUG", v, sizeof v) > 0;
@@ -205,6 +207,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD why, LPVOID reserved) {
     if (why == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(self);
         install();
+        oncord_native_init();
     }
     return TRUE;
 }

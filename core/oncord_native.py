@@ -25,12 +25,27 @@ REQUESTS = DIR / "native-requests.txt"
 def active():
     try:
         pid = int(ACTIVE.read_text().split()[0])
+        if os.name == "nt":
+            return _alive_nt(pid)
         os.kill(pid, 0)
         return True
     except (FileNotFoundError, ValueError, IndexError, ProcessLookupError):
         return False
     except PermissionError:   # alive, someone else's
         return True
+
+
+def _alive_nt(pid):
+    import ctypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenProcess.restype = ctypes.c_void_p
+    h = k.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ctypes.get_last_error() == 5   # access denied: alive, someone else's
+    code = ctypes.c_ulong()
+    ok = k.GetExitCodeProcess(ctypes.c_void_p(h), ctypes.byref(code))
+    k.CloseHandle(ctypes.c_void_p(h))
+    return bool(ok) and code.value == 259     # STILL_ACTIVE
 
 
 def clean(text):
@@ -49,7 +64,7 @@ def write_state():
     lines += [f"#{clean(line)}\n" for line in hooks["about"]()]
     DIR.mkdir(parents=True, exist_ok=True)
     tmp = STATE.with_suffix(".tmp")
-    tmp.write_text("".join(lines))
+    tmp.write_text("".join(lines), encoding="utf-8", newline="\n")
     tmp.replace(STATE)
 
 
@@ -62,7 +77,7 @@ def apply_requests():
     names = {name for name, _desc, _on in hooks["plugins"]()}
     options = {"@" + key for key, _label, _desc, _on in hooks["options"]()}
     changed = False
-    for line in work.read_text(errors="replace").splitlines():
+    for line in work.read_text(encoding="utf-8", errors="replace").splitlines():
         parts = line.split("\t")
         if line.startswith("%") and len(parts) == 3:
             hooks["set_plugin_setting"](parts[0][1:], parts[1], parts[2])

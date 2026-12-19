@@ -61,7 +61,12 @@ curl -fsSL "$URL" -o "$WORK/full.distro"
 mkdir "$WORK/x" && tar xf "$WORK/full.tar" -C "$WORK/x"
 codesign -dv "$WORK/x/files/Discord.app" 2>&1 | grep -E 'flags|TeamIdentifier' || true
 
-ONCORD_PHOENIX="$WORK/x/files/Discord.app" ONCORD_DEBUG=1 bash macos/oncord
+echo "== oncord's Settings menu fits this Phoenix"
+if [ "$ARCH" = arm64 ]; then
+    .venv/bin/python tests/check_native.py "$WORK/x/files/Discord.app/Contents/MacOS/Discord"
+fi
+
+ONCORD_PHOENIX="$WORK/x/files/Discord.app" ONCORD_DEBUG=1 ONCORD_NATIVE_SELFTEST=1 bash macos/oncord
 COPY=$(ls -d "$DATA"/phoenix/*/Discord.app)
 codesign -dv "$COPY" 2>&1 | grep -E 'flags|Signature' || true
 ok=0
@@ -79,6 +84,73 @@ echo "Phoenix pid: ${PID:-none}"
 [ -n "$PID" ] || { echo "FAIL: Phoenix isn't running"; tail -50 "$DATA/phoenix.log"; exit 1; }
 [ $ok = 1 ] || { echo "FAIL: Phoenix never resolved discord.com through oncord"; tail -50 "$DATA/phoenix.log"; exit 1; }
 grep -q 'trusting the proxy' "$DATA/phoenix.log" || { echo "FAIL: no TLS through the proxy"; exit 1; }
+if [ "$ARCH" = arm64 ]; then
+    for _ in $(seq 30); do [ "$(grep -c 'selftest: .* again:' "$DATA/phoenix.log")" -ge 1 ] && break; sleep 1; done
+    echo "---- oncord's Settings menu"
+    grep -E 'native|selftest' "$DATA/phoenix.log" || true
+    for want in 'native: Phoenix 2\.0\.' 'native: hooked settings' 'native: menu: hooked the sidebar' \
+                'native: page title: oncord' 'native: platforms: hooked display names' 'selftest: .* (on|off): the proxy agreed' 'selftest: .* again: the proxy agreed'; do
+        grep -qE "$want" "$DATA/phoenix.log" || { echo "FAIL: no '$want' in phoenix.log"; exit 1; }
+    done
+    ! grep -q 'selftest: .*FAILED' "$DATA/phoenix.log" || { echo "FAIL: a switch didn't reach the proxy"; exit 1; }
+    APID=$(head -1 "$HOME/.config/oncord/native-active" 2>/dev/null || true)
+    ps -o command= -p "${APID:-0}" | grep -q 'MacOS/Discord' || { echo "FAIL: native-active isn't a running Phoenix"; exit 1; }
+    echo "---- native-state.txt"
+    head -5 "$HOME/.config/oncord/native-state.txt"
+fi
 screencapture -x "$WORK/phoenix.png" 2>/dev/null && cp "$WORK/phoenix.png" "$ROOT/phoenix-ci.png" || true
 kill "$PID"
+[ "$ARCH" = arm64 ] || { echo "ALL MACOS SMOKE TESTS PASSED (with Phoenix)"; exit 0; }
+
+echo "== oncord's pages, drawn in the sign-in form's place (ONCORD_NATIVE_SHOWCASE)"
+CFG=$HOME/.config/oncord
+stop_phoenix() {
+    pkill -f "$DATA/phoenix/.*/Contents/MacOS/Discord" 2>/dev/null || true
+    for _ in $(seq 20); do pgrep -f "$DATA/phoenix/.*/Contents/MacOS/Discord" >/dev/null || break; sleep 0.5; done
+}
+front() {   # Phoenix in front (it opens the browser to sign in), as big as the screen
+    pkill -x Safari 2>/dev/null || true
+    osascript -e 'tell application "System Events" to set frontmost of (first process whose unix id is '"$1"') to true' 2>&1 || true
+    osascript -e 'tell application "System Events" to tell (first process whose unix id is '"$1"')
+        set position of window 1 to {0, 25}
+        set size of window 1 to {1024, 740}
+    end tell' 2>&1 || true
+}
+failed=0
+tab=0
+for name in about plugins updater; do
+    stop_phoenix
+    from=$(wc -l <"$DATA/phoenix.log")
+    ONCORD_PHOENIX="$WORK/x/files/Discord.app" ONCORD_DEBUG=1 ONCORD_NATIVE_SHOWCASE=$tab bash macos/oncord >/dev/null
+    tab=$((tab + 1))
+    shown=0
+    for _ in $(seq 60); do
+        tail -n +"$((from + 1))" "$DATA/phoenix.log" | grep -q "showcase: oncord's page" && { shown=1; break; }
+        sleep 1
+    done
+    tail -n +"$((from + 1))" "$DATA/phoenix.log" | grep -E 'showcase|native page|platforms' || true
+    [ $shown = 1 ] || { echo "FAIL: the $name page wasn't drawn"; failed=1; continue; }
+    sleep 10   # let it draw
+    PID=$(pgrep -f "$DATA/phoenix/.*/Contents/MacOS/Discord" | head -1 || true)
+    front "$PID"
+    sleep 3
+    screencapture -x "$ROOT/oncord-$name.png" || true
+    [ $name = plugins ] || continue
+    before=$(head -1 "$CFG/native-state.txt")
+    echo "native-state.txt before: $before"
+    osascript -e 'tell application "System Events" to key code 48' 2>&1 || true   # Tab
+    sleep 1
+    osascript -e 'tell application "System Events" to key code 49' 2>&1 || true   # Space
+    after=$before
+    for _ in $(seq 15); do sleep 1; after=$(head -1 "$CFG/native-state.txt"); [ "$after" != "$before" ] && break; done
+    echo "native-state.txt after:  $after"
+    screencapture -x "$ROOT/oncord-plugins-toggled.png" || true
+    if [ "$after" = "$before" ]; then
+        echo "FAIL: flipping ${before%%$'\t'*}'s switch with the keyboard didn't reach the proxy"; failed=1
+    else
+        echo "${before%%$'\t'*} turned $(echo "$after" | cut -f2 | sed 's/1/on/;s/0/off/') through the proxy"
+    fi
+done
+stop_phoenix
+[ $failed = 0 ] || exit 1
 echo "ALL MACOS SMOKE TESTS PASSED (with Phoenix)"

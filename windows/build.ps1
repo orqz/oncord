@@ -13,7 +13,7 @@ foreach ($f in Get-ChildItem core\*.py) {
 }
 $data = @("--add-data", "core;core", "--add-data", "plugins;plugins", "--add-data", "VERSION;.")
 
-pyinstaller --noconfirm --onefile --name oncord-proxy --console `
+pyinstaller --noconfirm --onefile --name oncord-proxy --windowed `
     --collect-all mitmproxy --paths core --paths plugins @hidden @data `
     windows\proxy_main.py
 if ($LASTEXITCODE) { exit $LASTEXITCODE }

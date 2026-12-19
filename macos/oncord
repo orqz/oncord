@@ -14,7 +14,7 @@ COPIES=$DATA/phoenix
 mkdir -p "$DATA"
 
 if [ "${1:-}" = "settings" ]; then
-    echo "oncord: the settings window is Linux-only. Change settings in Discord: User Settings -> Connections -> oncord." >&2
+    echo "oncord: the settings window is Linux-only. Change settings in Discord: User Settings -> oncord Settings." >&2
     exit 1
 fi
 
@@ -92,7 +92,13 @@ done
 
 
 DYLIB=$ONCORD_DIR/macos/oncord_mac.dylib
-if [ ! -f "$DYLIB" ] || [ "$ONCORD_DIR/macos/oncord_mac.c" -nt "$DYLIB" ]; then
+stale() {
+    for f in macos/oncord_mac.c macos/native_mac.c macos/native_builds.h preload/oncord_native.c; do
+        [ "$ONCORD_DIR/$f" -nt "$DYLIB" ] && return 0
+    done
+    return 1
+}
+if [ ! -f "$DYLIB" ] || stale; then
     make -s -C "$ONCORD_DIR/macos" 2>/dev/null || [ -f "$DYLIB" ] || {
         echo "oncord: macos/oncord_mac.dylib is missing; install Xcode's command line tools (xcode-select --install)" >&2; exit 1; }
 fi

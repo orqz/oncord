@@ -5,7 +5,7 @@ WINE_INC ?= /usr/include/wine/windows
 WINE_LIB ?= /usr/lib/wine/x86_64-windows
 
 ifeq ($(findstring mingw,$(CC)),mingw)
-CFLAGS = -O2 -Wall -Wextra -nostdlib -fno-stack-protector -fno-builtin
+CFLAGS = -O2 -Wall -Wextra -nostdlib -fno-stack-protector -fno-builtin -fno-tree-loop-distribute-patterns
 DLLFLAGS = -shared -Wl,--entry,DllMain -nostdlib
 EXEFLAGS = -Wl,--subsystem,windows -Wl,--entry,start -nostdlib
 LIBS_DLL = -lws2_32 -lcrypt32 -lkernel32 -luser32
@@ -21,8 +21,9 @@ endif
 
 all: oncord.dll oncord-inject.exe
 
-oncord.dll: oncord_win.c
-	$(CC) $(CFLAGS) $(DLLFLAGS) -o $@ $< $(LIBS_DLL)
+NATIVE = ../preload/oncord_native.c native_libc.c
+oncord.dll: oncord_win.c $(NATIVE) native_libc.h native_builds.h native_win.h
+	$(CC) $(CFLAGS) $(DLLFLAGS) -o $@ oncord_win.c $(NATIVE) $(LIBS_DLL)
 
 oncord-inject.exe: inject.c
 	$(CC) $(CFLAGS) $(EXEFLAGS) -o $@ $< $(LIBS_EXE)
