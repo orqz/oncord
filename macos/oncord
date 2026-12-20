@@ -22,7 +22,12 @@ fi
 port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; }
 phoenix_running() { pgrep -f "$COPIES/.*/Contents/MacOS/Discord" >/dev/null; }
 
+code_stamp() {
+    echo "$(cat "$ONCORD_DIR/VERSION" 2>/dev/null)-$(find "$ONCORD_DIR/core" "$ONCORD_DIR/plugins" -name '*.py' -exec stat -f %m {} + 2>/dev/null | sort -n | tail -1)"
+}
+
 if [ "${1:-}" = "--proxy-daemon" ]; then
+    echo "$$ $(code_stamp)" > "$DATA/proxy-stamp"
     "$ONCORD_DIR/.venv/bin/mitmdump" -q \
         --listen-host 127.0.0.1 \
         --set confdir="$DATA/mitmproxy" \
@@ -101,6 +106,20 @@ stale() {
 if [ ! -f "$DYLIB" ] || stale; then
     make -s -C "$ONCORD_DIR/macos" 2>/dev/null || [ -f "$DYLIB" ] || {
         echo "oncord: macos/oncord_mac.dylib is missing; install Xcode's command line tools (xcode-select --install)" >&2; exit 1; }
+fi
+
+if port_open && ! phoenix_running; then
+    old_pid="" old_stamp=""
+    [ -f "$DATA/proxy-stamp" ] && read -r old_pid old_stamp < "$DATA/proxy-stamp" || true
+    if [ "$old_stamp" != "$(code_stamp)" ]; then
+        echo "oncord: the proxy runs older code, restarting it"
+        [ -z "$old_pid" ] && old_pid=$(pgrep -u "$USER" -f -- "--proxy-daemon" | head -1 || true)
+        if [ -n "$old_pid" ]; then
+            pkill -P "$old_pid" 2>/dev/null || true
+            kill "$old_pid" 2>/dev/null || true
+        fi
+        for _ in $(seq 50); do port_open || break; sleep 0.2; done
+    fi
 fi
 
 if port_open; then

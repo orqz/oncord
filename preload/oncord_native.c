@@ -113,6 +113,10 @@ enum {
     FLEX_ROW,        // (node) -> node: children left to right
     SVG_CHILD,       // (node, &Svg) -> node: draws the svg (by path) as a mask in its colour
     APP_NOTIFY,      // (app, id lo, id hi): gpui App::notify, redraws a view (not part of the looks)
+    // the Plugins search box: the sign-in form's email field, a text input node
+    INPUT_NEW,       // (out[0x478], id, id_len, &String value) -> the input's settings
+    INPUT_RENDER,    // (out[0x470], &settings) -> the input, built
+    INPUT_NODE,      // (&{built, style}) -> node
     NALL
 };
 
@@ -127,6 +131,7 @@ struct build {
     long logout_entries;      // the sidebar's Vec, from Log Out's entry, in the sidebar render's frame
     uintptr_t msg_vtable;     // SystemMsg's dyn Any vtable (the switch row's click message)
     long logout_state;        // -> settings state, from Log Out's entry, in the sidebar render's frame
+    uintptr_t input_msg_vtable; // the text input's "text changed" message, its dyn Any vtable
 };
 
 #ifdef __APPLE__
@@ -163,7 +168,7 @@ static const struct build BUILDS[] = {
         [CHILDREN_PUSH]  = {0x150166d0, 0x200, 0x558b0b1fba9c5c21},
         [DIV_FLEX]       = {0x151a0ee0, 0x80,  0xa84827a6519f4066},
         [DIV_FLEX_COL]   = {0x151a1200, 0x80,  0x36ae4d7de64f67c5},
-    }, 0x193ed380, 0x19dddb38, 0x614, 0x240, 0x18 - 0xa70, 0, 0},
+    }, 0x193ed380, 0x19dddb38, 0x614, 0x240, 0x18 - 0xa70, 0, 0, 0},
     {"2.0.101989", {
         [TRANSLATE]      = {0x155fd5a0, 0x760, 0xe0370be90b16cc3d},
         [RUST_ALLOC]     = {0xfde4146,  0x5f,  0x3bc8d49888e4cbb0},
@@ -228,7 +233,10 @@ static const struct build BUILDS[] = {
         [FLEX_ROW]       = {0x10c0c8fa, 0x40,  0x8113ed7e569a23b0},
         [SVG_CHILD]      = {0x149b1af0, 0x40,  0x0ee2f1128b4b96ee},
         [APP_NOTIFY]     = {0x166a2580, 0x40,  0xcdcc3d5dd8ee6ac9},
-    }, 0x1ab2c0e8, 0x1b567a68, 0x3e8, 0x248, 0x38 - 0xcc0, 0x1aea0e38, 0x18 - 0xcc0},
+        [INPUT_NEW]      = {0x119173f3, 0x40,  0xbb9215152cba9b07},
+        [INPUT_RENDER]   = {0x119f4b23, 0x40,  0x2c88ef533c13c765},
+        [INPUT_NODE]     = {0x119738b9, 0x40,  0x44c2437735977612},
+    }, 0x1ab2c0e8, 0x1b567a68, 0x3e8, 0x248, 0x38 - 0xcc0, 0x1aea0e38, 0x18 - 0xcc0, 0x1af01cb0},
 };
 #endif
 #endif
@@ -918,13 +926,33 @@ static void redraw_page(void *page, void *app) {
         ((void (*)(void *, uint32_t, uint32_t))at(APP_NOTIFY))(app, ((uint32_t *)page)[0], ((uint32_t *)page)[1]);
 }
 
+static const char *search = "";   // the Plugins search box's text
+
+static int search_msg(void *page, void **msg, void *window) {
+    if (!B->input_msg_vtable || (uintptr_t)msg[1] != base + B->input_msg_vtable) return 0;
+    uint8_t *rc = msg[0];
+    if (*(uint64_t *)(rc + 0x10) == 0) {
+        size_t n = *(size_t *)(rc + 0x28);
+        char *copy = malloc(n + 1);
+        if (copy) {
+            memcpy(copy, *(char **)(rc + 0x20), n);
+            copy[n] = 0;
+            search = copy;
+        }
+        redraw_page(page, window);
+    }
+    return 1;
+}
+
 static void phx_msg_hook(void *page, void **msg, void *cx, void *window) {
+    if (search_msg(page, msg, window)) return;
     uint64_t *m = our_msg(msg);
     if (m) { take_msg(m); redraw_page(page, window); return; }
     orig_phx_msg(page, msg, cx, window);
 }
 
 static void phx_msg2_hook(void *page, void **msg, void *cx, void *window) {
+    if (B->input_msg_vtable && (uintptr_t)msg[1] == base + B->input_msg_vtable) LOG("search text by value: not handled\n");
     uint64_t *m = our_msg(msg);
     if (m) LOG("message by value: not handled\n");
     orig_phx_msg2(page, msg, cx, window);
@@ -1197,20 +1225,57 @@ static void *view_tab_oncord(void *style, size_t on) {
     return page;
 }
 
+static void *view_search(void *style) {
+    if (!fits(B, INPUT_NEW) || !fits(B, INPUT_RENDER) || !fits(B, INPUT_NODE) || !B->input_msg_vtable) return NULL;
+    static uint8_t in[0x480] __attribute__((aligned(16))), r[0x480] __attribute__((aligned(16))),
+                   c[0x480] __attribute__((aligned(16)));
+    struct { size_t cap; const char *p; size_t n; } value = {0, search, strlen(search)};   // cap 0: never freed
+    ((void (*)(void *, const char *, size_t, void *))at(INPUT_NEW))(in, "oncord-plugin-search", 20, &value);
+    text(in + 0x150, "Search for a plugin...");
+    in[0x266] = in[0x267] = in[0x268] = in[0x269] = in[0x271] = 1;    // as the sign-in form sets them
+    in[0x27b] = 0;
+    in[0x279] = 2;
+    *(uint64_t *)(in + 0x280) = 2;
+    memset(in + 0x288, 0, 0x18);
+    ((void (*)(void *, void *))at(INPUT_RENDER))(r, in);
+    memcpy(c, r, 0x280);
+    memcpy(c + 0x280, r + 0x298, 0x1d8);
+    memcpy(c + 0x458, r + 0x280, 0x18);                                // its id
+    *(void **)(c + 0x470) = style;
+    return ((void *(*)(void *))at(INPUT_NODE))(c);
+}
+
+static int has_word(const char *text, const char *want) {
+    if (!text) return 0;
+    size_t n = strlen(want);
+    for (; *text; text++) {
+        size_t i = 0;
+        while (i < n && text[i] && (text[i] | 0x20) == (want[i] | 0x20)) i++;
+        if (i == n) return 1;
+    }
+    return 0;
+}
+
 static void *view_tab_plugins(void *style, size_t on) {
-    static char line[160];
+    static char line[200];
     void *page = GAP(COL(NEW()), 24);
     void *info = view_card(CARD, 0, style);
     info = ADD(info, view_heading_as("Plugin Management", SUBHEADING_STYLE, style));
-    snprintf(line, sizeof line, "%zu plugins, %zu on. Each switch turns a plugin on or off right away.", nplugins, on);
-    info = ADD(info, DESC(nplugins ? kept(line) : "No plugins found. Is the oncord proxy running?"));
-    page = ADD(page, info);
     size_t n = nplugins < max_rows ? nplugins : max_rows;
     void **cards = n ? malloc(n * sizeof *cards) : NULL;
-    if (!cards) return page;
-    for (size_t i = 0; i < n; i++)
-        cards[i] = ADD(F(PAD, view_card(CARD, 0, style), 12), view_switch(&plugins[i], i, style));
-    page = ADD(page, view_section("Plugins", NULL, view_grid(cards, n, 2), style));
+    size_t shown = 0;
+    for (size_t i = 0; cards && i < n; i++)
+        if (!search[0] || has_word(plugins[i].label, search) || has_word(plugins[i].desc, search))
+            cards[shown++] = ADD(F(PAD, view_card(CARD, 0, style), 12), view_switch(&plugins[i], i, style));
+    if (search[0])
+        snprintf(line, sizeof line, "%zu of %zu plugins match.", shown, nplugins);
+    else
+        snprintf(line, sizeof line, "%zu plugins, %zu on. Each switch turns a plugin on or off right away.", nplugins, on);
+    info = ADD(info, DESC(nplugins ? kept(line) : "No plugins found. Is the oncord proxy running?"));
+    void *box = nplugins ? view_search(style) : NULL;
+    if (box) info = ADD(info, box);
+    page = ADD(page, info);
+    if (shown) page = ADD(page, view_section("Plugins", NULL, view_grid(cards, shown, 2), style));
     free(cards);
     return page;
 }

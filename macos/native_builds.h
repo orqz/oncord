@@ -41,7 +41,7 @@ static const struct build BUILDS[] = {
         [LOGIN_MSG]      = {0x106de5144, 0x40,  0x70cf5082e4c5b971},
         [QR_COLUMN]      = {0x106d3763c, 0x40,  0xe6d63d62ce0c2594},
         [NODE_FULL]      = {0x106e276f4, 0x70,  0xbf7dbc7ea258db94},
-    }, 0x11a3e9b58, 0x11a445cc0, 0x3e8, 0, 0x1b0 - 0x1540, 0x11a10f140, 0xd8 - 0x1540},
+    }, 0x11a3e9b58, 0x11a445cc0, 0x3e8, 0, 0x1b0 - 0x1540, 0x11a10f140, 0xd8 - 0x1540, 0},
 };
 
 static const struct { const char *version; struct fn site; } PAGE_NAMES[] = {

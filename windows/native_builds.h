@@ -54,6 +54,9 @@ static const struct build BUILDS[] = {
         [FLEX_ROW]       = {0x795bae7, 0x33,  0x799dfb15a6898bff},
         [SVG_CHILD]      = {0xab55d10, 0x40,  0xd80dacac5619a248},
         [APP_NOTIFY]     = {0xb929330, 0x40,  0x8e002300204e6eb8},
+        [INPUT_NEW]      = {0x874e8ec, 0x40,  0xa68313784093df09},
+        [INPUT_RENDER]   = {0x87efcf7, 0x40,  0x04691e72774f4acb},
+        [INPUT_NODE]     = {0x8788a3a, 0x40,  0xc52702e7271b688c},
         // device icons (PlatformIndicators)
         [DIV_NEW]        = {0xcfd50a0,  0x16f, 0x93860e1bf3f03b35},
         [DIV_INTO_ANY]   = {0xce9e1f0,  0x197, 0x6d80a56a4e9f82e6},
@@ -63,7 +66,7 @@ static const struct build BUILDS[] = {
         [CHILDREN_PUSH]  = {0xcf394b0,  0x1ed, 0xa420ba4547aeff32},
         [DIV_FLEX]       = {0xcffd720,  0x6d,  0x4e14d9753e8b499c},
         [QR_COLUMN]      = {0x86c73a6,  0x40,  0x91080fd96f65dc54},  // its start only
-    }, 0x17522b50, 0x20565890, 0x3e8, 0, 0x1d20 - 0xc10, 0x170dbe50, 0x1d58 - 0xc10},
+    }, 0x17522b50, 0x20565890, 0x3e8, 0, 0x1d20 - 0xc10, 0x170dbe50, 0x1d58 - 0xc10, 0x171e0588},
 };
 
 static const uint8_t ROW_START[19] = {          // push rbp, rsi, rdi, rbx; sub rsp, 0xa8; lea rbp, [rsp+0x80]
