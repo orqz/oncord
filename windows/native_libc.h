@@ -28,6 +28,7 @@ char *strdup(const char *s);
 char *strtok(char *s, const char *delim);
 unsigned long long strtoull(const char *s, char **end, int base);
 int atoi(const char *s);
+long long oncord_now_ms(void);   // a clock for timeouts (GetTickCount64)
 
 void *malloc(size_t n);
 void *calloc(size_t n, size_t size);

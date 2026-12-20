@@ -28,6 +28,7 @@ PENDING = UPDATE_DIR / "pending.json"        # Windows: {"version": "0.1.3", "in
 hooks = {
     "enabled": lambda: True,
     "notify": lambda text: None,
+    "restart": lambda: None,
     "changed": lambda: None,                 # status changed: redraw the About tab
     "log": None,
 }
@@ -154,7 +155,7 @@ def pending_windows_update():
     return None
 
 
-def check_once():
+def check_once(force=False):
     kind = install_kind()
     if kind == "off":
         _set(state="off")
@@ -167,12 +168,12 @@ def check_once():
         return
     current = current_version()
     if not newer(latest, current):
-        _set(state="current", latest=latest, error=None)
+        _set(state="current", latest=latest, error=None, checked=time.strftime("%H:%M"))
         return
     if kind == "git":
         _set(state="available", latest=latest)
         return
-    if not hooks["enabled"]():
+    if not hooks["enabled"]() and not force:
         _set(state="available", latest=latest)
         return
     if status.get("state") == "ready" and status.get("latest") == latest:
@@ -193,6 +194,21 @@ def check_once():
     hooks["notify"](f"oncord v{latest} is installed. Restart Discord through oncord to use it.")
 
 
+def can_apply():
+    return install_kind() in ("linux", "windows") and status["state"] in ("available", "ready")
+
+
+def apply_now():
+    if not can_apply():
+        return
+    if status["state"] == "available":
+        check_once(force=True)
+    if status["state"] == "ready":
+        _set(state="restarting")
+        _log("restarting Discord on v%s", status.get("latest"))
+        hooks["restart"]()
+
+
 def about_lines():
     v = current_version()
     s, latest = status["state"], status.get("latest")
@@ -201,19 +217,25 @@ def about_lines():
     if s == "checking":
         lines.append("Checking for updates...")
     elif s == "current":
-        lines.append("Up to date.")
+        lines.append(f"Up to date (checked at {status['checked']})." if status.get("checked") else "Up to date.")
     elif s == "available" and kind == "git":
         lines.append(f"v{latest} is out. This is a git checkout: update it with git pull.")
     elif s == "available":
-        lines.append(f"v{latest} is out. Turn on automatic updates in Settings, or download it from oncord.dev.")
+        lines.append(f"v{latest} is out.")
     elif s == "updating":
         lines.append(f"Downloading v{latest}...")
+    elif s == "ready" and kind in ("linux", "windows"):
+        lines.append(f"v{latest} is ready. Apply it to restart Discord on it.")
     elif s == "ready":
         lines.append(f"v{latest} is installed. Restart Discord through oncord to use it.")
+    elif s == "restarting":
+        lines.append(f"Restarting Discord on v{latest}...")
     elif s == "off":
         lines.append("Update checks are off (ONCORD_NO_UPDATE).")
     else:
         lines.append(f"Couldn't check for updates: {status.get('error')}.")
+    if can_apply():
+        lines.append("!apply")
     changes = whats_new(v)
     if changes:   # the page shows "*" as a heading and "-" as a list item
         lines.append(f"*What's new in v{v}")

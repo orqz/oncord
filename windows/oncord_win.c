@@ -175,6 +175,57 @@ static void *patch(HMODULE mod, const char *dll, const char *name, void *mine) {
     return NULL;
 }
 
+
+typedef BOOL (WINAPI *create_fn)(LPCWSTR, LPWSTR, LPSECURITY_ATTRIBUTES, LPSECURITY_ATTRIBUTES, BOOL, DWORD,
+                                 LPVOID, LPCWSTR, LPSTARTUPINFOW, LPPROCESS_INFORMATION);
+static create_fn real_create;
+static wchar_t self_path[MAX_PATH];
+
+static int is_discord(LPCWSTR app, LPCWSTR cmd) {
+    wchar_t exe[MAX_PATH];
+    int n = 0;
+    if (app && *app) lstrcpynW(exe, app, MAX_PATH), n = lstrlenW(exe);
+    else if (cmd) {   // the first word of the command line, quoted or not
+        const wchar_t *c = cmd;
+        wchar_t end = L' ';
+        if (*c == L'"') { end = L'"'; c++; }
+        while (*c && *c != end && n < MAX_PATH - 1) exe[n++] = *c++;
+        exe[n] = 0;
+    }
+    if (n < 11) return 0;
+    const wchar_t *base = exe + n - 11;   // "Discord.exe"
+    return (base == exe || base[-1] == L'\\' || base[-1] == L'/') && lstrcmpiW(base, L"Discord.exe") == 0;
+}
+
+static int load_into(HANDLE proc) {
+    SIZE_T size = (lstrlenW(self_path) + 1) * sizeof(wchar_t);
+    void *remote = VirtualAllocEx(proc, NULL, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!remote || !WriteProcessMemory(proc, remote, self_path, size, NULL)) return 0;
+    LPTHREAD_START_ROUTINE load =
+        (LPTHREAD_START_ROUTINE)(void *)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "LoadLibraryW");
+    HANDLE t = CreateRemoteThread(proc, NULL, 0, load, remote, 0, NULL);
+    if (!t) return 0;
+    WaitForSingleObject(t, 30000);
+    DWORD loaded = 0;
+    GetExitCodeThread(t, &loaded);
+    CloseHandle(t);
+    VirtualFreeEx(proc, remote, 0, MEM_RELEASE);
+    return loaded != 0;
+}
+
+static BOOL WINAPI my_create(LPCWSTR app, LPWSTR cmd, LPSECURITY_ATTRIBUTES pa, LPSECURITY_ATTRIBUTES ta,
+                             BOOL inherit, DWORD flags, LPVOID env, LPCWSTR dir, LPSTARTUPINFOW si,
+                             LPPROCESS_INFORMATION pi) {
+    if (!self_path[0] || !is_discord(app, cmd))
+        return real_create(app, cmd, pa, ta, inherit, flags, env, dir, si, pi);
+    BOOL ok = real_create(app, cmd, pa, ta, inherit, flags | CREATE_SUSPENDED, env, dir, si, pi);
+    if (!ok) return ok;
+    int loaded = load_into(pi->hProcess);
+    say("[oncord] restart: %s into the new Discord.exe\n", loaded ? "loaded oncord" : "couldn't load oncord", 0);
+    if (!(flags & CREATE_SUSPENDED)) ResumeThread(pi->hThread);
+    return ok;
+}
+
 void oncord_native_init(void);
 
 static void install(void) {
@@ -192,7 +243,9 @@ static void install(void) {
     real_connect = patch(exe, "ws2_32.dll", "connect", (void *)my_connect);
     real_chain = patch(exe, "crypt32.dll", "CertGetCertificateChain", (void *)my_chain);
     real_policy = patch(exe, "crypt32.dll", "CertVerifyCertificateChainPolicy", (void *)my_policy);
+    real_create = patch(exe, "kernel32.dll", "CreateProcessW", (void *)my_create);
     say("[oncord] hooks: %s%d of 4\n", "", !!real_getaddrinfo + !!real_connect + !!real_chain + !!real_policy);
+    if (!real_create) real_create = (create_fn)(void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "CreateProcessW");
     HMODULE ws = GetModuleHandleA("ws2_32.dll"), cr = GetModuleHandleA("crypt32.dll");
     if (!ws) ws = LoadLibraryA("ws2_32.dll");
     if (!cr) cr = LoadLibraryA("crypt32.dll");
@@ -206,6 +259,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD why, LPVOID reserved) {
     (void)reserved;
     if (why == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(self);
+        GetModuleFileNameW(self, self_path, MAX_PATH);
         install();
         oncord_native_init();
     }

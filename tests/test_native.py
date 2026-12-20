@@ -35,4 +35,10 @@ n.write_state()
 assert n.STATE.read_text().endswith("@debug\t0\tDebug logging\tlogs more\n"), n.STATE.read_text()
 n.REQUESTS.write_text("@debug\t1\n@nosuch\t1\n")
 assert n.apply_requests() is True and opts == {"debug": True}, opts
+
+# the page's buttons: "*action"
+acts = []
+n.hooks.update(action=acts.append)
+n.REQUESTS.write_text("*open_logs\n*check_updates\n")
+assert n.apply_requests() is True and acts == ["open_logs", "check_updates"], acts
 print("native bridge ok")

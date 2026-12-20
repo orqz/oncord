@@ -67,11 +67,10 @@ __asm__(
 typedef void *(*svg_render_fn)(void *out, void *self, void *params, const char *bytes, size_t len);
 static svg_render_fn orig_svg_render;
 static void *svg_render_hook(void *out, void *self, void *params, const char *bytes, size_t len) {
-    static const char want[] = "icons/" PLUG_ICON ".svg";
     if (!bytes) {
         struct str path = str_of(params);
-        if (path.n == sizeof want - 1 && !memcmp(path.p, want, path.n))
-            return orig_svg_render(out, self, params, PLUG_SVG, sizeof PLUG_SVG - 1);
+        const struct str *ours = our_svg(path.p, path.n);
+        if (ours) return orig_svg_render(out, self, params, ours->p, ours->n);
     }
     return orig_svg_render(out, self, params, bytes, len);
 }

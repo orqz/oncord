@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -321,15 +322,60 @@ def set_option(key, on):
         threading.Thread(target=updater.check_once, daemon=True).start()
 
 
+def open_path(target):
+    target = str(target)
+    if os.name == "nt":
+        os.startfile(target)  # noqa: S606
+    else:
+        import subprocess
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", target],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def restart_discord():
+    root = updater.ROOT
+    if os.name == "nt":
+        exe = root / "oncord.exe"
+        # a fresh PyInstaller environment for it (see windows/oncord.py)
+        env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
+        subprocess.Popen([str(exe), "restart"], close_fds=True, env=env,
+                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW)
+    else:
+        subprocess.Popen(["bash", str(root / "oncord"), "--restart", str(os.getpid())],
+                         start_new_session=True, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+PAGE_ACTIONS = {
+    "open_settings": lambda: open_path(CONFIG.parent),
+    "open_logs": lambda: open_path(LOG_FILE.parent),
+    "open_source": lambda: open_path("https://github.com/orqz/oncord"),
+    "check_updates": lambda: threading.Thread(target=updater.check_once, daemon=True).start(),
+    "apply_update": lambda: threading.Thread(target=updater.apply_now, daemon=True).start(),
+}
+
+
+def page_action(name):
+    run = PAGE_ACTIONS.get(name)
+    if not run:
+        return
+    try:
+        run()
+        log.info("page: %s", name)
+    except Exception as e:
+        log.warning("page: couldn't %s: %s", name, e)
+
+
 oncord_native.hooks.update(options=options, set_option=set_option, about=updater.about_lines,
                            plugin_settings=plugin_setting_rows, set_plugin_setting=set_plugin_setting,
-                           plugin_action=plugin_command)
+                           plugin_action=plugin_command, action=page_action)
 if "pytest" not in sys.modules and not os.environ.get("ONCORD_NO_NATIVE_BRIDGE"):
     oncord_native.start(settings_mtime)
 
 updater.hooks.update(
     enabled=lambda: bool(settings().get("auto_update", True)),
     notify=lambda text: oncord_dm.notify(text),
+    restart=restart_discord,
     changed=lambda: oncord_native.write_state(),
     log=log,
 )

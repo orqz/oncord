@@ -13,6 +13,7 @@ hooks = {
     "plugin_settings": lambda: [],
     "set_plugin_setting": lambda plugin, key, value: None,
     "plugin_action": lambda plugin, command: None,
+    "action": lambda name: None,    # a button on the page: "*name"
     "log": None,
 }
 
@@ -81,6 +82,10 @@ def apply_requests():
         parts = line.split("\t")
         if line.startswith("%") and len(parts) == 3:
             hooks["set_plugin_setting"](parts[0][1:], parts[1], parts[2])
+            changed = True
+            continue
+        if line.startswith("*") and len(parts) == 1:
+            hooks["action"](line[1:].strip())
             changed = True
             continue
         if line.startswith("!") and len(parts) == 2:

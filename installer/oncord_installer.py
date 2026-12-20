@@ -537,6 +537,9 @@ def run_tk():
     root.mainloop()
 
 
+os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+
+
 if __name__ == "__main__":
     use_system_certificates()
     if len(sys.argv) > 1 and sys.argv[1] in ("install", "repair", "uninstall", "status"):

@@ -6,6 +6,15 @@ DATA=${XDG_DATA_HOME:-$HOME/.local/share}/oncord
 PORT=${ONCORD_PORT:-47443}
 mkdir -p "$DATA"
 
+if [[ "${1:-}" == "--restart" ]]; then
+    old_proxy=${2:-}
+    pkill -x discord-phoenix 2>/dev/null || true
+    for _ in $(seq 50); do pgrep -x discord-phoenix >/dev/null || break; sleep 0.2; done
+    [[ -n $old_proxy ]] && kill "$old_proxy" 2>/dev/null || true
+    for _ in $(seq 50); do (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null || break; sleep 0.2; done
+    set --
+fi
+
 if [[ "${1:-}" == "settings" ]]; then
     setsid /usr/bin/python3 "$ONCORD_DIR/settings/oncord_settings.py" </dev/null >>"$DATA/settings.log" 2>&1 &
     exit 0

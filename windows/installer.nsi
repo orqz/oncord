@@ -51,7 +51,8 @@ Section "oncord" SecMain
   ${GetParameters} $R0
   ClearErrors
   ${GetOptions} $R0 "/RELAUNCH" $R1
-  IfErrors +2 0
+  IfErrors +3 0
+    System::Call 'kernel32::SetEnvironmentVariable(t "PYINSTALLER_RESET_ENVIRONMENT", t "1")'
     Exec '"$INSTDIR\oncord.exe"'
 SectionEnd
 

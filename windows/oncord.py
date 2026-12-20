@@ -144,12 +144,28 @@ def launcher_module():
     return launcher
 
 
+os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "stop":
         stop_proxy()
         return
     if len(sys.argv) > 1 and sys.argv[1] in ("inject", "uninject", "repair", "status"):
         sys.exit(launcher_module().main(sys.argv))
+    if len(sys.argv) > 1 and sys.argv[1] == "restart":
+        subprocess.run(["taskkill", "/F", "/T", "/IM", "Discord.exe"], capture_output=True,
+                       creationflags=subprocess.CREATE_NO_WINDOW)
+        for _ in range(50):
+            if not tasklist("/FI", "IMAGENAME eq Discord.exe"):
+                break
+            time.sleep(0.2)
+        stop_proxy()
+        for _ in range(50):
+            if not port_open():
+                break
+            time.sleep(0.2)
+        del sys.argv[1:]
     run_pending_update()
     phoenix = newest_phoenix()
     if not phoenix:

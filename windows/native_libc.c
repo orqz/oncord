@@ -9,6 +9,7 @@ typedef unsigned short WCHAR;
 #define INVALID_HANDLE ((HANDLE)(intptr_t)-1)
 
 IMPORT HANDLE WINAPI GetProcessHeap(void);
+IMPORT unsigned long long WINAPI GetTickCount64(void);
 IMPORT void *WINAPI HeapAlloc(HANDLE, DWORD, size_t);
 IMPORT void *WINAPI HeapReAlloc(HANDLE, DWORD, void *, size_t);
 IMPORT BOOL WINAPI HeapFree(HANDLE, DWORD, void *);
@@ -418,3 +419,5 @@ __asm__(
     "    pop %rax\n"
     "    pop %rcx\n"
     "    ret\n");
+
+long long oncord_now_ms(void) { return (long long)GetTickCount64(); }

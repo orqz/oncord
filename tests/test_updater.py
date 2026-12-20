@@ -35,7 +35,7 @@ assert "git pull" in updater.about_lines()[1] and not notes
 fake_release(updater.current_version(), {})
 updater.check_once()
 lines = updater.about_lines()
-assert lines[:2] == [f"oncord v{updater.current_version()}", "Up to date."], lines
+assert lines[0] == f"oncord v{updater.current_version()}" and lines[1].startswith("Up to date (checked at "), lines
 assert lines[2] == f"*What's new in v{updater.current_version()}" and all(l.startswith("-") for l in lines[3:])
 assert len(lines) > 3 and updater.whats_new("0.0.0-none") == []
 
@@ -72,7 +72,7 @@ assert (root / "installed.txt").exists()                          # install.sh r
 assert (root / "preload" / "oncord_preload.so").read_text() == "new library"
 assert held.read() == "old library"                               # the old one was replaced, not overwritten
 assert notes and "v0.2.0" in notes[0]
-assert "Restart Discord" in updater.about_lines()[1]
+assert "Apply it" in updater.about_lines()[1] and "!apply" in updater.about_lines()
 
 # switched off: only says it's out
 notes.clear()
@@ -80,7 +80,19 @@ updater.hooks["enabled"] = lambda: False
 fake_release("0.3.0", {"oncord-linux.tar.gz": "x"})
 updater.check_once()
 assert updater.status["state"] == "available" and not notes
-assert "Turn on automatic updates" in updater.about_lines()[1]
+assert updater.about_lines()[1] == "v0.3.0 is out." and "!apply" in updater.about_lines()
+
+# Apply Update: downloads it even with automatic updates off, then restarts Discord
+restarts = []
+updater.hooks["restart"] = lambda: restarts.append(1)
+fake_release("0.3.0", {"oncord-linux.tar.gz": (tmp / "oncord-linux.tar.gz").as_uri()})
+updater.apply_now()
+assert updater.status["state"] == "restarting" and restarts == [1], updater.status
+assert "!apply" not in updater.about_lines()
+# nothing waiting: the button does nothing
+updater.status.update(state="current")
+updater.apply_now()
+assert restarts == [1]
 
 # ---- Windows: the installer waits for the next launch
 updater.hooks["enabled"] = lambda: True

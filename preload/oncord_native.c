@@ -85,6 +85,34 @@ enum {
     LOGIN_MSG,       // the sign-in view's message handler: (&view, &Rc<dyn Any>, cx, window)
     NODE_FULL,       // (node) -> node: full width and height of its parent
     QR_COLUMN,       // the sign-in screen's QR code side: (...) -> node
+    NSHOW,
+    TEXT_STYLE = NSHOW, // (node, style: u16) -> node: one of the theme's text styles (DESC_TEXT's is 15)
+    TEXT_COLOR,      // (node, rgba: u32) -> node: text colour
+    TEXT_SET,        // (node, &SharedString) -> node: the node's text
+    DIVIDER,         // (style) -> node: the line Discord draws between a page's sections
+    // cards and buttons (with the four above: all or none)
+    BG,              // (node, rgba) -> node: background
+    BORDER_1,        // (node) -> node: a 1px border
+    BORDER_COLOR,    // (node, rgba) -> node
+    ROUNDED,         // (node, px) -> node: corner radius
+    PAD,             // (node, px) -> node: padding
+    SIZE,            // (node, px) -> node: width and height
+    FLEX_WRAP,       // (node) -> node
+    ITEMS_CENTER,    // (node) -> node
+    ITEMS_START,     // (node) -> node
+    FLEX_1,          // (node) -> node: grow and shrink, from 0
+    FLEX_NONE,       // (node) -> node: its own size
+    BUTTON_NEW,      // (out, id, id_len, &label) -> Button (0x260 bytes)
+    BUTTON_CLICK,    // (out, &button, &SystemMsg) -> Button: Rc's the message for its click
+    BUTTON_RENDER,   // (&button, style) -> node
+    NODE_ID,         // (node, id, id_len) -> node
+    MIN_W,           // (node, px) -> node: min width (0: may shrink below its text)
+    OVERFLOW_HIDDEN, // (node) -> node
+    JUSTIFY_CENTER,  // (node) -> node
+    SVG_NEW_STR,     // (out, path, path_len, size px) -> Svg (0x38 bytes)
+    FLEX_ROW,        // (node) -> node: children left to right
+    SVG_CHILD,       // (node, &Svg) -> node: draws the svg (by path) as a mask in its colour
+    APP_NOTIFY,      // (app, id lo, id hi): gpui App::notify, redraws a view (not part of the looks)
     NALL
 };
 
@@ -174,6 +202,32 @@ static const struct build BUILDS[] = {
         [LOGIN_MSG]      = {0x119a5358, 0x40,  0x5b1a4a42290aaa0c},
         [NODE_FULL]      = {0x11a601ae, 0x5a,  0x517e093927cc2637},
         [QR_COLUMN]      = {0x119e683d, 0x40,  0xe5cfc3ebe6abb8e8},  // its start only
+        [TEXT_STYLE]     = {0x10c0c2ff, 0x40,  0xa77a689bb8f44452},  // (these: their start only)
+        [TEXT_COLOR]     = {0x10c0c26f, 0x40,  0x0f237b56acb447a3},
+        [TEXT_SET]       = {0x1094708a, 0x40,  0x3f97a8198c2b950d},
+        [DIVIDER]        = {0x109f86ef, 0x40,  0xe3f4056b29450bf9},
+        [BG]             = {0x10c0c562, 0x40,  0xb4b1c662afa3ed31},
+        [BORDER_1]       = {0x10c0c087, 0x40,  0x1d7404cb046bd568},
+        [BORDER_COLOR]   = {0x10c0c2b7, 0x40,  0xc1232c7e0b1bfb1a},
+        [ROUNDED]        = {0x10a5c934, 0x40,  0x6e3285e40275a9f9},
+        [PAD]            = {0x10a5c0e5, 0x40,  0x31e7e9b3325d77d0},
+        [SIZE]           = {0x10a5c6ab, 0x40,  0xdfa0552c0c5c42a0},
+        [FLEX_WRAP]      = {0x10c0c1d6, 0x40,  0x1589843d168144d6},
+        [ITEMS_CENTER]   = {0x10c0b971, 0x40,  0xa6e8013ea93cc271},
+        [ITEMS_START]    = {0x10c0b8e9, 0x40,  0x4614a31b2f9fb7be},
+        [FLEX_1]         = {0x10c0bcda, 0x40,  0xe8cb6c3d8c077cae},
+        [FLEX_NONE]      = {0x10c0c161, 0x40,  0x7656deba2e6412f9},
+        [BUTTON_NEW]     = {0x1093678d, 0x40,  0xbde13e005a02bcc4},
+        [BUTTON_CLICK]   = {0x10ad860f, 0x40,  0x91115e9e2aaa6776},
+        [BUTTON_RENDER]  = {0x14f2ff60, 0x40,  0x4beda793358eba92},
+        [NODE_ID]        = {0x1094541f, 0x40,  0xc1a3084e85686bce},
+        [MIN_W]          = {0x10a5cc58, 0x40,  0x829bdc0430f45e93},
+        [OVERFLOW_HIDDEN]= {0x10c0bbfc, 0x40,  0x4412834feccdf08b},
+        [JUSTIFY_CENTER] = {0x10c0bb74, 0x40,  0x14dae84067de4f1d},
+        [SVG_NEW_STR]    = {0x14b37900, 0x40,  0xe7bcb03af681c331},
+        [FLEX_ROW]       = {0x10c0c8fa, 0x40,  0x8113ed7e569a23b0},
+        [SVG_CHILD]      = {0x149b1af0, 0x40,  0x0ee2f1128b4b96ee},
+        [APP_NOTIFY]     = {0x166a2580, 0x40,  0xcdcc3d5dd8ee6ac9},
     }, 0x1ab2c0e8, 0x1b567a68, 0x3e8, 0x248, 0x38 - 0xcc0, 0x1aea0e38, 0x18 - 0xcc0},
 };
 #endif
@@ -772,6 +826,18 @@ typedef void *(*switch_row_fn)(const char *id, size_t id_len, void *label, void 
                                uint32_t checked, uint32_t disabled, void *style);
 typedef void *(*wrap_node_fn)(const char *key, size_t key_len, void *row);
 typedef void *(*group_fn)(void *rows);
+typedef void *(*text_style_fn)(void *node, uint16_t text_style);
+typedef void *(*text_color_fn)(void *node, uint32_t rgba);
+typedef void *(*text_set_fn)(void *node, void *text);
+typedef void *(*divider_fn)(void *style);
+typedef void *(*node_f_fn)(void *node, float px);
+typedef void *(*node_u_fn)(void *node, uint32_t rgba);
+typedef void *(*button_new_fn)(void *out, const char *id, size_t id_len, void *label);
+typedef void *(*button_click_fn)(void *out, void *button, void *msg);
+typedef void *(*button_render_fn)(void *button, void *style);
+typedef void *(*node_id_fn)(void *node, const char *id, size_t id_len);
+typedef void *(*svg_new_fn)(void *out, const char *path, size_t len, float size);
+typedef void *(*svg_child_fn)(void *node, void *svg);
 struct rc_dyn { void *box, *vtable; };   // Rc<dyn Any>: returned in two registers
 typedef struct rc_dyn (*msg_rc_fn)(uint64_t *msg);
 typedef void (*phx_msg_fn)(void *page, void **msg, void *cx, void *window);
@@ -784,7 +850,8 @@ static long building = -1;   // the switch being built (MSG_RC hook), or -1
 static size_t max_rows = (size_t)-1;
 
 static void msg_rc_retag(uint64_t *msg) {
-    if (building >= 0 && msg[0] == 4) msg[0] = VIEW_MSG + (uint64_t)building;
+    // the tag is a u32 (variant 4: a System switch); the word after it is padding
+    if (building >= 0 && (uint32_t)msg[0] == 4) *(uint32_t *)msg = VIEW_MSG + (uint32_t)building;
 }
 
 #ifndef _WIN32
@@ -799,17 +866,61 @@ static uint64_t *our_msg(void **msg) {
     if (!msg[0] || (uintptr_t)vt != base + B->msg_vtable) return NULL;
     size_t align = vt[2] > 16 ? vt[2] : 16;
     uint64_t *m = (uint64_t *)((uint8_t *)msg[0] + align);
-    return (m[0] & 0xffff0000u) == VIEW_MSG ? m : NULL;
+    return (uint32_t)m[0] - VIEW_MSG < 0x20000u ? m : NULL;
+}
+
+#define BUTTON_MSG 0x8000
+static const char *const ACTIONS[] = {"open_settings", "open_logs", "open_source", "check_updates", "apply_update"};
+enum { ACT_SETTINGS, ACT_LOGS, ACT_SOURCE, ACT_CHECK, ACT_APPLY };
+
+#ifndef _WIN32
+#include <time.h>
+static long long oncord_now_ms(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+#endif
+static long long checking_since;
+static int checking_apply;
+static struct timespec checking_mtime;
+static const char *update_status(void) {
+    if (checking_since) {
+        if (state_mtime.tv_sec != checking_mtime.tv_sec || state_mtime.tv_nsec != checking_mtime.tv_nsec)
+            checking_since = 0;
+        else if (oncord_now_ms() - checking_since < (checking_apply ? 120000 : 20000))
+            return checking_apply ? "Updating, then restarting Discord..." : "Checking for updates...";
+        else
+            return "No answer from oncord. Restart Discord through oncord and try again.";
+    }
+    return nabout > 1 ? about[1] : "No version information. Is the oncord proxy running?";
 }
 
 static void take_msg(uint64_t *m) {
-    size_t index = m[0] - VIEW_MSG;
+    size_t index = (uint32_t)m[0] - VIEW_MSG;
+    if (index >= BUTTON_MSG && index < BUTTON_MSG + sizeof ACTIONS / sizeof *ACTIONS) {
+        FILE *f = fopen(requests_path, "a");   // the proxy does it (core/oncord.py PAGE_ACTIONS)
+        if (f) { fprintf(f, "*%s\n", ACTIONS[index - BUTTON_MSG]); fclose(f); }
+        LOG("button: %s\n", ACTIONS[index - BUTTON_MSG]);
+        if (index - BUTTON_MSG == ACT_CHECK || index - BUTTON_MSG == ACT_APPLY) {
+            checking_since = oncord_now_ms();
+            checking_apply = index - BUTTON_MSG == ACT_APPLY;
+            checking_mtime = state_mtime;
+        }
+        return;
+    }
     on_toggle(&index, ((uint8_t *)m)[8], NULL, NULL);
+}
+
+static int fits(const struct build *b, int i);
+static void redraw_page(void *page, void *app) {
+    if (app && fits(B, APP_NOTIFY))
+        ((void (*)(void *, uint32_t, uint32_t))at(APP_NOTIFY))(app, ((uint32_t *)page)[0], ((uint32_t *)page)[1]);
 }
 
 static void phx_msg_hook(void *page, void **msg, void *cx, void *window) {
     uint64_t *m = our_msg(msg);
-    if (m) { take_msg(m); return; }
+    if (m) { take_msg(m); redraw_page(page, window); return; }
     orig_phx_msg(page, msg, cx, window);
 }
 
@@ -875,6 +986,35 @@ static void *view_group(void **rows, size_t n) {
     return ((group_fn)at(GROUP))(&v);
 }
 
+static int fits(const struct build *b, int i);
+#define LOGO_PATH "oncord/logo.svg"   // made up: the svg hook serves LOGO_SVG for it
+static int svg_hooked;                // that hook is in
+
+static int looks = -1;
+static int have_looks(void) {
+    if (looks < 0) {
+        looks = 1;
+        for (int i = TEXT_STYLE; i < APP_NOTIFY; i++) looks &= fits(B, i);
+    }
+    return looks;
+}
+
+enum { HEADING_STYLE = 7 };
+static void *view_heading_as(const char *s, int text_style, void *style) {
+    if (!have_looks()) return view_text((node_text_fn)at(TITLE_TEXT), s, style);
+    buf t;
+    text(t, s);
+    void *n = ((text_style_fn)at(TEXT_STYLE))(((node0_fn)at(NODE_NEW))(), (uint16_t)text_style);
+    n = ((text_color_fn)at(TEXT_COLOR))(n, *(uint32_t *)((uint8_t *)style + 0xaec));
+    return ((text_set_fn)at(TEXT_SET))(n, t);
+}
+static void *view_heading(const char *s, void *style) { return view_heading_as(s, HEADING_STYLE, style); }
+
+// The line between sections, or NULL.
+static void *view_divider(void *style) {
+    return have_looks() ? ((divider_fn)at(DIVIDER))(style) : NULL;
+}
+
 // Updater: "What's new in v…" ("*" line) and its changes ("-" lines).
 static void *view_whats_new(void *style) {
     node1_fn flex = (node1_fn)at(NODE_FLEX), col = (node1_fn)at(NODE_COL);
@@ -884,7 +1024,7 @@ static void *view_whats_new(void *style) {
     for (size_t i = 0; i < nabout; i++) {
         if (about[i][0] == '*') {
             box = ((gap_fn)at(NODE_GAP))(col(flex(((node0_fn)at(NODE_NEW))())), ((rem_fn)at(REM))(2));
-            box = add(box, view_text((node_text_fn)at(TITLE_TEXT), about[i] + 1, style));
+            box = add(box, view_heading_as(about[i] + 1, have_looks() ? 3 : 7, style));
         } else if (about[i][0] == '-' && box) {
             snprintf(item, sizeof item, "\xe2\x80\xa2  %s", about[i] + 1);   // "•  change"
             box = add(box, view_text((node_text_fn)at(DESC_TEXT), kept(item), style));
@@ -893,7 +1033,7 @@ static void *view_whats_new(void *style) {
     return box;
 }
 
-static void *view_page_styled(void *style) {
+static void *view_page_plain(void *style) {
     load_state();
     node1_fn flex = (node1_fn)at(NODE_FLEX), col = (node1_fn)at(NODE_COL);
     node2_fn add = (node2_fn)at(NODE_ADD);
@@ -924,14 +1064,12 @@ static void *view_page_styled(void *style) {
         snprintf(line, sizeof line, "A client mod for Discord Phoenix, the native Discord app. %zu plugins, %zu on.",
                  nplugins, on);
         head = add(head, view_text((node_text_fn)at(DESC_TEXT), kept(line), style));
-        head = add(head, view_text((node_text_fn)at(DESC_TEXT),
-            "Plugins run in oncord's proxy, between Phoenix and Discord; this menu is drawn inside Phoenix with "
-            "Discord's own parts. Settings: ~/.config/oncord/settings.json. Logs: ~/.local/share/oncord/. "
-            "Source: github.com/orqz/oncord", style));
     }
 
-    void *page = gap(col(flex(((node0_fn)at(NODE_NEW))())), rem(8));
+    // the page: the head, then its sections, a line between each
+    void *page = gap(col(flex(((node0_fn)at(NODE_NEW))())), rem(4));
     page = add(page, head);
+#define SECTION(node) do { void *d_ = view_divider(style); if (d_) page = add(page, d_); page = add(page, (node)); } while (0)
     size_t cap = oncord_tab == TAB_PLUGINS ? nplugins : noptions, n = 0;
     void **rows = cap ? malloc(cap * sizeof *rows) : NULL;
     if (oncord_tab == TAB_PLUGINS)
@@ -939,16 +1077,193 @@ static void *view_page_styled(void *style) {
     else
         for (size_t i = 0; i < noptions && n < max_rows; i++)
             if (option_tab(&options[i]) == oncord_tab) rows[n++] = view_switch(&options[i], OPTION + i, style);
-    if (n) {
-        void *group = view_group(rows, n);
-        if (group) page = add(page, group);
-    }
+    void *group = n ? view_group(rows, n) : NULL;
     free(rows);
+    if (group) {
+        if (oncord_tab == TAB_PLUGINS) SECTION(group);   // the head says what they are
+        else {
+            void *sec = gap(col(flex(((node0_fn)at(NODE_NEW))())), rem(3));
+            sec = add(sec, view_heading("Settings", style));
+            SECTION(add(sec, group));
+        }
+    }
     if (oncord_tab == TAB_UPDATER) {
         void *news = view_whats_new(style);
-        if (news) page = add(page, news);
+        if (news) SECTION(news);
     }
+    if (oncord_tab == TAB_ONCORD) {
+        void *sec = gap(col(flex(((node0_fn)at(NODE_NEW))())), rem(2));
+        sec = add(sec, view_heading("About", style));
+        sec = add(sec, view_text((node_text_fn)at(DESC_TEXT),
+            "Plugins run in oncord's proxy, between Phoenix and Discord; this menu is drawn inside Phoenix with "
+            "Discord's own parts.", style));
+        sec = add(sec, view_text((node_text_fn)at(DESC_TEXT), "Settings: ~/.config/oncord/settings.json", style));
+        sec = add(sec, view_text((node_text_fn)at(DESC_TEXT), "Logs: ~/.local/share/oncord/", style));
+        sec = add(sec, view_text((node_text_fn)at(DESC_TEXT), "Source: github.com/orqz/oncord", style));
+        SECTION(sec);
+    }
+#undef SECTION
     return page;
+}
+
+
+#define NEW() (((node0_fn)at(NODE_NEW))())
+#define ADD(a, b) (((node2_fn)at(NODE_ADD))((a), (b)))
+#define COL(n) (((node1_fn)at(NODE_COL))(((node1_fn)at(NODE_FLEX))(n)))
+#define ROW(n) (((node1_fn)at(NODE_FLEX))(n))
+#define GAP(n, px) (((gap_fn)at(NODE_GAP))((n), (px)))
+#define F(fn, n, px) (((node_f_fn)at(fn))((n), (px)))
+#define U(fn, n, v) (((node_u_fn)at(fn))((n), (v)))
+#define DO(fn, n) (((node1_fn)at(fn))(n))
+#define DESC(s) view_text((node_text_fn)at(DESC_TEXT), (s), style)
+
+enum { SUBHEADING_STYLE = 3 };   // Vencord's "Quick Actions", "Settings": a switch label's size, semibold
+enum { CARD = 0xffffff06, ACCENT_BG = 0x5865f22e, ACCENT_EDGE = 0x5865f266, INFO_BG = 0x5865f212, INFO_EDGE = 0x5865f2b0 };
+
+static void *view_card(uint32_t bg, uint32_t edge, void *style) {
+    if (!edge) edge = *(uint32_t *)((uint8_t *)style + 0x1b4);
+    void *c = GAP(COL(NEW()), ((rem_fn)at(REM))(2));
+    c = F(PAD, F(ROUNDED, U(BORDER_COLOR, DO(BORDER_1, U(BG, c, bg)), edge), 8), 16);
+    return c;
+}
+
+static void *view_section(const char *title, const char *hint, void *content, void *style) {
+    void *s = GAP(COL(NEW()), ((rem_fn)at(REM))(2));
+    s = ADD(s, view_heading_as(title, SUBHEADING_STYLE, style));
+    if (hint) s = ADD(s, DESC(hint));
+    return content ? ADD(s, content) : s;
+}
+
+static void *view_button(const char *id, const char *label, int variant, const char *icon, int action, void *style) {
+    buf t, b, c;
+    text(t, label);
+    ((button_new_fn)at(BUTTON_NEW))(b, id, strlen(id), t);
+    b[0x25d] = (uint8_t)variant;
+    *(uint16_t *)(b + 0x23a) = icon ? icon_named(icon, 0xffff) : 0xffff;
+    uint64_t msg[7] = {VIEW_MSG + BUTTON_MSG + (uint64_t)action};   // a SystemMsg's 0x38 bytes
+    ((button_click_fn)at(BUTTON_CLICK))(c, b, msg);
+    void *n = ((button_render_fn)at(BUTTON_RENDER))(c, style);
+    return ((node_id_fn)at(NODE_ID))(n, id, strlen(id));
+}
+
+static void *view_grid(void **cells, size_t n, size_t per) {
+    void *g = GAP(COL(NEW()), 8);
+    for (size_t i = 0; i < n; i += per) {
+        void *r = GAP(ROW(NEW()), 8);
+        for (size_t k = 0; k < per; k++)
+            r = ADD(r, DO(OVERFLOW_HIDDEN, F(MIN_W, DO(FLEX_1, i + k < n ? cells[i + k] : NEW()), 0)));
+        g = ADD(g, r);
+    }
+    return g;
+}
+
+static void *view_logo(void *style) {
+    (void)style;
+    if (!svg_hooked) return NULL;
+    buf svg;
+    ((svg_new_fn)at(SVG_NEW_STR))(svg, LOGO_PATH, sizeof LOGO_PATH - 1, 40);
+    *(uint32_t *)(svg + 8) = 1;             // has a colour:
+    *(uint32_t *)(svg + 0xc) = 0xffffffff;  // white
+    void *tile = DO(JUSTIFY_CENTER, DO(ITEMS_CENTER, ROW(NEW())));
+    tile = DO(FLEX_NONE, F(ROUNDED, U(BG, F(SIZE, tile, 64), 0x5865f2ff), 16));
+    return ((svg_child_fn)at(SVG_CHILD))(tile, svg);
+}
+
+static void *view_tab_oncord(void *style, size_t on) {
+    static char line[160];
+    void *page = GAP(COL(NEW()), 24);
+    void *banner = DO(ITEMS_CENTER, GAP(DO(FLEX_ROW, view_card(ACCENT_BG, ACCENT_EDGE, style)), 16));
+    void *logo = view_logo(style);
+    if (logo) banner = ADD(banner, logo);
+    void *words = GAP(COL(NEW()), 4);
+    words = ADD(words, view_text((node_text_fn)at(TITLE_TEXT), nabout ? about[0] : "oncord", style));
+    words = ADD(words, DESC("A client mod for Discord Phoenix, the native Discord app."));
+    snprintf(line, sizeof line, "%zu plugins, %zu on", nplugins, on);
+    words = ADD(words, DESC(kept(line)));
+    page = ADD(page, ADD(banner, words));
+    void *acts[] = {
+        view_button("oncord-open-settings", "Open Settings Folder", 1, "Folder", ACT_SETTINGS, style),
+        view_button("oncord-open-logs", "Open Logs Folder", 1, "File", ACT_LOGS, style),
+        view_button("oncord-open-source", "View Source Code", 1, "LinkExternalMedium", ACT_SOURCE, style),
+        view_button("oncord-check-updates", "Check for Updates", 1, "Refresh", ACT_CHECK, style),
+    };
+    page = ADD(page, view_section("Quick Actions", NULL,
+        view_grid(acts, 4, 2), style));
+    void *rows[16];
+    size_t n = 0;
+    for (size_t i = 0; i < noptions && n < 16; i++)
+        if (option_tab(&options[i]) == TAB_ONCORD) rows[n++] = view_switch(&options[i], OPTION + i, style);
+    if (n) page = ADD(page, view_section("Settings", NULL, view_group(rows, n), style));
+    return page;
+}
+
+static void *view_tab_plugins(void *style, size_t on) {
+    static char line[160];
+    void *page = GAP(COL(NEW()), 24);
+    void *info = view_card(CARD, 0, style);
+    info = ADD(info, view_heading_as("Plugin Management", SUBHEADING_STYLE, style));
+    snprintf(line, sizeof line, "%zu plugins, %zu on. Each switch turns a plugin on or off right away.", nplugins, on);
+    info = ADD(info, DESC(nplugins ? kept(line) : "No plugins found. Is the oncord proxy running?"));
+    page = ADD(page, info);
+    size_t n = nplugins < max_rows ? nplugins : max_rows;
+    void **cards = n ? malloc(n * sizeof *cards) : NULL;
+    if (!cards) return page;
+    for (size_t i = 0; i < n; i++)
+        cards[i] = ADD(F(PAD, view_card(CARD, 0, style), 12), view_switch(&plugins[i], i, style));
+    page = ADD(page, view_section("Plugins", NULL, view_grid(cards, n, 2), style));
+    free(cards);
+    return page;
+}
+
+static void *view_tab_updater(void *style) {
+    static char where[200], item[24][300];
+    void *page = GAP(COL(NEW()), 24);
+    void *card = DO(ITEMS_CENTER, GAP(DO(FLEX_ROW, view_card(CARD, 0, style)), 16));
+    void *logo = view_logo(style);
+    if (logo) card = ADD(card, logo);
+    void *words = DO(OVERFLOW_HIDDEN, F(MIN_W, DO(FLEX_1, GAP(COL(NEW()), 4)), 0));
+    words = ADD(words, view_text((node_text_fn)at(TITLE_TEXT), nabout ? about[0] : "oncord", style));
+    words = ADD(words, DESC(update_status()));
+    snprintf(where, sizeof where, "From orqz/oncord. Phoenix %s is updated by Discord.", B->version);
+    words = ADD(words, DESC(kept(where)));
+    card = ADD(card, words);
+    int can_apply = 0;
+    for (size_t i = 0; i < nabout; i++) can_apply |= !strcmp(about[i], "!apply");
+    void *buttons = GAP(ROW(NEW()), 8);
+    if (can_apply) buttons = ADD(buttons, view_button("oncord-apply-update", "Apply Update", 0, "Download", ACT_APPLY, style));
+    buttons = ADD(buttons, view_button("oncord-check-now", "Check for Updates", can_apply ? 1 : 0, "Refresh", ACT_CHECK, style));
+    card = ADD(card, DO(FLEX_NONE, buttons));
+    page = ADD(page, card);
+    void *rows[4];
+    size_t n = 0;
+    for (size_t i = 0; i < noptions && n < 4; i++)
+        if (option_tab(&options[i]) == TAB_UPDATER) rows[n++] = view_switch(&options[i], OPTION + i, style);
+    if (n) page = ADD(page, view_section("Settings", NULL, view_group(rows, n), style));
+    const char *title = NULL;
+    void *list = NULL;
+    size_t k = 0;
+    for (size_t i = 0; i < nabout && k < 24; i++) {
+        if (about[i][0] == '*') {
+            if (title) break;
+            title = about[i] + 1;
+            list = GAP(view_card(CARD, 0, style), 8);
+        } else if (about[i][0] == '-' && list) {
+            snprintf(item[k], sizeof item[k], "\xe2\x80\xa2  %s", about[i] + 1);   // "•  change"
+            list = ADD(list, DESC(item[k++]));
+        }
+    }
+    if (title && k) page = ADD(page, view_section(title, NULL, list, style));
+    return page;
+}
+
+static void *view_page_styled(void *style) {
+    if (!have_looks()) return view_page_plain(style);
+    load_state();
+    size_t on = 0;
+    for (size_t i = 0; i < nplugins; i++) on += plugins[i].on;
+    return oncord_tab == TAB_PLUGINS ? view_tab_plugins(style, on)
+         : oncord_tab == TAB_UPDATER ? view_tab_updater(style)
+         : view_tab_oncord(style, on);
 }
 
 static void *view_page(void *cx) {
@@ -1139,7 +1454,23 @@ static const char PLUG_SVG[] =
     "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\">"
     "<path fill=\"#000\" d=\"M8 2a1 1 0 0 1 1 1v4h6V3a1 1 0 1 1 2 0v4h1.5A1.5 1.5 0 0 1 20 8.5V11a7 7 0 0 1-6 6.93"
     "V20a2 2 0 0 1-2 2h-1a1 1 0 1 1 0-2h1v-2.07A7 7 0 0 1 4 11V8.5A1.5 1.5 0 0 1 5.5 7H7V3a1 1 0 0 1 1-1z\"/></svg>";
+static const char LOGO_SVG[] =
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"48\" viewBox=\"88 88 336 336\">"
+    "<rect x=\"190\" y=\"96\" width=\"34\" height=\"96\" rx=\"17\" fill=\"#fff\"/>"
+    "<rect x=\"288\" y=\"96\" width=\"34\" height=\"96\" rx=\"17\" fill=\"#fff\"/>"
+    "<path fill=\"#fff\" fill-rule=\"evenodd\" d=\"M168 172H344A48 48 0 0 1 392 220V300A116 116 0 0 1 276 416H236"
+    "A116 116 0 0 1 120 300V220A48 48 0 0 1 168 172Z"
+    "M182 280a26 32 0 1 0 52 0a26 32 0 1 0-52 0Z M278 280a26 32 0 1 0 52 0a26 32 0 1 0-52 0Z"
+    "M220 345Q256 378 292 345L282 335Q256 356 230 335Z\"/></svg>";
 struct str { const char *p; size_t n; };
+
+static const struct str *our_svg(const char *p, size_t n) {
+    static const char plug[] = "icons/" PLUG_ICON ".svg";
+    static const struct str PLUG = {PLUG_SVG, sizeof PLUG_SVG - 1}, LOGO = {LOGO_SVG, sizeof LOGO_SVG - 1};
+    if (n == sizeof plug - 1 && !memcmp(p, plug, n)) return &PLUG;
+    if (n == sizeof LOGO_PATH - 1 && !memcmp(p, LOGO_PATH, n)) return &LOGO;
+    return NULL;
+}
 #ifdef _WIN32
 #include "../windows/native_win.h"   // its own svg hook (gpui's arguments differ there)
 #else
@@ -1149,12 +1480,11 @@ typedef void *(*svg_render_fn)(void *out, void **args);
 static svg_render_fn orig_svg_render;
 
 static void *svg_render_hook(void *out, void **args) {
-    static const char want[] = "icons/" PLUG_ICON ".svg";
     struct str path = ((str_of_fn)at(STR_OF))(args[1]);
-    if (path.n != sizeof want - 1 || memcmp(path.p, want, path.n)) return orig_svg_render(out, args);
-    static const struct str bytes = {PLUG_SVG, sizeof PLUG_SVG - 1};
+    const struct str *bytes = our_svg(path.p, path.n);
+    if (!bytes) return orig_svg_render(out, args);
     void *saved = args[2];
-    args[2] = (void *)&bytes;   // Some(&[u8]): render these, load nothing
+    args[2] = (void *)bytes;   // Some(&[u8]): render these, load nothing
     void *r = orig_svg_render(out, args);
     args[2] = saved;
     return r;
@@ -1185,6 +1515,7 @@ static int install_view_page(void) {
     orig_phx_render = hook(at(PHX_RENDER), PHX_RENDER_START, sizeof PHX_RENDER_START, (void *)phx_render_hook);
     if (!orig_phx_render) return -1;
     orig_svg_render = hook(at(SVG_RENDER), SVG_RENDER_START, sizeof SVG_RENDER_START, (void *)SVG_DETOUR);
+    svg_hooked = orig_svg_render != NULL;
 #ifdef __APPLE__
     oncord_svg_tramp = (uintptr_t)RAW(orig_svg_render);
 #endif
@@ -1225,7 +1556,7 @@ static void login_msg_hook(void *view, void **msg, void *cx, void *window) {
 static void install_showcase(void) {
     const char *tab = getenv("ONCORD_NATIVE_SHOWCASE");
     if (!tab || !*tab) return;
-    for (int i = NVIEW; i < NALL; i++)
+    for (int i = NVIEW; i < NSHOW; i++)
         if (!fits(B, i)) {
             fprintf(stderr, "[oncord] showcase: not in this Phoenix build\n");
             return;
