@@ -63,7 +63,7 @@ with tarfile.open(fileobj=buf, mode="w:gz") as t:
 
 updater.ROOT = updater.BUNDLE = root
 updater.install_kind = lambda: "linux"
-fake_release("0.2.0", {"oncord-linux.tar.gz": (tmp / "oncord-linux.tar.gz").as_uri()})
+fake_release("0.2.0", {"oncord-update-linux.tar.gz": (tmp / "oncord-linux.tar.gz").as_uri()})
 updater.check_once()
 assert updater.status["state"] == "ready", updater.status
 assert (root / "VERSION").read_text() == "0.2.0"
@@ -85,7 +85,7 @@ assert updater.about_lines()[1] == "v0.3.0 is out." and "!apply" in updater.abou
 # Apply Update: downloads it even with automatic updates off, then restarts Discord
 restarts = []
 updater.hooks["restart"] = lambda: restarts.append(1)
-fake_release("0.3.0", {"oncord-linux.tar.gz": (tmp / "oncord-linux.tar.gz").as_uri()})
+fake_release("0.3.0", {"oncord-update-linux.tar.gz": (tmp / "oncord-linux.tar.gz").as_uri()})
 updater.apply_now()
 assert updater.status["state"] == "restarting" and restarts == [1], updater.status
 assert "!apply" not in updater.about_lines()
@@ -100,7 +100,7 @@ updater.UPDATE_DIR = tmp / "update"
 updater.PENDING = updater.UPDATE_DIR / "pending.json"
 updater.install_kind = lambda: "windows"
 (tmp / "setup.exe").write_bytes(b"MZ")
-fake_release("0.4.0", {"oncord-setup.exe": (tmp / "setup.exe").as_uri()})
+fake_release("0.4.0", {"oncord-update-windows.exe": (tmp / "setup.exe").as_uri()})
 updater.check_once()
 exe = updater.pending_windows_update()
 assert exe and exe.name == "oncord-setup-0.4.0.exe" and exe.read_bytes() == b"MZ"
@@ -116,6 +116,17 @@ updater.install_kind = lambda: "macos"
 fake_release("0.5.0", {"oncord-linux.tar.gz": "linux-url", "oncord-macos.zip": "mac-url"})
 updater.check_once()
 assert got == [("mac-url", "0.5.0")] and updater.status["state"] == "ready", (got, updater.status)
+
+# ---- the new oncord-update- name wins over the old one; the old one still works alone
+got.clear()
+fake_release("0.6.0", {"oncord-macos.zip": "old-url", "oncord-update-macos.zip": "new-url"})
+updater.check_once()
+assert got == [("new-url", "0.6.0")], got
+got.clear()
+updater.status["state"] = "idle"
+fake_release("0.7.0", {"oncord-macos.zip": "old-url"})
+updater.check_once()
+assert got == [("old-url", "0.7.0")], got
 updater.apply_linux = real_apply
 
 # ---- GitHub unreachable

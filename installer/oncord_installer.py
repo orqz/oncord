@@ -8,6 +8,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -173,12 +174,21 @@ class Backend:
         if p.wait() != 0:
             raise RuntimeError(f"{Path(str(cmd[0])).name} failed (exit {p.returncode})")
 
-    def fetch(self, name, folder):
-        dest = Path(folder) / name
+    def fetch(self, names, folder):
         source = os.environ.get("ONCORD_INSTALLER_SOURCE")
         if source:
+            name = next((n for n in names if (Path(source) / n).exists()), names[0])
+            dest = Path(folder) / name
             shutil.copy(Path(source) / name, dest)
             return dest
+        for name in names:
+            try:
+                return self._download(name, Path(folder) / name)
+            except urllib.error.HTTPError as e:
+                if e.code != 404 or name == names[-1]:
+                    raise
+
+    def _download(self, name, dest):
         url = f"https://github.com/{REPO}/releases/latest/download/{name}"
         self.log(f"downloading {name}")
         self.step("Downloading oncord", 0)
@@ -226,8 +236,8 @@ class Backend:
 
     def _install_windows(self):
         with tempfile.TemporaryDirectory() as tmp:
-            setup = self.fetch("oncord-setup.exe", tmp)
-            self.log("installing (oncord-setup.exe)")
+            setup = self.fetch(("oncord-update-windows.exe", "oncord-setup.exe"), tmp)
+            self.log("installing")
             self.step("Installing")
             self.run([setup, "/S"])
         root = self.root()
@@ -238,9 +248,11 @@ class Backend:
         self.log("done: Discord's shortcuts now open it with oncord.")
 
     def _install_posix(self):
-        name = "oncord-macos.zip" if MAC else "oncord-linux.tar.gz"
+        names = (("oncord-update-macos.zip", "oncord-macos.zip") if MAC
+                 else ("oncord-update-linux.tar.gz", "oncord-linux.tar.gz"))
         with tempfile.TemporaryDirectory() as tmp:
-            archive = self.fetch(name, tmp)
+            archive = self.fetch(names, tmp)
+            name = archive.name
             self.log("unpacking")
             self.step("Unpacking")
             if MAC:

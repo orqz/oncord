@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -293,6 +294,7 @@ def on_request(req):
 
 CONN_TYPE = "domain"          # domain connections have no brand logo
 CONN_SUFFIX = ".oncord"
+CONNECTIONS_FALLBACK = sys.platform.startswith("linux")
 
 
 def connection_id(name):
@@ -316,7 +318,7 @@ def fake_connections():
 
 
 def on_connections_response(conns, only_plugins=False):
-    if not isinstance(conns, list):
+    if not isinstance(conns, list) or not CONNECTIONS_FALLBACK:
         return False
     if hooks["native_page"]():
         return False

@@ -1,5 +1,9 @@
 # What's new in each version, newest first. The Updater page shows the
 # lines under the running version. One change per line, short.
+v0.1.5
+Plugins no longer show up in Discord's Connections page
+Spotify and your other connections show in Connections again
+The Releases page only has the installer to download
 v0.1.4
 Search box on the Plugins tab
 v0.1.3

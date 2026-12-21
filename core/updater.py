@@ -69,7 +69,9 @@ def install_kind():
     return "linux"
 
 
-ASSETS = {"linux": "oncord-linux.tar.gz", "macos": "oncord-macos.zip", "windows": "oncord-setup.exe"}
+ASSETS = {"linux": ("oncord-update-linux.tar.gz", "oncord-linux.tar.gz"),
+          "macos": ("oncord-update-macos.zip", "oncord-macos.zip"),
+          "windows": ("oncord-update-windows.exe", "oncord-setup.exe")}
 
 
 def _log(msg, *args):
@@ -178,8 +180,8 @@ def check_once(force=False):
         return
     if status.get("state") == "ready" and status.get("latest") == latest:
         return
-    asset = ASSETS[kind]
-    if asset not in assets:
+    asset = next((a for a in ASSETS[kind] if a in assets), None)
+    if not asset:
         _set(state="available", latest=latest)
         return
     _set(state="updating", latest=latest)

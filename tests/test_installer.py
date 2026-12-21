@@ -30,7 +30,7 @@ mkdir -p "$XDG_BIN_HOME" "$XDG_DATA_HOME/applications"
 ln -sf "$ROOT/oncord" "$XDG_BIN_HOME/oncord"
 printf '[Desktop Entry]\\nType=Application\\nName=oncord\\nExec=%s/oncord\\n' "$ROOT" > "$XDG_DATA_HOME/applications/oncord.desktop"
 """)
-with tarfile.open(release / "oncord-linux.tar.gz", "w:gz") as t:
+with tarfile.open(release / "oncord-update-linux.tar.gz", "w:gz") as t:
     t.add(src, arcname="oncord")
 os.environ["ONCORD_INSTALLER_SOURCE"] = str(release)
 

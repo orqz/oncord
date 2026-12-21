@@ -73,14 +73,13 @@ jobs:
           copy ..\VERSION VERSION
           $version = (Get-Content ..\VERSION).Trim()
           & "C:\Program Files (x86)\NSIS\makensis.exe" "/DVERSION=$version" installer.nsi
-          Compress-Archive -Path oncord.exe,oncord-proxy.exe,oncord-inject.exe,oncord.dll,app.ico -DestinationPath ..\oncord-windows.zip
+          # at the top level, where the release job picks it up
           copy oncord-setup.exe ..\
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           path: |
             oncord-setup.exe
-            oncord-windows.zip
 
   macos:
     runs-on: macos-latest
@@ -171,17 +170,36 @@ jobs:
         with: { name: macos, path: out }
       - uses: actions/download-artifact@v4
         with: { pattern: installer-*, path: out, merge-multiple: true }
+      - name: Name the files oncord's installer and updater download
+        run: |
+          cd out
+          cp oncord-setup.exe oncord-update-windows.exe
+          cp oncord-linux.tar.gz oncord-update-linux.tar.gz
+          cp oncord-macos.zip oncord-update-macos.zip
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            out/oncord-linux.tar.gz
-            out/oncord-setup.exe
-            out/oncord-windows.zip
-            out/oncord-macos.zip
             out/oncord-installer.exe
             out/oncord-installer-linux
             out/oncord-installer-macos.zip
+            out/oncord-update-windows.exe
+            out/oncord-update-linux.tar.gz
+            out/oncord-update-macos.zip
+            out/oncord-setup.exe
+            out/oncord-linux.tar.gz
+            out/oncord-macos.zip
+          body: |
+
+            | Your system | Download this |
+            |---|---|
+            | **Windows** | [**oncord-installer.exe**](https://github.com/orqz/oncord/releases/latest/download/oncord-installer.exe) |
+            | **macOS** | [**oncord-installer-macos.zip**](https://github.com/orqz/oncord/releases/latest/download/oncord-installer-macos.zip) |
+            | **Linux** | [**oncord-installer-linux**](https://github.com/orqz/oncord/releases/latest/download/oncord-installer-linux) |
+
+            Open it, press **Install**, and open Discord as usual. Run it again to Repair or Uninstall.
+
+            That's the only file you need: everything else on this page is used by oncord's installer and auto-updater.
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
           make_latest: ${{ !contains(github.ref_name, '-') }}

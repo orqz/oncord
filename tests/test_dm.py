@@ -76,6 +76,20 @@ assert f.metadata["oncord_seq"] == 5 and f in oncord.GATEWAYS
 assert server_msg({"op": 0, "t": "MESSAGE_CREATE", "s": 5, "d": {"content": "hi"}}, injected=True)["d"]["content"] == "hi"
 assert server_msg({"op": 0, "t": "X", "s": 6, "d": {}})["t"] == "X"
 print("injection codec ok")
+oncord_dm.CONNECTIONS_FALLBACK = False
+f = tflow.tflow(resp=True)
+f.request = tutils.treq(method=b"GET", path=b"/api/v9/users/@me/connections", host="discord.com", port=443)
+f.request.headers["host"] = "discord.com"
+oncord.request(f)
+real = [{"type": "spotify", "id": "s", "name": "me", "visibility": 1}]
+f.response = tutils.tresp(content=json.dumps(real).encode())
+oncord.response(f)
+assert json.loads(f.response.content) == real, f.response.content
+ready = {"user": {"id": "42"}, "connected_accounts": [dict(real[0])], "private_channels": []}
+oncord_dm.on_ready(ready)
+assert ready["connected_accounts"] == real, ready["connected_accounts"]
+print("connections untouched off Linux ok")
+oncord_dm.CONNECTIONS_FALLBACK = True
 f = tflow.tflow(resp=True)
 f.request = tutils.treq(method=b"GET", path=b"/api/v9/users/@me/connections", host="discord.com", port=443)
 f.request.headers["host"] = "discord.com"
