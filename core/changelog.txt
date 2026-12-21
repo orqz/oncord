@@ -1,5 +1,13 @@
 # What's new in each version, newest first. The Updater page shows the
 # lines under the running version. One change per line, short.
+v0.1.6
+New plugin WhoReacted: avatars of who reacted, inside the reaction (Windows)
+New plugin Dearrow: less clickbait YouTube titles and thumbnails in embeds
+New plugin OnePingPerDM: only the first unread message in a DM pings you
+New plugin ViewRaw: see the raw data of a message, channel, server or user
+New plugin ServerInfo: owner, members, boosts and more for any server
+New plugin PauseInvitesForever: pause a server's invites with no time limit
+Discord opens faster after an update on Windows
 v0.1.5
 Plugins no longer show up in Discord's Connections page
 Spotify and your other connections show in Connections again
