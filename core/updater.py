@@ -15,7 +15,9 @@ API = f"https://api.github.com/repos/{REPO}/releases/latest"
 CHECK_EVERY = 6 * 3600
 
 FROZEN = getattr(sys, "frozen", False)
-ROOT = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent.parent
+_EXE_DIR = Path(sys.executable).resolve().parent
+ROOT = ((_EXE_DIR.parent if _EXE_DIR.name == "proxy" else _EXE_DIR) if FROZEN
+        else Path(__file__).resolve().parent.parent)
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))
 
 if os.name == "nt":

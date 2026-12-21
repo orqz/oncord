@@ -117,6 +117,11 @@ enum {
     INPUT_NEW,       // (out[0x478], id, id_len, &String value) -> the input's settings
     INPUT_RENDER,    // (out[0x470], &settings) -> the input, built
     INPUT_NODE,      // (&{built, style}) -> node
+    REACTION_SLOT,   // a reaction pill's slot: (out: Div, &{Rc<dyn Fn> pill closure, ..}, window, &cx)
+    PILL_CONTENTS,   // a pill's emoji + count row: (row: node, &parts) -> node
+    NODE_IMAGE,      // an image leaf: (out, &url: small string, side: f32, round: bool)
+    NODE_PUSH,       // a node's child: (node, &leaf) -> node, takes the leaf
+    NODE_MARGIN_LEFT,// (node, px: f32) -> node
     NALL
 };
 
@@ -439,7 +444,7 @@ static void *body_hook(void *a, void *msg, void *c, void *d, void *e, void *f,
 struct decoration { uint64_t id; char *text; };
 static struct decoration *decorations;
 static size_t ndecorations;
-static char decorations_path[512], platforms_path[512];
+static char decorations_path[512], platforms_path[512], reactors_path[512];
 static struct timespec decorations_mtime;
 static int chat_test;
 
@@ -693,6 +698,217 @@ static void *name_view_hook(void *out, uint8_t *self, void *a, void *b, void *wi
 #define NAME_DETOUR name_render_hook
 #define NAME_VIEW_DETOUR name_view_hook
 #endif
+
+// ---------------------------------------------------------------- WhoReacted
+
+#define MAX_REACTORS 5
+struct rstr { const char *p; size_t n; };
+struct reactors {
+    uint64_t mid;
+    struct rstr key, id, url[MAX_REACTORS], name[MAX_REACTORS];
+    int n;
+};
+static struct reactors *rx_table;
+static size_t rx_mask;
+static struct timespec rx_mtime;
+
+static uint64_t fnv1a(const uint8_t *p, size_t n);
+static int fits(const struct build *b, int i);
+static void *hook(uint8_t *fn, const uint8_t *expect, size_t n, void *detour);
+
+static struct rstr intern(const char *s, size_t n) {
+    static struct rstr *set;
+    static size_t cap, used;
+    if ((used + 1) * 2 > cap) {
+        size_t ncap = cap ? cap * 2 : 1024;
+        struct rstr *t = calloc(ncap, sizeof *t);
+        if (!t) return (struct rstr){"", 0};
+        for (size_t i = 0; i < cap; i++) {
+            if (!set[i].p) continue;
+            size_t j = fnv1a((const uint8_t *)set[i].p, set[i].n) & (ncap - 1);
+            while (t[j].p) j = (j + 1) & (ncap - 1);
+            t[j] = set[i];
+        }
+        free(set);
+        set = t;
+        cap = ncap;
+    }
+    size_t i = fnv1a((const uint8_t *)s, n) & (cap - 1);
+    for (; set[i].p; i = (i + 1) & (cap - 1))
+        if (set[i].n == n && !memcmp(set[i].p, s, n)) return set[i];
+    char *c = malloc(n + 1);
+    if (!c) return (struct rstr){"", 0};
+    memcpy(c, s, n);
+    c[n] = 0;
+    set[i] = (struct rstr){c, n};
+    used++;
+    return set[i];
+}
+
+static uint64_t rx_hash(uint64_t mid, const char *key, size_t n) {
+    return (mid * 0x9e3779b97f4a7c15ull) ^ fnv1a((const uint8_t *)key, n);
+}
+
+static void load_reactors(void) {
+    struct stat st;
+    if (stat(reactors_path, &st) != 0) return;
+    if (st.st_mtim.tv_sec == rx_mtime.tv_sec && st.st_mtim.tv_nsec == rx_mtime.tv_nsec) return;
+    FILE *f = fopen(reactors_path, "r");
+    if (!f) return;
+    rx_mtime = st.st_mtim;
+    size_t lines = 0;
+    int c;
+    while ((c = fgetc(f)) != EOF) lines += c == '\n';
+    rewind(f);
+    size_t slots = 64;
+    while (slots < lines * 2) slots *= 2;
+    struct reactors *t = calloc(slots, sizeof *t);
+    if (!t) { fclose(f); return; }
+    char *line = NULL;
+    size_t len = 0;
+    ssize_t got;
+    while ((got = getline(&line, &len, f)) > 0) {
+        while (got && (line[got - 1] == '\n' || line[got - 1] == '\r')) line[--got] = 0;
+        char *field[2 + 2 * MAX_REACTORS];
+        int nf = 0;
+        for (char *p = line; nf < (int)(sizeof field / sizeof *field); ) {
+            field[nf++] = p;
+            char *tab = strchr(p, '\t');
+            if (!tab) break;
+            *tab = 0;
+            p = tab + 1;
+        }
+        if (nf < 4) continue;
+        char *end;
+        uint64_t mid = strtoull(field[0], &end, 10);
+        if (!mid || *end) continue;
+        struct reactors r = {mid};
+        r.key = intern(field[1], strlen(field[1]));
+        for (int k = 2; k + 1 < nf && r.n < MAX_REACTORS; k += 2) {
+            r.url[r.n] = intern(field[k], strlen(field[k]));
+            r.name[r.n] = intern(field[k + 1], strlen(field[k + 1]));
+            r.n++;
+        }
+        char id[96];
+        int idn = snprintf(id, sizeof id, "whoreacted-%s-%s", field[0], field[1]);
+        r.id = intern(id, idn < (int)sizeof id ? (size_t)idn : sizeof id - 1);
+        size_t i = rx_hash(mid, r.key.p, r.key.n) & (slots - 1);
+        while (t[i].mid) i = (i + 1) & (slots - 1);
+        t[i] = r;
+    }
+    free(line);
+    fclose(f);
+    free(rx_table);
+    rx_table = t;
+    rx_mask = slots - 1;
+}
+
+static const struct reactors *reactors_for(uint64_t mid, const char *key, size_t n) {
+    if (!rx_table || !mid) return NULL;
+    for (size_t i = rx_hash(mid, key, n) & rx_mask; rx_table[i].mid; i = (i + 1) & rx_mask)
+        if (rx_table[i].mid == mid && rx_table[i].key.n == n && !memcmp(rx_table[i].key.p, key, n))
+            return &rx_table[i];
+    return NULL;
+}
+
+static int whoreacted_on(void) {
+    load_state();
+    for (size_t i = 0; i < nplugins; i++)
+        if (!strcmp(plugins[i].name, "WhoReacted")) return plugins[i].on;
+    return 0;
+}
+
+static size_t smol_get(const uint8_t *s, const char **p) {
+    if (s[0] < 24) { *p = (const char *)s + 1; return s[0]; }
+    const char *q = *(const char *const *)(s + 8);
+    *p = s[0] == 24 ? q : q + 16;
+    return *(const size_t *)(s + 16);
+}
+
+static void smol_static(uint8_t *s, struct rstr t) {
+    memset(s, 0, 24);
+    s[0] = 24;
+    memcpy(s + 8, &t.p, 8);
+    memcpy(s + 16, &t.n, 8);
+}
+
+#define PILL_MESSAGE 0x308
+#define PILL_EMOJI 0x2b8
+
+#define LEAF_SIZE 0xa8
+#define AVATAR_SIDE 16.0f
+#define AVATAR_GAP 4.0f
+#define AVATAR_OVERLAP -4.0f
+
+#ifdef HAVE_REACTION_SLOT_START
+typedef void *(*slot_fn)(void *out, void **arg, void *window, void **cx);
+typedef void *(*contents_fn)(void *row, void *parts);
+typedef void *(*leaf_fn)(void *out, void *url, float side, uint32_t round);
+typedef void *(*node_push_fn)(void *node, void *leaf);
+typedef void *(*node_new_fn)(void);
+typedef void *(*node_margin_fn)(void *node, float px);
+typedef void *(*node_add_fn)(void *node, void *child);
+static slot_fn orig_slot;
+static contents_fn orig_contents;
+static const struct reactors *pill_reactors;   // the pill being built, if it has any
+
+static void *slot_hook(void *out, void **arg, void *window, void **cx) {
+    uint8_t *rc = arg ? *(uint8_t **)arg : NULL;
+    uint8_t *box_ = rc ? *(uint8_t **)(rc + 0x18) : NULL;
+    uintptr_t *vt = rc ? *(uintptr_t **)(rc + 0x20) : NULL;
+    pill_reactors = NULL;
+    if (box_ && vt && (uintptr_t)vt == base + PILL_CLOSURE_VTABLE && whoreacted_on()) {
+        // Rust's Rc<dyn>: the value after the two counts, aligned as the vtable says
+        uint8_t *self = box_ + (((vt[2] ? vt[2] : 1) - 1) & ~(uintptr_t)15) + 16;
+        const char *kp;
+        size_t kn = smol_get(self + PILL_EMOJI, &kp);
+        load_reactors();
+        const struct reactors *e = reactors_for(*(uint64_t *)(self + PILL_MESSAGE), kp, kn);
+        if (e && e->n) pill_reactors = e;
+    }
+    void *r = CALL_OUT(orig_slot, out, arg, window, cx);
+    pill_reactors = NULL;
+    return r;
+}
+
+static void *contents_hook(void *row, void *parts) {
+    const struct reactors *e = pill_reactors;
+    pill_reactors = NULL;                       // only this pill's own row
+    void *node = orig_contents(row, parts);
+    if (!e || !node) return node;
+    for (int k = 0; k < e->n; k++) {
+        static uint8_t leaf[LEAF_SIZE + 0x18] __attribute__((aligned(16)));
+        uint8_t url[24] __attribute__((aligned(8)));
+        memset(leaf, 0, sizeof leaf);
+        smol_static(url, e->url[k]);
+        ((leaf_fn)at(NODE_IMAGE))(leaf, url, AVATAR_SIDE, 1);
+        void *one = ((node_new_fn)at(NODE_NEW))();
+        if (!one) break;
+        one = ((node_margin_fn)at(NODE_MARGIN_LEFT))(one, k ? AVATAR_OVERLAP : AVATAR_GAP);
+        one = ((node_push_fn)at(NODE_PUSH))(one, leaf);
+        node = ((node_add_fn)at(NODE_ADD))(node, one);
+        if (!node) break;
+    }
+    return node;
+}
+#endif
+
+static void install_reactors(void) {
+#ifdef HAVE_REACTION_SLOT_START
+    static const int need[] = {REACTION_SLOT, PILL_CONTENTS, NODE_IMAGE, NODE_PUSH, NODE_NEW, NODE_MARGIN_LEFT, NODE_ADD};
+    for (size_t i = 0; i < sizeof need / sizeof *need; i++)
+        if (!fits(B, need[i])) {
+            LOG("whoreacted: not ported to this Phoenix build (function %d)\n", need[i]);
+            return;
+        }
+    orig_contents = hook(at(PILL_CONTENTS), PILL_CONTENTS_START, sizeof PILL_CONTENTS_START, (void *)contents_hook);
+    if (orig_contents)
+        orig_slot = hook(at(REACTION_SLOT), REACTION_SLOT_START, sizeof REACTION_SLOT_START, (void *)slot_hook);
+    LOG("whoreacted: %s\n", orig_slot ? "hooked reactions" : "couldn't hook reactions");
+#else
+    LOG("whoreacted: not ported to this Phoenix build\n");
+#endif
+}
 
 
 typedef void *(*row_fn)(void *out, const char *id, size_t id_len, void *label, uint32_t icon,
@@ -1737,6 +1953,7 @@ static int oncord_native_start(void) {
     snprintf(active_path, sizeof active_path, "%s\\native-active", dir);
     snprintf(decorations_path, sizeof decorations_path, "%s\\native-decorations.txt", dir);
     snprintf(platforms_path, sizeof platforms_path, "%s\\native-platforms.txt", dir);
+    snprintf(reactors_path, sizeof reactors_path, "%s\\native-reactors.txt", dir);
 #else
     const char *cfg = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
     if (cfg && *cfg) {
@@ -1745,16 +1962,19 @@ static int oncord_native_start(void) {
         snprintf(active_path, sizeof active_path, "%s/oncord/native-active", cfg);
         snprintf(decorations_path, sizeof decorations_path, "%s/oncord/native-decorations.txt", cfg);
         snprintf(platforms_path, sizeof platforms_path, "%s/oncord/native-platforms.txt", cfg);
+        snprintf(reactors_path, sizeof reactors_path, "%s/oncord/native-reactors.txt", cfg);
     } else {
         snprintf(state_path, sizeof state_path, "%s/.config/oncord/native-state.txt", home ? home : "");
         snprintf(requests_path, sizeof requests_path, "%s/.config/oncord/native-requests.txt", home ? home : "");
         snprintf(active_path, sizeof active_path, "%s/.config/oncord/native-active", home ? home : "");
         snprintf(decorations_path, sizeof decorations_path, "%s/.config/oncord/native-decorations.txt", home ? home : "");
         snprintf(platforms_path, sizeof platforms_path, "%s/.config/oncord/native-platforms.txt", home ? home : "");
+        snprintf(reactors_path, sizeof reactors_path, "%s/.config/oncord/native-reactors.txt", home ? home : "");
     }
 #endif
     LOG("Phoenix %s\n", B->version);
     install_platforms();
+    install_reactors();
     install_chat();
     int views = has(B, PHX_RENDER, NVIEW);
     if (!views && !has(B, 0, NFN)) {

@@ -82,9 +82,9 @@ def port_open():
 
 
 def proxy_cmd():
-    exe = ROOT / "oncord-proxy.exe"
-    if exe.exists():
-        return [str(exe)]
+    for exe in (ROOT / "proxy" / "oncord-proxy.exe", ROOT / "oncord-proxy.exe"):
+        if exe.exists():
+            return [str(exe)]
     venv = ROOT / ".venv" / "Scripts" / "mitmdump.exe"
     mitm = str(venv) if venv.exists() else "mitmdump"
     return [mitm, "-s", str(ROOT / "core" / "oncord.py")]

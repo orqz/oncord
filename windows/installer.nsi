@@ -31,10 +31,21 @@ Section "oncord" SecMain
   SetOutPath "$INSTDIR"
   ; an update (core/updater.py): the old proxy and launcher must let go of their files
   nsExec::Exec 'taskkill /F /IM oncord-proxy.exe'
-  Sleep 1500
+  StrCpy $R9 0
+  proxy_clear:
+    Delete "$INSTDIR\oncord-proxy.exe"   ; the one-file proxy, up to v0.1.5
+    RMDir /r "$INSTDIR\proxy"
+    IfFileExists "$INSTDIR\oncord-proxy.exe" proxy_wait
+    IfFileExists "$INSTDIR\proxy\*.*" proxy_wait proxy_done
+  proxy_wait:
+    IntOp $R9 $R9 + 1
+    IntCmp $R9 50 proxy_done
+    Sleep 100
+    Goto proxy_clear
+  proxy_done:
   File "VERSION"
   File "oncord.exe"
-  File "oncord-proxy.exe"
+  File /r "proxy"
   File "oncord-inject.exe"
   File "oncord.dll"
   File "app.ico"
@@ -82,6 +93,7 @@ Section "Uninstall"
   Delete "$INSTDIR\VERSION"
   Delete "$INSTDIR\oncord.exe"
   Delete "$INSTDIR\oncord-proxy.exe"
+  RMDir /r "$INSTDIR\proxy"
   Delete "$INSTDIR\oncord-inject.exe"
   Delete "$INSTDIR\oncord.dll"
   Delete "$INSTDIR\app.ico"

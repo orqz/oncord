@@ -13,10 +13,12 @@ foreach ($f in Get-ChildItem core\*.py) {
 }
 $data = @("--add-data", "core;core", "--add-data", "plugins;plugins", "--add-data", "VERSION;.")
 
-pyinstaller --noconfirm --onefile --name oncord-proxy --windowed `
+pyinstaller --noconfirm --onedir --name oncord-proxy --windowed `
     --collect-all mitmproxy --paths core --paths plugins @hidden @data `
     windows\proxy_main.py
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
+if (Test-Path dist\proxy) { Remove-Item -Recurse -Force dist\proxy }
+Move-Item dist\oncord-proxy dist\proxy
 
 pyinstaller --noconfirm --onefile --name oncord --windowed --icon windows\app.ico `
     --paths core @launcherHidden @data `

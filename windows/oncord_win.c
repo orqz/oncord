@@ -228,6 +228,95 @@ static BOOL WINAPI my_create(LPCWSTR app, LPWSTR cmd, LPSECURITY_ATTRIBUTES pa, 
 
 void oncord_native_init(void);
 
+typedef HANDLE (WINAPI *createfile_fn)(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE);
+static createfile_fn real_createfile;
+static wchar_t test_lockfile[MAX_PATH];
+static HANDLE WINAPI my_createfile(LPCWSTR name, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa,
+                                   DWORD disp, DWORD flags, HANDLE tmpl) {
+    int n = name ? lstrlenW(name) : 0;
+    if (n >= 17 && lstrcmpiW(name + n - 17, L"\\discord\\lockfile") == 0) name = test_lockfile;
+    return real_createfile(name, access, share, sa, disp, flags, tmpl);
+}
+
+#define HIDDEN_X (-4000)
+#define HIDDEN_Y 100
+typedef HWND (WINAPI *createwindow_fn)(DWORD, LPCWSTR, LPCWSTR, DWORD, int, int, int, int, HWND, HMENU, HINSTANCE, LPVOID);
+typedef BOOL (WINAPI *setwindowpos_fn)(HWND, HWND, int, int, int, int, UINT);
+typedef BOOL (WINAPI *showwindow_fn)(HWND, int);
+typedef BOOL (WINAPI *placement_fn)(HWND, const WINDOWPLACEMENT *);
+static createwindow_fn real_createwindow;
+static setwindowpos_fn real_setwindowpos;
+static showwindow_fn real_showwindow, real_showwindowasync;
+static placement_fn real_setplacement;
+
+static int top_level(HWND h) {
+    return h && !(GetWindowLongW(h, GWL_STYLE) & WS_CHILD);
+}
+
+static int quiet_show(int cmd) {
+    switch (cmd) {
+    case SW_SHOWMINIMIZED: case SW_MINIMIZE: case SW_SHOWMINNOACTIVE: case SW_FORCEMINIMIZE: return SW_SHOWMINNOACTIVE;
+    case SW_HIDE: return SW_HIDE;
+    default: return SW_SHOWNOACTIVATE;   // never maximized: that would put it on screen
+    }
+}
+
+static HWND WINAPI my_createwindow(DWORD ex, LPCWSTR cls, LPCWSTR name, DWORD style, int x, int y, int w, int h,
+                                   HWND parent, HMENU menu, HINSTANCE inst, LPVOID param) {
+    if (!(style & WS_CHILD)) {
+        x = HIDDEN_X;
+        y = HIDDEN_Y;
+        style &= ~WS_MAXIMIZE;
+        ex = (ex | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) & ~WS_EX_APPWINDOW;
+    }
+    return real_createwindow(ex, cls, name, style, x, y, w, h, parent, menu, inst, param);
+}
+
+static BOOL WINAPI my_setwindowpos(HWND h, HWND after, int x, int y, int w, int ht, UINT flags) {
+    if (top_level(h)) {
+        if (!(flags & SWP_NOMOVE)) { x = HIDDEN_X; y = HIDDEN_Y; }
+        flags |= SWP_NOACTIVATE;
+        if (!(flags & SWP_NOZORDER) && (after == HWND_TOP || after == HWND_TOPMOST)) flags |= SWP_NOZORDER;
+    }
+    return real_setwindowpos(h, after, x, y, w, ht, flags);
+}
+
+static BOOL WINAPI my_showwindow(HWND h, int cmd) {
+    return real_showwindow(h, top_level(h) ? quiet_show(cmd) : cmd);
+}
+
+static BOOL WINAPI my_showwindowasync(HWND h, int cmd) {
+    return real_showwindowasync(h, top_level(h) ? quiet_show(cmd) : cmd);
+}
+
+static BOOL WINAPI my_setplacement(HWND h, const WINDOWPLACEMENT *wp) {
+    if (!wp || !top_level(h)) return real_setplacement(h, wp);
+    WINDOWPLACEMENT p = *wp;
+    LONG w = p.rcNormalPosition.right - p.rcNormalPosition.left, ht = p.rcNormalPosition.bottom - p.rcNormalPosition.top;
+    p.rcNormalPosition.left = HIDDEN_X;
+    p.rcNormalPosition.top = HIDDEN_Y;
+    p.rcNormalPosition.right = HIDDEN_X + w;
+    p.rcNormalPosition.bottom = HIDDEN_Y + ht;
+    p.showCmd = quiet_show(p.showCmd);
+    return real_setplacement(h, &p);
+}
+
+static BOOL WINAPI my_nofront(HWND h) { (void)h; return TRUE; }
+static HWND WINAPI my_noactive(HWND h) { (void)h; return GetActiveWindow(); }
+static BOOL WINAPI my_noflash(PFLASHWINFO f) { (void)f; return FALSE; }
+
+static void hide_test_windows(HMODULE exe) {
+    real_createwindow = patch(exe, "user32.dll", "CreateWindowExW", (void *)my_createwindow);
+    real_setwindowpos = patch(exe, "user32.dll", "SetWindowPos", (void *)my_setwindowpos);
+    real_showwindow = patch(exe, "user32.dll", "ShowWindow", (void *)my_showwindow);
+    real_showwindowasync = patch(exe, "user32.dll", "ShowWindowAsync", (void *)my_showwindowasync);
+    real_setplacement = patch(exe, "user32.dll", "SetWindowPlacement", (void *)my_setplacement);
+    patch(exe, "user32.dll", "SetForegroundWindow", (void *)my_nofront);
+    patch(exe, "user32.dll", "SetActiveWindow", (void *)my_noactive);
+    patch(exe, "user32.dll", "FlashWindowEx", (void *)my_noflash);
+    say("[oncord] test: windows hidden (%s%d of 3)\n", "", !!real_createwindow + !!real_setwindowpos + !!real_showwindow);
+}
+
 static void install(void) {
     char v[32];
     debug = GetEnvironmentVariableA("ONCORD_DEBUG", v, sizeof v) > 0;
@@ -244,6 +333,10 @@ static void install(void) {
     real_chain = patch(exe, "crypt32.dll", "CertGetCertificateChain", (void *)my_chain);
     real_policy = patch(exe, "crypt32.dll", "CertVerifyCertificateChainPolicy", (void *)my_policy);
     real_create = patch(exe, "kernel32.dll", "CreateProcessW", (void *)my_create);
+    if (GetEnvironmentVariableW(L"ONCORD_TEST_LOCKFILE", test_lockfile, MAX_PATH))
+        real_createfile = patch(exe, "kernel32.dll", "CreateFileW", (void *)my_createfile);
+    if (GetEnvironmentVariableW(L"ONCORD_TEST_HIDDEN", NULL, 0))
+        hide_test_windows(exe);
     say("[oncord] hooks: %s%d of 4\n", "", !!real_getaddrinfo + !!real_connect + !!real_chain + !!real_policy);
     if (!real_create) real_create = (create_fn)(void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "CreateProcessW");
     HMODULE ws = GetModuleHandleA("ws2_32.dll"), cr = GetModuleHandleA("crypt32.dll");

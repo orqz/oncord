@@ -14,7 +14,7 @@ function Port-Open {
 function Fail($msg) { Write-Host "FAIL: $msg"; $script:fail = $true }
 
 Write-Host "== 1. the proxy on its own"
-$proxy = Start-Process -PassThru -WindowStyle Hidden (Join-Path $dist "oncord-proxy.exe") `
+$proxy = Start-Process -PassThru -WindowStyle Hidden (Join-Path $dist "proxy\oncord-proxy.exe") `
     -ArgumentList "--listen-host", "127.0.0.1", "--set", "confdir=$data\mitmproxy", `
                   "--mode", "reverse:https://discord.com@$port", "--set", "keep_host_header=true" `
     -RedirectStandardOutput "$out\proxy-alone.out.log" -RedirectStandardError "$out\proxy-alone.err.log"

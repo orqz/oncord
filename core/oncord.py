@@ -117,7 +117,24 @@ GATEWAYS = set()
 INJECT_MARK = b"\x00oncord-inject\x00"
 
 
+def mitm_loop():
+    if LOOP is not None:
+        return LOOP
+    try:
+        return ctx.master.event_loop
+    except Exception:
+        return None
+
+
 def send_event(event, data):
+    try:
+        running = asyncio.get_running_loop()
+    except RuntimeError:
+        running = None
+    loop = mitm_loop()
+    if loop is not None and running is not loop:
+        loop.call_soon_threadsafe(send_event, event, data)
+        return
     for flow in list(GATEWAYS):
         payload = {"op": 0, "t": event, "s": flow.metadata.get("oncord_seq"), "d": data}
         raw = INJECT_MARK + json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode()
@@ -146,8 +163,9 @@ def resend_presence():
         running = asyncio.get_running_loop()
     except RuntimeError:
         running = None
-    if LOOP is not None and running is not LOOP:
-        LOOP.call_soon_threadsafe(_resend_presence)
+    loop = mitm_loop()
+    if loop is not None and running is not loop:
+        loop.call_soon_threadsafe(_resend_presence)
     else:
         _resend_presence()
 
