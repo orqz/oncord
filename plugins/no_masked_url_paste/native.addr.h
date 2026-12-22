@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+enum { NMUP_CB, NMUP_NFN };
+enum { NMUP_NDATA };
+
+static const struct native_build NMUP_BUILDS[] = {
+#if NATIVE_LINUX
+    {"2.0.101989",
+     .fn = {
+        [NMUP_CB] = {0x1960a150, 0x1b0, 0x4180f9ac6e84bfe5},        // the whole callback
+     },
+     .patch = {
+        // lea rdi, [rsp+0x38] (the link parse) -> jmp 0x1960a1e2 (out = None; return)
+        {0x1960a17b, FROM(0x48, 0x8d, 0x7c, 0x24, 0x38), TO(0xeb, 0x65, 0x90, 0x90, 0x90)},
+     }},
+#elif NATIVE_WINDOWS
+    {"2.0.101989",
+     .fn = {
+        [NMUP_CB] = {0x115e20a0, 0x13c, 0xc5759fe6bc781256},        // the whole callback
+     },
+     .patch = {
+        // mov r8, rdx (the link parse) -> jmp 0x115e2148 (out = None; return)
+        {0x115e20db, FROM(0x49, 0x89, 0xd0), TO(0xeb, 0x6b, 0x90)},
+     }},
+#elif NATIVE_MAC
+    {"2.0.101989",
+     .fn = {
+        [NMUP_CB] = {0x10d73d3ec, 0x180, 0x4b535c016118509e},       // the whole callback
+     },
+     .patch = {
+        // sub x8, x29, #0x40; bl parse -> mov x8, #-1; b 0x10d73d47c (str x8, [out]; return)
+        {0x10d73d41c, FROM(A64(0xd10103a8), A64(0x97ffdc32)), TO(A64(0x92800008), A64(0x14000017))},
+     }},
+#endif
+    {0},
+};

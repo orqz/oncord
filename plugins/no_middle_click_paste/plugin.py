@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+NAME = "NoMiddleClickPaste"
+DESCRIPTION = "Stops the middle mouse button from pasting"
+LABEL = "No Middle-Click Paste"
+CATEGORY = "Chat"
+ENABLED_BY_DEFAULT = False
+NATIVE = True
+RESTART_NEEDED = False
+SYSTEMS = ("linux",)

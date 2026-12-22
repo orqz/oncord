@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "../../preload/native/mentions.h"
+#include "native.addr.h"
+
+#define MA_NAME "MentionAvatars"
+#define MA_ITEM 0x48              // an inline item
+#define MA_ANIMATED_AT 0x28
+#define MA_NOTED 256              // ids remembered (newest win)
+#define MA_GAP "\xe2\x80\xaf"       // U+202F NARROW NO-BREAK SPACE: no line break between avatar and name
+
+static const struct native_build *ma_b;
+static struct cr_table *ma_table;
+static uint64_t ma_noted[MA_NOTED];   // UI thread only
+static unsigned ma_next;
+
+static int ma_is_noted(uint64_t id) {
+    for (unsigned i = 0; i < MA_NOTED; i++)
+        if (ma_noted[i] == id) return 1;
+    return 0;
+}
+
+typedef void (*ma_inline_fn)(void *builder, void *item, const void *style);
+
+// > 0 inside MA_CONTENT or MA_PREP: text whose inline pictures are drawn.
+static __thread int ma_content_depth;
+
+// mentions.h: right before a user mention's run.
+static void ma_before(void *builder, uint64_t user, const uint8_t *style) {
+    if (ma_content_depth <= 0 || !native_on(MA_NAME) || !builder || !style) return;
+    const char *known = cr_get(ma_table, user);   // unknown: no picture rather than a wrong one
+    if (!known || strncmp(known, "https://", 8)) return;
+    _Alignas(16) uint8_t item[MA_ITEM] = {0};
+    const uint64_t words[5] = {UINT64_MAX, 0, 1, 0, user};   // a custom emoji with an empty name (nothing to free)
+    memcpy(item, words, sizeof words);
+    item[MA_ANIMATED_AT] = 0;     // a still picture (the proxy asks for webp)
+    if (!ma_is_noted(user)) ma_noted[ma_next++ % MA_NOTED] = user;
+    ((ma_inline_fn)NATIVE_AT(ma_b, MA_INLINE))(builder, item, style);
+    mn_push_run(builder, MA_GAP, sizeof MA_GAP - 1, style);
+}
+
+// The avatar's address for `user`: the proxy's, or the default one.
+static void ma_address(char *out, size_t n, uint64_t user) {
+    const char *s = cr_get(ma_table, user);
+    if (s && !strncmp(s, "https://", 8)) snprintf(out, n, "%s", s);
+    else snprintf(out, n, "https://cdn.discordapp.com/embed/avatars/%u.png", (unsigned)((user >> 22) % 6));
+}
+
+struct ma_string {
+    size_t cap;
+    char *ptr;
+    size_t len;
+};
+typedef struct ma_string *(*ma_url_fn)(struct ma_string *out, const void *media, uint64_t id, uint64_t animated,
+    const void *options);
+typedef void (*ma_dealloc_fn)(void *ptr, size_t size, size_t align);
+static ma_url_fn ma_orig_url;
+
+static struct ma_string *ma_url(struct ma_string *out, const void *media, uint64_t id, uint64_t animated,
+    const void *options) {
+    struct ma_string *r = CALL_OUT(ma_orig_url, out, media, id, animated, options);
+    if (!out || !id || !ma_is_noted(id) || !native_on(MA_NAME)) return r;
+    char url[512];
+    ma_address(url, sizeof url, id);
+    size_t n = strlen(url);
+    char *p = ((alloc_fn)at(RUST_ALLOC))(n, 1);
+    if (!p) return r;
+    memcpy(p, url, n);
+    if (out->cap) ((ma_dealloc_fn)NATIVE_AT(ma_b, MA_DEALLOC))(out->ptr, out->cap, 1);
+    *out = (struct ma_string){n, p, n};
+    return r;
+}
+
+#if NATIVE_MAC
+// arm64: out comes in x8, so a stub moves it to the first argument.
+__attribute__((used, visibility("hidden"))) struct ma_string *oncord_ma_url(struct ma_string *out, const void *media,
+    uint64_t id, uint64_t animated,
+    const void *options) {
+    return ma_url(out, media, id, animated, options);
+}
+__asm__(".text\n.p2align 2\n.private_extern _oncord_ma_url_stub\n_oncord_ma_url_stub:\n"
+        "    mov x4, x3\n    mov x3, x2\n    mov x2, x1\n    mov x1, x0\n    mov x0, x8\n    b _oncord_ma_url\n");
+void oncord_ma_url_stub(void);
+#define MA_DETOUR ((void *)oncord_ma_url_stub)
+#else
+#define MA_DETOUR ((void *)ma_url)
+#endif
+
+#if NATIVE_MAC
+__attribute__((used, visibility("hidden"))) void *oncord_ma_orig_content, *oncord_ma_orig_prep;
+__attribute__((used, visibility("hidden"))) void oncord_ma_content_in(void) { ma_content_depth++; }
+__attribute__((used, visibility("hidden"))) void oncord_ma_content_out(void) { ma_content_depth--; }
+#define MA_AROUND_STUB(name, orig) \
+    __asm__(".text\n.p2align 2\n.private_extern _" #name "\n_" #name ":\n" \
+            "    .cfi_startproc\n    stp x29, x30, [sp, #-0x60]!\n    mov x29, sp\n" \
+            "    .cfi_def_cfa w29, 0x60\n    .cfi_offset w30, -0x58\n    .cfi_offset w29, -0x60\n" \
+            "    stp x0, x1, [sp, #0x10]\n    stp x2, x3, [sp, #0x20]\n    stp x4, x5, [sp, #0x30]\n" \
+            "    stp x6, x7, [sp, #0x40]\n    str x8, [sp, #0x50]\n    bl _oncord_ma_content_in\n" \
+            "    ldp x0, x1, [sp, #0x10]\n    ldp x2, x3, [sp, #0x20]\n    ldp x4, x5, [sp, #0x30]\n" \
+            "    ldp x6, x7, [sp, #0x40]\n    ldr x8, [sp, #0x50]\n" \
+            "    ldr x9, [x29, #0x60]\n    sub sp, sp, #0x10\n    str x9, [sp]\n" \
+            "    adrp x16, _" #orig "@PAGE\n    ldr x16, [x16, _" #orig "@PAGEOFF]\n" \
+            "    blr x16\n    add sp, sp, #0x10\n    str x0, [sp, #0x10]\n    bl _oncord_ma_content_out\n" \
+            "    ldr x0, [sp, #0x10]\n    ldp x29, x30, [sp], #0x60\n    ret\n    .cfi_endproc\n"); \
+    void name(void);
+MA_AROUND_STUB(oncord_ma_content_stub, oncord_ma_orig_content)
+MA_AROUND_STUB(oncord_ma_prep_stub, oncord_ma_orig_prep)
+#define MA_CONTENT_DETOUR ((void *)oncord_ma_content_stub)
+#define MA_PREP_DETOUR ((void *)oncord_ma_prep_stub)
+#else
+static mn_fwd_fn ma_orig_content, ma_orig_prep;
+static void *ma_content(MN_PARAMS) {
+    ma_content_depth++;
+    void *r = ma_orig_content(MN_PASS);
+    ma_content_depth--;
+    return r;
+}
+#if NATIVE_WINDOWS
+static uintptr_t ma_prep_sites[2];   // the preparation's calls of the generic builder: their return addresses
+#endif
+static void *ma_prep(MN_PARAMS) {
+#if NATIVE_WINDOWS
+    uintptr_t from = (uintptr_t)__builtin_return_address(0);
+    if (from != ma_prep_sites[0] && from != ma_prep_sites[1]) return ma_orig_prep(MN_PASS);
+#endif
+    ma_content_depth++;
+    void *r = ma_orig_prep(MN_PASS);
+    ma_content_depth--;
+    return r;
+}
+#define MA_CONTENT_DETOUR ((void *)ma_content)
+#define MA_PREP_DETOUR ((void *)ma_prep)
+#endif
+
+static void ma_install(const struct native_build *b) {
+    ma_b = b;
+    ma_table = cr_table("native-mention-avatars.txt");
+    void *content = native_hook(b, MA_CONTENT, MA_CONTENT_DETOUR);   // content and prep first: without them, no avatars anywhere
+#if NATIVE_MAC
+    oncord_ma_orig_content = RAW(content);   // the stub calls it with a plain blr
+#else
+    ma_orig_content = (mn_fwd_fn)content;
+#endif
+#if NATIVE_WINDOWS
+    if (!b->data[MA_D_SITE1].addr || !b->data[MA_D_SITE2].addr) content = NULL;
+    else
+        for (int i = 0; i < 2; i++) ma_prep_sites[i] = base + b->data[MA_D_SITE1 + i].addr + b->data[MA_D_SITE1 + i].len;
+#endif
+    void *prep = content ? native_hook(b, MA_PREP, MA_PREP_DETOUR) : NULL;
+#if NATIVE_MAC
+    oncord_ma_orig_prep = RAW(prep);
+#else
+    ma_orig_prep = (mn_fwd_fn)prep;
+#endif
+    ma_orig_url = prep ? (ma_url_fn)native_hook(b, MA_URL, MA_DETOUR) : NULL;
+    if (!ma_orig_url || mn_hook_before(b, MA_WALK, MA_RUN, ma_before))
+        fprintf(stderr, "[oncord] " MA_NAME ": couldn't hook, off\n");
+    else LOG(MA_NAME ": avatars before user mentions\n");
+}
+
+NATIVE_PLUGIN(mention_avatars, "MentionAvatars", MA_BUILDS, MA_NFN, MA_NDATA, ma_install);
+#undef NATIVE_PLUGINS
+#define NATIVE_PLUGINS (&mention_avatars)

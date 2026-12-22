@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+enum { VDC_SIDEBAR, VDC_NAVIGATE, VDC_NFN };
+enum { VDC_NDATA };
+
+#define VDC_SOURCE 0x92e       // nav: the click's source byte, 2 when idle
+
+static const struct native_build VDC_BUILDS[] = {
+#if NATIVE_LINUX
+    {"2.0.101989",
+     .fn = {
+        [VDC_SIDEBAR]  = {0x11d72fa1, 0x1e, 0x40d55949bc49d07e},    // the whole function
+        [VDC_NAVIGATE] = {0x11d72413, 0x3bb, 0x29497268ddbf3862},   // the whole function
+     },
+     .start = {
+        [VDC_SIDEBAR] = START(0x53, 0x48, 0x89, 0xfb, 0x88, 0x97, 0x2e, 0x09, 0x00, 0x00, 0xba, 0x01, 0x00, 0x00, 0x00),   // push rbx; mov rbx, rdi; mov [rdi+0x92e], dl; mov edx, 1
+     }},
+#elif NATIVE_WINDOWS
+    {"2.0.101989",
+     .fn = {
+        [VDC_SIDEBAR]  = {0x8a0036e, 0x2e, 0x8cf25ebf82e752f2},     // the whole function
+        [VDC_NAVIGATE] = {0x89ff5c9, 0x3a0, 0xfb1960eaabe33d02},    // the whole function
+     },
+     .start = {
+        [VDC_SIDEBAR] = START(0x56, 0x48, 0x83, 0xec, 0x30, 0x48, 0x89, 0xce, 0x48, 0x8b, 0x44, 0x24, 0x60, 0x44, 0x88, 0x81, 0x2e, 0x09, 0x00, 0x00),   // push rsi; sub rsp, 0x30; mov rsi, rcx; mov rax, [rsp+0x60]; mov [rcx+0x92e], r8b
+     }},
+#elif NATIVE_MAC
+    {"2.0.101989",
+     .fn = {
+        [VDC_SIDEBAR]  = {0x106fba8dc, 0x30, 0x4988dd237b7d570f},   // the whole function
+        [VDC_NAVIGATE] = {0x106fb9d48, 0x334, 0x66842dfd937ccf41},  // the whole function
+     },
+     .start = {
+        [VDC_SIDEBAR] = START(A64(0xa9be4ff4), A64(0xa9017bfd), A64(0x910043fd), A64(0xaa0003f3)),   // stp x20, x19, [sp, #-0x20]!; stp x29, x30, [sp, #0x10]; add x29, sp, #0x10; mov x19, x0
+     }},
+#endif
+    {0},
+};
