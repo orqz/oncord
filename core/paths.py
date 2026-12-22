@@ -31,6 +31,24 @@ def program_data_dir():
     return _dir_from_env("LOCALAPPDATA") if os.name == "nt" else data_dir()
 
 
+def keep_private():
+    if os.name == "nt":
+        return
+    for folder in {config_dir(), data_dir(), cache_dir(), Path.home() / ".local/share/oncord"}:
+        try:
+            folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+            inside = list(folder.iterdir())
+        except OSError:
+            continue
+        for path in (folder, *inside):
+            try:
+                mode = path.stat().st_mode
+                if mode & 0o077 and (path == folder or not path.is_symlink()):
+                    path.chmod(mode & 0o700)
+            except OSError:  # gone meanwhile, or not ours
+                pass
+
+
 def log_dir():
     if not os.environ.get("ONCORD_DATA_DIR") and under_test():
         os.environ["ONCORD_DATA_DIR"] = tempfile.mkdtemp(prefix="oncord-test-")

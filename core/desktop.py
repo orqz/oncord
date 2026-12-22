@@ -157,7 +157,7 @@ def copy_text(text):
                 if done.returncode == 0:
                     return True
     except Exception as e:
-        log_line(f"clipboard: {e!r}")
+        log_line(f"clipboard: {type(e).__name__}")
     return False
 
 

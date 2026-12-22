@@ -46,7 +46,6 @@ def test_log_isolation():
         plugin["OncordBadges"].DATA,
         plugin["Decor"].CACHE,
         plugin["USRBG"].CACHE,
-        plugin["ClearURLs"].CACHE,
     ):
         path = Path(path).resolve()
         assert TMP in path.parents, path

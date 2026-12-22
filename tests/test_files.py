@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import json
+import os
 import pathlib
 import threading
 
@@ -17,6 +18,7 @@ def test_write_atomic():
     files.write_atomic(path, "two\n")
     assert path.read_bytes() == b"two\n"
     assert [p.name for p in path.parent.iterdir()] == ["note.txt"]  # no temp file left
+    assert os.name == "nt" or path.stat().st_mode & 0o777 == 0o600  # it may hold an API key
 
 
 def test_settings_changes_at_once():

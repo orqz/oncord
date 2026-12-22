@@ -139,6 +139,8 @@ def start_proxy():
     DATA.mkdir(parents=True, exist_ok=True)
     ready = core_module("paths").config_dir() / "native-ready"
     ready.unlink(missing_ok=True)
+    for name in ("proxy.log", "launcher.log"):
+        core_module("files").trim_log(DATA / name)
     cmd = proxy_cmd() + core_module("proxy_args").mitmdump_args(CONFDIR, PORT)
     flags = subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS
     with open(DATA / "proxy.log", "ab") as log:
@@ -171,12 +173,10 @@ def run_pending_update():
     try:
         import updater
 
-        exe = updater.pending_windows_update()
+        started = updater.start_pending(["/S", "/RELAUNCH", f"/D={ROOT}"])
     except Exception:
         return
-    if exe:
-        updater.PENDING.unlink(missing_ok=True)  # one try: a failed install won't loop
-        subprocess.Popen([str(exe), "/S", "/RELAUNCH", f"/D={ROOT}"], creationflags=subprocess.DETACHED_PROCESS)
+    if started:
         sys.exit(0)
 
 

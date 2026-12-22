@@ -7,7 +7,15 @@ esac
 
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}/oncord
 PORT=${ONCORD_PORT:-47443}
-mkdir -p "$DATA"
+mkdir -p "$DATA"   # core/paths.py keeps other users out of it, also of an older oncord's
+
+trim_logs() {
+    local log
+    find "$DATA" -maxdepth 1 -type f -name '*.log' -size +5000k 2>/dev/null | while IFS= read -r log; do
+        tail -c 5000000 "$log" >"$log.1" && : >"$log"
+    done || true
+}
+trim_logs
 
 port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; }
 
@@ -40,6 +48,7 @@ run_proxy_daemon() {
     while kill -0 $MITM 2>/dev/null; do
         if phoenix_running; then idle=0; else idle=$((idle + 5)); fi
         [ $idle -ge 30 ] && break
+        trim_logs
         sleep 5
     done
     exit 0

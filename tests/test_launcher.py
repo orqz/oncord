@@ -77,6 +77,10 @@ MimeType=x-scheme-handler/discord;
         launcher.inject()
         apps = home / ".local/share/applications"
         assert "Icon=discord" in (apps / "discord.desktop").read_text(encoding="utf-8")
+        gone = desktop.replace("Icon=discord", "Icon=/gone/plug-256.png")  # an older oncord's logo
+        (apps / "discord.desktop").write_text(gone, encoding="utf-8")
+        assert launcher._original_icon(apps) == "discord", "an icon file that no longer exists isn't kept"
+        (apps / "discord.desktop").write_text(desktop, encoding="utf-8")
         launcher.uninject()
         assert not (apps / "discord.desktop").exists() and not (home / ".local/bin/discord").exists()
 
@@ -88,6 +92,21 @@ MimeType=x-scheme-handler/discord;
         notes = launcher.uninject()
         assert (apps / "discord.desktop").read_text(encoding="utf-8") == USER_DESKTOP
         assert any("left as it is" in n for n in notes)
+
+        # and the entry from before oncord is kept and named, also after another round
+        home = fresh_home()
+        entry = home / ".local/share/applications/discord.desktop"
+        entry.parent.mkdir(parents=True, exist_ok=True)
+        entry.write_text(USER_DESKTOP)
+        launcher.inject()
+        entry.write_text("[Desktop Entry]\nName=Newer\n")
+        notes = launcher.uninject()
+        kept = next(launcher.backup_dir().iterdir())
+        assert any(str(kept) in n for n in notes), notes
+        launcher.inject()
+        launcher.uninject()
+        assert entry.read_text(encoding="utf-8") == "[Desktop Entry]\nName=Newer\n"
+        assert kept.read_text(encoding="utf-8") == USER_DESKTOP and len(list(launcher.backup_dir().iterdir())) == 1
 
         # a path with spaces is quoted for the Exec line
         assert launcher._desktop_quote("/home/a b/oncord") == '"/home/a b/oncord"'

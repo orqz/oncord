@@ -5,6 +5,8 @@ import threading
 import time
 from pathlib import Path
 
+LOG_LIMIT = 5_000_000  # bytes; launchers/common.sh has the same
+
 
 def retry(action, seconds=2.0):
     end = time.monotonic() + seconds
@@ -19,12 +21,26 @@ def retry(action, seconds=2.0):
         wait = min(wait * 2, 0.2)
 
 
+def _private(path, flags):
+    return os.open(path, flags, 0o600)
+
+
+def trim_log(path):
+    """Keep one older log beside this one once it is big. Call it before a program opens the log."""
+    try:
+        if path.stat().st_size > LOG_LIMIT:
+            os.replace(path, f"{path}.1")
+    except OSError:  # there is none, or it is open in another program (Windows)
+        pass
+
+
 def write_atomic(path, text):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.name}.{os.getpid()}-{threading.get_ident()}.tmp")
     try:
-        tmp.write_text(text, encoding="utf-8", newline="\n")
+        with open(tmp, "w", encoding="utf-8", newline="\n", opener=_private) as f:
+            f.write(text)
         retry(lambda: os.replace(tmp, path))
     except BaseException:
         tmp.unlink(missing_ok=True)

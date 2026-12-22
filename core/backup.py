@@ -17,7 +17,7 @@ import settings_store
 import themes
 import updater
 from files import retry
-from logs import log
+from logs import log, what
 
 FORMAT = 1  # raise it when an older oncord couldn't load the file, also for a new key in SHAPES
 MAX_BYTES = 64 * 1024 * 1024
@@ -108,6 +108,7 @@ SHAPES = {
     "test_versions": _is_bool,
     "debug": _is_bool,
     "load_notification": _is_bool,
+    "phoenix_access": _is_bool,
 }
 
 
@@ -429,7 +430,7 @@ def import_settings(path):
         try:
             _replace(settings, contents)
         except Exception as e:
-            log.warning("import: %r", e)
+            log.warning("import: %s", what(e))
             return False, "The settings couldn't be written. Your old ones are still there."
     log.info("settings imported; the old ones are in %s", kept.name)
     return True, "Restored. Restart Discord to apply everything."

@@ -58,6 +58,15 @@ def _backup_name(path):
     return f"{digest}-{Path(path).name}"
 
 
+def _new_backup(path):
+    """A free name for a backup of path: uninject keeps one it didn't put back."""
+    name = _backup_name(path)
+    backup, n = backup_dir() / name, 2
+    while backup.exists() or backup.is_symlink():
+        backup, n = backup_dir() / f"{n}-{name}", n + 1
+    return backup
+
+
 # ---------------------------------------------------------------- Linux
 
 
@@ -85,11 +94,12 @@ def _original_icon(apps):
     for d in dirs:
         try:
             for line in (d / "discord.desktop").read_text(encoding="utf-8").splitlines():
-                if line.startswith("Icon="):
-                    return line[5:].strip()
+                icon = line[5:].strip() if line.startswith("Icon=") else ""
+                if icon and (not icon.startswith("/") or Path(icon).exists()):
+                    return icon
         except OSError:
             continue
-    return str(ROOT / "assets" / "plug-256.png")
+    return str(ROOT / "assets" / "icon-256.png")
 
 
 def linux_files():
@@ -140,7 +150,7 @@ def _inject_linux():
         if path.exists() or path.is_symlink():
             if not _is_ours_file(path):
                 # not ours, e.g. the user's own discord.desktop: keep a copy
-                backup = backup_dir() / _backup_name(path)
+                backup = _new_backup(path)
                 backup.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, backup, follow_symlinks=False)
                 entry["backup"] = str(backup)
@@ -163,9 +173,8 @@ def _uninject_linux():
         backup = Path(e["backup"]) if e.get("backup") else None
         if path.exists() or path.is_symlink():
             if not _is_ours_file(path):
-                notes.append(f"{path}: changed since, left as it is")
-                if backup:
-                    backup.unlink(missing_ok=True)
+                note = f"{path}: changed since, left as it is"
+                notes.append(f"{note}. The one from before oncord is {backup}" if backup else note)
                 continue
             path.unlink()
         if backup and (backup.exists() or backup.is_symlink()):

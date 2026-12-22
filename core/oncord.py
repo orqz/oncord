@@ -132,7 +132,6 @@ def wire():
         menu_entries=oncord_api.menu_entries,
         menu_when_lines=oncord_api.menu_when_lines,
         menu_click=plugin_commands.menu_click,
-        log=log,
     )
     oncord_api.hooks.update(
         send_event=gateway.send_plugin_event,
@@ -159,6 +158,7 @@ def wire():
 
 def start():
     """Start the background threads: the native page's files, themes and the updater."""
+    paths.keep_private()
     oncord_api.hooks.update(menu_changed=oncord_native.write_menu, menu_when_changed=oncord_native.write_when)
     oncord_native.start(settings_store.settings_mtime)
     themes.start()

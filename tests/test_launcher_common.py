@@ -77,6 +77,23 @@ shutil.copytree(root, tmp / "bare")
 shutil.rmtree(tmp / "bare" / "plugins")
 assert sh("code_stamp; echo still here", ONCORD_DIR=str(tmp / "bare")) == "-1700000000.0000000000\nstill here\n"
 
+logs = home / ".local/share/oncord"
+(logs / "small.log").write_text("kept\n")
+with open(logs / "phoenix.log", "a") as writer:
+    writer.write("old\n" * 2_000_000 + "last\n")
+    writer.flush()
+    assert sh("echo ok") == "ok\n"
+    assert (logs / "phoenix.log").stat().st_size == 0
+    writer.write("new\n")
+assert (logs / "phoenix.log").read_text(encoding="utf-8") == "new\n"
+kept = (logs / "phoenix.log.1").read_text(encoding="utf-8")
+assert len(kept) == 5_000_000 and kept.endswith("old\nlast\n")
+assert (logs / "small.log").read_text(encoding="utf-8") == "kept\n" and not (logs / "small.log.1").exists()
+(logs / "phoenix.log").write_text("x" * 6_000_000)
+sh("trim_logs; echo ok", mac=True)
+assert (logs / "phoenix.log").stat().st_size == 0
+assert "trim_logs" in COMMON.read_text(encoding="utf-8").split("run_proxy_daemon()")[1].split("\n}")[0]
+
 # the wait helpers never fail (`set -e`), and stop as soon as they can
 t = time.time()
 assert sh("wait_until true; wait_while false; echo ok") == "ok\n" and time.time() - t < 5
@@ -228,6 +245,8 @@ def win_port():
     return len(polls) > 1
 
 
+win.DATA.mkdir()
+(win.DATA / "proxy.log").write_bytes(b"x" * 6_000_000)
 win.port_open = win_port
 win.time = type("T", (), {"sleep": staticmethod(lambda s: None)})
 win.start_proxy()
@@ -243,6 +262,7 @@ assert started[0][1:] == [
     "--set",
     "keep_host_header=true",
 ]
+assert (win.DATA / "proxy.log").stat().st_size == 0 and (win.DATA / "proxy.log.1").exists()
 assert polls[:4] == [True, False, False, False] and 4 <= len(polls) <= 6, polls
 # already running: nothing to wait for, nothing started or deleted
 started.clear()

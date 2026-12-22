@@ -2,8 +2,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import ast
-import json
-import os
 import sys
 from pathlib import Path
 
@@ -18,8 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
 sys.path.insert(0, str(ROOT / "core"))
 import plugin_files  # noqa: E402
+import settings_store  # noqa: E402
 
-CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "oncord" / "settings.json"
 LOGO_SIZE = 44
 
 CSS = b"""
@@ -31,31 +29,18 @@ window { background: #1e1f22; }
 .desc { color: #949ba4; font-size: 12px; }
 .row { padding: 10px 0; border-bottom: 1px solid #2b2d31; }
 .footer { color: #6d6f78; font-size: 11px; }
-switch:checked { background: #5865f2; border-color: #5865f2; }
+switch:checked { background: #4043ee; border-color: #4043ee; }
 """
 
 
-def load_settings():
-    try:
-        return json.loads(CONFIG.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    except Exception as e:
-        print(f"oncord: settings.json is broken ({e}); starting from defaults", file=sys.stderr)
-        return {}
-
-
-def save_settings(data):
-    CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    tmp = CONFIG.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, indent=2) + "\n")
-    tmp.replace(CONFIG)
+def save(section, key, value):
+    settings_store.edit_settings(lambda data: data.setdefault(section, {}).update({key: value}))
 
 
 def find_plugins():
     out = []
     for name, path in plugin_files.find_plugins(ROOT / "plugins")[0]:
-        info = {"NAME": name, "DESCRIPTION": "", "ENABLED_BY_DEFAULT": True}
+        info = {"NAME": name, "DESCRIPTION": "", "ENABLED_BY_DEFAULT": False}  # as in core/plugin_loader.py
         try:
             for node in ast.parse(path.read_text(encoding="utf-8")).body:
                 if isinstance(node, ast.Assign) and len(node.targets) == 1:
@@ -71,9 +56,9 @@ def find_plugins():
 class SettingsWindow(Gtk.Window):
     def __init__(self):
         super().__init__(title="oncord")
-        self.settings = load_settings()
+        settings = settings_store.load_settings()
         self.set_default_size(460, 520)
-        self.set_icon_from_file(str(ASSETS / "plug-256.png"))
+        self.set_icon_from_file(str(ASSETS / "icon-256.png"))
 
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0, margin=22)
         self.add(root)
@@ -95,13 +80,13 @@ class SettingsWindow(Gtk.Window):
         root.pack_start(scroller, True, True, 18)
 
         body.pack_start(self._label("PLUGINS", "section"), False, False, 4)
-        plugin_state = self.settings.get("plugins", {})
+        plugin_state = settings.get("plugins", {})
         for name, desc, default in find_plugins():
             on = bool(plugin_state.get(name, default))
             body.pack_start(self._row(name, desc, on, self.on_plugin, name), False, False, 0)
 
         body.pack_start(self._label("APPEARANCE", "section"), False, False, 18)
-        animated = bool(self.settings.get("ui", {}).get("animated_logo", True))
+        animated = bool(settings.get("ui", {}).get("animated_logo", True))
         body.pack_start(
             self._row("Animated logo", "Play the oncord logo animation in this window", animated, self.on_animated),
             False,
@@ -132,21 +117,19 @@ class SettingsWindow(Gtk.Window):
         return row
 
     def update_logo(self):
-        if self.settings.get("ui", {}).get("animated_logo", True):
-            anim = GdkPixbuf.PixbufAnimation.new_from_file(str(ASSETS / "plug-loop-44.gif"))
+        if settings_store.load_settings().get("ui", {}).get("animated_logo", True):
+            anim = GdkPixbuf.PixbufAnimation.new_from_file(str(ASSETS / "icon-animated-44.gif"))
             self.logo.set_from_animation(anim)
         else:
-            pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(ASSETS / "plug-256.png"), LOGO_SIZE, LOGO_SIZE, True)
+            pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(ASSETS / "icon-256.png"), LOGO_SIZE, LOGO_SIZE, True)
             self.logo.set_from_pixbuf(pix)
 
     # -- switches
     def on_plugin(self, on, name):
-        self.settings.setdefault("plugins", {})[name] = on
-        save_settings(self.settings)
+        save("plugins", name, on)
 
     def on_animated(self, on):
-        self.settings.setdefault("ui", {})["animated_logo"] = on
-        save_settings(self.settings)
+        save("ui", "animated_logo", on)
         self.update_logo()
 
 

@@ -1,18 +1,59 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import logging
+import os
+import re
 import threading
+import traceback
+from logging.handlers import RotatingFileHandler
 
 import paths
 
 LOG_FILE = paths.log_dir() / "oncord.log"
+MAX_BYTES = 5_000_000  # then it becomes oncord.log.1, in place of the one before
 log = logging.getLogger("oncord")
+
+# errors whose text is about the code; that of others can quote the data ("invalid literal: 'hi mum'")
+_ABOUT_CODE = (AttributeError, ImportError, NameError, SyntaxError, TypeError)
+_TOKENS = re.compile(r"(/(?:webhooks|interactions)/\d+/)[^/]+")
+
+
+def what(error):
+    name = type(error).__name__
+    if isinstance(error, OSError):
+        return f"{name}: {error.strerror}" if error.strerror else name
+    return f"{name}: {error}" if isinstance(error, _ABOUT_CODE) else name
+
+
+def where(path):
+    return _TOKENS.sub(r"\1...", path.split("?")[0])
+
+
+class _Formatter(logging.Formatter):
+    def formatException(self, ei):
+        parts, error, seen = [], ei[1], set()
+        while error is not None and id(error) not in seen:
+            seen.add(id(error))
+            parts.append("".join(traceback.format_tb(error.__traceback__)) + what(error))
+            error = error.__cause__ or (None if error.__suppress_context__ else error.__context__)
+        return "\n\nthen, while handling that:\n".join(reversed(parts))
+
+
+class _LogFile(RotatingFileHandler):
+    def doRollover(self):
+        if self.stream:
+            self.stream.close()
+        try:
+            os.replace(self.baseFilename, self.baseFilename + ".1")
+        except OSError:
+            pass
+        self.stream = self._open()
 
 
 def _open_log():
     LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    handler = logging.FileHandler(LOG_FILE, encoding="utf-8")  # the ANSI code page can't write emoji
-    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s", "%H:%M:%S"))
+    handler = _LogFile(LOG_FILE, maxBytes=MAX_BYTES, encoding="utf-8")  # the ANSI code page can't write emoji
+    handler.setFormatter(_Formatter("%(asctime)s %(levelname)s %(message)s", "%H:%M:%S"))
     log.addHandler(handler)
     log.setLevel(logging.INFO)
     log.propagate = False

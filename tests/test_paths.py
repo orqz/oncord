@@ -28,6 +28,29 @@ def test_folders():
             assert folder() == default, variable + " isn't set"
 
 
+def test_other_users_are_kept_out():
+    if os.name == "nt":
+        return
+    data = paths.data_dir()
+    (data / "badges").mkdir(parents=True)
+    for name in ("oncord.log", "run.sh"):
+        (data / name).write_text("x")
+    data.chmod(0o755)
+    (data / "oncord.log").chmod(0o644)
+    (data / "run.sh").chmod(0o755)
+    outside = data.parent / "outside"
+    outside.write_text("x")
+    outside.chmod(0o644)
+    (data / "link").symlink_to(outside)
+    with mock.patch.object(paths.Path, "home", return_value=data.parent):  # never your real folder
+        paths.keep_private()
+    modes = {p: p.stat().st_mode & 0o777 for p in (data, data / "oncord.log", data / "run.sh", outside)}
+    assert list(modes.values()) == [0o700, 0o600, 0o700, 0o644], modes
+    assert paths.config_dir().stat().st_mode & 0o777 == 0o700
+    start = (paths.ROOT / "core/oncord.py").read_text(encoding="utf-8").split("def start():")[1]
+    assert "paths.keep_private()" in start
+
+
 def test_program_data():
     with mock.patch.dict(os.environ, {"LOCALAPPDATA": str(HOME / "local"), "XDG_DATA_HOME": str(HOME / "xdg")}):
         assert paths.program_data_dir() == HOME / ("local" if os.name == "nt" else "xdg") / "oncord"
@@ -67,6 +90,7 @@ def test_plugins_use_paths():
 
 if __name__ == "__main__":
     test_folders()
+    test_other_users_are_kept_out()
     test_program_data()
     test_log_dir()
     test_tests_get_temp_folders()
