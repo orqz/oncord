@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import os
+import pathlib
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
+from parity_common import P, turn_on  # noqa: E402
+
+import oncord  # noqa: E402
+from plugin_commands import plugin_command  # noqa: E402
+
+
+def test_parity_quick_css():
+    Q = P["QuickCSS"]
+    # never your real ~/.config/oncord
+    tmp = pathlib.Path(tempfile.mkdtemp())
+    Q.DIR, Q.CSS, Q.PALETTE = tmp, tmp / "quickcss.css", tmp / "native-palette.txt"
+
+    assert Q.RESTART_NEEDED is False and Q.NAME == "QuickCSS"
+    # Phoenix 2.0.101989's palette: 752 tokens, sorted, the binary's order
+    assert len(Q.TOKENS) == 752 and Q.TOKENS == sorted(Q.TOKENS) and len(set(Q.TOKENS)) == 752
+    assert Q.TOKENS[0] == "activity-timebar-progress-background" and Q.TOKENS[-1] == "white"
+    # every alias lands on real tokens
+    for var, tokens in Q.ALIASES.items():
+        for t in tokens:
+            assert t in Q.TOKEN_SET, (var, t)
+
+    # colours
+    pc = Q.parse_color
+    assert pc("#1e1f22") == 0x1E1F22FF
+    assert pc("#abc") == 0xAABBCCFF and pc("#abcd") == 0xAABBCCDD and pc("#11223344") == 0x11223344
+    assert pc("#12345") is None and pc("#xyz") is None
+    assert pc("rgb(255, 0, 0)") == 0xFF0000FF and pc("rgb(255 0 0 / 50%)") == 0xFF000080
+    assert pc("rgba(0,0,255,0.5)") == 0x0000FF80 and pc("rgb(100% 0% 0%)") == 0xFF0000FF
+    assert pc("hsl(0 100% 50%)") == 0xFF0000FF and pc("hsl(120deg, 100%, 25%)") == 0x008000FF
+    assert pc("hsla(240, 100%, 50%, .25)") == 0x0000FF40 and pc("hsl(0.5turn 100% 50%)") == 0x00FFFFFF
+    assert pc("hsl(220 13% 91%)") == 0xE5E7EBFF
+    assert pc("rebeccapurple") == 0x663399FF and pc("White") == 0xFFFFFFFF and pc("transparent") == 0
+    assert pc("#fff !important") == 0xFFFFFFFF
+    for not_a_colour in ("10px", "calc(1px + 2px)", "url(x.png)", "inherit", "var(--x)", "rgb(1, 2)", "hsl(x 1% 1%)"):
+        assert pc(not_a_colour) is None, not_a_colour
+
+    # a Vencord-style theme
+    css = """
+/* a comment: --text-normal: red; */
+:root {
+  --background-primary: #1e1f22;
+  --text-normal: hsl(220 13% 91%);
+  --accent: #ff00aa;
+  --brand-experiment: var(--accent);
+  --font-primary: "gg sans";
+  --background-floating: var(--missing, #101010);
+  --mystery-colour: #123456;
+  --text-muted: calc(1 + 2);
+}
+.theme-dark { --text-default: rgb(240 240 240); }
+"""
+    r = Q.compile_css(css)
+    c = r["colors"]
+    assert c["background-base-low"] == 0x1E1F22FF and c["chat-background"] == 0x1E1F22FF
+    assert c["background-brand"] == 0xFF00AAFF and c["control-primary-background-default"] == 0xFF00AAFF
+    assert c["background-surface-high"] == 0x101010FF  # var() fallback
+    assert c["text-default"] == 0xF0F0F0FF  # later wins: --text-default after --text-normal
+    assert "text-muted" not in c and r["bad"] == ["text-muted"]
+    assert r["unknown"] == ["accent", "mystery-colour"]
+    assert r["applied"] == [
+        "background-primary",
+        "text-normal",
+        "brand-experiment",
+        "background-floating",
+        "text-default",
+    ]
+    assert Q.compile_css("")["colors"] == {}
+
+    # the file for the native side: token<TAB>rrggbbaa, in palette order
+    text = Q.palette_text({"white": 0xFFFFFFFF, "background-base-low": 0x1E1F22FF})
+    assert text == "background-base-low\t1e1f22ff\nwhite\tffffffff\n", text
+
+    # switched on: the file appears with an example that sets nothing
+    turn_on("QuickCSS")
+    Q.sync()
+    assert Q.CSS.exists() and ":root" in Q.CSS.read_text(encoding="utf-8")
+    assert Q.compile_css(Q.EXAMPLE)["colors"] == {}
+    assert Q.PALETTE.read_text(encoding="utf-8") == ""
+    # editing it rewrites the palette
+    Q.CSS.write_text(":root { --background-primary: #000; --nope: #fff; }")
+    t = time.time_ns() + 10**9
+    os.utime(Q.CSS, ns=(t, t))
+    Q.sync()
+    assert Q.PALETTE.read_text(encoding="utf-8") == "background-base-low\t000000ff\nchat-background\t000000ff\n"
+    before = Q.PALETTE.stat().st_mtime_ns
+    Q.sync()  # unchanged: not rewritten (the native side redraws Discord when it changes)
+    assert Q.PALETTE.stat().st_mtime_ns == before
+
+    out = oncord.plugin_command("QuickCSS", "status")
+    assert str(Q.CSS) in out and "1 variable applied" in out and "`--background-primary`" in out, out
+    assert "`--nope`" in out
+    assert plugin_command("QuickCSS", "").startswith("**QuickCSS**")
+    tokens = oncord.plugin_command("QuickCSS", "tokens base-low")
+    assert "`background-base-low`" in tokens, tokens
+
+    # switched off: the palette is emptied, Phoenix's own colours come back
+    turn_on()
+    Q.sync()
+    assert Q.PALETTE.read_text(encoding="utf-8") == ""
+    assert "is off" in oncord.plugin_command("QuickCSS", "status")
+
+    # the page's button, also while it's off: the path, the file made if missing and never overwritten
+    kept = Q.CSS.read_bytes()
+    assert Q.open_file() == Q.CSS and Q.CSS.read_bytes() == kept
+    Q.CSS.unlink()
+    assert Q.open_file() == Q.CSS and Q.CSS.read_text(encoding="utf-8") == Q.EXAMPLE
+    assert "oncord chat" not in Q.EXAMPLE and Q.PALETTE.read_text(encoding="utf-8") == ""
+    print("QuickCSS ok")
+
+
+if __name__ == "__main__":
+    test_parity_quick_css()
