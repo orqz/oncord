@@ -79,13 +79,29 @@ static long open_plugin = -1;   // the plugin whose settings show, or -1: the li
 static size_t shown_plugins = SHOW_ALL;
 static long editing = -1;       // the setting whose field is being typed in, or -1
 static const char *edit_text = "";
+static const char *open_name, *edit_plugin, *edit_key;
+
+static void page_load(void) {
+    load_state();
+    const struct state_table *t = state_ui();
+    if (open_plugin >= 0 && ((size_t)open_plugin >= t->npl || strcmp(t->pl[open_plugin].name, open_name))) {
+        open_plugin = -1;
+        for (size_t i = 0; i < t->npl; i++)
+            if (!strcmp(t->pl[i].name, open_name)) open_plugin = (long)i;
+    }
+    if (editing >= 0 && ((size_t)editing >= t->nset || strcmp(t->set[editing].plugin, edit_plugin) || strcmp(t->set[editing].key, edit_key))) {
+        editing = -1;
+        for (size_t i = 0; i < t->nset; i++)
+            if (!strcmp(t->set[i].plugin, edit_plugin) && !strcmp(t->set[i].key, edit_key)) editing = (long)i;
+    }
+}
 
 static long long checking_since;
 static int checking_apply;
-static struct timespec checking_mtime;
+static unsigned checking_gen;   // the state table's at the click
 static const char *update_status(void) {
     if (checking_since) {
-        if (state_mtime.tv_sec != checking_mtime.tv_sec || state_mtime.tv_nsec != checking_mtime.tv_nsec)
+        if (state_ui()->gen != checking_gen)
             checking_since = 0;
         else if (oncord_now_ms() - checking_since < (checking_apply ? 120000 : 20000)) {
             if (checking_apply) return "Updating, then restarting Discord\xe2\x80\xa6";
@@ -102,7 +118,9 @@ static int next_choice(const char **p, char *value, size_t vn, char *label, size
     size_t n = strcspn(*p, "|"), eq = strcspn(*p, "=");
     if (eq > n) eq = n;   // no "=": the value is its label too
     snprintf(value, vn, "%.*s", (int)eq, *p);
+    whole_chars(value);
     snprintf(label, ln, "%.*s", (int)(eq < n ? n - eq - 1 : eq), *p + (eq < n ? eq + 1 : 0));
+    whole_chars(label);
     *p += n + ((*p)[n] == '|');
     return 1;
 }
@@ -113,10 +131,17 @@ static void take_msg(uint64_t *m) {
     if (index >= BUTTON_MSG + ACT_BACK && index < BUTTON_MSG + ACT_END) {
         if (act == ACT_BACK) open_plugin = -1, editing = -1;
         else if (act >= ACT_SHOW && act < ACT_SHOW + NSHOWN) shown_plugins = act - ACT_SHOW;
-        else if (act >= ACT_OPEN && act < ACT_EDIT) open_plugin = (long)(act - ACT_OPEN), editing = -1;
-        else if (act >= ACT_EDIT && act < ACT_SAVE && act - ACT_EDIT < ui_nsettings)
-            editing = (long)(act - ACT_EDIT), edit_text = ui_settings[editing].value;
-        else if (act >= ACT_SAVE && act - ACT_SAVE < ui_nsettings) {
+        else if (act >= ACT_OPEN && act < ACT_EDIT && act - ACT_OPEN < nplugins) {
+            open_plugin = (long)(act - ACT_OPEN);
+            open_name = plugins[open_plugin].name;
+            editing = -1;
+        } else if (act >= ACT_EDIT && act < ACT_SAVE && act - ACT_EDIT < ui_nsettings) {
+            const struct setting *s = &ui_settings[act - ACT_EDIT];
+            editing = (long)(act - ACT_EDIT);
+            edit_plugin = s->plugin;
+            edit_key = s->key;
+            edit_text = s->value;
+        } else if (act >= ACT_SAVE && act - ACT_SAVE < ui_nsettings) {
             if (editing == (long)(act - ACT_SAVE)) set_setting((size_t)editing, edit_text);
             editing = -1;
         } else if (act >= ACT_CHOICE && act < ACT_OPEN) {   // a choice: its value from the setting's choices
@@ -145,7 +170,7 @@ static void take_msg(uint64_t *m) {
         if (index - BUTTON_MSG == ACT_CHECK || index - BUTTON_MSG == ACT_APPLY) {
             checking_since = oncord_now_ms();
             checking_apply = index - BUTTON_MSG == ACT_APPLY;
-            checking_mtime = state_mtime;
+            checking_gen = state_ui()->gen;
         }
         return;
     }
@@ -202,14 +227,14 @@ static void *view_whats_new(void *style) {
     node1_fn flex = (node1_fn)at(NODE_FLEX), col = (node1_fn)at(NODE_COL);
     node2_fn add = (node2_fn)at(NODE_ADD);
     void *box = NULL;
-    char item[300];
+    char item[300];   // room for any line the proxy writes; a longer one is cut
     for (size_t i = 0; i < nabout; i++) {
         if (about[i][0] == '*') {
             box = ((gap_fn)at(NODE_GAP))(col(flex(((node0_fn)at(NODE_NEW))())), ((rem_fn)at(REM))(2));
             box = add(box, view_heading_as(about[i] + 1, have_looks() ? 3 : 7, style));
         } else if (about[i][0] == '-' && box) {
             snprintf(item, sizeof item, "\xe2\x80\xa2  %s", about[i] + 1);   // "•  change"
-            box = add(box, view_text((node_text_fn)at(DESC_TEXT), kept(item), style));
+            box = add(box, view_text((node_text_fn)at(DESC_TEXT), kept(whole_chars(item)), style));
         }
     }
     return box;
@@ -217,7 +242,7 @@ static void *view_whats_new(void *style) {
 
 // The plain page, a list, for a Phoenix without the card and button parts.
 static void *view_page_plain(void *style) {
-    load_state();
+    page_load();
     node1_fn flex = (node1_fn)at(NODE_FLEX), col = (node1_fn)at(NODE_COL);
     node2_fn add = (node2_fn)at(NODE_ADD);
     gap_fn gap = (gap_fn)at(NODE_GAP);
@@ -260,10 +285,11 @@ static void *view_page_plain(void *style) {
     } while (0)
     size_t cap = oncord_tab == TAB_PLUGINS ? nplugins : noptions, n = 0;
     void **rows = cap ? malloc(cap * sizeof *rows) : NULL;
+    if (!rows) cap = 0;
     if (oncord_tab == TAB_PLUGINS)
-        for (size_t i = 0; i < nplugins && n < max_rows; i++) rows[n++] = view_switch(&plugins[i], i, style);
+        for (size_t i = 0; i < cap && n < max_rows; i++) rows[n++] = view_switch(&plugins[i], i, style);
     else
-        for (size_t i = 0; i < noptions && n < max_rows; i++)
+        for (size_t i = 0; i < cap && n < max_rows; i++)
             if (option_tab(&ui_options[i]) == oncord_tab) rows[n++] = view_switch(&ui_options[i], OPTION + i, style);
     void *group = n ? view_group(rows, n) : NULL;
     free(rows);
@@ -285,8 +311,10 @@ static void *view_page_plain(void *style) {
         sec = add(sec, view_text((node_text_fn)at(DESC_TEXT), "Plugins run in oncord's proxy, between Phoenix and Discord; this menu is drawn inside Phoenix with "
                                                               "Discord's own parts.",
                            style));
-        sec = add(sec, view_text((node_text_fn)at(DESC_TEXT), "Settings: ~/.config/oncord/settings.json", style));
-        sec = add(sec, view_text((node_text_fn)at(DESC_TEXT), "Logs: ~/.local/share/oncord/", style));
+        snprintf(line, sizeof line, "Settings: %ssettings.json", oncord_dir);
+        sec = add(sec, view_text((node_text_fn)at(DESC_TEXT), kept(whole_chars(line)), style));
+        snprintf(line, sizeof line, "Logs: %s", logs_dir);
+        sec = add(sec, view_text((node_text_fn)at(DESC_TEXT), kept(whole_chars(line)), style));
         sec = add(sec, view_text((node_text_fn)at(DESC_TEXT), "Source: github.com/orqz/oncord", style));
         SECTION(sec);
     }
@@ -325,18 +353,57 @@ static void *view_check_button(const char *id, int variant, void *style) {
     return view_button(id, busy ? "Checking\xe2\x80\xa6" : "Check for Updates", variant, "Refresh", ACT_CHECK, style);
 }
 
+#define BANNER_HEIGHT 128.0f
+#define BANNER_CLOUDS 16
+#define CLOUDS_ROUND 512.0f
+
+static float clouds_drift(void) {
+    static long long last;
+    static float px;
+    long long now = oncord_now_ms(), ms = now - last;
+    last = now;
+    if (ms > 0 && ms <= 100) px += (float)ms * 0.01f;
+    if (px >= CLOUDS_ROUND) px -= CLOUDS_ROUND;
+    return px;
+}
+
+static void *view_banner(const char *count, void *style) {
+    static const char *const clouds[] = {CLOUD_PICTURES}, *const big_bunny[] = {BUNNY_PICTURES};
+    const char *name = nabout ? about[0] : "oncord", *what = "A client mod for Discord Phoenix, the native Discord app";
+    void *intro = F(MIN_W, DO(FLEX_1, GAP(COL(NEW()), 4)), 0);
+    void *logo = have_looks() && fits(B, NODE_MARGIN_LEFT) ? view_picture(LOGO_PICTURE, 96, 1) : NULL;
+    if (!logo) {
+        void *card = DO(ITEMS_CENTER, GAP(DO(FLEX_ROW, view_card(ACCENT_BG, ACCENT_EDGE, style)), 16));
+        logo = view_logo();
+        if (logo) card = ADD(card, logo);
+        intro = ADD(intro, view_text((node_text_fn)at(TITLE_TEXT), name, style));
+        return ADD(card, ADD(ADD(intro, DESC(what)), DESC(count)));
+    }
+    void *title = ROW(NEW());
+    title = ADD(title, view_coloured(TITLE_TEXT, "on", MOONLIT, style));
+    title = ADD(title, view_coloured(TITLE_TEXT, "cord", BLURPLE, style));
+    title = GAP(ADD(DO(ITEMS_CENTER, ROW(NEW())), title), 10);
+    if (!strncmp(name, "oncord ", 7)) title = ADD(title, view_coloured(TITLE_TEXT, name + 7, MOONLIT_FAINT, style));
+    intro = ADD(intro, title);
+    intro = ADD(intro, view_coloured(DESC_TEXT, what, MOONLIT_FAINT, style));
+    intro = ADD(intro, view_coloured(DESC_TEXT, count, MOONLIT_FAINT, style));
+
+    void *sky = DO(FLEX_NONE, ROW(NEW())), *right = DO(FLEX_NONE, ROW(NEW()));
+    for (int i = 0; i < BANNER_CLOUDS; i++) sky = ADD(sky, view_picture(clouds[i % 4], BANNER_HEIGHT, 0));
+    for (int i = 0; i < 2; i++) right = ADD(right, view_picture(big_bunny[i], BANNER_HEIGHT, 0));
+    void *front = DO(ITEMS_CENTER, DO(FLEX_1, ROW(NEW())));
+    front = ADD(front, DO(FLEX_NONE, F(PAD, ADD(NEW(), logo), (BANNER_HEIGHT - 96) / 2)));
+    front = ADD(ADD(front, F(NODE_MARGIN_LEFT, intro, 4)), F(NODE_MARGIN_LEFT, right, -BANNER_HEIGHT));
+    void *card = DO(OVERFLOW_HIDDEN, F(ROUNDED, U(BG, ROW(NEW()), NIGHT), 8));
+    float drift = clouds_drift();
+    return ADD(ADD(card, F(NODE_MARGIN_LEFT, sky, -drift)), F(NODE_MARGIN_LEFT, front, drift - BANNER_HEIGHT * BANNER_CLOUDS));
+}
+
 static void *view_tab_oncord(void *style, size_t on) {
     void *page = GAP(COL(NEW()), 24);
-    void *banner = DO(ITEMS_CENTER, GAP(DO(FLEX_ROW, view_card(ACCENT_BG, ACCENT_EDGE, style)), 16));
-    void *logo = view_logo();
-    if (logo) banner = ADD(banner, logo);
-    void *intro = F(MIN_W, DO(FLEX_1, GAP(COL(NEW()), 4)), 0);
-    intro = ADD(intro, view_text((node_text_fn)at(TITLE_TEXT), nabout ? about[0] : "oncord", style));
-    intro = ADD(intro, DESC("A client mod for Discord Phoenix, the native Discord app"));
     char line[96];
     snprintf(line, sizeof line, "%zu plugins, %zu on", nplugins, on);
-    intro = ADD(intro, DESC(ui_str(nplugins ? line : NO_PROXY)));
-    page = ADD(page, ADD(banner, intro));
+    page = ADD(page, view_banner(ui_str(nplugins ? line : NO_PROXY), style));
     void *acts[] = {
         view_button("oncord-open-css", "Quick CSS", GREY, "PaintPalette", ACT_CSS, style),
         view_button("oncord-restart", "Restart Discord", GREY, "Refresh", ACT_RESTART, style),
@@ -399,7 +466,7 @@ enum {
 };
 static void *view_bare_switch(struct plugin p, const char *id, size_t index, void *style) {
     p.label = p.desc = "";
-    p.id = (char *)ui_str(id);
+    p.id = ui_str(id);
     void *in = ADD(DO(ITEMS_START, ROW(NEW())), view_switch(&p, index, style));
     in = F(MIN_W, DO(FLEX_NONE, F(SIZE, in, SWITCH_H + 2 * SWITCH_TOP)), SWITCH_W);
     void *out = ((node2_fn)at(NODE_ADD))(DO(ITEMS_CENTER, ROW(NEW())), in);   // not ADD, which would let it shrink
@@ -451,16 +518,16 @@ static void *view_plugin_settings(size_t pi, void *style) {
     void *rows[24];
     size_t n = 0;
     struct plugin self = *p;   // its own switch, under its name: "Enabled" and what it does
-    self.label = (char *)"Enabled";
+    self.label = "Enabled";
     rows[n++] = view_switch(&self, pi, style);
     for (size_t i = 0; i < ui_nsettings && n < 24; i++) {
         struct setting *s = &ui_settings[i];
         if (strcmp(s->plugin, p->name)) continue;
         if (!strcmp(s->type, "bool")) {
-            struct plugin as = {.name = s->key, .desc = s->desc, .label = s->label, .category = (char *)"", .on = s->value[0] == '1'};
+            struct plugin as = {.name = s->key, .desc = s->desc, .label = s->label, .category = "", .on = s->value[0] == '1'};
             char id[128];
             snprintf(id, sizeof id, "oncord-setting-%s-%s", s->plugin, s->key);
-            as.id = (char *)ui_str(id);
+            as.id = ui_str(id);
             rows[n++] = view_switch(&as, SETTING + i, style);
             continue;
         }
@@ -572,7 +639,7 @@ static void *view_tab_themes(void *style) {
         if (strcmp(s->plugin, "~themes") || strcmp(s->type, "bool")) continue;
         char id[256];   // (a file name is at most 200 bytes, core/themes.py)
         snprintf(id, sizeof id, "oncord-theme-%s", s->key);
-        struct plugin sw = {.name = s->key, .category = (char *)"", .on = s->value[0] == '1'};
+        struct plugin sw = {.name = s->key, .category = "", .on = s->value[0] == '1'};
         cards[n++] = view_switch_card(s->label, s->desc, NULL, view_bare_switch(sw, id, SETTING + i, style), style);
     }
     void *list = n ? view_grid(cards, n, 2, 12) : DESC("No themes yet");
@@ -631,7 +698,7 @@ static void *view_tab_backup(void *style) {
 
 static void *view_page_styled(void *style) {
     if (!have_looks()) return view_page_plain(style);
-    load_state();
+    page_load();
     size_t on = 0;
     for (size_t i = 0; i < nplugins; i++) on += plugins[i].on;
     void *page = oncord_tab == TAB_PLUGINS ? view_tab_plugins(style, on)
@@ -646,9 +713,13 @@ static void *view_page(void *cx) {
     return view_page_styled(theme_style(cx));
 }
 
+static void keep_drifting(void **cx);   // ui/drift.c
+
 static void *phx_render_hook(void *page, void **cx) {
-    if (oncord_page_byte && oncord_tab >= 0 && *(volatile uint8_t *)oncord_page_byte == our_page)
+    if (oncord_page_byte && oncord_tab >= 0 && *(volatile uint8_t *)oncord_page_byte == our_page) {
+        if (oncord_tab == TAB_ONCORD) keep_drifting(cx);
         return view_page(*cx);
+    }
     return orig_phx_render(page, cx);
 }
 

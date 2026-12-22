@@ -1,9 +1,10 @@
 :root {
-  --bg: #0f0f10;
+  --bg: #01000b;
   --text: #ececec;
   --muted: #8b8b8f;
-  --rule: #232326;
-  --link: #8b93ff;
+  --rule: #1f1e33;
+  --link: #8b8dff;
+  --blue: #4043ee;
   --sans: "Inter Tight", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
 }
@@ -33,12 +34,14 @@ main, .top, footer { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
   font-weight: 600;
   text-decoration: none;
 }
+.mark b { color: var(--link); font-weight: inherit; }
 .top nav { display: flex; gap: 24px; }
 .top nav a { color: var(--muted); text-decoration: none; font-size: 15px; }
 .top nav a:hover { color: var(--text); }
 
 section { padding: 56px 0; border-top: 1px solid var(--rule); }
 .hero { border-top: 0; padding-top: 72px; }
+.bunny { float: right; width: 34%; max-width: 340px; height: auto; margin: 0 0 24px 32px; }
 
 .label {
   font: 13px var(--mono);
@@ -46,7 +49,7 @@ section { padding: 56px 0; border-top: 1px solid var(--rule); }
   margin: 0 0 18px;
 }
 h1 {
-  font-size: clamp(40px, 7vw, 62px);
+  font-size: clamp(36px, 6.4vw, 62px); 
   line-height: 1.05;
   letter-spacing: -0.035em;
   font-weight: 700;
@@ -54,20 +57,20 @@ h1 {
 }
 h2 { font-size: 26px; letter-spacing: -0.02em; margin: 0 0 6px; font-weight: 600; }
 h3 { font-size: 17px; margin: 0 0 8px; font-weight: 600; }
-.lead { color: #c4c4c8; max-width: 720px; margin: 0 0 32px; }
+.lead { overflow: hidden; color: #c4c4c8; max-width: 720px; margin: 0 0 32px; }
 .sub, .note { color: var(--muted); margin: 0 0 24px; }
 .note { margin: 24px 0 0; font-size: 15px; }
 
 .actions { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
 .button {
-  background: var(--text);
-  color: var(--bg);
+  background: var(--blue);
+  color: #fff;
   text-decoration: none;
   font-weight: 600;
   padding: 11px 22px;
   border-radius: 8px;
 }
-.button:hover { background: #fff; }
+.button:hover { background: #5356ff; }
 .link { color: var(--link); text-decoration: none; font-weight: 500; }
 .link:hover { text-decoration: underline; }
 .meta { font: 13px var(--mono); color: var(--muted); margin: 28px 0 0; }
@@ -75,6 +78,7 @@ h3 { font-size: 17px; margin: 0 0 8px; font-weight: 600; }
 .meta a:hover { color: var(--text); }
 .button.soon { background: transparent; color: var(--muted); border: 1px solid var(--rule); }
 .linux-cmd { display: flex; align-items: stretch; gap: 10px; margin-top: 8px; max-width: 640px; }
+.linux-cmd[hidden] { display: none; }
 .linux-cmd pre { flex: 1; }
 .copy {
   font: 600 15px var(--sans); background: var(--text); color: var(--bg);
@@ -105,7 +109,7 @@ h3 { font-size: 17px; margin: 0 0 8px; font-weight: 600; }
 pre {
   margin: 0;
   font: 14px/1.7 var(--mono);
-  background: #161618;
+  background: #0b0a1a;
   border: 1px solid var(--rule);
   border-radius: 8px;
   padding: 14px 16px;
@@ -123,12 +127,11 @@ footer a:hover { color: var(--text); }
   body { font-size: 19px; }
   .top { padding-top: 36px; padding-bottom: 36px; }
   .mark { font-size: 20px; }
-  .mark img { width: 28px; height: 28px; }
+  .mark img { width: 38px; height: 38px; }
   .top nav { gap: 36px; }
   .top nav a { font-size: 17px; }
   section { padding: 88px 0; }
   .hero { padding-top: 110px; padding-bottom: 110px; }
-  h1 { font-size: 92px; }
   h2 { font-size: 36px; }
   h3 { font-size: 20px; }
   .label, .meta { font-size: 14px; }
@@ -143,7 +146,13 @@ footer a:hover { color: var(--text); }
   footer { font-size: 15px; }
 }
 
+@media (min-width: 1180px) {
+  h1 { font-size: 80px; }
+}
+
 @media (max-width: 620px) {
+  h1 { font-size: min(10vw, 52px); }
+  .bunny { float: none; display: block; width: 180px; margin: 0 0 28px; }
   .list { grid-template-columns: 1fr; }
   .list dt { border-bottom: 0; padding-bottom: 0; }
   .cols { grid-template-columns: 1fr; gap: 28px; }

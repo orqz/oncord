@@ -12,6 +12,7 @@ from mitmproxy.test import tflow, tutils
 from parity_common import ME, P, answer, turn_on
 
 import oncord
+from pictures import Pictures
 
 
 def test_badges():
@@ -20,7 +21,7 @@ def test_badges():
     ob.CACHE = tmp / "badges.json"
     ob.ICONS = tmp / "badges"
     ob.badges = {}
-    ob.images.clear()
+    ob.pictures = Pictures(keep=9)
     assert ob.ENABLED_BY_DEFAULT
 
     PNG = b"\x89PNG\r\n\x1a\nfake"
@@ -109,7 +110,7 @@ def test_badges():
     assert fetched == ["https://oncord.dev/badges/contributor.png", "https://oncord.dev/badges/contributor.webp"], (
         fetched
     )
-    ob.images.clear()
+    ob.pictures = Pictures(keep=9)
     online = False
     assert cdn("/badge-icons/oncord_dev.png").content == PNG  # from disk, offline
     assert cdn("/badge-icons/oncord_contributor.png").content == WEBP

@@ -15,7 +15,6 @@ __attribute__((constructor)) static void oncord_native_off(void) {
 
 #ifdef _WIN32
 #include "../windows/native_libc.h"
-#define __thread
 #else
 #ifndef __APPLE__
 #define _GNU_SOURCE
@@ -49,6 +48,8 @@ __attribute__((constructor)) static void oncord_native_off(void) {
 #include "core/image.c"
 #include "core/hook_x86.c"
 #include "core/paths.c"
+#include "core/lock.h"
+#include "core/keep.c"
 #include "core/files.c"
 #include "core/state.c"
 #include "ui/ui.h"
@@ -95,6 +96,7 @@ __attribute__((constructor)) static void oncord_native_init(void) {
 
 // Native plugins: plugins/<plugin>/native.c, all in native/plugins.list (docs/native-plugins.md)
 #include "native/plugins.h"
+#include "ui/drift.c"   // after plugins.h: it uses redraw.h
 #include "../plugins/platform_indicators/native.chat.c"   // after plugins.h: it uses chat_rows.h
 
 static int oncord_native_start(void) {

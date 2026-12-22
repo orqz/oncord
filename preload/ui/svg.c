@@ -7,14 +7,8 @@ static const char PLUG_SVG[] =
     "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\">"
     "<path fill=\"#000\" d=\"M8 2a1 1 0 0 1 1 1v4h6V3a1 1 0 1 1 2 0v4h1.5A1.5 1.5 0 0 1 20 8.5V11a7 7 0 0 1-6 6.93"
     "V20a2 2 0 0 1-2 2h-1a1 1 0 1 1 0-2h1v-2.07A7 7 0 0 1 4 11V8.5A1.5 1.5 0 0 1 5.5 7H7V3a1 1 0 0 1 1-1z\"/></svg>";
-static const char LOGO_SVG[] =
-    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"48\" viewBox=\"88 88 336 336\">"
-    "<rect x=\"190\" y=\"96\" width=\"34\" height=\"96\" rx=\"17\" fill=\"#fff\"/>"
-    "<rect x=\"288\" y=\"96\" width=\"34\" height=\"96\" rx=\"17\" fill=\"#fff\"/>"
-    "<path fill=\"#fff\" fill-rule=\"evenodd\" d=\"M168 172H344A48 48 0 0 1 392 220V300A116 116 0 0 1 276 416H236"
-    "A116 116 0 0 1 120 300V220A48 48 0 0 1 168 172Z"
-    "M182 280a26 32 0 1 0 52 0a26 32 0 1 0-52 0Z M278 280a26 32 0 1 0 52 0a26 32 0 1 0-52 0Z"
-    "M220 345Q256 378 292 345L282 335Q256 356 230 335Z\"/></svg>";
+// The logo for the oncord tab's banner, as a mask: white on the blue tile behind it.
+#include "logo.h"
 struct str {
     const char *p;
     size_t n;

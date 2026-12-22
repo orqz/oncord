@@ -7,10 +7,10 @@ import sys
 import threading
 import time
 
-from mitmproxy import http
-
 from files import write_atomic
+from logs import what
 from oncord_api import data_dir, download, log_line, my_id
+from pictures import LIMIT, Pictures, image_type
 
 NAME = "OncordBadges"
 DESCRIPTION = "Shows the badges of oncord's developers and contributors"
@@ -32,13 +32,13 @@ ICON = re.compile(r"^/badge-icons/" + PREFIX + r"([a-z0-9_-]{1,40})\.(?:png|webp
 SAFE_ID = re.compile(r"^\d{1,25}$")
 
 badges = {}  # user id -> [badge, ...] (oncord's format)
-images = {}
+pictures = Pictures(keep=64)  # by icon name
 _started = False
 _lock = threading.Lock()
 
 
 def fetch(url, timeout=8):
-    return download(url, timeout=timeout)
+    return download(url, timeout=timeout, limit=LIMIT + 1)
 
 
 def clean(raw):
@@ -77,7 +77,7 @@ def refresh():
     try:
         got = clean(json.loads(fetch(LIST_URL)))
     except Exception as e:
-        log_line(f"OncordBadges: could not download the list ({e})")
+        log_line(f"OncordBadges: could not download the list ({what(e)})")
         return False
     badges = got
     try:
@@ -137,48 +137,36 @@ def on_response(req, data):
     return bool(added)
 
 
-def image_type(data):
-    if data[:8] == b"\x89PNG\r\n\x1a\n":
-        return "image/png"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "image/webp"
-    return None
+def save_icon(path, data):
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_name(path.name + ".part")
+        part.write_bytes(data)
+        os.replace(part, path)
+    except OSError:
+        pass  # downloaded again next time
 
 
 def icon_bytes(name):
-    if name in images:
-        return images[name]
     for kind in KINDS:  # saved earlier
         try:
             data = (ICONS / (name + kind)).read_bytes()
-        except Exception:
+        except OSError:
             continue
         if image_type(data):
-            images[name] = data
             return data
     for kind in KINDS:
         try:
             data = fetch(ICON_URL.format(name) + kind)
         except Exception:
             continue
-        if not image_type(data):
-            continue
-        images[name] = data
-        try:
-            ICONS.mkdir(parents=True, exist_ok=True)
-            (ICONS / (name + kind)).write_bytes(data)
-        except Exception:
-            pass
-        return data
-    log_line(f"OncordBadges: could not download icon {name}")
+        if image_type(data):
+            save_icon(ICONS / (name + kind), data)
+            return data
+    log_line("OncordBadges: could not download an icon")
     return None
 
 
 def on_cdn(req):
     m = ICON.match(req.path.split("?")[0])
-    if not m:
-        return None
-    data = icon_bytes(m.group(1))
-    if data is None:
-        return None
-    return http.Response.make(200, data, {"content-type": image_type(data), "cache-control": "public, max-age=86400"})
+    return pictures.answer(m.group(1), icon_bytes) if m else None

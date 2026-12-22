@@ -4,13 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>oncord · a client mod for Discord Phoenix</title>
-<meta name="description" content="oncord is a client mod for Discord Phoenix, the new native Discord client. 138 plugins for Windows, Linux and macOS. GPL-3.0.">
+<meta name="description" content="oncord is a client mod for Discord Phoenix, the new native Discord client. 139 plugins for Windows, Linux and macOS. GPL-3.0.">
 <meta property="og:title" content="oncord">
 <meta property="og:description" content="A client mod for Discord Phoenix, the new native Discord client.">
-<meta property="og:image" content="https://oncord.dev/assets/plug-256.png">
+<meta property="og:image" content="https://oncord.dev/assets/banner.png">
+<meta name="twitter:card" content="summary_large_image">
 <meta property="og:url" content="https://oncord.dev/">
-<meta name="theme-color" content="#0f0f10">
-<link rel="icon" href="assets/plug.svg" type="image/svg+xml">
+<meta name="theme-color" content="#01000b">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -19,7 +20,7 @@
 <body>
 
 <header class="top">
-  <a class="mark" href="/"><img src="assets/plug.svg" alt="" width="22" height="22">oncord</a>
+  <a class="mark" href="/"><img src="assets/logo.svg" alt="" width="30" height="30"><span>on<b>cord</b></span></a>
   <nav>
     <a href="#plugins">Plugins</a>
     <a href="#install">Install</a>
@@ -31,10 +32,11 @@
 <main>
 
   <section class="hero">
+    <img class="bunny" src="assets/logo.svg" alt="oncord's logo: a bunny peeking over a chat bubble" width="340" height="340">
     <p class="label">client mod for discord phoenix</p>
     <h1>Discord Phoenix,<br>the way you want it.</h1>
     <p class="lead">Phoenix is Discord's new native app. There's no web page inside it to patch, so Vencord can't reach it.
-      oncord works on the traffic between Phoenix and Discord instead, draws a few things inside the app itself, and comes with 138 plugins.</p>
+      oncord works on the traffic between Phoenix and Discord instead, draws a few things inside the app itself, and comes with 139 plugins.</p>
     <div class="actions">
       <a class="button" id="download" href="https://github.com/orqz/oncord/releases/latest/download/oncord-installer.exe">Download for Windows</a>
       <a class="link" href="https://github.com/orqz/oncord">Source on GitHub →</a>
@@ -55,17 +57,17 @@
       <p><span>PlatformIndicators</span><span class="sw">off</span></p>
       <p><span>CustomRPC</span><span class="sw">off</span></p>
     </div>
-    <p class="note">oncord adds its own section to Discord's Settings. Features start off; switch on what you want. Most apply right away, a few ask for a restart.</p>
+    <p class="note">oncord adds its own section to Discord's Settings. Most features start off; switch on what you want. Most apply right away, a few ask for a restart.</p>
   </section>
 
   <section id="plugins">
     <h2>Plugins</h2>
-    <p class="sub">All 138 plugins come built in. Most are ports of <a href="https://github.com/Vendicated/Vencord">Vencord</a> plugins. A few of them:</p>
+    <p class="sub">All 139 plugins come built in. Most are ports of <a href="https://github.com/Vendicated/Vencord">Vencord</a> plugins. A few of them:</p>
     <dl class="list">
       <dt>MessageLogger</dt><dd>Keeps deleted messages and the earlier text of edited ones.</dd>
       <dt>SilentTyping</dt><dd>Hides from others that you're typing.</dd>
       <dt>PlatformIndicators</dt><dd>Shows which devices people are online on.</dd>
-      <dt>WhoReacted</dt><dd>Shows the faces behind each reaction, by asking Discord who reacted.</dd>
+      <dt>WhoReacted</dt><dd>Shows who reacted, and sends Discord requests for that while you scroll.</dd>
       <dt>QuickReply</dt><dd>Starts replies and edits from the keyboard with Ctrl and the arrow keys.</dd>
       <dt>SpotifyControls</dt><dd>Shows a small Spotify player above your account.</dd>
       <dt>CallTimer</dt><dd>Shows how long you've been in the current call.</dd>
@@ -77,7 +79,7 @@
       <dt>KeywordNotify</dt><dd>Tells you when someone writes one of your keywords.</dd>
       <dt>Oneko</dt><dd>Adds a small cat that follows your mouse around the window.</dd>
     </dl>
-    <a class="link" href="https://github.com/orqz/oncord/blob/main/docs/plugins.md">See all 138 plugins →</a>
+    <a class="link" href="https://github.com/orqz/oncord/blob/main/docs/plugins.md">See all 139 plugins →</a>
   </section>
 
   <section id="install">

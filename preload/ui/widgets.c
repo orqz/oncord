@@ -74,8 +74,12 @@ static void *view_divider(void *style) {
 
 enum {
     CARD = 0xffffff06,
-    ACCENT_BG = 0x5865f22e,
-    ACCENT_EDGE = 0x5865f266,
+    ACCENT_BG = 0x4043ee2e,
+    ACCENT_EDGE = 0x4043ee66,
+    NIGHT = 0x01000bff,
+    MOONLIT = 0xf8f7fbff,
+    MOONLIT_FAINT = 0xf8f7fbb0,
+    BLURPLE = 0x8b8dffff,
     WARN_BG = 0xf0b23214,
     WARN_EDGE = 0xf0b23259
 };
@@ -155,6 +159,34 @@ static void *view_note(uint32_t bg, uint32_t edge, const char *title, const char
     return c;
 }
 
+#define OWN_PICTURE(n) "https://cdn.discordapp.com/avatars/1000000000000000001/a_2000000000000000000000000000000" n ".webp"
+#define LOGO_PICTURE OWN_PICTURE("0")
+#define CLOUD_PICTURES OWN_PICTURE("1"), OWN_PICTURE("2"), OWN_PICTURE("3"), OWN_PICTURE("4")
+#define BUNNY_PICTURES OWN_PICTURE("5"), OWN_PICTURE("6")
+static void *view_picture(const char *address, float side, int moves) {
+    if (!fits(B, NODE_IMAGE) || !fits(B, NODE_PUSH)) return NULL;
+    static uint8_t leaf[0xc0] __attribute__((aligned(16)));
+    uint8_t url[24] __attribute__((aligned(8)));
+    memset(leaf, 0, sizeof leaf);
+    smol_static(url, (struct rstr){address, strlen(address)});
+#ifdef __APPLE__   // the leaf goes where x8 says, see who_reacted
+    typedef struct {
+        uint8_t b[0xa8];
+    } leaf_t;
+    *(leaf_t *)leaf = ((leaf_t (*)(void *, float, uint32_t))at(NODE_IMAGE))(url, side, 0);
+#else
+    ((void *(*)(void *, void *, float, uint32_t))at(NODE_IMAGE))(leaf, url, side, 0);
+#endif
+    leaf[IMAGE_MOVES] = (uint8_t)moves;
+    return DO(FLEX_NONE, ((void *(*)(void *, void *))at(NODE_PUSH))(NEW(), leaf));
+}
+
+// Text in a colour of its own, whatever the theme. part: TITLE_TEXT or DESC_TEXT.
+static void *view_coloured(int part, const char *s, uint32_t rgba, void *style) {
+    return ((text_color_fn)at(TEXT_COLOR))(view_text((node_text_fn)at(part), s, style), rgba);
+}
+
+// The logo in white on a tile of its blue (the svg hook serves LOGO_SVG for LOGO_PATH).
 static void *view_logo(void) {
     if (!svg_hooked) return NULL;   // the path would load nothing
     buf svg;
@@ -162,13 +194,13 @@ static void *view_logo(void) {
     typedef struct {
         uint8_t b[0x38];
     } made;
-    *(made *)svg = ((made (*)(const char *, size_t, float))at(SVG_NEW_STR))(LOGO_PATH, sizeof LOGO_PATH - 1, 40);
+    *(made *)svg = ((made (*)(const char *, size_t, float))at(SVG_NEW_STR))(LOGO_PATH, sizeof LOGO_PATH - 1, 48);
 #else
-    CALL_OUT((svg_new_fn)at(SVG_NEW_STR), svg, LOGO_PATH, sizeof LOGO_PATH - 1, 40);
+    CALL_OUT((svg_new_fn)at(SVG_NEW_STR), svg, LOGO_PATH, sizeof LOGO_PATH - 1, 48);
 #endif
     *(uint32_t *)(svg + 8) = 1;             // has a colour:
     *(uint32_t *)(svg + 0xc) = 0xffffffff;  // white
     void *tile = DO(JUSTIFY_CENTER, DO(ITEMS_CENTER, ROW(NEW())));
-    tile = DO(FLEX_NONE, F(ROUNDED, U(BG, F(SIZE, tile, 64), 0x5865f2ff), 16));
+    tile = DO(FLEX_NONE, F(ROUNDED, U(BG, F(SIZE, tile, 64), 0x4043eeff), 16));
     return ((svg_child_fn)at(SVG_CHILD))(tile, svg);
 }

@@ -2,6 +2,7 @@
 // Phoenix's icons, by name.
 
 static const uint64_t *icon_list(void) {
+    if (!B->icon_list) return NULL;   // not known in this build
 #ifdef __APPLE__   // the list itself is at icon_list
     return (const uint64_t *)(base + B->icon_list);
 #else              // a pointer to it is

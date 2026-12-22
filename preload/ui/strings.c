@@ -17,41 +17,19 @@ static void text(void *out, const char *s) {
 #endif
 }
 
-struct rstr {
-    const char *p;
-    size_t n;
-};
-static struct rstr intern(const char *s, size_t n) {
-    static struct rstr *set;
-    static size_t cap, used;
-    if ((used + 1) * 2 > cap) {
-        size_t ncap = cap ? cap * 2 : 1024;
-        struct rstr *t = calloc(ncap, sizeof *t);
-        if (!t) return (struct rstr){"", 0};
-        for (size_t i = 0; i < cap; i++) {
-            if (!set[i].p) continue;
-            size_t j = fnv1a((const uint8_t *)set[i].p, set[i].n) & (ncap - 1);
-            while (t[j].p) j = (j + 1) & (ncap - 1);
-            t[j] = set[i];
-        }
-        free(set);
-        set = t;
-        cap = ncap;
-    }
-    size_t i = fnv1a((const uint8_t *)s, n) & (cap - 1);
-    for (; set[i].p; i = (i + 1) & (cap - 1))
-        if (set[i].n == n && !memcmp(set[i].p, s, n)) return set[i];
-    char *c = malloc(n + 1);
-    if (!c) return (struct rstr){"", 0};
-    memcpy(c, s, n);
-    c[n] = 0;
-    set[i] = (struct rstr){c, n};
-    used++;
-    return set[i];
+static char *whole_chars(char *s) {
+    size_t n = strlen(s), k = n;
+    while (k && ((uint8_t)s[k - 1] & 0xc0) == 0x80) k--;
+    uint8_t c = k ? (uint8_t)s[k - 1] : 0;
+    size_t want = c >= 0xf0 ? 4 : c >= 0xe0 ? 3
+        : c >= 0xc0                         ? 2
+                                            : 1;
+    if (k && n - (k - 1) < want) s[k - 1] = 0;
+    return s;
 }
 
-static const char *ui_str(const char *s) { return intern(s, strlen(s)).p; }
-static const char *kept(const char *s) { return ui_str(s); }   // the older name, still used by plugins
+static const char *ui_str(const char *s) { return keep(s); }
+static const char *kept(const char *s) { return keep(s); }   // the older name, still used by plugins
 
 static size_t smol_get(const uint8_t *s, const char **p) {
     if (s[0] < 24) {

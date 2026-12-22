@@ -12,6 +12,7 @@ os.environ["ONCORD_NO_NATIVE_BRIDGE"] = "1"
 sys.path.insert(0, str(ROOT / "core"))
 import oncord  # noqa: F401
 import oncord_native
+import plugin_loader
 import settings_page
 import settings_store
 import themes
@@ -35,6 +36,20 @@ assert theme()[:6] == ["%~themes", "night.theme.css", "bool", "0", "Night", "Dar
 oncord_native.REQUESTS.write_text("%~themes\tnight.theme.css\t1\n", encoding="utf-8")
 assert oncord_native.apply_requests() is True
 assert settings_store.settings()["themes"] == ["night.theme.css"] and theme()[3] == "1"
+
+# a number no computer can use is refused, and an error in one line doesn't lose the ones after it
+sizes = next(p for p in plugin_loader.PLUGINS if p.NAME == "MessageLatency").SETTINGS
+key = next(k for k, d in sizes.defs.items() if d["type"] == "number")
+for bad in ("inf", "-1e400", "nan"):
+    before = sizes.get(key)
+    oncord_native.REQUESTS.write_text(f"%MessageLatency\t{key}\t{bad}\nMessageLatency\t1\n", encoding="utf-8")
+    assert oncord_native.apply_requests() is True and sizes.get(key) == before
+    assert settings_store.settings()["plugins"].pop("MessageLatency") is True, bad
+real, oncord_native.hooks["set_plugin_setting"] = oncord_native.hooks["set_plugin_setting"], lambda *a: 1 / 0
+oncord_native.REQUESTS.write_text("%A\tb\t1\nMessageLatency\t0\n", encoding="utf-8")
+assert oncord_native.apply_requests() is True
+assert settings_store.settings()["plugins"]["MessageLatency"] is False
+oncord_native.hooks["set_plugin_setting"] = real
 
 # the backup page: what's left out, and how the last one went
 settings_page.backup.pick_file = lambda: pathlib.Path("x.json")

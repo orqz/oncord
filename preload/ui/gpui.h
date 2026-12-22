@@ -45,6 +45,7 @@ typedef uint8_t *(*theme_fn)(void *cx);
 #define BUTTON_ONLY_ICON 0x240     // button: a square with just this icon (u16), 0xfffe: it has a label
 #define BUTTON_SIZE 0x255          // button: 0, 1, 2 are 24, 32, 40 px high (u8)
 #define BUTTON_VARIANT 0x25d       // button: 0 blue, 1 grey, 3 red, 8 no background until you point at it (u8)
+#define IMAGE_MOVES 0x9b           // image leaf: play its frames (u8); +0x50 may name a still for meanwhile
 #define INPUT_PLACEHOLDER 0x150    // text input: the text shown while it's empty
 #define INPUT_FLAGS 0x266          // text input: 4 flags in a row, and one more at +0x271
 #define INPUT_FLAG5 0x271
