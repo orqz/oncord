@@ -1,0 +1,262 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import os
+import queue
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+WINDOWS = sys.platform == "win32"
+MAC = sys.platform == "darwin"
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+TOOL = "updater_bootstrap.exe" if WINDOWS else "updater_bootstrap"
+NEEDS_MB = 2000  # the download and what comes out of it are there together for a moment
+SILENCE = 300  # seconds without a word from the tool before we give up
+CLOSING = 15  # seconds Discord gets to close
+
+OFFER = "You have Discord, but not Discord Phoenix. Discord's own launcher can download it (about 300 MB)."
+NO_DISCORD = "No Discord found. Install Discord, open it once, then press Refresh."
+OLD_DISCORD = (
+    "This Discord can't download Phoenix yet. Open it once so it updates itself, then press Refresh. "
+    "If that doesn't help, install Discord again from discord.com."
+)
+LINUX_PACKAGE = (
+    "This Discord package comes without Discord's downloader, so it can't get Phoenix. "
+    "Install the .deb or .tar.gz from discord.com, then press Refresh."
+)
+SANDBOXED = (
+    "{} keeps Discord in its own folder, where oncord can't work. "
+    "Install the .deb or .tar.gz from discord.com, or your distribution's package, then press Refresh."
+)
+
+
+class Cancelled(Exception):
+    pass
+
+
+class StillOpen(Exception):
+    """Discord was asked to close and didn't."""
+
+
+def discord_folder():
+    """Where Discord keeps its versions."""
+    if WINDOWS:
+        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Discord"
+    if MAC:
+        return Path.home() / "Library/Application Support/discord"
+    return Path.home() / ".config/discord"
+
+
+def _version(path):
+    return [int(n) for n in re.findall(r"\d+", path.name)]
+
+
+def _program_folders():
+    """The folders Discord's tool can be in, best first."""
+    if WINDOWS:
+        return sorted(discord_folder().glob("app-*"), key=_version, reverse=True)
+    if MAC:
+        return [d / "Discord.app/Contents/Helpers" for d in (Path("/Applications"), Path.home() / "Applications")]
+    commands = [Path(d) / "discord" for d in os.environ.get("PATH", "").split(os.pathsep) if d]
+    commands += [Path(d) / "discord" for d in ("/usr/share/discord", "/opt/discord", "/opt/Discord")]
+    return [c.resolve().parent for c in commands if c.exists()]
+
+
+def tool():
+    """Discord's updater_bootstrap, or None."""
+    found = (folder / TOOL for folder in _program_folders())
+    return next((t for t in found if t.is_file() and os.access(t, os.X_OK)), None)
+
+
+def _packaged_discord():
+    """Is there a Discord on this Linux that came without the tool?"""
+    if any(discord_folder().glob("app-*")):
+        return True
+    command = shutil.which("discord")
+    try:
+        # `oncord inject` puts a script of ours in front of Discord's command
+        return bool(command) and b"# oncord-launcher:" not in Path(command).read_bytes()[:4096]
+    except OSError:
+        return True
+
+
+def why_not():
+    """Why Phoenix can't be downloaded here, in words for the window; None if it can."""
+    if tool():
+        return None
+    if WINDOWS:
+        return OLD_DISCORD if _program_folders() else NO_DISCORD
+    if MAC:
+        return OLD_DISCORD if any(f.parents[1].exists() for f in _program_folders()) else NO_DISCORD
+    flatpaks = (Path("/var/lib/flatpak"), Path.home() / ".local/share/flatpak")
+    if any((f / "app/com.discordapp.Discord").exists() for f in flatpaks):
+        return SANDBOXED.format("Flatpak")
+    if Path("/snap/discord").exists():
+        return SANDBOXED.format("Snap")
+    return LINUX_PACKAGE if _packaged_discord() else NO_DISCORD
+
+
+def _output(cmd, **env):
+    try:
+        r = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            stdin=subprocess.DEVNULL,
+            creationflags=NO_WINDOW,
+            timeout=30,
+            env={**os.environ, **env},
+        )
+        return r.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def _linux_pids(root):
+    for proc in Path("/proc").glob("[0-9]*"):
+        try:
+            if not os.readlink(proc / "exe").startswith(f"{root}/"):
+                continue
+            if b"--type=" not in (proc / "cmdline").read_bytes():  # not one of its helpers
+                yield int(proc.name)
+        except OSError:  # it ended, or it's someone else's
+            pass
+
+
+def running():
+    """The process ids of this user's open Discord: programs in Discord's own folders."""
+    root = discord_folder().resolve()
+    if WINDOWS:
+        ask = (
+            "Get-Process | Where-Object { $_.Path -and "
+            "$_.Path.StartsWith($env:DISCORD_FOLDER + '\\', 'OrdinalIgnoreCase') } | ForEach-Object { $_.Id }"
+        )
+        found = _output(["powershell", "-NoProfile", "-NonInteractive", "-Command", ask], DISCORD_FOLDER=str(root))
+        return [int(n) for n in found.split() if n.isdigit()]
+    if MAC:  # ps -x: this user's; a helper is another program inside Discord.app
+        ours = (f"{root}/", *(f"{f.parents[1]}/" for f in _program_folders()))
+        lines = [line.split(None, 1) for line in _output(["ps", "-xo", "pid=,comm="]).splitlines()]
+        return [
+            int(p[0])
+            for p in lines
+            if len(p) == 2 and p[1].startswith(ours) and p[1].endswith("/Contents/MacOS/Discord")
+        ]
+    return list(_linux_pids(root))
+
+
+def close(force=False):
+    for pid in running():
+        if WINDOWS:
+            _output(["taskkill", *(["/F"] if force else []), "/PID", str(pid)])
+            continue
+        try:
+            os.kill(pid, signal.SIGKILL if force else signal.SIGTERM)
+        except OSError:
+            pass
+    end = time.monotonic() + CLOSING
+    while running():
+        if time.monotonic() > end:
+            raise StillOpen("Discord is still open. Quit it from its tray icon, then try again.")
+        time.sleep(0.5)
+
+
+def _in_words(output):
+    """What went wrong, from what Discord's tool said."""
+    said = "\n".join(output)
+    if "wasn't expected" in said or "isn't valid" in said:
+        return OLD_DISCORD
+    if re.search(r"No space left|StorageFull|os error (28|112)\b", said):
+        return "The disk is full. Phoenix needs about 2 GB while it installs."
+    if re.search(r"Reqwest|dns error|Connect|timed? ?out", said):
+        return "Discord's update server can't be reached. Check your internet connection."
+    return "Discord's downloader stopped: " + (output[-1][:300] if output else "it didn't say why") + "."
+
+
+def _environment():
+    env = dict(os.environ)
+    if getattr(sys, "frozen", False):
+        before = env.pop("LD_LIBRARY_PATH_ORIG", None)
+        env.pop("LD_LIBRARY_PATH", None)
+        if before:
+            env["LD_LIBRARY_PATH"] = before
+    return env
+
+
+def _lines(process):
+    """Its lines as they come, and None for each second without one. Ends when it does."""
+    said = queue.Queue()
+
+    def read():
+        for line in process.stdout:
+            said.put(line.strip())
+        said.put(EOFError)
+
+    threading.Thread(target=read, daemon=True).start()
+    while True:
+        try:
+            line = said.get(timeout=1)
+        except queue.Empty:
+            line = None
+        if line is EOFError:
+            return
+        yield line
+
+
+def _show(line, step):
+    m = re.search(r"downloaded (\d+)%, installed (\d+)%", line)
+    if not m:
+        return
+    down, installed = int(m[1]), int(m[2])
+    if down < 100:
+        step(f"Discord is downloading Phoenix  ·  {down}%", down)
+    else:
+        step(f"Discord is installing Phoenix  ·  {installed}%", installed)
+
+
+def download(log, step, cancelled):
+    program, root = tool(), discord_folder()
+    if not program:
+        raise RuntimeError(why_not())
+    root.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(root).free < NEEDS_MB << 20:
+        raise RuntimeError(f"There isn't enough free space on the disk with {root}. Phoenix needs about 2 GB.")
+    cmd = [str(program), "--no-gui", "--distribution", "phoenix", str(root), "stable"]
+    log("$ " + " ".join(cmd))
+    step("Discord is looking for Phoenix")
+    process = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        stdin=subprocess.DEVNULL,
+        text=True,
+        errors="replace",
+        creationflags=NO_WINDOW,
+        env=_environment(),
+    )
+    output, heard = [], time.monotonic()
+    try:
+        for line in _lines(process):
+            if cancelled.is_set():
+                raise Cancelled
+            if line:
+                heard = time.monotonic()
+                output.append(line)
+                log("  " + line)
+                _show(line, step)
+            elif time.monotonic() - heard > SILENCE:
+                raise RuntimeError("Discord's downloader stopped answering. Check your internet connection.")
+        code = process.wait()
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+    folder = output[-1] if output else ""
+    if code == 0 and re.fullmatch(r"phoenix-[\d.]+", folder) and (root / folder).is_dir():
+        return folder
+    raise RuntimeError(_in_words(output))

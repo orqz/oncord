@@ -60,6 +60,15 @@ printf '[Desktop Entry]\\nType=Application\\nName=oncord\\nExec=%s/oncord\\n' "$
     assert s["phoenix"][0] == "2.0.10", s  # by version, not by name
     assert s["root"] is None and not s["injected"]
 
+    # a first install that fails leaves no oncord behind
+    b.run, real_run = lambda cmd, **kw: 1 / 0, b.run
+    try:
+        b.install()
+        raise SystemExit("a failed setup counted as installed")
+    except ZeroDivisionError:
+        assert b.root() is None and not any(b.data.iterdir())
+    b.run = real_run
+
     b.install()
     s = b.state()
     assert s["root"] == home / ".local/share/oncord/app" and s["version"] == "9.9.9" and s["injected"], s
@@ -75,12 +84,71 @@ printf '[Desktop Entry]\\nType=Application\\nName=oncord\\nExec=%s/oncord\\n' "$
     b.repair()
     assert not (b.dest / "stale-file").exists() and (b.dest / ".venv").exists()
     assert "X-oncord-launcher=true" in (apps / "discord.desktop").read_text(encoding="utf-8")
+
+    # a new version that can't be set up: the one you had is back, environment and all
+    def release_with(version, script):
+        (src / "VERSION").write_text(version + "\n")
+        (src / "install.sh").write_text(script)
+        with tarfile.open(release / "oncord-update-linux.tar.gz", "w:gz") as t:
+            t.add(src, arcname="oncord")
+
+    works = (src / "install.sh").read_text(encoding="utf-8")
+    (b.dest / ".venv/mark").write_text("x")
+    release_with("10.0.0", "echo no compiler; exit 1\n")
+    try:
+        b.repair()
+        raise SystemExit("a failed setup counted as installed")
+    except RuntimeError as e:
+        assert "bash" in str(e)
+    assert b.version(b.dest) == "9.9.9" and (b.dest / ".venv/mark").exists()
+    assert [p.name for p in b.data.iterdir() if p.name.startswith("app")] == ["app"]
+
+    # cut off (power, crash) before, between and after the two renames: the next one repairs it
+    release_with("10.0.1", works)
+    rename = Path.rename
+    for stop_at in range(1, 4):
+        calls = []
+
+        def cut_off(self, target):
+            calls.append(1)
+            if len(calls) == stop_at:
+                raise KeyboardInterrupt
+            return rename(self, target)
+
+        put_back, b._put_back = b._put_back, lambda: False  # nobody left to do it
+        Path.rename = cut_off
+        try:
+            b.repair()
+        except KeyboardInterrupt:
+            pass
+        Path.rename, b._put_back = rename, put_back
+        if (b.data / "app.old").exists():
+            assert b._put_back()
+        assert b.version(b.dest) == "9.9.9" and (b.dest / ".venv/mark").exists(), stop_at
+    b.repair()
+    assert b.version(b.dest) == "10.0.1" and (b.dest / ".venv/mark").exists()
+    assert [p.name for p in b.data.iterdir() if p.name.startswith("app")] == ["app"]
+    release_with("9.9.9", works)
+    b.repair()
     shutil.rmtree(b.dest / ".venv")  # (a real one has bin/python; the stub doesn't)
 
     # Uninstall: everything back, oncord's files gone, settings kept
     (home / ".config/oncord").mkdir(parents=True)
     (home / ".config/oncord/settings.json").write_text("{}")
+    gif = b.data / "petpet/me.gif"
+    gif.parent.mkdir()
+    gif.write_text("GIF89a")
+    old = b.data / "launcher-backup/2-discord.desktop"  # uninject couldn't put this one back
+    old.parent.mkdir(exist_ok=True)
+    old.write_text("the user's")
     b.uninstall()
+    # petpet's GIFs and that shortcut are the user's: kept, and the window says where the GIFs are
+    assert sorted(p.name for p in b.data.iterdir()) == ["launcher-backup", "petpet"] and gif.exists() and old.exists()
+    shutil.rmtree(old.parent)
+    assert str(gif.parent) in oi.Api()._uninstalled()
+    shutil.rmtree(gif.parent)
+    assert "GIFs" not in oi.Api()._uninstalled()
+    b._remove_data()
     assert (apps / "discord.desktop").read_text(encoding="utf-8") == mine
     assert not (home / ".local/bin/discord").exists() and not (home / ".local/bin/oncord").exists()
     assert not (apps / "oncord.desktop").exists() and not b.data.exists()

@@ -3,210 +3,204 @@
 <head>
 <meta charset="utf-8">
 <title>oncord Installer</title>
+<!-- One screen at a time: a title, a line of text and one main button. -->
 <style>
   :root {
-    --bg: #0f0f10; --card: #18181b; --rule: #27272b; --text: #ececec; --muted: #8b8b8f;
-    --accent: #8b93ff; --green: #2f9e5b; --blue: #4a6cf7; --red: #d9434b; --yellow: #e0b53c;
-    --sans: "Inter Tight", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --bg: #01000b; --text: #f4f3fa; --soft: #c3c2d2; --muted: #8583a0; --link: #8b8dff; --blue: #4043ee; --bad: #ff7b82;
+    --sans: "Inter Tight", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
     --mono: "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, Menlo, monospace;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body {
-    background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans);
-    -webkit-font-smoothing: antialiased; user-select: none; cursor: default;
-    display: flex; flex-direction: column; padding: 26px 30px 0; overflow: hidden;
+    background: var(--bg); color: var(--text); font: 16px/1.5 var(--sans); -webkit-font-smoothing: antialiased;
+    user-select: none; cursor: default; overflow: hidden; display: flex; flex-direction: column; padding: 28px 40px 18px;
   }
-  button { font: inherit; color: inherit; border: 0; cursor: pointer; }
-  a { color: var(--accent); cursor: pointer; text-decoration: none; }
-  a:hover { text-decoration: underline; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
 
-  header { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; flex: none; }
-  header img { width: 52px; height: 52px; }
-  header h1 { margin: 0; font-size: 30px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.15; }
-  .meta { color: var(--muted); font-size: 14px; margin-top: 2px; }
-  .sep { margin: 0 8px; opacity: .6; }
-  .ok { color: #4cc67f; } .bad { color: #ff6b6b; }
+  header, footer { flex: none; display: flex; justify-content: space-between; gap: 24px; position: relative; }
+  header { align-items: baseline; }
+  .name { font-size: 19px; font-weight: 600; }
+  .name b { color: var(--link); font-weight: inherit; }
+  .versions { color: var(--muted); font-size: 14px; }
 
-  .notice { flex: none; border-left: 3px solid var(--yellow); background: rgba(224, 181, 60, .07); padding: 10px 14px; border-radius: 0 6px 6px 0; margin-bottom: 18px; font-size: 14px; color: #d8d3c2; }
-  .notice b { color: var(--yellow); font-weight: 600; }
+  main { flex: 1; min-height: 0; display: flex; align-items: center; gap: 36px; position: relative; }
+  #screen { flex: 1; min-width: 0; }
+  #logo { flex: none; width: 34%; max-width: 270px; }
+  h1 { margin: 0 0 12px; font-size: 44px; line-height: 1.08; letter-spacing: -0.03em; font-weight: 700; }
+  p { margin: 0 0 8px; color: var(--soft); max-width: 460px; }
+  p.bad { color: var(--bad); }
+  .where { font: 13px var(--mono); color: var(--muted); }
 
-  .card { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--card); border-radius: 10px; padding: 16px 18px; }
-  .card-head { display: flex; align-items: center; justify-content: space-between; padding-bottom: 12px; border-bottom: 1px solid var(--rule); margin-bottom: 8px; }
-  .card-head h2 { margin: 0; font-size: 19px; font-weight: 600; }
-  .small { background: #26262a; padding: 6px 16px; border-radius: 6px; font-size: 14px; font-weight: 600; }
-  .small:hover { background: #303036; }
+  .actions { display: flex; align-items: center; gap: 24px; margin-top: 26px; }
+  .main { background: var(--blue); color: #fff; font-size: 17px; font-weight: 600; padding: 12px 28px; border-radius: 9px; }
+  .main:hover { background: #5356f5; }
+  .link { color: var(--link); font-weight: 500; }
+  .link:hover { text-decoration: underline; }
 
-  .installs { overflow: auto; }
-  .install { display: flex; align-items: center; gap: 12px; padding: 10px 6px; border-radius: 6px; cursor: pointer; }
-  .install:hover { background: rgba(255, 255, 255, .03); }
-  .radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #5a5a60; flex: none; display: grid; place-items: center; }
-  .install.sel .radio { border-color: var(--accent); }
-  .install.sel .radio::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
-  .install .name { font-weight: 600; white-space: nowrap; }
-  .tag { font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 4px; white-space: nowrap; background: rgba(47, 158, 91, .18); color: #4cc67f; }
-  .install .path { color: var(--muted); font: 13px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .empty { color: #c4c4c8; padding: 14px 6px; font-size: 16px; }
-  .empty a { display: inline-block; margin-top: 8px; }
-
-  .buttons { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; }
-  .big { height: 50px; border-radius: 8px; font-size: 17px; font-weight: 650; color: #fff; transition: filter .12s; }
-  .big:hover:not(:disabled) { filter: brightness(1.12); }
-  .big:disabled { opacity: .35; cursor: default; }
-  .install-b { background: var(--green); } .repair-b { background: var(--blue); } .remove-b { background: var(--red); }
-
-  footer { flex: none; padding: 14px 0 16px; color: var(--muted); font-size: 14px; }
-  footer a { color: var(--muted); } footer a:hover { color: var(--text); }
-
-  
-  .shade { position: fixed; inset: 0; background: rgba(0, 0, 0, .6); display: none; align-items: center; justify-content: center; padding: 30px; }
-  .shade.show { display: flex; }
-  .modal { background: #1b1b1f; border: 1px solid var(--rule); border-radius: 12px; padding: 22px 24px 20px; width: 100%; max-width: 520px; }
-  .modal h3 { margin: 0 0 8px; font-size: 22px; font-weight: 650; color: var(--accent); }
-  .modal h3.ok { color: #4cc67f; } .modal h3.bad { color: #ff6b6b; }
-  .modal p { margin: 0 0 6px; color: #d0d0d4; }
-  .modal .step { font: 13px var(--mono); color: var(--muted); margin: 10px 0 8px; }
-  .bar { height: 4px; background: #2a2a2f; border-radius: 2px; overflow: hidden; }
-  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .bar { height: 4px; max-width: 420px; margin-top: 22px; background: #24214f; border-radius: 2px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--link); transition: width .2s; }
   .bar.busy i { width: 30%; animation: slide 1.2s ease-in-out infinite; }
   @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
-  .modal pre { margin: 10px 0 0; max-height: 150px; overflow: auto; background: #121214; border: 1px solid var(--rule); border-radius: 6px; padding: 8px 10px; font: 12px/1.5 var(--mono); color: #b9b9be; white-space: pre-wrap; word-break: break-all; user-select: text; }
-  .modal .row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
-  .modal .row button { padding: 9px 22px; border-radius: 7px; font-weight: 600; }
-  .primary { background: var(--accent); color: #0f0f10; } .secondary { background: #2a2a2f; }
+  pre {
+    margin: 14px 0 0; max-height: 130px; overflow: auto; font: 12px/1.5 var(--mono); color: var(--muted);
+    white-space: pre-wrap; word-break: break-word; user-select: text; cursor: text;
+  }
+
+  /* the banner's clouds, passing by behind everything */
+  .clouds { position: fixed; left: 0; bottom: 0; width: calc(100% + 512px); height: 128px; animation: drift 50s linear infinite; }
+  @keyframes drift { to { transform: translateX(-512px); } }
+  @media (prefers-reduced-motion: reduce) { .clouds { animation: none; } }
+
+  footer { align-items: flex-end; font-size: 13px; line-height: 1.45; color: #a9a7c6; }
+  footer nav { display: flex; gap: 18px; flex: none; }
+  footer button:hover { color: var(--text); }
 </style>
 </head>
 <body>
+  <svg class="clouds" aria-hidden="true">
+    <pattern id="sky" width="512" height="128" patternUnits="userSpaceOnUse">
+      <g fill="#0d0a38"><circle cx="0" cy="118" r="42"/><circle cx="58" cy="124" r="44"/><circle cx="118" cy="112" r="40"/><circle cx="176" cy="104" r="46"/><circle cx="240" cy="100" r="44"/><circle cx="300" cy="110" r="42"/><circle cx="356" cy="122" r="40"/><circle cx="410" cy="114" r="44"/><circle cx="464" cy="122" r="42"/><circle cx="512" cy="118" r="42"/></g>
+      <g fill="#17124f"><circle cx="-22" cy="150" r="44"/><circle cx="20" cy="146" r="48"/><circle cx="84" cy="138" r="42"/><circle cx="140" cy="150" r="46"/><circle cx="204" cy="146" r="44"/><circle cx="262" cy="138" r="40"/><circle cx="318" cy="148" r="46"/><circle cx="380" cy="140" r="46"/><circle cx="450" cy="150" r="48"/><circle cx="490" cy="150" r="44"/><circle cx="532" cy="146" r="48"/></g>
+    </pattern>
+    <rect width="100%" height="128" fill="url(#sky)"/>
+  </svg>
+
   <header>
-    <img id="logo" alt="">
-    <div>
-      <h1>oncord Installer</h1>
-      <div class="meta" id="meta">Checking…</div>
-    </div>
+    <div class="name">on<b>cord</b></div>
+    <div class="versions" id="versions"></div>
   </header>
 
-  <div class="notice"><b>Official download:</b> oncord.dev and github.com/orqz/oncord are the only official places to get oncord. Anything else claiming to be us is malware.<br><b>Use at your own risk:</b> client mods break Discord's Terms of Service. oncord keeps its requests close to what Discord itself sends, but no mod can promise your account is safe.</div>
-
-  <section class="card">
-    <div class="card-head">
-      <h2>Select a Discord install</h2>
-      <button class="small" onclick="api('refresh')">Refresh</button>
-    </div>
-    <div class="installs" id="installs"></div>
-  </section>
-
-  <div class="buttons">
-    <button class="big install-b" id="b-install" onclick="go('install')" disabled>Install</button>
-    <button class="big repair-b" id="b-repair" onclick="go('repair')" disabled>Reinstall / Repair</button>
-    <button class="big remove-b" id="b-uninstall" onclick="go('uninstall')" disabled>Uninstall</button>
-  </div>
+  <main>
+    <div id="screen"></div>
+    <img id="logo" alt="">
+  </main>
 
   <footer>
-    <a onclick="api('open_url', 'https://oncord.dev')">oncord.dev</a><span class="sep">|</span><a onclick="api('open_url', 'https://oncord.dev/discord')">Support &amp; Discord</a><span class="sep">|</span><a onclick="api('open_url', 'https://github.com/orqz/oncord')">GitHub</a>
+    <div>Only oncord.dev and github.com/orqz/oncord are official.<br>Client mods break Discord's terms, so use it at your own risk.</div>
+    <nav>
+      <button onclick="api('open_url', 'https://oncord.dev')">Website</button>
+      <button onclick="api('open_url', 'https://oncord.dev/discord')">Get help</button>
+      <button onclick="api('open_url', 'https://github.com/orqz/oncord')">GitHub</button>
+    </nav>
   </footer>
-
-  <div class="shade" id="shade">
-    <div class="modal">
-      <h3 id="m-title"></h3>
-      <div id="m-body"></div>
-      <div class="row" id="m-row"></div>
-    </div>
-  </div>
 
 <script>
 const $ = id => document.getElementById(id);
-const DOING = { install: "Installing oncord", repair: "Reinstalling oncord", uninstall: "Uninstalling oncord" };
-let current = null, logText = "";
+const DOING = { get: "Getting Phoenix", install: "Installing oncord", repair: "Reinstalling oncord", uninstall: "Removing oncord" };
+const FAILED = { get: "Couldn't get Phoenix", install: "Couldn't install oncord", repair: "Couldn't reinstall oncord", uninstall: "Couldn't remove oncord" };
+let current = null, busy = false, logText = "";
 
 function api(name, ...args) {
   if (window.pywebview && window.pywebview.api) return window.pywebview.api[name](...args);
   return Promise.resolve(null);
 }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-function sep() { return el("span", "sep", "|"); }
 
-function modal(title, cls, body, buttons) {
-  $("m-title").textContent = title;
-  $("m-title").className = cls || "";
-  const b = $("m-body"); b.innerHTML = ""; body.forEach(x => b.appendChild(x));
-  const r = $("m-row"); r.innerHTML = "";
-  buttons.forEach(([label, kind, fn]) => { const x = el("button", kind, label); x.onclick = fn; r.appendChild(x); });
-  $("shade").classList.add("show");
+// buttons: [label, what it does]. The first is the main one, the others are links beside it.
+function screen(title, body, buttons) {
+  const s = $("screen"); s.innerHTML = "";
+  s.appendChild(el("h1", null, title));
+  body.forEach(x => s.appendChild(typeof x === "string" ? el("p", null, x) : x));
+  if (!buttons.length) return;
+  const row = el("div", "actions");
+  buttons.forEach(([label, fn], i) => { const b = el("button", i ? "link" : "main", label); b.onclick = fn; row.appendChild(b); });
+  s.appendChild(row);
 }
-function closeModal() { $("shade").classList.remove("show"); }
+
+function newer(a, b) {
+  const x = a.split(/[.-]/).map(Number), y = b.split(/[.-]/).map(Number);
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return false;
+}
+function home() { busy = false; api("refresh"); }
+function openDiscord() { api("open_discord").then(() => api("close")); }
+
+function start(s) {
+  const here = s.installs[0];
+  const where = here ? [el("p", "where", `Discord Phoenix ${here.version}`)] : [];
+  if (here) where[0].title = here.path;
+  const remove = s.installed || s.injected ? [["Uninstall", askUninstall]] : [];
+  if (!here && s.why_not)
+    return screen("Phoenix isn't here yet", [s.why_not],
+      [["Get Discord", () => api("open_url", "https://discord.com/download")], ["Refresh", home], ...remove]);
+  if (!here) return screen("Get Phoenix first", [s.offer, "oncord is installed right after."], [["Get Phoenix", () => getPhoenix("")], ...remove]);
+  if (!(s.installed && s.injected))
+    return screen("Install oncord", ["Adds plugins and themes to Discord Phoenix. Discord closes while it installs.", ...where],
+      [["Install oncord", () => go("install")], ...remove]);
+  const known = s.latest && s.latest !== "checking";
+  if (known && !s.source && newer(s.latest, s.version))
+    return screen("Update oncord", [`You have v${s.version}, and v${s.latest} is out. Discord closes while it updates.`, ...where],
+      [["Update oncord", () => go("install")], ...remove]);
+  screen("oncord is installed", ["Turn plugins on in Discord, under Settings → oncord.", ...where],
+    [["Open Discord", openDiscord], ["Reinstall", () => go("repair")], ...remove]);
+}
+
+function versions(s) {
+  const v = $("versions"); v.innerHTML = "";
+  if (s.latest === "checking") v.append("Checking for the newest version…");
+  else if (s.latest) v.append(`Newest version: v${s.latest}`);
+  else {
+    v.append(`Couldn't check the newest version: ${s.offline}  `);
+    const again = el("button", "link", "Refresh"); again.onclick = () => api("refresh"); v.appendChild(again);
+  }
+  v.title = `Installer v${s.installer_version || "?"}`;
+}
 
 // called from Python
 window.oncord = {
   state(s) {
-    if (s.logo) $("logo").src = s.logo;
-    // header line: installer version | latest oncord | installed
-    const m = $("meta"); m.innerHTML = "";
-    m.append("Installer v" + (s.installer_version || "?"));
-    m.appendChild(sep());
-    if (s.latest === "checking") m.append("Checking latest oncord…");
-    else if (!s.latest) m.appendChild(el("span", "bad", "Offline: couldn't reach GitHub"));
-    else {
-      m.append("Latest oncord: v" + s.latest);
-      if (s.installed && s.version === s.latest) { m.append(" "); m.appendChild(el("span", "ok", "(newest version)")); }
-      else if (s.installed) { m.appendChild(sep()); m.append("Installed: v" + s.version); }
-    }
-    // the Discord installs
-    const list = $("installs"); list.innerHTML = "";
-    if (!s.installs.length) {
-      const e = el("div", "empty");
-      e.append("No Discord Phoenix found. Install Discord, switch to Phoenix in Discord's Settings, then press Refresh.");
-      e.appendChild(el("br"));
-      const a = el("a", null, "Get Discord →"); a.onclick = () => api("open_url", "https://discord.com/download"); e.appendChild(a);
-      list.appendChild(e);
-    }
-    s.installs.forEach((ins, i) => {
-      const row = el("div", "install" + (i === 0 ? " sel" : ""));
-      row.appendChild(el("span", "radio"));
-      row.appendChild(el("span", "name", "Discord Phoenix " + ins.version));
-      if (i === 0 && s.installed && s.injected) row.appendChild(el("span", "tag", "[oncord Installed]"));
-      row.appendChild(el("span", "path", ins.path));
-      list.appendChild(row);
-    });
-    const any = s.installs.length > 0;
-    $("b-install").disabled = !any || s.latest === null;
-    $("b-repair").disabled = !(s.installed || s.injected) || s.latest === null;
-    $("b-uninstall").disabled = !(s.installed || s.injected);
+    if (s.logo && !$("logo").src) $("logo").src = s.logo;
+    versions(s);
+    if (!busy) start(s);
   },
   log(line) { logText += line + "\n"; },
   step(text, pct) {
-    const st = document.querySelector(".modal .step"), bar = document.querySelector(".modal .bar");
+    const st = $("step"), bar = document.querySelector(".bar");
     if (!st) return;
     st.textContent = text;
-    if (pct == null) bar.classList.add("busy");
-    else { bar.classList.remove("busy"); bar.firstChild.style.width = pct + "%"; }
+    bar.classList.toggle("busy", pct == null);
+    bar.firstChild.style.width = pct == null ? "" : pct + "%";
   },
+  // Get Phoenix: Discord is open (stuck: it was asked to close and didn't)
+  discord_open(stuck) {
+    busy = true;
+    if (stuck)
+      screen("Discord didn't close", ["Quit it from its tray icon and try again, or force it to close."],
+        [["Try again", () => getPhoenix("close")], ["Force close", () => getPhoenix("force")], ["Cancel", home]]);
+    else
+      screen("Close Discord?", ["It can't download Phoenix while it's open. Leave any call first."],
+        [["Close Discord", () => getPhoenix("close")], ["Cancel", home]]);
+  },
+  getting() { working("get", [["Cancel", () => api("cancel")]]); },
+  downloaded() { working("get", []); },
+  cancelled() { home(); },
   done(ok, message) {
-    const removing = current === "uninstall";
-    if (ok) {
-      modal(removing ? "Uninstalled" : "Installed!", removing ? "" : "ok", [el("p", null, message)],
-        removing ? [["Ok", "primary", () => { closeModal(); api("refresh"); }]]
-                 : [["Open Discord", "primary", () => api("open_discord").then(() => api("close"))],
-                    ["Close", "secondary", () => { closeModal(); api("refresh"); }]]);
-    } else {
-      const info = el("pre", null, (message + "\n\n" + logText).trim());
-      const help = el("p"); help.append("If this keeps happening, ask for help in ");
-      const a = el("a", null, "our Discord"); a.onclick = () => api("open_url", "https://oncord.dev/discord");
-      help.appendChild(a); help.append(".");
-      modal("Failed to " + current + " oncord", "bad", [help, info], [["Ok", "primary", () => { closeModal(); api("refresh"); }]]);
-    }
+    if (ok && current === "uninstall") return screen("oncord is removed", [message], [["Done", home]]);
+    if (ok) return screen("You're all set", [message], [["Open Discord", openDiscord], ["Done", home]]);
+    const again = current === "get" ? () => getPhoenix("") : () => go(current);
+    screen(FAILED[current], [el("p", "bad", message), el("pre", null, logText.trim())],
+      [["Try again", again], ["Get help", () => api("open_url", "https://oncord.dev/discord")], ["Back", home]]);
   },
 };
 
-function go(action) {
-  current = action; logText = "";
-  const bar = el("div", "bar busy"); bar.appendChild(el("i"));
-  modal(DOING[action] + "…", "", [el("div", "step", "Starting"), bar], []);
-  api("run", action);
+function working(action, buttons) {
+  current = action; busy = true; logText = "";
+  const step = el("p", null, "Starting"), bar = el("div", "bar busy");
+  step.id = "step"; bar.appendChild(el("i"));
+  screen(DOING[action], [step, bar], buttons);
+}
+function go(action) { working(action, []); api("run", action); }
+function getPhoenix(answer) { api("get_phoenix", answer); }
+function askUninstall() {
+  busy = true;
+  screen("Remove oncord?", ["Discord closes, and opens normally again after that."], [["Uninstall", () => go("uninstall")], ["Cancel", home]]);
 }
 
 // pywebview may be ready before or after this script runs: ask either way
 if (window.pywebview && window.pywebview.api) api("refresh");
-window.addEventListener("pywebview-ready", () => api("refresh"));
+window.addEventListener("pywebviewready", () => api("refresh"));
 </script>
 </body>
 </html>
