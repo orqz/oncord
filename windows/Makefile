@@ -14,6 +14,10 @@ else
 $(error ARCH must be x86_64 or aarch64)
 endif
 DLL = oncord$(SUFFIX).dll
+ifdef TEST_HOOKS
+DLL = oncord-test$(SUFFIX).dll
+TEST_DEF = -DONCORD_TEST_HOOKS
+endif
 INJECT = oncord-inject$(SUFFIX).exe
 
 ifeq ($(findstring mingw,$(CC)),mingw)
@@ -46,8 +50,8 @@ all: $(DLL) $(INJECT)
 
 NATIVE = ../preload/oncord_native.c native_libc.c
 # ../plugins/*/native.*: native plugins, built into oncord_native.c (docs/native-plugins.md)
-$(DLL): oncord_win.c $(NATIVE) native_libc.h native_builds.h native_win.h $(wildcard ../preload/core/* ../preload/ui/* ../preload/native/* ../plugins/*/native.*) $(IMPLIBS)
-	$(CC) $(CFLAGS) $(DLLFLAGS) -o $@ oncord_win.c $(NATIVE) $(LIBS_DLL)
+$(DLL): oncord_win.c $(if $(TEST_HOOKS),test_hooks.h) $(NATIVE) native_libc.h native_builds.h native_win.h $(wildcard ../preload/core/* ../preload/ui/* ../preload/native/* ../plugins/*/native.*) $(IMPLIBS)
+	$(CC) $(CFLAGS) $(TEST_DEF) $(DLLFLAGS) -o $@ oncord_win.c $(NATIVE) $(LIBS_DLL)
 
 $(INJECT): inject.c $(IMPLIBS)
 	$(CC) $(CFLAGS) $(EXEFLAGS) -o $@ $< $(LIBS_EXE)
@@ -58,4 +62,4 @@ lib-arm64/lib%.a: $(WINE_LIB)/lib%.a
 	llvm-dlltool -m arm64 -d lib-arm64/$*.def -l $@
 
 clean:
-	rm -rf oncord.dll oncord-inject.exe oncord-arm64.dll oncord-inject-arm64.exe lib-arm64 *.lib *.a
+	rm -rf oncord.dll oncord-test.dll oncord-test-arm64.dll oncord-inject.exe oncord-arm64.dll oncord-inject-arm64.exe lib-arm64 *.lib *.a

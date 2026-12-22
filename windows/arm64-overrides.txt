@@ -1,1 +1,5 @@
+# Windows on ARM64 only (tools/ci/lock.sh, for windows/arm64-deps.ps1).
+# mitmproxy 12.3.2 pins cryptography <= 50.0.2, and no cryptography up to
+# 50.0.2 has a Windows ARM64 wheel that its aioquic (>= 48) accepts: 51.0.1
+# has one. Everywhere else requirements.txt is used as it is.
 cryptography==51.0.1

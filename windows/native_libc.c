@@ -12,6 +12,10 @@ typedef unsigned short WCHAR;
 IMPORT HANDLE WINAPI GetProcessHeap(void);
 IMPORT unsigned long long WINAPI GetTickCount64(void);
 IMPORT void *WINAPI HeapAlloc(HANDLE, DWORD, size_t);
+IMPORT DWORD WINAPI FlsAlloc(void(WINAPI *)(void *));
+IMPORT BOOL WINAPI FlsFree(DWORD);
+IMPORT void *WINAPI FlsGetValue(DWORD);
+IMPORT BOOL WINAPI FlsSetValue(DWORD, void *);
 IMPORT void *WINAPI HeapReAlloc(HANDLE, DWORD, void *, size_t);
 IMPORT BOOL WINAPI HeapFree(HANDLE, DWORD, void *);
 IMPORT DWORD WINAPI GetEnvironmentVariableW(const WCHAR *, WCHAR *, DWORD);
@@ -23,6 +27,9 @@ IMPORT BOOL WINAPI WriteFile(HANDLE, const void *, DWORD, DWORD *, void *);
 IMPORT BOOL WINAPI CloseHandle(HANDLE);
 IMPORT BOOL WINAPI GetFileSizeEx(HANDLE, long long *);
 IMPORT BOOL WINAPI GetFileAttributesExW(const WCHAR *, int, void *);
+IMPORT BOOL WINAPI MoveFileExW(const WCHAR *, const WCHAR *, DWORD);
+IMPORT BOOL WINAPI DeleteFileW(const WCHAR *);
+IMPORT void WINAPI Sleep(DWORD);
 IMPORT void WINAPI OutputDebugStringA(const char *);
 IMPORT DWORD WINAPI GetCurrentProcessId(void);
 IMPORT void *WINAPI VirtualAlloc(void *, size_t, DWORD, DWORD);
@@ -36,6 +43,7 @@ IMPORT BOOL WINAPI VirtualProtect(void *, size_t, DWORD, DWORD *);
 #define CREATE_ALWAYS 2
 #define OPEN_EXISTING 3
 #define OPEN_ALWAYS 4
+#define MOVEFILE_REPLACE_EXISTING 1
 
 // Memory and strings
 
@@ -170,6 +178,24 @@ void free(void *p) {
 void *realloc(void *p, size_t n) {
     if (!p) return malloc(n);
     return HeapReAlloc(GetProcessHeap(), 0, p, n ? n : 1);
+}
+
+static void WINAPI thread_var_free(void *p) { free(p); }
+
+void *oncord_thread_var(unsigned long *slot, size_t n, void *shared) {
+    DWORD have = __atomic_load_n(slot, __ATOMIC_ACQUIRE);   // the slot + 1
+    if (!have) {
+        DWORD got = FlsAlloc(thread_var_free) + 1;          // none left is -1, so 0 here
+        if (!got) return shared;
+        if (__atomic_compare_exchange_n(slot, &have, got, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) have = got;
+        else FlsFree(got - 1);                              // another thread was first
+    }
+    void *p = FlsGetValue(have - 1);
+    if (!p && (p = calloc(1, n)) && !FlsSetValue(have - 1, p)) {
+        free(p);
+        p = NULL;
+    }
+    return p ? p : shared;
 }
 
 static WCHAR *wide(const char *s) {   // UTF-8 -> UTF-16, malloc'd
@@ -326,8 +352,9 @@ struct oncord_file {
     char *data;
     size_t len, pos;
     int log;
+    int bad;   // a write failed
 };
-static struct oncord_file log_file = {0, NULL, 0, 0, 1};
+static struct oncord_file log_file = {.log = 1};
 FILE *stderr = &log_file;
 
 static HANDLE open_w(const char *path, DWORD access, DWORD how) {
@@ -402,9 +429,38 @@ ssize_t getline(char **line, size_t *cap, FILE *f) {
     return (ssize_t)n;
 }
 
-static void write_all(HANDLE h, const char *s, size_t n) {
+// 0 if not all of it could be written.
+static int write_all(HANDLE h, const char *s, size_t n) {
     DWORD w;
     while (n && WriteFile(h, s, (DWORD)n, &w, NULL) && w) s += w, n -= w;
+    return !n;
+}
+
+// To a file, not to stderr.
+int fputs(const char *s, FILE *f) {
+    if (!write_all(f->h, s, strlen(s))) f->bad = 1;
+    return f->bad ? EOF : 0;
+}
+
+int ferror(FILE *f) { return f->bad; }
+
+int rename(const char *from, const char *to) {
+    WCHAR *a = wide(from), *b = wide(to);
+    BOOL ok = 0;
+    for (int i = 0; a && b && !ok && i < 20; i++) {
+        if (i) Sleep(1);
+        ok = MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING);
+    }
+    free(a);
+    free(b);
+    return ok ? 0 : -1;
+}
+
+int remove(const char *path) {
+    WCHAR *w = wide(path);
+    BOOL ok = w && DeleteFileW(w);
+    free(w);
+    return ok ? 0 : -1;
 }
 
 int fprintf(FILE *f, const char *fmt, ...) {
@@ -416,7 +472,7 @@ int fprintf(FILE *f, const char *fmt, ...) {
     size_t len = n < 0 ? 0 : (size_t)n < sizeof buf ? (size_t)n
                                                     : sizeof buf - 1;
     if (!f->log) {
-        write_all(f->h, buf, len);
+        if (!write_all(f->h, buf, len)) f->bad = 1;
         return n;
     }
     OutputDebugStringA(buf);

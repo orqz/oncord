@@ -3,28 +3,31 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
+. launchers/environment.sh
+install_options "$@"
 
 xattr -dr com.apple.quarantine "$ROOT" 2>/dev/null || true
 
-PY=""
-for p in python3.14 python3.13 python3.12 python3; do
-    if command -v "$p" >/dev/null && "$p" -c 'import sys; sys.exit(sys.version_info < (3, 12))' 2>/dev/null; then
-        PY=$p; break
+if [ "$PREPARED" = 0 ]; then
+    PY=""
+    for p in python3.14 python3.13 python3.12 python3; do
+        if command -v "$p" >/dev/null && "$p" -c 'import sys; sys.exit(sys.version_info < (3, 12))' 2>/dev/null; then
+            PY=$p; break
+        fi
+    done
+    [ -n "$PY" ] || { echo "oncord: install Python 3.12 or newer first (python.org or 'brew install python')" >&2; exit 1; }
+
+    echo "oncord: setting up the Python environment"
+    setup_environment "$PY" "$PREPARE"
+
+    if [ ! -f macos/oncord_mac.dylib ]; then
+        echo "oncord: building the hook library"
+        command -v cc >/dev/null || { echo "oncord: install Xcode's command line tools first: xcode-select --install" >&2; exit 1; }
+        make -s -C macos
     fi
-done
-[ -n "$PY" ] || { echo "oncord: install Python 3.12 or newer first (python.org or 'brew install python')" >&2; exit 1; }
-
-echo "oncord: setting up the Python environment"
-"$PY" -m venv .venv
-./.venv/bin/pip install -q --upgrade pip
-./.venv/bin/pip install -q -r requirements.txt
-
-if [ ! -f macos/oncord_mac.dylib ]; then
-    echo "oncord: building the hook library"
-    command -v cc >/dev/null || { echo "oncord: install Xcode's command line tools first: xcode-select --install" >&2; exit 1; }
-    make -s -C macos
+    chmod +x macos/oncord
 fi
-chmod +x macos/oncord
+if [ -n "$PREPARE" ]; then exit 0; fi
 
 BIN=$HOME/.local/bin
 mkdir -p "$BIN"
@@ -55,10 +58,11 @@ cat > "$APP/Contents/Info.plist" <<EOF
 </dict>
 </plist>
 EOF
+# icon: the logo, as an .icns
 ICONSET=$(mktemp -d)/oncord.iconset
 mkdir -p "$ICONSET"
 for s in 16 32 128 256; do
-    sips -z $s $s assets/plug-256.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null 2>&1 || true
+    sips -z $s $s assets/icon-256.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null 2>&1 || true
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/oncord.icns" 2>/dev/null || true
 rm -rf "$(dirname "$ICONSET")"

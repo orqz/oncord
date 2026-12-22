@@ -16,30 +16,21 @@ $machine = (& python -c "import platform; print(platform.machine())").Trim()
 Write-Host "Python on $machine"
 if ($machine -ne "ARM64") { throw "this needs an ARM64 Python (got $machine)" }
 
+$rust = "1.100.1"
 $cargoBin = "$env:USERPROFILE\.cargo\bin"
-if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
-    Write-Host "installing Rust"
-    Invoke-WebRequest https://static.rust-lang.org/rustup/dist/aarch64-pc-windows-msvc/rustup-init.exe -OutFile "$env:RUNNER_TEMP\rustup-init.exe"
-    Run "$env:RUNNER_TEMP\rustup-init.exe" -y --profile minimal --default-toolchain stable
-    $env:PATH = "$cargoBin;$env:PATH"
-} else {
-    Run rustup update stable --no-self-update   # mitmproxy_rs needs a recent Rust
-}
+if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) { throw "install Rust (rustup) first" }
+Run rustup toolchain install $rust --profile minimal --no-self-update
+Run rustup default $rust
 Run cargo --version
 $llvmBin = "C:\Program Files\LLVM\bin"
 if (-not (Get-Command clang -ErrorAction SilentlyContinue)) {
-    if (-not (Test-Path "$llvmBin\clang.exe")) {
-        Write-Host "installing LLVM (clang)"
-        Run choco install llvm -y --no-progress
-    }
+    if (-not (Test-Path "$llvmBin\clang.exe")) { throw "install LLVM (clang) first" }
     $env:PATH = "$llvmBin;$env:PATH"
 }
 Run clang --version
 # for later steps of the same job (ASCII: a UTF-8 BOM would spoil the first line)
 if ($env:GITHUB_PATH) { Add-Content -Encoding ascii -Path $env:GITHUB_PATH -Value $cargoBin, $llvmBin }
 
-Run python -m pip install --upgrade pip uv
-$extra = @()
-foreach ($a in $args) { if (Test-Path $a) { $extra += "-r"; $extra += $a } else { $extra += $a } }
-Run python -m uv pip install --system -r requirements.txt --override windows\arm64-overrides.txt @extra
+# --no-deps: the list is complete, and pip would refuse this cryptography for mitmproxy
+Run python -m pip install --require-hashes --no-deps -r tools\ci\windows-arm64.txt --build-constraint tools\ci\build-tools.txt
 Run python -c "import mitmproxy_rs, cryptography; from mitmproxy import version; print('mitmproxy', version.VERSION, 'cryptography', cryptography.__version__)"

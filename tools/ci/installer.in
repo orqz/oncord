@@ -1,0 +1,5 @@
+# What the installer app is built with (release.yml, installer-check.yml); lock.sh
+# makes installer.txt from it. The window is WebView2 on Windows, WebKit on macOS.
+pyinstaller==6.22.3
+pywebview==6.2.1; sys_platform == "win32" or sys_platform == "darwin"
+truststore==0.10.5; sys_platform == "win32" or sys_platform == "darwin"

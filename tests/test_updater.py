@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The updater, against a fake GitHub. No network."""
 
+import hashlib
 import io
 import json
 import os
@@ -8,6 +9,7 @@ import sys
 import tarfile
 import tempfile
 from pathlib import Path
+from urllib.request import url2pathname
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "core"))
 import updater
@@ -59,10 +61,49 @@ def test_updater():
     updater.hooks["test_versions"] = lambda: False
     updater._get = real_get
 
+    # too many questions from this address: the release page tells the version
+    page_url = f"https://github.com/{updater.REPO}/releases/latest"
+    real_urlopen, real_kind = updater.urllib.request.urlopen, updater.install_kind
+
+    class Page(io.BytesIO):
+        def geturl(self):
+            return f"https://github.com/{updater.REPO}/releases/tag/v0.3.1"
+
+    code = 403
+
+    def limited(req, timeout=15):
+        if req.full_url == page_url:
+            return Page()
+        raise updater.urllib.error.HTTPError(req.full_url, code, "no", {}, None)
+
+    updater.urllib.request.urlopen = limited
+    updater.install_kind = lambda: "linux"
+    version, assets = updater.latest_release()
+    assert version == "0.3.1" and assets["oncord-update-linux.tar.gz"].endswith(
+        "/releases/download/v0.3.1/oncord-update-linux.tar.gz"
+    )
+    assert assets["SHA256SUMS"].endswith("/v0.3.1/SHA256SUMS")
+    updater.install_kind = lambda: "git"
+    assert updater.latest_release() == ("0.3.1", {})
+    code = 500
+    try:
+        updater.latest_release()
+        raise SystemExit("a broken GitHub isn't a limit")
+    except updater.urllib.error.HTTPError:
+        pass
+    updater.urllib.request.urlopen, updater.install_kind = real_urlopen, real_kind
+
     # a fake GitHub
     tmp = Path(tempfile.mkdtemp(prefix="oncord-updater-test-"))
 
-    def fake_release(version, assets):
+    def fake_release(version, assets, digest=None):
+        """The files, and a SHA256SUMS that is right (or says `digest`) for each."""
+        lines = []
+        for name, url in assets.items():
+            real = hashlib.sha256(Path(url2pathname(url[7:])).read_bytes()) if url.startswith("file:") else None
+            lines.append(f"{digest or (real.hexdigest() if real else '0' * 64)}  {name}\n")
+        (tmp / "SHA256SUMS").write_text("".join(lines))
+        assets = {**assets, "SHA256SUMS": (tmp / "SHA256SUMS").as_uri()}
         updater.latest_release = lambda: (version, assets)
 
     notes = []
@@ -99,14 +140,14 @@ def test_updater():
         held = open(lib)  # stands in for Phoenix having it mapped
     else:
         real_apply_linux = updater.apply_linux
-        updater.apply_linux = lambda url, version: (root / "VERSION").write_text(version)
+        updater.apply_linux = lambda url, version, sha256=None: (root / "VERSION").write_text(version)
 
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as t:
         for name, text in {
             "oncord/VERSION": "0.2.0",
             "oncord/oncord": "#!/bin/sh\n",
-            "oncord/install.sh": "echo installed > installed.txt\n",
+            "oncord/install.sh": 'echo installed > installed.txt\n[ "$1" != --prepare ] || cp -a "$2/.venv" .venv\n',
             "oncord/preload/oncord_preload.so": "new library",
         }.items():
             data = text.encode()
@@ -162,6 +203,53 @@ def test_updater():
     exe = updater.pending_windows_update()
     assert exe and exe.name == "oncord-setup-0.4.0.exe" and exe.read_bytes() == b"MZ"
     assert json.loads(updater.PENDING.read_text(encoding="utf-8"))["version"] == "0.4.0"
+
+    # a setup that isn't the one the release was published with
+    for digest, state in (("0" * 64, "error"), (None, "ready")):
+        updater.PENDING.unlink(missing_ok=True)
+        updater.status["state"] = "idle"
+        exe.write_bytes(b"left over")
+        fake_release("0.4.0", {"oncord-update-windows.exe": (tmp / "setup.exe").as_uri()}, digest)
+        updater.check_once()
+        assert updater.status["state"] == state and updater.PENDING.exists() == (state == "ready"), updater.status
+        assert ("isn't the file" in updater.about_lines()[1]) == (state == "error")
+    assert exe.read_bytes() == b"MZ"
+    # GitHub's page can't say whether there is a list. None is fine up to v0.2.1, any other error isn't
+    for code, version, expected in ((404, "0.2.1", None), (404, "0.2.2", "BadDownload"), (500, "0.2.1", "HTTPError")):
+
+        def no_list(url, timeout=15):
+            raise updater.urllib.error.HTTPError(url, code, "no", {}, None)
+
+        real_get, updater._get = updater._get, no_list
+        try:
+            got = updater.published_sha256({"SHA256SUMS": "x"}, "a", version)
+        except (updater.BadDownload, updater.urllib.error.HTTPError) as e:
+            got = type(e).__name__
+        assert got == expected, (code, version, got)
+        updater._get = real_get
+
+    # Smart App Control refuses the setup: oncord starts anyway, says so, and doesn't try all day
+    def refused(*_a, **_kw):
+        e = OSError("blocked")
+        e.winerror = 4551
+        raise e
+
+    updater.BLOCKED = updater.UPDATE_DIR / "blocked.txt"
+    popen, updater.subprocess.Popen = updater.subprocess.Popen, refused
+    assert updater.start_pending(["/S"]) is False and not updater.PENDING.exists()
+    updater.status["state"] = "idle"
+    updater.check_once()
+    assert updater.status["state"] == "error" and "Smart App Control" in updater.about_lines()[1]
+    assert not updater.PENDING.exists() and updater.start_pending(["/S"]) is False
+    os.utime(updater.BLOCKED, (1, 1))
+    updater.check_once()
+    assert updater.PENDING.exists() and updater.status["state"] == "ready"
+    ran = []
+    updater.subprocess.Popen = lambda cmd, **_kw: ran.append(cmd)
+    assert updater.start_pending(["/S"]) is True and ran == [[str(exe), "/S"]] and not updater.PENDING.exists()
+    updater.subprocess.Popen = popen
+    updater.PENDING.write_text(json.dumps({"version": "0.4.0", "installer": str(exe)}))
+
     (root / "VERSION").write_text("0.4.0")  # after it installed
     assert updater.pending_windows_update() is None and not updater.PENDING.exists()
 
@@ -177,7 +265,7 @@ def test_updater():
     # macOS: the zip, through the same in-place update as Linux
     got = []
     real_apply = updater.apply_linux
-    updater.apply_linux = lambda url, version: got.append((url, version))
+    updater.apply_linux = lambda url, version, sha256=None: got.append((url, version))
     updater.install_kind = lambda: "macos"
     fake_release("0.5.0", {"oncord-linux.tar.gz": "linux-url", "oncord-macos.zip": "mac-url"})
     updater.check_once()

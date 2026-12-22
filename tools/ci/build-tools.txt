@@ -1,0 +1,4 @@
+# For packages that come as source only: proxy-tools (setuptools), mitmproxy-rs on
+# Windows on ARM (maturin). Passed as pip's --build-constraint.
+maturin==1.17.0
+setuptools==84.2.1

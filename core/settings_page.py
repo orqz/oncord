@@ -14,7 +14,7 @@ import settings_store
 import themes
 import updater
 from desktop import edit_text, open_path
-from logs import LOG_FILE, log
+from logs import LOG_FILE, log, what
 
 
 def options():
@@ -173,7 +173,7 @@ def page_action(name):
         run()
         log.info("page: %s", name)
     except Exception as e:
-        log.warning("page: couldn't %s: %s", name, e)
+        log.warning("page: couldn't %s: %s", name, what(e))
 
 
 def open_link(url):
@@ -181,5 +181,5 @@ def open_link(url):
         open_path(url)
         return True
     except Exception as e:
-        log.warning("couldn't open a link: %s", e)
+        log.warning("couldn't open a link: %s", what(e))
         return False

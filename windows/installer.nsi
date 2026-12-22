@@ -92,6 +92,15 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SecLauncher} "Discord's own shortcuts and $\"Open Discord on startup$\" open Discord with oncord. Undo any time in oncord's settings, with 'oncord.exe uninject', or by uninstalling."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
+; one of core/paths.py's folders: under %VARIABLE% if that is set, else in the user's folder
+!macro UserFolder OUT VARIABLE DEFAULT
+  ReadEnvStr ${OUT} ${VARIABLE}
+  ${If} ${OUT} == ""
+    StrCpy ${OUT} "$PROFILE\${DEFAULT}"
+  ${EndIf}
+  StrCpy ${OUT} "${OUT}\oncord"
+!macroend
+
 Section "Uninstall"
   ; put Discord's own shortcuts back first, while oncord.exe is still here
   nsExec::ExecToLog '"$INSTDIR\oncord.exe" uninject'
@@ -107,6 +116,36 @@ Section "Uninstall"
   Delete "$INSTDIR\app.ico"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
+
+  !insertmacro UserFolder $R1 XDG_CONFIG_HOME ".config"
+  !insertmacro UserFolder $R2 XDG_DATA_HOME ".local\share"
+  !insertmacro UserFolder $R3 XDG_CACHE_HOME ".cache"
+  StrCpy $R9 0
+  data_clear:
+    RMDir /r "$LOCALAPPDATA\oncord\mitmproxy"
+    Delete "$LOCALAPPDATA\oncord\*.log"
+    Delete "$LOCALAPPDATA\oncord\*.log.1"
+    Delete "$PROFILE\.local\share\oncord\*.log"   ; oncord.log, wherever XDG_DATA_HOME is
+    Delete "$PROFILE\.local\share\oncord\*.log.1"
+    IfFileExists "$LOCALAPPDATA\oncord\mitmproxy\*.*" data_wait
+    IfFileExists "$LOCALAPPDATA\oncord\*.log" data_wait
+    IfFileExists "$PROFILE\.local\share\oncord\*.log" data_wait data_done
+  data_wait:
+    IntOp $R9 $R9 + 1
+    IntCmp $R9 50 data_done
+    Sleep 100
+    Goto data_clear
+  data_done:
+  RMDir /r "$LOCALAPPDATA\oncord\update"
+  Delete "$LOCALAPPDATA\oncord\launcher-chosen"
+  RMDir /r "$R3"
+  MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your oncord settings, themes and Quick CSS?$\r$\n$\r$\nChoose No if you may install oncord again." /SD IDNO IDNO settings_kept
+    RMDir /r "$R1"
+    RMDir /r "$R2\badges"
+    Delete "$R2\*.json"
+  settings_kept:
+  RMDir "$LOCALAPPDATA\oncord"   ; these only go when empty
+  RMDir "$R2"
   Delete "$SMPROGRAMS\oncord.lnk"
   Delete "$DESKTOP\oncord.lnk"
   DeleteRegKey HKCU "Software\oncord"

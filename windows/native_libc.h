@@ -48,13 +48,19 @@ int snprintf(char *out, size_t n, const char *fmt, ...);
 int asprintf(char **out, const char *fmt, ...);
 int fprintf(FILE *f, const char *fmt, ...);
 FILE *fopen(const char *path, const char *mode);   // "r", "w" or "a"
+int fputs(const char *s, FILE *f);
+int ferror(FILE *f);
 int fclose(FILE *f);
 int fgetc(FILE *f);
 char *fgets(char *s, int n, FILE *f);
 ssize_t getline(char **line, size_t *cap, FILE *f);
 void rewind(FILE *f);
+int rename(const char *from, const char *to);      // replaces `to`, as on Linux
+int remove(const char *path);
 
 int getpid(void);
+
+void *oncord_thread_var(unsigned long *slot, size_t n, void *shared);
 
 // what oncord_native.c's inline hooks use
 #define PROT_READ 1

@@ -5,7 +5,6 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <wincrypt.h>
-#include <wincred.h>
 
 #define FAKE_IP 0x01004d7fu   // 127.77.0.1, network byte order
 
@@ -129,9 +128,14 @@ static BOOL WINAPI my_policy(LPCSTR oid, PCCERT_CHAIN_CONTEXT chain, PCERT_CHAIN
     return ok;
 }
 
+static int env(const char *name, char *out, DWORD n) {
+    DWORD got = GetEnvironmentVariableA(name, out, n);
+    return got && got < n;
+}
+
 static void load_ca(void) {
     char path[MAX_PATH];
-    if (!GetEnvironmentVariableA("ONCORD_CA", path, sizeof path)) return;
+    if (!env("ONCORD_CA", path, sizeof path)) return;
     HANDLE f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     if (f == INVALID_HANDLE_VALUE) {
         say("[oncord] can't open CA %s\n", path, 0);
@@ -233,199 +237,15 @@ static BOOL WINAPI my_create(LPCWSTR app, LPWSTR cmd, LPSECURITY_ATTRIBUTES pa, 
 
 void oncord_native_init(void);
 
-typedef HANDLE(WINAPI *createfile_fn)(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE);
-static createfile_fn real_createfile;
-static wchar_t test_lockfile[MAX_PATH];
-static wchar_t test_profile[32];
-
-static int has_words(LPCWSTR s, LPCWSTR part) {
-    int n = lstrlenW(s), m = lstrlenW(part);
-    for (int i = 0; i + m <= n; i++)
-        if (CompareStringOrdinal(s + i, m, part, m, TRUE) == CSTR_EQUAL) return 1;
-    return 0;
-}
-
-static HANDLE WINAPI my_createfile(LPCWSTR name, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa,
-    DWORD disp, DWORD flags, HANDLE tmpl) {
-    int n = name ? lstrlenW(name) : 0;
-    if (n >= 17 && lstrcmpiW(name + n - 17, L"\\discord\\lockfile") == 0) name = test_lockfile;
-    else if (n && test_profile[0] && has_words(name, L"\\AppData\\Roaming\\discord\\")) {
-        SetLastError(ERROR_PATH_NOT_FOUND);
-        return INVALID_HANDLE_VALUE;
-    }
-    return real_createfile(name, access, share, sa, disp, flags, tmpl);
-}
-
-typedef BOOL(WINAPI *credread_fn)(LPCWSTR, DWORD, DWORD, PCREDENTIALW *);
-typedef BOOL(WINAPI *credwrite_fn)(PCREDENTIALW, DWORD);
-typedef BOOL(WINAPI *creddelete_fn)(LPCWSTR, DWORD, DWORD);
-static credread_fn real_credread;
-static credwrite_fn real_credwrite;
-static creddelete_fn real_creddelete;
-
-static int test_target(wchar_t out[512], LPCWSTR target) {
-    if (!target || lstrlenW(target) + lstrlenW(test_profile) + 14 > 512) {
-        SetLastError(ERROR_INVALID_PARAMETER);
-        return 0;
-    }
-    lstrcpyW(out, L"oncord-test:");
-    lstrcatW(out, test_profile);
-    lstrcatW(out, L":");
-    lstrcatW(out, target);
-    return 1;
-}
-
-static BOOL WINAPI my_credread(LPCWSTR target, DWORD type, DWORD flags, PCREDENTIALW *out) {
-    wchar_t t[512];
-    return test_target(t, target) && real_credread(t, type, flags, out);
-}
-
-static BOOL WINAPI my_credwrite(PCREDENTIALW cred, DWORD flags) {
-    wchar_t t[512];
-    if (!cred || !test_target(t, cred->TargetName)) return FALSE;
-    CREDENTIALW c = *cred;
-    c.TargetName = t;
-    return real_credwrite(&c, flags);
-}
-
-static BOOL WINAPI my_creddelete(LPCWSTR target, DWORD type, DWORD flags) {
-    wchar_t t[512];
-    return test_target(t, target) && real_creddelete(t, type, flags);
-}
-
-typedef HRESULT(WINAPI *knownfolder_fn)(const GUID *, DWORD, HANDLE, PWSTR *);
-typedef void *(WINAPI *taskalloc_fn)(SIZE_T);
-static knownfolder_fn real_knownfolder;
-static taskalloc_fn task_alloc;
-static wchar_t test_roaming[MAX_PATH];
-
-static HRESULT WINAPI my_knownfolder(const GUID *id, DWORD flags, HANDLE token, PWSTR *out) {
-    static const GUID ROAMING = {0x3eb685db, 0x65f9, 0x4cf6, {0xa0, 0x3a, 0xe3, 0xef, 0x65, 0x72, 0x9f, 0x3d}};
-    const BYTE *a = (const BYTE *)id, *b = (const BYTE *)&ROAMING;
-    for (size_t i = 0; i < sizeof ROAMING; i++)
-        if (a[i] != b[i]) return real_knownfolder(id, flags, token, out);
-    *out = task_alloc((lstrlenW(test_roaming) + 1) * sizeof(wchar_t));
-    if (!*out) return E_OUTOFMEMORY;
-    lstrcpyW(*out, test_roaming);
-    return S_OK;
-}
-
-static void own_logins(HMODULE exe) {
-    HMODULE ole = LoadLibraryA("ole32.dll");
-    task_alloc = ole ? (taskalloc_fn)(void *)GetProcAddress(ole, "CoTaskMemAlloc") : NULL;
-    DWORD n = GetEnvironmentVariableW(L"ONCORD_TEST_ROAMING", test_roaming, MAX_PATH);
-    if (task_alloc && n && n < MAX_PATH)
-        real_knownfolder = patch(exe, "shell32.dll", "SHGetKnownFolderPath", (void *)my_knownfolder);
-    real_credread = patch(exe, "advapi32.dll", "CredReadW", (void *)my_credread);
-    real_credwrite = patch(exe, "advapi32.dll", "CredWriteW", (void *)my_credwrite);
-    real_creddelete = patch(exe, "advapi32.dll", "CredDeleteW", (void *)my_creddelete);
-    if (real_credread && real_credwrite && real_creddelete && real_createfile && real_knownfolder) {
-        say("[oncord] test: its own logins and folder\n", NULL, 0);
-        return;
-    }
-    say("[oncord] test: couldn't keep the logins apart, closing\n", NULL, 0);
-    TerminateProcess(GetCurrentProcess(), 1);   // never with someone's real login
-}
-
-#define HIDDEN_X (-4000)
-#define HIDDEN_Y 100
-typedef HWND(WINAPI *createwindow_fn)(DWORD, LPCWSTR, LPCWSTR, DWORD, int, int, int, int, HWND, HMENU, HINSTANCE, LPVOID);
-typedef BOOL(WINAPI *setwindowpos_fn)(HWND, HWND, int, int, int, int, UINT);
-typedef BOOL(WINAPI *showwindow_fn)(HWND, int);
-typedef BOOL(WINAPI *placement_fn)(HWND, const WINDOWPLACEMENT *);
-static createwindow_fn real_createwindow;
-static setwindowpos_fn real_setwindowpos;
-static showwindow_fn real_showwindow, real_showwindowasync;
-static placement_fn real_setplacement;
-
-static int top_level(HWND h) {
-    return h && !(GetWindowLongW(h, GWL_STYLE) & WS_CHILD);
-}
-
-static int quiet_show(int cmd) {
-    switch (cmd) {
-        case SW_SHOWMINIMIZED:
-        case SW_MINIMIZE:
-        case SW_SHOWMINNOACTIVE:
-        case SW_FORCEMINIMIZE: return SW_SHOWMINNOACTIVE;
-        case SW_HIDE: return SW_HIDE;
-        default: return SW_SHOWNOACTIVATE;   // never maximized: that would put it on screen
-    }
-}
-
-static HWND WINAPI my_createwindow(DWORD ex, LPCWSTR cls, LPCWSTR name, DWORD style, int x, int y, int w, int h,
-    HWND parent, HMENU menu, HINSTANCE inst, LPVOID param) {
-    if (!(style & WS_CHILD)) {
-        x = HIDDEN_X;
-        y = HIDDEN_Y;
-        style &= ~WS_MAXIMIZE;
-        ex = (ex | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) & ~WS_EX_APPWINDOW;
-    }
-    return real_createwindow(ex, cls, name, style, x, y, w, h, parent, menu, inst, param);
-}
-
-static BOOL WINAPI my_setwindowpos(HWND h, HWND after, int x, int y, int w, int ht, UINT flags) {
-    if (top_level(h)) {
-        if (!(flags & SWP_NOMOVE)) {
-            x = HIDDEN_X;
-            y = HIDDEN_Y;
-        }
-        flags |= SWP_NOACTIVATE;
-        if (!(flags & SWP_NOZORDER) && (after == HWND_TOP || after == HWND_TOPMOST)) flags |= SWP_NOZORDER;
-    }
-    return real_setwindowpos(h, after, x, y, w, ht, flags);
-}
-
-static BOOL WINAPI my_showwindow(HWND h, int cmd) {
-    return real_showwindow(h, top_level(h) ? quiet_show(cmd) : cmd);
-}
-
-static BOOL WINAPI my_showwindowasync(HWND h, int cmd) {
-    return real_showwindowasync(h, top_level(h) ? quiet_show(cmd) : cmd);
-}
-
-static BOOL WINAPI my_setplacement(HWND h, const WINDOWPLACEMENT *wp) {
-    if (!wp || !top_level(h)) return real_setplacement(h, wp);
-    WINDOWPLACEMENT p = *wp;
-    LONG w = p.rcNormalPosition.right - p.rcNormalPosition.left, ht = p.rcNormalPosition.bottom - p.rcNormalPosition.top;
-    p.rcNormalPosition.left = HIDDEN_X;
-    p.rcNormalPosition.top = HIDDEN_Y;
-    p.rcNormalPosition.right = HIDDEN_X + w;
-    p.rcNormalPosition.bottom = HIDDEN_Y + ht;
-    p.showCmd = quiet_show(p.showCmd);
-    return real_setplacement(h, &p);
-}
-
-static BOOL WINAPI my_nofront(HWND h) {
-    (void)h;
-    return TRUE;
-}
-static HWND WINAPI my_noactive(HWND h) {
-    (void)h;
-    return GetActiveWindow();
-}
-static BOOL WINAPI my_noflash(PFLASHWINFO f) {
-    (void)f;
-    return FALSE;
-}
-
-static void hide_test_windows(HMODULE exe) {
-    real_createwindow = patch(exe, "user32.dll", "CreateWindowExW", (void *)my_createwindow);
-    real_setwindowpos = patch(exe, "user32.dll", "SetWindowPos", (void *)my_setwindowpos);
-    real_showwindow = patch(exe, "user32.dll", "ShowWindow", (void *)my_showwindow);
-    real_showwindowasync = patch(exe, "user32.dll", "ShowWindowAsync", (void *)my_showwindowasync);
-    real_setplacement = patch(exe, "user32.dll", "SetWindowPlacement", (void *)my_setplacement);
-    patch(exe, "user32.dll", "SetForegroundWindow", (void *)my_nofront);
-    patch(exe, "user32.dll", "SetActiveWindow", (void *)my_noactive);
-    patch(exe, "user32.dll", "FlashWindowEx", (void *)my_noflash);
-    say("[oncord] test: windows hidden (%s%d of 3)\n", "", !!real_createwindow + !!real_setwindowpos + !!real_showwindow);
-}
+#ifdef ONCORD_TEST_HOOKS   // oncord-test.dll only, never in a release (make TEST_HOOKS=1)
+#include "test_hooks.h"
+#endif
 
 static void install(void) {
     char v[32];
     debug = GetEnvironmentVariableA("ONCORD_DEBUG", v, sizeof v) > 0;
-    if (!GetEnvironmentVariableA("ONCORD_LOG", log_path, sizeof log_path)) log_path[0] = 0;
-    if (GetEnvironmentVariableA("ONCORD_PORT", v, sizeof v)) {
+    if (!env("ONCORD_LOG", log_path, sizeof log_path)) log_path[0] = 0;
+    if (env("ONCORD_PORT", v, sizeof v)) {
         int p = 0;
         for (char *c = v; *c >= '0' && *c <= '9'; c++) p = p * 10 + (*c - '0');
         if (p > 0 && p < 65536) proxy_port = (unsigned short)p;
@@ -437,11 +257,9 @@ static void install(void) {
     real_chain = patch(exe, "crypt32.dll", "CertGetCertificateChain", (void *)my_chain);
     real_policy = patch(exe, "crypt32.dll", "CertVerifyCertificateChainPolicy", (void *)my_policy);
     real_create = patch(exe, "kernel32.dll", "CreateProcessW", (void *)my_create);
-    if (GetEnvironmentVariableW(L"ONCORD_TEST_LOCKFILE", test_lockfile, MAX_PATH))
-        real_createfile = patch(exe, "kernel32.dll", "CreateFileW", (void *)my_createfile);
-    if (GetEnvironmentVariableW(L"ONCORD_TEST_PROFILE", test_profile, 32)) own_logins(exe);
-    if (GetEnvironmentVariableW(L"ONCORD_TEST_HIDDEN", NULL, 0))
-        hide_test_windows(exe);
+#ifdef ONCORD_TEST_HOOKS
+    install_test_hooks(exe);
+#endif
     say("[oncord] hooks: %s%d of 4\n", "", !!real_getaddrinfo + !!real_connect + !!real_chain + !!real_policy);
 #if !defined(__x86_64__)
     say("[oncord] native: not an x86-64 Phoenix, Settings page and native plugins off\n", NULL, 0);

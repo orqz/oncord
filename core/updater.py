@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import contextlib
+import hashlib
 import json
 import os
 import re
@@ -7,9 +9,9 @@ import shutil
 import subprocess
 import sys
 import tarfile
-import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -27,6 +29,7 @@ BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # holds VERSION in a PyInstaller 
 
 DATA = paths.program_data_dir()
 UPDATE_DIR = DATA / "update"
+BLOCKED = UPDATE_DIR / "blocked.txt"  # Windows: the version whose setup Windows refused to start
 PENDING = UPDATE_DIR / "pending.json"  # Windows: {"version": "0.1.3", "installer": "..."}
 
 hooks = {
@@ -91,6 +94,14 @@ ASSETS = {
 WINDOWS_ARM64_ASSET = "oncord-update-windows-arm64.exe"
 
 
+SUMS = "SHA256SUMS"  # in each release: "<sha256>  <file name>" per line
+LAST_WITHOUT_SUMS = "0.2.1"
+
+
+class BadDownload(RuntimeError):
+    """The file isn't the one the release was published with."""
+
+
 def windows_arm64():
     if os.name != "nt":
         return False
@@ -137,16 +148,56 @@ def latest_release():
         with _get(API_ALL) as r:
             data = newest(json.load(r))
     if not data:
-        with _get(API) as r:
-            data = json.load(r)
+        try:
+            with _get(API) as r:
+                data = json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code not in (403, 429):
+                raise
+            return latest_from_page()
     assets = {a["name"]: a["browser_download_url"] for a in data.get("assets", [])}
     return data["tag_name"].lstrip("vV"), assets
 
 
-def _download(url, dest):
+def latest_from_page():
+    with _get(f"https://github.com/{REPO}/releases/latest") as r:
+        found = re.search(r"/releases/tag/v([^/?#]+)$", r.geturl())
+    if not found:
+        raise ValueError("no release on that page")
+    files = f"https://github.com/{REPO}/releases/download/v{found[1]}/"
+    kind = install_kind()
+    return found[1], {name: files + name for name in ((*asset_names(kind), SUMS) if kind in ASSETS else ())}
+
+
+def published_sha256(assets, name, version):
+    try:
+        with _get(assets[SUMS]) as r:
+            lines = r.read().decode("utf-8").splitlines()
+    except (KeyError, urllib.error.HTTPError) as e:
+        if getattr(e, "code", 404) != 404:  # (404: latest_from_page() can't know which files there are)
+            raise
+        if newer(version, LAST_WITHOUT_SUMS):
+            raise BadDownload(f"v{version} has no {SUMS}") from e
+        return None
+    for line in lines:
+        digest, _, file = line.partition("  ")
+        if file == name:
+            return digest.lower()
+    raise BadDownload(f"{SUMS} doesn't list {name}")
+
+
+def _sha256(path):
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def _download(url, dest, sha256=None):
     tmp = dest.with_name(dest.name + ".part")
     with _get(url, timeout=60) as r, open(tmp, "wb") as f:
         shutil.copyfileobj(r, f)
+    if sha256 and _sha256(tmp) != sha256:
+        tmp.unlink()
+        raise BadDownload(f"{dest.name} doesn't match {SUMS}")
     tmp.replace(dest)
 
 
@@ -161,45 +212,107 @@ def _set(**kw):
 # ---------------------------------------------------------- Linux and macOS
 
 
-def apply_linux(url, version):
-    with tempfile.TemporaryDirectory(prefix="oncord-update-") as tmp:
-        tmp = Path(tmp)
-        if url.endswith(".zip"):
-            # macOS: ditto keeps file permissions, zipfile doesn't
-            _download(url, tmp / "oncord.zip")
-            subprocess.run(["ditto", "-x", "-k", str(tmp / "oncord.zip"), str(tmp)], check=True, timeout=120)
+@contextlib.contextmanager
+def _update_lock():
+    import fcntl
+
+    DATA.mkdir(parents=True, exist_ok=True)
+    with open(DATA / "update.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield lock
+
+
+def swap(installed, new, spare):
+    """Exchanges two folders in one step, so there is a whole oncord at any moment."""
+    import ctypes
+
+    libc = ctypes.CDLL(None)
+    names = os.fsencode(installed), os.fsencode(new)
+    try:
+        if sys.platform == "darwin":
+            failed = libc.renamex_np(*names, 2)  # RENAME_SWAP
         else:
-            _download(url, tmp / "oncord.tar.gz")
-            with tarfile.open(tmp / "oncord.tar.gz") as t:
-                t.extractall(tmp, filter="data")
-        new = tmp / "oncord"
-        if not (new / "VERSION").exists() or not (new / "oncord").exists():
-            raise RuntimeError("the download doesn't look like an oncord release")
-        for entry in new.iterdir():
-            dest = ROOT / entry.name
-            if dest.is_dir() and not dest.is_symlink():
-                shutil.rmtree(dest)
-            elif dest.exists() or dest.is_symlink():
-                dest.unlink()
-            shutil.move(str(entry), str(dest))
-    subprocess.run(
-        ["bash", str(ROOT / "install.sh"), "--update"],
-        cwd=ROOT,
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        timeout=600,
-    )
+            failed = libc.renameat2(-100, names[0], -100, names[1], 2)  # AT_FDCWD, RENAME_EXCHANGE
+    except AttributeError:
+        failed = True
+    if failed:  # an old libc, or a file system that can't
+        installed.rename(spare)
+        try:
+            new.rename(installed)
+        except OSError:
+            spare.rename(installed)
+            raise
+        spare.rename(new)
+
+
+def _unpack(archive, folder):
+    if archive.suffix == ".zip":  # macOS: ditto keeps file permissions, zipfile doesn't
+        subprocess.run(["ditto", "-x", "-k", str(archive), str(folder)], check=True, timeout=120)
+    else:
+        with tarfile.open(archive) as t:
+            t.extractall(folder, filter="data")
+
+
+def _work_folder():
+    """Beside the install: only a folder on the same file system can be swapped with it."""
+    return ROOT.with_name(ROOT.name + ".oncord-update")
+
+
+def clear_interrupted():
+    """Deletes what an update that was cut short left behind."""
+    if os.name != "nt" and _work_folder().exists():
+        with _update_lock():
+            shutil.rmtree(_work_folder(), ignore_errors=True)
+
+
+def apply_linux(url, version, sha256=None):
+    work = _work_folder()
+    new = work / "oncord"
+    with _update_lock() as lock:
+
+        def install_sh(folder, *options):
+            subprocess.run(
+                ["bash", str(folder / "install.sh"), *options],
+                cwd=folder,
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                timeout=600,
+                pass_fds=[lock.fileno()],
+            )
+
+        shutil.rmtree(work, ignore_errors=True)
+        work.mkdir()
+        try:
+            archive = work / ("oncord.zip" if url.endswith(".zip") else "oncord.tar.gz")
+            _download(url, archive, sha256)
+            _unpack(archive, work)
+            if not (new / "VERSION").exists() or not (new / "oncord").exists():
+                raise RuntimeError("the download doesn't look like an oncord release")
+            install_sh(new, "--prepare", str(ROOT))
+            # whatever else is in the folder isn't ours to delete
+            others = [str(p) for p in ROOT.iterdir() if p.name != ".venv" and not os.path.lexists(new / p.name)]
+            if others:
+                subprocess.run(["cp", "-a", *others, str(new)], check=True, timeout=600)
+            os.sync()  # a power cut must not leave the new names with empty files
+            swap(ROOT, new, work / "old")
+            try:
+                install_sh(ROOT, "--update", "--prepared")
+            except BaseException:
+                swap(ROOT, new, work / "old")
+                raise
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
 
 
 # ---------------------------------------------------------------- Windows
 
 
-def apply_windows(url, version):
+def apply_windows(url, version, sha256=None):
     UPDATE_DIR.mkdir(parents=True, exist_ok=True)
     exe = UPDATE_DIR / f"oncord-setup-{version}.exe"
-    if not exe.exists():
-        _download(url, exe)
+    if not exe.exists() or (sha256 and _sha256(exe) != sha256):
+        _download(url, exe, sha256)
     PENDING.write_text(json.dumps({"version": version, "installer": str(exe)}))
 
 
@@ -214,6 +327,29 @@ def pending_windows_update():
         return exe
     PENDING.unlink(missing_ok=True)  # already installed, or gone
     return None
+
+
+def start_pending(options):
+    exe = pending_windows_update()
+    if not exe:
+        return False
+    version = json.loads(PENDING.read_text(encoding="utf-8"))["version"]
+    PENDING.unlink(missing_ok=True)  # one try: a failed install won't loop
+    try:
+        subprocess.Popen([str(exe), *options], creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+    except OSError as e:
+        if getattr(e, "winerror", None) in (4551, 1260):  # Smart App Control, a group policy
+            BLOCKED.write_text(version, encoding="utf-8")
+        return False
+    return True
+
+
+def blocked(version):
+    """Did Windows refuse this version's setup within a day? After that it's worth another try."""
+    try:
+        return BLOCKED.read_text(encoding="utf-8") == version and time.time() - BLOCKED.stat().st_mtime < 86400
+    except OSError:
+        return False
 
 
 def test_versions_changed(on):
@@ -239,6 +375,7 @@ def check_once(force=False):
         return
     current = current_version()
     if not newer(latest, current):
+        clear_interrupted()
         _set(state="current", latest=latest, error=None, checked=time.strftime("%H:%M"))
         return
     if kind == "git":
@@ -249,6 +386,9 @@ def check_once(force=False):
         return
     if status.get("state") == "ready" and status.get("latest") == latest:
         return
+    if kind == "windows" and blocked(latest) and not force:
+        _set(state="error", latest=latest, error=f"Windows (Smart App Control) blocked the update to v{latest}")
+        return
     asset = next((a for a in asset_names(kind) if a in assets), None)
     if not asset:
         _set(state="available", latest=latest)
@@ -256,7 +396,14 @@ def check_once(force=False):
     _set(state="updating", latest=latest)
     _log("updating %s -> %s", current, latest)
     try:
-        (apply_windows if kind == "windows" else apply_linux)(assets[asset], latest)
+        sha256 = published_sha256(assets, asset, latest)
+        if not sha256:
+            _log("v%s has no %s, so the download can't be checked", latest, SUMS)
+        (apply_windows if kind == "windows" else apply_linux)(assets[asset], latest, sha256)
+    except BadDownload as e:
+        _log("update refused: %s", e)
+        _set(state="error", error=f"The download of v{latest} isn't the file that was released, so it wasn't installed")
+        return
     except Exception as e:
         _log("update failed: %s", e)
         _set(state="error", error=f"The update to v{latest} didn't work")

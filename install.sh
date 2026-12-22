@@ -6,17 +6,21 @@ cd "$ROOT"
 
 if [[ $(uname -s) == Darwin ]]; then exec bash "$ROOT/macos/install.sh" "$@"; fi
 
+. launchers/environment.sh
+install_options "$@"
+
 command -v python3 >/dev/null || { echo "oncord: install Python 3.14+ first" >&2; exit 1; }
 command -v cc >/dev/null || { echo "oncord: install a C compiler (gcc or clang) first" >&2; exit 1; }
 command -v make >/dev/null || { echo "oncord: install make first" >&2; exit 1; }
 
-echo "oncord: setting up the Python environment"
-python3 -m venv .venv
-./.venv/bin/pip install -q --upgrade pip
-./.venv/bin/pip install -q -r requirements.txt
+if [[ $PREPARED == 0 ]]; then
+  echo "oncord: setting up the Python environment"
+  setup_environment python3 "$PREPARE"
 
-echo "oncord: building the preload library"
-make -s -C preload
+  echo "oncord: building the preload library"
+  make -s -C preload
+fi
+if [[ -n $PREPARE ]]; then exit 0; fi
 
 BIN=${XDG_BIN_HOME:-$HOME/.local/bin}
 mkdir -p "$BIN"
@@ -30,7 +34,7 @@ Name=oncord
 GenericName=Discord with oncord
 Comment=Discord Phoenix with oncord's plugins
 Exec=$ROOT/oncord
-Icon=$ROOT/assets/plug-256.png
+Icon=$ROOT/assets/icon-256.png
 Terminal=false
 Categories=Network;InstantMessaging;
 StartupWMClass=discord
