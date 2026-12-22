@@ -11,6 +11,7 @@ import local_only
 import notices
 import oncord_api
 import oncord_guilds
+import phoenix_access
 import plugin_loader
 import presence
 from gateway_codec import GatewayStream, supported
@@ -30,7 +31,7 @@ def connect(flow):
         flow.metadata["oncord_gw"] = GatewayStream(compress)
     else:
         log.error("unsupported gateway compression %s; gateway plugins off", compress)
-    log.info("gateway connect %s (compress=%s)", flow.request.pretty_url, compress)
+    log.info("gateway connect %s (compress=%s)", flow.request.pretty_host, compress)
 
 
 def websocket_message(flow):
@@ -131,6 +132,10 @@ def _on_ready(d):
         changed = isinstance(d, dict) and connections_page.on_connections_response(d.get("connected_accounts"))
     except Exception:
         log.exception("could not read READY")
+    try:
+        changed |= isinstance(d, dict) and phoenix_access.open_phoenix(d.get("apex_experiments"))
+    except Exception:
+        log.exception("could not read READY's experiments")
     try:
         notices.loaded_notification()
     except Exception:

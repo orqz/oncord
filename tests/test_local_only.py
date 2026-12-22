@@ -16,6 +16,7 @@ import injector
 import local_only
 import oncord
 import oncord_api
+import plugin_switch
 import settings_proto
 
 USER, CHANNEL, REAL = host.ONCORD_USER_ID, host.OLD_CHAT_ID, "400000000000000001"
@@ -116,6 +117,8 @@ for host_name, path in itertools.product(
 
 # the report form: what it sends gets a normal answer, and nothing goes out
 turn_on()
+# NoTrack is on by default and would answer /science itself
+plugin_switch.set_plugin("NoTrack", False)
 for i in (USER, CHANNEL, MESSAGE):
     res, _req = ask(
         "POST",

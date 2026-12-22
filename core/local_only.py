@@ -9,7 +9,7 @@ from mitmproxy import http
 
 import settings_proto
 from host import OLD_CHAT_ID, ONCORD_USER_ID
-from logs import log
+from logs import log, where
 
 GONE = object()
 KEEP = 20000
@@ -67,7 +67,7 @@ def keep_home(req):
     path = getattr(req, "oncord_path", None) or req.path.split("?")[0]
     if _without_ours(req, path, body):
         return None
-    log.info("kept on this PC: %s %s", req.method, path)
+    log.info("kept on this PC: %s %s", req.method, where(path))
     return answer(req.method, path)
 
 

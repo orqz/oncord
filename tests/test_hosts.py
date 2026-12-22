@@ -1,11 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import pathlib
+import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
+from mitmproxy.test import tflow, tutils
 from native_c import run
+
+import parity_common  # noqa: F401  (loads oncord with temp folders)
+
+import host
+import http_traffic
 
 SRC = (ROOT / "preload" / "core" / "hosts.h").read_text(encoding="utf-8")
 THROUGH = [
@@ -28,6 +35,50 @@ DIRECT = [
     "",
     "images-ext-1.discordapp.net",
 ]
+
+
+def test_the_proxy_takes_the_same_hosts():
+    """Everything the hooks send here goes on to Discord, and nothing else does."""
+
+    def asks(name):
+        flow = tflow.tflow(req=tutils.treq(host="discord.com", port=443, headers=((b"host", name.encode()),)))
+        http_traffic.request(flow)
+        return flow.response is None or flow.response.status_code != 403, flow.request.host
+
+    for name in [*THROUGH, "cdn.discordapp.com", "discord.com:443"]:
+        assert asks(name) == (True, name.lower().split(":")[0]), name
+    for name in [*filter(None, DIRECT), "example.com", "127.0.0.1", "discord.com.example"]:
+        assert not asks(name)[0], name
+    for name in re.findall(r'"([a-z.]+\.(?:com|gg))"', SRC.split("static int")[0]):  # one added in C only
+        assert asks(name)[0], name
+
+
+def test_own_avatar():
+    """The picture next to oncord's messages is answered here; Discord doesn't have it."""
+    path = f"/avatars/{host.ONCORD_USER_ID}/{host.ONCORD_AVATAR}.webp?size=80".encode()
+    flow = tflow.tflow(req=tutils.treq(path=path, headers=((b"host", b"cdn.discordapp.com"),)))
+    http_traffic.request(flow)
+    assert flow.response.content == (ROOT / "assets/icon-256.png").read_bytes()
+    base, end = re.search(
+        r'define OWN_PICTURE\(n\) "(.+)" n "(.+)"', (ROOT / "preload/ui/widgets.c").read_text("utf-8")
+    ).groups()
+    for n, name in enumerate(host.ONCORD_PICTURES):  # on oncord's page
+        path = f"{base}{n}{end}".removeprefix("https://cdn.discordapp.com").encode()
+        flow = tflow.tflow(req=tutils.treq(path=path, headers=((b"host", b"cdn.discordapp.com"),)))
+        http_traffic.request(flow)
+        assert flow.response.content == (ROOT / f"assets/page/{name}.webp").read_bytes(), name
+
+
+def test_banner_moves():
+    """The logo on oncord's page has frames to play, and the clouds still cover it at the end of their drift."""
+    assert (ROOT / "assets/page/logo.webp").read_bytes().count(b"ANMF") > 1
+    page = (ROOT / "preload/ui/page.c").read_text("utf-8")
+    height, tiles, around = (
+        float(re.search(rf"#define {name} ([\d.]+)", page)[1])
+        for name in ("BANNER_HEIGHT", "BANNER_CLOUDS", "CLOUDS_ROUND")
+    )
+    assert around == 4 * height
+    assert tiles * height - around >= 1500
 
 
 def test_hosts():
@@ -60,4 +111,7 @@ int main(int argc, char **argv) {
 
 
 if __name__ == "__main__":
+    test_the_proxy_takes_the_same_hosts()
+    test_own_avatar()
+    test_banner_moves()
     test_hosts()

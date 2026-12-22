@@ -4,18 +4,27 @@ import json
 import re
 import threading
 import time
+from pathlib import Path
+
+from mitmproxy import http
 
 import connections_page
 import discord_users
 import gateway
+import host
 import local_only
 import oncord_api
+import phoenix_access
 import plugin_loader
 from injector import running_loop
-from logs import log
+from logs import log, where
 from settings_store import debug
 
 API_RE = re.compile(r"^/api/v\d+")
+
+API_HOSTS = {"discord.com", "ptb.discord.com", "canary.discord.com"}
+CDN_HOST = "cdn.discordapp.com"
+ASSETS = Path(__file__).resolve().parent.parent / "assets"
 
 
 def request(flow):
@@ -25,19 +34,25 @@ def request(flow):
         gateway.connect(flow)
         return
     req = flow.request
-    if req.host != "discord.com" and not req.host.endswith(".discord.com"):
-        res = _image_answer(req) or _keep_home(req)
+    if req.host not in API_HOSTS:
+        res = _own_picture(req) or _keep_home(req)
         if res is not None:
             flow.response = res
+            return
+        refusal = None if req.host == CDN_HOST else http.Response.make(403, b"")
+        flow.response = refusal
+        waits = request_plugins(flow, req, plugin_loader.active().with_hook("on_cdn"), "on_cdn")
+        if refusal is not None and flow.response is refusal and not waits:
+            log.warning("refused a request to a host that isn't Discord's")
         return
     req.oncord_path = API_RE.sub("", req.path.split("?")[0])  # "/channels/123/typing"
     oncord_api.remember_headers(req)
     if debug():
-        log.info("REQ %s %s %s", req.method, req.host, req.path.split("?")[0])
+        log.info("REQ %s %s %s", req.method, req.host, where(req.path))
     try:
         res = connections_page.on_connection_request(req)
     except Exception:
-        log.exception("the switches on Connections crashed on %s %s", req.method, req.path)
+        log.exception("the switches on Connections crashed on %s %s", req.method, where(req.path))
         res = None
     if res is None:
         res = _keep_home(req)
@@ -51,50 +66,58 @@ def _keep_home(req):
     try:
         return local_only.keep_home(req)
     except Exception:
-        log.exception("could not check %s %s for oncord's own ids, so it was not sent", req.method, req.path)
+        log.exception("could not check %s %s for oncord's own ids, so it was not sent", req.method, where(req.path))
         return local_only.answer(req.method, getattr(req, "oncord_path", ""))
 
 
 def _send_to_asked_host(flow):
-    host = flow.request.host_header
-    if host:
-        flow.request.host = host.split(":")[0]
+    asked = flow.request.host_header
+    if asked:
+        flow.request.host = asked.split(":")[0].lower()
         flow.request.port = 443
         flow.request.scheme = "https"
 
 
-def _image_answer(req):
-    for p in plugin_loader.active().with_hook("on_cdn"):
-        res = plugin_loader.call(p, "on_cdn", req)
-        if res is not None:
-            return res
-    return None
+def _own_picture(req):
+    folder, _, file = req.path.split("?")[0].rpartition("/")
+    if folder != f"/avatars/{host.ONCORD_USER_ID}":
+        return None
+    number = re.match(r"a_\d0{30}(\d)\.", file)
+    if number and int(number[1]) < len(host.ONCORD_PICTURES):
+        picture = ASSETS / f"page/{host.ONCORD_PICTURES[int(number[1])]}.webp"
+        return http.Response.make(200, picture.read_bytes(), {"content-type": "image/webp"})
+    return http.Response.make(200, (ASSETS / "icon-256.png").read_bytes(), {"content-type": "image/png"})
 
 
-def request_plugins(flow, req, plugins):
+def request_plugins(flow, req, plugins, hook="on_request"):
     for i, p in enumerate(plugins):
-        res = plugin_loader.call(p, "on_request", req)
+        res = plugin_loader.call(p, hook, req)
         if isinstance(res, oncord_api.Later):
-            return _later(flow, req, p, res.work, plugins[i + 1 :])
+            return _later(flow, req, p, res.work, plugins[i + 1 :], hook)
         if res is not None:
-            log.info("%s answered %s %s -> %s", getattr(p, "NAME", "?"), req.method, req.path, res.status_code)
+            if hook == "on_request":
+                log.info(
+                    "%s answered %s %s -> %s", getattr(p, "NAME", "?"), req.method, where(req.path), res.status_code
+                )
             flow.response = res
             return False
     return False
 
 
-def _later(flow, req, plugin, work, rest):
+def _later(flow, req, plugin, work, rest, hook):
     def run():
         try:
             return work()
         except Exception:
-            log.exception("plugin %s crashed finishing %s %s", getattr(plugin, "NAME", plugin), req.method, req.path)
+            log.exception(
+                "plugin %s crashed finishing %s %s", getattr(plugin, "NAME", plugin), req.method, where(req.path)
+            )
             return None
 
     def done(res):  # on the proxy's loop
         if res is not None:
             flow.response = res
-        elif request_plugins(flow, req, rest):
+        elif request_plugins(flow, req, rest, hook):
             return  # another plugin waits too; it resumes the flow
         flow.resume()
 
@@ -104,7 +127,7 @@ def _later(flow, req, plugin, work, rest):
         if res is not None:
             flow.response = res
             return False
-        return request_plugins(flow, req, rest)
+        return request_plugins(flow, req, rest, hook)
     flow.intercept()  # only this flow waits, until resume()
     threading.Thread(target=lambda: loop.call_soon_threadsafe(done, run()), daemon=True, name="oncord-later").start()
     return True
@@ -120,6 +143,7 @@ def responseheaders(flow):
 def response(flow):
     """mitmproxy hook: a complete answer, before Phoenix gets it."""
     _add_connection_switches(flow)
+    _open_phoenix(flow)
     _learn_people(flow)
     _response_plugins(flow)
 
@@ -138,7 +162,7 @@ def _learn_people(flow):
     try:
         discord_users.on_answer(path, res.json())
     except Exception:
-        log.exception("could not note the people in %s", path)
+        log.exception("could not note the people in %s", where(path))
 
 
 def _add_connection_switches(flow):
@@ -154,6 +178,17 @@ def _add_connection_switches(flow):
                 flow.response.text = json.dumps(conns)
         except Exception:
             log.exception("could not add oncord switches to Connections")
+
+
+def _open_phoenix(flow):
+    """The account's experiments, which READY has too."""
+    if getattr(flow.request, "oncord_path", None) == "/apex/experiments" and flow.response.status_code == 200:
+        try:
+            data = flow.response.json()
+            if phoenix_access.open_phoenix(data):
+                _write_answer(flow.response, data)
+        except Exception:
+            log.exception("could not read the account's experiments")
 
 
 def _response_plugins(flow):
@@ -198,7 +233,9 @@ def _hold_answer(flow, data, changed, works):
         try:
             out.append(bool(work()))
         except Exception:
-            log.exception("plugin %s crashed finishing the answer to %s", getattr(p, "NAME", p), flow.request.path)
+            log.exception(
+                "plugin %s crashed finishing the answer to %s", getattr(p, "NAME", p), where(flow.request.path)
+            )
 
     def run():
         out = []
@@ -217,7 +254,7 @@ def _hold_answer(flow, data, changed, works):
             try:
                 _write_answer(flow.response, data)
             except Exception:
-                log.exception("could not write the held answer to %s", flow.request.path)
+                log.exception("could not write the held answer to %s", where(flow.request.path))
         flow.resume()
 
     loop = running_loop()

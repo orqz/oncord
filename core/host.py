@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 ONCORD_USER_ID = "1000000000000000001"  # the author of oncord's messages
+ONCORD_AVATAR = "0" * 31 + "2"
+ONCORD_PICTURES = ("logo", "clouds-0", "clouds-1", "clouds-2", "clouds-3", "bunny-0", "bunny-1")
 OLD_CHAT_ID = "1000000000000000003"
 
 api_hooks = {
