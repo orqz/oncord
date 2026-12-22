@@ -20,12 +20,37 @@ struct str {
     size_t n;
 };
 
+#define PREV_ICON "ExperimentalLootbox"
+#define NEXT_ICON "ExperimentalCouch"
+#define SHUFFLE_ICON "ExperimentalLfg"
+#define REPEAT_ICON "ExperimentalLfgLock"
+#define REPEAT_ONE_ICON "ExperimentalMythic"
+#define MEDIA_SVG(body) "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\">" body "</svg>"
+#define MEDIA_LINES(d) "<path fill=\"none\" stroke=\"#000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"" d "\"/>"
+#define REPEAT_LINES "M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19M16 3l3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5M8 15l-3 3 3 3"
+static const struct {
+    const char *name, *svg;
+} MEDIA_ICONS[] = {
+    {PREV_ICON, MEDIA_SVG("<path fill=\"#000\" d=\"M5 6a1 1 0 0 1 2 0v4.9l10.4-5.7A1.1 1.1 0 0 1 19 6.1v11.8a1.1 1.1 0 0 1-1.6.9L7 13.1V18a1 1 0 1 1-2 0z\"/>")},
+    {NEXT_ICON, MEDIA_SVG("<path fill=\"#000\" d=\"M19 6a1 1 0 0 0-2 0v4.9L6.6 5.2A1.1 1.1 0 0 0 5 6.1v11.8a1.1 1.1 0 0 0 1.6.9L17 13.1V18a1 1 0 1 0 2 0z\"/>")},
+    {SHUFFLE_ICON, MEDIA_SVG(MEDIA_LINES("M3 7h2.5C11 7 11 17 16.5 17H20M3 17h2.5c1.7 0 2.9-1 3.8-2.3M12.7 9.3C13.6 8 14.8 7 16.5 7H20M17.5 4l3 3-3 3M17.5 14l3 3-3 3"))},
+    {REPEAT_ICON, MEDIA_SVG(MEDIA_LINES(REPEAT_LINES))},
+    {REPEAT_ONE_ICON, MEDIA_SVG(MEDIA_LINES(REPEAT_LINES "M11 11l1.5-1v4.5"))},
+};
+
 // The svg bytes to render for a path instead of loading it, or NULL if it isn't ours.
 static const struct str *our_svg(const char *p, size_t n) {
     static const char plug[] = "icons/" PLUG_ICON ".svg";
     static const struct str PLUG = {PLUG_SVG, sizeof PLUG_SVG - 1}, LOGO = {LOGO_SVG, sizeof LOGO_SVG - 1};
     if (n == sizeof plug - 1 && !memcmp(p, plug, n)) return &PLUG;
     if (n == sizeof LOGO_PATH - 1 && !memcmp(p, LOGO_PATH, n)) return &LOGO;
+    static struct str media;   // UI thread only
+    for (size_t i = 0; i < sizeof MEDIA_ICONS / sizeof *MEDIA_ICONS; i++) {
+        size_t k = strlen(MEDIA_ICONS[i].name);
+        if (n != k + 10 || memcmp(p, "icons/", 6) || memcmp(p + 6, MEDIA_ICONS[i].name, k) || memcmp(p + 6 + k, ".svg", 4)) continue;
+        media = (struct str){MEDIA_ICONS[i].svg, strlen(MEDIA_ICONS[i].svg)};
+        return &media;
+    }
     return NULL;
 }
 #ifdef _WIN32

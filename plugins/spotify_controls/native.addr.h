@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-enum { SC_NFN = PANEL_NFN };
+enum {
+    SC_NFN = PANEL_NFN,
+    SC_NODE_STYLE = PANEL_WAIT + 1,   // node -> &mut StyleRefinement, as in oneko.addr.h
+};
 enum { SC_NDATA };
 
 static const struct native_build SC_BUILDS[] = {
@@ -23,6 +26,7 @@ static const struct native_build SC_BUILDS[] = {
         [PANEL_BUTTON_CLICK]  = {0x10ad860f, 0x40, 0x91115e9e2aaa6776},
         [PANEL_BUTTON_RENDER] = {0x14f2ff60, 0x40, 0x4beda793358eba92},
         [PANEL_WAIT]          = {0x189ef94a, 0x40, 0x7f5fe6232d446847},
+        [SC_NODE_STYLE]       = {0xb1079c2, 0x7a, 0x0cbba21df3cd5971},
      },
      .start = {
         [PANEL_RENDER] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x00, 0x10, 0x00, 0x00),   // push rbp; push r15; push r14; push r13; push r12; push rbx; sub rsp, 0x1000
@@ -48,6 +52,7 @@ static const struct native_build SC_BUILDS[] = {
         [PANEL_BUTTON_NEW]    = {0x39f3e, 0x40, 0x531ce078266a2dcc},
         [PANEL_BUTTON_CLICK]  = {0x785cab5, 0x40, 0xde14383258e2182f},
         [PANEL_BUTTON_RENDER] = {0xaed2b60, 0x40, 0x966eeb61e2212060},
+        [SC_NODE_STYLE]       = {0x7947d3f, 0x7d, 0x3ae37d0a47d64b44},
      },
      .start = {
         [PANEL_RENDER] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0xb8, 0x58, 0x1f, 0x00, 0x00),   // push rbp; push r15; push r14; push r13; push r12; push rsi; push rdi; push rbx; mov eax, 0x1f58
@@ -72,6 +77,7 @@ static const struct native_build SC_BUILDS[] = {
         [PANEL_BUTTON_NEW]    = {0x105d2cd9c, 0x40, 0x1b2aa0a124985696},
         [PANEL_BUTTON_CLICK]  = {0x105e1e7a0, 0x40, 0x821c4b155b93a458},
         [PANEL_BUTTON_RENDER] = {0x109c994c0, 0x40, 0xe5da6c322012ba1a},
+        [SC_NODE_STYLE]       = {0x105e987a0, 0x9c, 0x8de5ce92f50e181c},
      },
      .start = {
         [PANEL_RENDER] = START(A64(0xa9ba6ffc), A64(0xa90167fa), A64(0xa9025ff8), A64(0xa90357f6)),   // stp x28, x27, [sp, #-0x60]!; stp x26, x25, [sp, #0x10]; stp x24, x23, [sp, #0x20]; stp x22, x21, [sp, #0x30]

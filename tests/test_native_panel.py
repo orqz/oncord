@@ -28,6 +28,8 @@ panel = (NATIVE / "panel.h").read_text(encoding="utf-8")
 redraw = (NATIVE / "redraw.h").read_text(encoding="utf-8")
 ct = (NATIVE.parent.parent / "plugins" / "call_timer" / "native.c").read_text(encoding="utf-8")
 sc = (NATIVE.parent.parent / "plugins" / "spotify_controls" / "native.c").read_text(encoding="utf-8")
+svg = (NATIVE.parent / "ui" / "svg.c").read_text(encoding="utf-8")
+icons = "\n".join(re.findall(r"^#define (?:PREV|NEXT|SHUFFLE|REPEAT|REPEAT_ONE)_ICON .*", svg, re.M))
 row_struct = re.search(r"^struct panel_row \{.*?^\};", panel, re.M | re.S).group(0)
 
 HARNESS = r"""
@@ -35,14 +37,17 @@ HARNESS = r"""
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#define PANEL_MAX_BUTTONS 4
+#define PANEL_MAX_BUTTONS 6
+%(icons)s
 #define RD_NO_TIMEOUT 0xffffffffu
 %(row_struct)s
 struct cr_table { const char *keys[16], *values[16]; };
 static struct cr_table file;
 static struct cr_table *ct_file = &file, *sc_file = &file;
 static long long wall;
+static int svg_hooked = 1;
 static char asked[64];
+static void *sc_draw(size_t row, const struct panel_row *r, void *style) { (void)row; (void)r; (void)style; return NULL; }
 static void cr_reload(struct cr_table *t) { (void)t; }
 static const char *cr_opt(struct cr_table *t, const char *key) {
     for (int i = 0; i < 16 && t->keys[i]; i++) if (!strcmp(t->keys[i], key)) return t->values[i];
@@ -61,7 +66,8 @@ static void show(void (*fill)(struct panel_row *)) {
     memset(&r, 0, sizeof r);
     fill(&r);
     printf("[%%s]", r.text);
-    for (int k = 0; k < r.nbuttons; k++) printf(" %%s/%%s", r.label[k], r.icon[k] ? r.icon[k] : "-");
+    for (int k = 0; k < r.nbuttons; k++) printf(" %%s/%%s", r.label[k], r.icon[k] ? r.icon[k] : "-"), printf("%%s", r.on[k] ? "*" : "");
+    if (r.draw) printf(" %%.2f", sc_now.done);
     printf("\n");
 }
 int main(void) {
@@ -79,12 +85,15 @@ int main(void) {
     set("title", "Lucid Dreams"); set("artist", "Juice WRLD"); set("playing", "1");
     set("start", "1000000"); set("duration", "240000"); set("position", ""); set("hide", "");
     wall = 1065000; show(sc_fill);
+    { struct panel_row a = {0}, b = {0}; sc_fill(&a); set("album", "GBGR"); sc_fill(&b); printf("album drawn again: %%d\n", a.stamp != b.stamp); }
+    set("shuffle", "1"); set("repeat", "context"); show(sc_fill);
+    set("shuffle", "0"); set("repeat", "track"); show(sc_fill); set("repeat", "off");
     wall = 1000000 + 240000 + 20000; show(sc_fill);  /* ended long ago, nothing new: no row */
     set("playing", "0"); set("position", "65000"); set("hide", "2000000"); wall = 1500000; show(sc_fill);
     wall = 2000001; show(sc_fill);                   /* paused for long: gone */
     set("hide", ""); set("title", "A very long song title that goes on and on"); show(sc_fill);
     set("title", ""); show(sc_fill);
-    for (int b = -1; b <= 3; b++) { asked[0] = 0; sc_click(b); printf("click %%d:%%s%%s\n", b, asked[0] ? " " : "", asked); }
+    for (int b = -1; b <= 6; b++) { asked[0] = 0; sc_click(b); printf("click %%d:%%s%%s\n", b, asked[0] ? " " : "", asked); }
     /* panel_fit */
     panel_fit(out, sizeof out, "short", 10); printf("fit [%%s]\n", out);
     panel_fit(out, sizeof out, "\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9", 2); printf("fit [%%s]\n", out);
@@ -106,6 +115,9 @@ funcs = "\n".join(
         function(ct, "ct_fill"),
         function(sc, "sc_num"),
         function(sc, "sc_mmss"),
+        re.search(r"^static struct \{\n    const char \*title.*?^\} sc_now;", sc, re.M | re.S).group(0),
+        function(sc, "sc_stamp"),
+        re.search(r"^static int sc_folded.*", sc, re.M).group(0),
         function(sc, "sc_fill"),
         function(sc, "sc_click"),
     ]
@@ -118,17 +130,23 @@ EXPECTED = """[]
 [In voice for 2d 0h 0m 5s]
 [In voice for 2d 00:00:05]
 [In voice for 00:00]
-[Lucid Dreams \xc2\xb7 Juice WRLD  1:05 / 4:00] Prev/SkipBackward Pause/Pause Next/SkipForward
+[Lucid Dreams \xc2\xb7 Juice WRLD  1:05 / 4:00] Shuffle/ExperimentalLfg Prev/ExperimentalLootbox Pause/Pause Next/ExperimentalCouch Repeat/ExperimentalLfgLock Hide/ChevronSmallDown 0.27
+album drawn again: 1
+[Lucid Dreams \xc2\xb7 Juice WRLD  1:05 / 4:00] Shuffle/ExperimentalLfg* Prev/ExperimentalLootbox Pause/Pause Next/ExperimentalCouch Repeat/ExperimentalLfgLock* Hide/ChevronSmallDown 0.27
+[Lucid Dreams \xc2\xb7 Juice WRLD  1:05 / 4:00] Shuffle/ExperimentalLfg Prev/ExperimentalLootbox Pause/Pause Next/ExperimentalCouch Repeat/ExperimentalMythic* Hide/ChevronSmallDown 0.27
 []
-[Lucid Dreams \xc2\xb7 Juice WRLD  1:05 / 4:00] Prev/SkipBackward Play/Play Next/SkipForward
+[Lucid Dreams \xc2\xb7 Juice WRLD  1:05 / 4:00] Shuffle/ExperimentalLfg Prev/ExperimentalLootbox Play/Play Next/ExperimentalCouch Repeat/ExperimentalLfgLock Hide/ChevronSmallDown 0.27
 []
-[A very long song title that\xe2\x80\xa6  1:05 / 4:00] Prev/SkipBackward Play/Play Next/SkipForward
+[A very long song title that\xe2\x80\xa6  1:05 / 4:00] Shuffle/ExperimentalLfg Prev/ExperimentalLootbox Play/Play Next/ExperimentalCouch Repeat/ExperimentalLfgLock Hide/ChevronSmallDown 0.27
 []
 click -1:
-click 0: SpotifyControls|panel prev
-click 1: SpotifyControls|panel toggle
-click 2: SpotifyControls|panel next
-click 3:
+click 0: SpotifyControls|panel shuffle
+click 1: SpotifyControls|panel prev
+click 2: SpotifyControls|panel toggle
+click 3: SpotifyControls|panel next
+click 4: SpotifyControls|panel repeat
+click 5: SpotifyControls|panel fold
+click 6:
 fit [short]
 fit [\xc3\xa9\xc3\xa9\xe2\x80\xa6]
 clamp 1 500000000
@@ -144,7 +162,7 @@ if not cc:
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     c = pathlib.Path(d) / "panel_test.c"
     exe = pathlib.Path(d) / "panel_test"
-    c.write_text(HARNESS % {"row_struct": row_struct, "funcs": funcs})
+    c.write_text(HARNESS % {"row_struct": row_struct, "funcs": funcs, "icons": icons})
     r = subprocess.run(
         [cc, "-std=gnu11", "-Wall", "-Wno-unused-function", "-Wno-format-truncation", "-o", str(exe), str(c)],
         capture_output=True,

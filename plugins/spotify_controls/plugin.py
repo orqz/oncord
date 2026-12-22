@@ -12,7 +12,7 @@ import oncord_api
 from oncord_api import LISTENING, define_settings, my_id, presence_of
 
 NAME = "SpotifyControls"
-DESCRIPTION = "Shows the song Spotify plays above your account, with buttons to control it"
+DESCRIPTION = "Shows a small Spotify player above your account"
 SETUP = "connect Spotify to your Discord account"
 CATEGORY = "Utility"
 ENABLED_BY_DEFAULT = False
@@ -24,9 +24,22 @@ TIMEOUT = 10
 TOKEN_TTL = 50 * 60
 REPEAT_NEXT = {"off": "context", "context": "track", "track": "off"}
 
+
+def _fold(on):
+    FILE.option("folded", int(on))
+    FILE.write()
+
+
 SETTINGS = define_settings(
     NAME,
     {
+        "folded": {
+            "type": "bool",
+            "label": "Small player",
+            "description": "Shows one slim line, like clicking the arrow on the player",
+            "default": False,
+            "on_change": _fold,
+        },
         "hoverControls": {
             "type": "bool",
             "label": "Buttons on hover only",
@@ -186,6 +199,9 @@ def result(status, data, done):
 
 def on_command(args):
     a = args.strip().lower().split()
+    if a == ["panel", "fold"]:
+        SETTINGS.set("folded", not SETTINGS.store.folded)
+        return "On it."
     if len(a) == 2 and a[0] == "panel" and a[1] in PANEL:
         in_thread(panel, a[1])
         return "On it."
@@ -238,10 +254,23 @@ def _command(args):
 
 
 FILE = chat_rows.ChatFile("spotify-controls")
-shown = {"track": None}
-PANEL = {"prev": "prev", "toggle": "toggle", "next": "next"}
+shown = {"track": None}  # what the row shows: a dict with KEYS
+PANEL = {k: k for k in ("prev", "toggle", "next", "shuffle", "repeat")}
 PAUSED_FOR = 10 * 60 * 1000  # ms a line stays once its activity is gone (paused, or Spotify closed)
-KEYS = ("title", "artist", "playing", "start", "position", "duration", "hide")
+KEYS = (
+    "title",
+    "artist",
+    "album",
+    "cover",
+    "playing",
+    "start",
+    "position",
+    "duration",
+    "hide",
+    "shuffle",
+    "repeat",
+)
+COVERS = "https://i.scdn.co/image/"  # Spotify's picture server
 _busy = threading.Lock()  # one click at a time, so a double click doesn't skip twice
 
 
@@ -259,6 +288,7 @@ def show(track):
         v = t.get(key, "")
         v = int(v) if isinstance(v, bool) else v
         FILE.option(key, str(v).replace("\t", " ").replace("\r", " ").replace("\n", " "))
+    FILE.option("folded", int(SETTINGS.store.folded))
     FILE.write()
     return True
 
@@ -271,9 +301,13 @@ def from_activity(a, now=None):
     except (TypeError, ValueError):
         start = end = 0
     now = now_ms() if now is None else now
+    pics = a.get("assets") or {}
+    kind, _, picture = str(pics.get("large_image") or "").partition(":")
     return {
         "title": a.get("details") or "",
         "artist": (a.get("state") or "").replace("; ", ", "),
+        "album": pics.get("large_text") or "",
+        "cover": COVERS + picture if kind == "spotify" and picture.isalnum() else "",
         "playing": True,
         "start": start or now,
         "position": max(0, now - start) if start else 0,
@@ -289,15 +323,27 @@ def from_player(st, now=None):
     now = now_ms() if now is None else now
     pos = int(st.get("progress_ms") or 0)
     playing = bool(st.get("is_playing"))
+    album = item.get("album") or {}
+    pics = [p["url"] for p in album.get("images") or [] if str(p.get("url") or "").startswith(COVERS)]  # biggest first
     return {
         "title": item["name"],
         "artist": ", ".join(a.get("name", "") for a in item.get("artists") or []),
+        "album": album.get("name") or "",
+        "cover": pics[min(1, len(pics) - 1)] if pics else "",
         "playing": playing,
         "start": now - pos,
         "position": pos,
         "duration": int(item.get("duration_ms") or 0),
         "hide": "" if playing else now + PAUSED_FOR,
+        "shuffle": bool(st.get("shuffle_state")),
+        "repeat": st.get("repeat_state") or "off",
     }
+
+
+def with_modes(track):
+    """`track` with the shuffle and repeat we last heard of; an activity doesn't say."""
+    was = shown["track"] or {}
+    return dict(track, **{k: was[k] for k in ("shuffle", "repeat") if k in was})
 
 
 def paused(track, now=None):
@@ -334,7 +380,7 @@ def in_thread(fn, *args):
 
 def activity(a):
     if a:
-        show(from_activity(a))
+        show(with_modes(from_activity(a)))
     elif shown["track"]:
         show(paused(shown["track"]))
 
@@ -359,7 +405,7 @@ def on_send(op, d):
     p = presence_of(op, d)
     a = spotify_in(p.get("activities")) if p else None
     if a:
-        show(from_activity(a))
+        show(with_modes(from_activity(a)))
     return False
 
 

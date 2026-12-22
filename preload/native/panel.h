@@ -27,7 +27,7 @@ enum {
 };
 
 #define PANEL_MAX_ROWS 4
-#define PANEL_MAX_BUTTONS 4
+#define PANEL_MAX_BUTTONS 6
 #define PANEL_VIEW 0                 // redraw.h's slot for UserPanelView
 #define PANEL_MSG 0x9000             // our buttons' messages: VIEW_MSG + PANEL_MSG + row * PANEL_MAX_BUTTONS + button
 
@@ -38,6 +38,10 @@ struct panel_row {
     int nbuttons;                            // up to PANEL_MAX_BUTTONS, after the text
     const char *label[PANEL_MAX_BUTTONS];    // a button's text (kept: give literals)
     const char *icon[PANEL_MAX_BUTTONS];     // or a Phoenix icon by name ("Play"), NULL: the label
+    int small[PANEL_MAX_BUTTONS];            // 24 px instead of 32
+    int on[PANEL_MAX_BUTTONS];               // a button that's switched on: green behind it
+    void *(*draw)(size_t row, const struct panel_row *r, void *style);   // makes the row's node itself, or NULL
+    uint64_t stamp;                          // with draw: changes when what it draws does
 };
 typedef void (*panel_fill_fn)(struct panel_row *row);
 typedef void (*panel_click_fn)(int button);
@@ -120,11 +124,14 @@ static void *pn_button(size_t row, int k, const struct panel_row *r, void *style
     buf t, b, c;
     text(t, icon != 0xffff ? "" : kept(r->label[k] ? r->label[k] : "?"));
     CALL_OUT(pn_button_new, b, kid, strlen(kid), t);
-    b[0x25d] = 1;
-    *(uint16_t *)(b + 0x23a) = icon;
+    b[BUTTON_VARIANT] = icon != 0xffff ? BARE : GREY;
+    b[BUTTON_SIZE] = icon != 0xffff && !r->small[k] ? MEDIUM : SMALL;
+    if (icon != 0xffff) *(uint16_t *)(b + BUTTON_ONLY_ICON) = icon;   // a square: with BUTTON_ICON it is 100 px wide
     uint64_t msg[7] = {VIEW_MSG + PANEL_MSG + (uint64_t)(row * PANEL_MAX_BUTTONS + (size_t)k)};   // a SystemMsg's 0x38 bytes
     CALL_OUT(pn_button_click, c, b, msg);
-    return pn_button_render(c, style);
+    void *n = pn_button_render(c, style);
+    if (!r->on[k] || !fits(B, BG) || !fits(B, ROUNDED)) return n;
+    return cr_add(F(ROUNDED, U(BG, pn_new(), 0x1db95433), 8), n);
 }
 
 static void *pn_row_node(size_t row, const struct panel_row *r, void *style) {
@@ -142,7 +149,8 @@ static void *pn_account_hook(void *state, void *style, void *args) {
         pn_fill(i, &pn_shown[i]);
         if (!pn_shown[i].text[0]) continue;
         if (!col) col = pn_gap(pn_col(pn_flex(pn_new())), 4);
-        col = cr_add(col, pn_row_node(i, &pn_shown[i], style));
+        void *own = pn_shown[i].draw ? pn_shown[i].draw(i, &pn_shown[i], style) : NULL;
+        col = cr_add(col, own ? own : pn_row_node(i, &pn_shown[i], style));
     }
     return col ? cr_add(col, account) : account;
 }

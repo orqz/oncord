@@ -41,7 +41,11 @@ def test_parity_spotify_controls():
             "name": "Lucid Dreams",
             "duration_ms": 240000,
             "artists": [{"id": "ART", "name": "Juice WRLD"}],
-            "album": {"id": "ALB", "name": "GBGR"},
+            "album": {
+                "id": "ALB",
+                "name": "GBGR",
+                "images": [{"url": "https://i.scdn.co/image/" + n} for n in ("big", "mid", "small")],
+            },
         },
     }
     reply = {"expire": False}
@@ -128,15 +132,25 @@ def test_parity_spotify_controls():
         "details": "Lucid Dreams",
         "state": "Juice WRLD; Someone",
         "timestamps": {"start": 1_000_000, "end": 1_240_000},
+        "assets": {"large_image": "spotify:ab12", "large_text": "GBGR"},
     }
     assert s.from_activity(song, now=1_065_000) == {
         "title": "Lucid Dreams",
         "artist": "Juice WRLD, Someone",
+        "album": "GBGR",
+        "cover": "https://i.scdn.co/image/ab12",
         "playing": True,
         "start": 1_000_000,
         "position": 65_000,
         "duration": 240_000,
     }
+    # a cover only ever comes from Spotify's picture server
+    for odd in ("mp:external/x", "spotify:../x", "spotify:", "https://example.com/x.png", None):
+        assert s.from_activity(dict(song, assets={"large_image": odd}))["cover"] == "", odd
+    assert s.from_activity({"details": "x"})["cover"] == ""
+    assert (
+        s.from_player({"item": {"name": "x", "album": {"images": [{"url": "https://example.com/a"}]}}})["cover"] == ""
+    )
     s.on_dispatch("PRESENCE_UPDATE", {"user": {"id": "7"}, "activities": [song]})
     assert not s.FILE.path.exists(), "someone else's song"
     s.on_dispatch("PRESENCE_UPDATE", {"user": {"id": ME}, "activities": [song]})
@@ -146,13 +160,30 @@ def test_parity_spotify_controls():
     assert s.from_player(PLAYER, now=100_000) == {
         "title": "Lucid Dreams",
         "artist": "Juice WRLD",
+        "album": "GBGR",
+        "cover": "https://i.scdn.co/image/mid",
         "playing": True,
         "start": 35_000,
         "position": 65_000,
         "duration": 240_000,
         "hide": "",
+        "shuffle": False,
+        "repeat": "off",
     }
     assert s.from_player({}) is None and s.from_player({"item": {}}) is None
+
+    # an activity doesn't say if shuffle is on, so what a click told us stays
+    s.show(s.from_player(dict(PLAYER, shuffle_state=True, repeat_state="track")))
+    s.activity(song)
+    assert row()["shuffle"] == "1" and row()["repeat"] == "track", row()
+
+    # the arrow folds it, saves that, and asks nobody anything
+    n = len(spotify_calls), len(discord_calls)
+    assert row()["folded"] == "0"
+    for want in ("1", "0"):
+        s.on_command("panel fold")
+        assert row()["folded"] == want and s.SETTINGS.store.folded is (want == "1"), row()
+    assert n == (len(spotify_calls), len(discord_calls))
 
     # ---- nothing goes to Spotify or Discord unless a button is clicked
     s.spotify = fake_spotify
@@ -234,7 +265,7 @@ def test_parity_spotify_controls():
     c = (pathlib.Path(__file__).resolve().parents[2] / "plugins" / "spotify_controls" / "native.c").read_text(
         encoding="utf-8"
     )
-    for word in ("prev", "toggle", "next"):
+    for word in ("prev", "toggle", "next", "shuffle", "repeat", "fold"):
         assert f'"panel {word}"' in c, word
     assert "sc_click" in c and c.count("panel_request(") == 1, "the native side asks only from its click callback"
     print("SpotifyControls ok")
