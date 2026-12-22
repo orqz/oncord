@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+static void *view_text(node_text_fn f, const char *s, void *style) {
+    buf t;
+    text(t, s);
+    return f(t, style);
+}
+
+static void *view_switch(struct plugin *p, size_t index, void *style) {
+    buf label, desc;
+    text(label, p->label);
+    text(desc, p->desc);
+    building = (long)index;
+    void *row = ((switch_row_fn)at(SWITCH_ROW))(p->id, strlen(p->id), label, desc, p->on, 0, style);
+    building = -1;
+    return ((wrap_node_fn)at(SETTING_WRAP))(p->id, strlen(p->id), row);
+}
+
+// Does this Phoenix have the parts for headings and dividers? 1 yes, checked once.
+static int looks = -1;
+static int have_looks(void) {
+    if (looks < 0) {
+        looks = 1;
+        for (int i = TEXT_STYLE; i < APP_NOTIFY; i++) looks &= fits(B, i);
+    }
+    return looks;
+}
+
+static void *may_shrink(void *node) {
+    return have_looks() ? ((node_f_fn)at(MIN_W))(node, 0) : node;
+}
+
+// Puts rows in a card: GROUP takes a Vec<node> (cap, ptr, len), Rust-allocated.
+static void *view_group(void **rows, size_t n) {
+    struct {
+        size_t cap;
+        void **ptr;
+        size_t len;
+    } v = {n, ((alloc_fn)at(RUST_ALLOC))(n * sizeof *rows, 8), n};
+    if (!v.ptr) return NULL;
+    for (size_t i = 0; i < n; i++) v.ptr[i] = may_shrink(rows[i]);
+    return ((group_fn)at(GROUP))(&v);
+}
+
+enum {
+    HEADING_STYLE = 7
+};
+static void *view_heading_as(const char *s, int text_style, void *style) {
+    if (!have_looks()) return view_text((node_text_fn)at(TITLE_TEXT), s, style);
+    buf t;
+    text(t, s);
+    void *n = ((text_style_fn)at(TEXT_STYLE))(((node0_fn)at(NODE_NEW))(), (uint16_t)text_style);
+    n = ((text_color_fn)at(TEXT_COLOR))(n, *(uint32_t *)((uint8_t *)style + STYLE_TITLE));
+    return ((text_set_fn)at(TEXT_SET))(n, t);
+}
+static void *view_heading(const char *s, void *style) { return view_heading_as(s, HEADING_STYLE, style); }
+
+// The line between sections, or NULL.
+static void *view_divider(void *style) {
+    return have_looks() ? ((divider_fn)at(DIVIDER))(style) : NULL;
+}
+
+// Cards, sections and buttons, laid out like Vencord's page
+
+#define NEW() (((node0_fn)at(NODE_NEW))())
+#define ADD(a, b) (((node2_fn)at(NODE_ADD))((a), may_shrink(b)))
+#define COL(n) (((node1_fn)at(NODE_COL))(((node1_fn)at(NODE_FLEX))(n)))
+#define ROW(n) (((node1_fn)at(NODE_FLEX))(n))
+#define GAP(n, px) (((gap_fn)at(NODE_GAP))((n), (px)))
+#define F(fn, n, px) (((node_f_fn)at(fn))((n), (px)))
+#define U(fn, n, v) (((node_u_fn)at(fn))((n), (v)))
+#define DO(fn, n) (((node1_fn)at(fn))(n))
+#define DESC(s) view_text((node_text_fn)at(DESC_TEXT), (s), style)
+
+enum {
+    CARD = 0xffffff06,
+    ACCENT_BG = 0x5865f22e,
+    ACCENT_EDGE = 0x5865f266,
+    WARN_BG = 0xf0b23214,
+    WARN_EDGE = 0xf0b23259
+};
+
+// A card: rounded, thin border, padded, children top to bottom.
+static void *view_card(uint32_t bg, uint32_t edge, void *style) {
+    if (!edge) edge = *(uint32_t *)((uint8_t *)style + STYLE_DIVIDER);
+    void *c = GAP(COL(NEW()), ((rem_fn)at(REM))(2));
+    c = F(PAD, F(ROUNDED, U(BORDER_COLOR, DO(BORDER_1, U(BG, c, bg)), edge), 8), 16);
+    return c;
+}
+
+enum {
+    SUBHEADING_STYLE = 3
+};   // Vencord's "Quick Actions", "Settings": a switch label's size, semibold
+
+// A section: a heading (with an optional hint under it), then its content.
+static void *view_section(const char *title, const char *hint, void *content, void *style) {
+    void *s = GAP(COL(NEW()), ((rem_fn)at(REM))(2));
+    s = ADD(s, view_heading_as(title, SUBHEADING_STYLE, style));
+    if (hint) s = ADD(s, DESC(hint));
+    return content ? ADD(s, content) : s;
+}
+
+// One of Discord's buttons. icon by name or NULL; with no label (""), a square with the icon.
+enum {
+    BLUE = 0,
+    GREY = 1,
+    RED = 3,
+    BARE = 8
+};   // BUTTON_VARIANT
+enum {
+    SMALL,
+    MEDIUM,
+    LARGE
+};   // BUTTON_SIZE
+static void *view_button_sized(int size, const char *id, const char *label, int variant, const char *icon, int action, void *style) {
+    buf t, b, c;
+    text(t, label);
+    CALL_OUT((button_new_fn)at(BUTTON_NEW), b, id, strlen(id), t);
+    b[BUTTON_SIZE] = (uint8_t)size;
+    b[BUTTON_VARIANT] = (uint8_t)variant;
+    uint16_t shown = icon ? icon_named(icon, 0xffff) : 0xffff;
+    *(uint16_t *)(b + BUTTON_ICON) = label[0] ? shown : 0xffff;
+    if (!label[0]) *(uint16_t *)(b + BUTTON_ONLY_ICON) = shown;
+    uint64_t msg[7] = {VIEW_MSG + BUTTON_MSG + (uint64_t)action};   // a SystemMsg's 0x38 bytes
+    CALL_OUT((button_click_fn)at(BUTTON_CLICK), c, b, msg);
+    void *n = ((button_render_fn)at(BUTTON_RENDER))(c, style);
+    return ((node_id_fn)at(NODE_ID))(n, id, strlen(id));
+}
+static void *view_button(const char *id, const char *label, int variant, const char *icon, int action, void *style) {
+    return view_button_sized(LARGE, id, label, variant, icon, action, style);
+}
+
+static void *view_grid(void **cells, size_t n, size_t per, float gap) {
+    void *g = GAP(COL(NEW()), gap);
+    for (size_t i = 0; i < n; i += per) {
+        void *r = GAP(ROW(NEW()), gap);
+        for (size_t k = 0; k < per; k++)
+            r = ADD(r, DO(OVERFLOW_HIDDEN, F(MIN_W, DO(FLEX_1, i + k < n ? cells[i + k] : NEW()), 0)));
+        g = ADD(g, r);
+    }
+    return g;
+}
+
+// Adds a section with a line above it (our own line: Discord's brings a 40 px margin).
+static void *view_next(void *page, void *section, void *style) {
+    if (!section) return page;
+    void *line = U(BG, COL(NEW()), *(uint32_t *)((uint8_t *)style + STYLE_DIVIDER));
+    return ADD(ADD(page, F(PAD, line, 0.5f)), section);
+}
+
+static void *view_note(uint32_t bg, uint32_t edge, const char *title, const char *const *lines, void *style) {
+    void *c = GAP(view_card(bg, edge, style), 4);
+    c = ADD(c, view_heading_as(title, SUBHEADING_STYLE, style));
+    for (; *lines; lines++) c = ADD(c, DESC(*lines));
+    return c;
+}
+
+static void *view_logo(void) {
+    if (!svg_hooked) return NULL;   // the path would load nothing
+    buf svg;
+#ifdef __APPLE__   // CALL_OUT passes no floats there and the size is one, so x8 the way C does it
+    typedef struct {
+        uint8_t b[0x38];
+    } made;
+    *(made *)svg = ((made (*)(const char *, size_t, float))at(SVG_NEW_STR))(LOGO_PATH, sizeof LOGO_PATH - 1, 40);
+#else
+    CALL_OUT((svg_new_fn)at(SVG_NEW_STR), svg, LOGO_PATH, sizeof LOGO_PATH - 1, 40);
+#endif
+    *(uint32_t *)(svg + 8) = 1;             // has a colour:
+    *(uint32_t *)(svg + 0xc) = 0xffffffff;  // white
+    void *tile = DO(JUSTIFY_CENTER, DO(ITEMS_CENTER, ROW(NEW())));
+    tile = DO(FLEX_NONE, F(ROUNDED, U(BG, F(SIZE, tile, 64), 0x5865f2ff), 16));
+    return ((svg_child_fn)at(SVG_CHILD))(tile, svg);
+}

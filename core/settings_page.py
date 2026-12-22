@@ -1,0 +1,177 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The oncord page's own options, buttons, themes and backup rows."""
+
+import os
+import subprocess
+import threading
+
+import backup
+import launcher
+import notices
+import oncord_native
+import plugin_loader
+import settings_store
+import themes
+import updater
+from desktop import edit_text, open_path
+from logs import LOG_FILE, log
+
+
+def options():
+    """The switches in Settings -> oncord -> Settings: [(key, label, description, on)]."""
+    data = settings_store.settings()
+    return [
+        (
+            "auto_update",
+            "Update automatically",
+            "Downloads new versions and uses them the next time Discord starts",
+            bool(data.get("auto_update", True)),
+        ),
+        (
+            "launcher",
+            "Open oncord with Discord",
+            "Makes your usual Discord shortcut open Discord with oncord",
+            launcher.enabled(),
+        ),
+        (
+            "debug",
+            "Debug logging",
+            "Writes the name of every request and event to oncord's log",
+            bool(data.get("debug")),
+        ),
+        (
+            "load_notification",
+            "Notify me when oncord loads",
+            "Tells you the version and how many plugins are on when Discord starts",
+            bool(data.get("load_notification", True)),
+        ),
+    ]
+
+
+def set_option(key, on):
+    if key == "launcher":
+        try:
+            for line in launcher.inject() if on else launcher.uninject():
+                log.info("launcher: %s", line)
+        except Exception as e:
+            log.warning("launcher: couldn't %s: %s", "inject" if on else "uninject", e)
+    elif key in ("debug", "auto_update", "load_notification"):
+        settings_store.edit_settings(lambda data: data.update({key: on}))
+    log.info("option %s turned %s", key, "on" if on else "off")
+    if key == "auto_update" and on:
+        threading.Thread(target=updater.check_once, daemon=True).start()
+
+
+def restart_discord():
+    root = updater.ROOT
+    if os.name == "nt":
+        exe = root / "oncord.exe"
+        # a fresh PyInstaller environment for it (see windows/oncord.py)
+        env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
+        subprocess.Popen(
+            [str(exe), "restart"],
+            close_fds=True,
+            env=env,
+            creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NO_WINDOW,
+        )
+    else:
+        subprocess.Popen(
+            ["bash", str(root / "oncord"), "--restart", str(os.getpid())],
+            start_new_session=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+
+def open_css():
+    import plugin_switch  # circular: it imports this module
+
+    plugin = plugin_loader.find("QuickCSS")
+    path = plugin.open_file()
+    if not plugin_loader.is_on("QuickCSS"):
+        plugin_switch.set_plugin("QuickCSS", True)
+    edit_text(path)
+
+
+THEMES, BACKUP = "~themes", "~backup"
+_backup_status = {"text": ""}
+
+
+def page_rows():
+    """[(part, key, type, value, label, description, choices)], in the form of plugin settings."""
+    rows = [(THEMES, name, "bool", on, title, text, ()) for name, title, text, on in themes.listing()]
+    rows.append((BACKUP, "status", "text", _backup_status["text"], "", "", ()))
+    rows.append((BACKUP, "left_out", "text", backup.LEFT_OUT_TEXT, "", "", ()))
+    return rows
+
+
+def set_page_value(part, key, value):
+    """Set a value from page_rows(). False if part is a real plugin instead."""
+    if part == THEMES:
+        themes.set_on(key, value == "1")
+    return part in (THEMES, BACKUP)
+
+
+def _say(text):
+    _backup_status["text"] = text
+    oncord_native.write_state()
+    notices.show_notice("Backup & Restore", text)
+
+
+def save_backup():
+    try:
+        path = backup.export_settings()
+    except (OSError, ValueError) as e:
+        log.warning("backup: %s", e)
+        _say("Couldn't save the backup")
+        return
+    _say(f"Saved {path.name} in {path.parent.name}")
+
+
+def restore_backup():
+    path = backup.pick_file()  # blocks until the dialog closes
+    if path is None:
+        return
+    ok, text = backup.import_settings(path)
+    log.info("restore: %s", text)
+    _say(text)
+
+
+def _in_background(run):
+    threading.Thread(target=run, daemon=True, name="oncord-page").start()
+
+
+PAGE_ACTIONS = {
+    "open_settings": lambda: open_path(settings_store.CONFIG.parent),
+    "open_logs": lambda: open_path(LOG_FILE.parent),
+    "open_source": lambda: open_path("https://github.com/orqz/oncord"),
+    "check_updates": lambda: threading.Thread(target=updater.check_once, daemon=True).start(),
+    "apply_update": lambda: threading.Thread(target=updater.apply_now, daemon=True).start(),
+    "restart": lambda: restart_discord(),
+    "open_css": lambda: open_css(),
+    "open_themes": lambda: open_path(themes.folder()),
+    "export_settings": lambda: _in_background(save_backup),
+    "import_settings": lambda: _in_background(restore_backup),
+}
+
+
+def page_action(name):
+    """Run a button of the oncord page ("*name" lines in core/oncord_native.py)."""
+    run = PAGE_ACTIONS.get(name)
+    if not run:
+        return
+    try:
+        run()
+        log.info("page: %s", name)
+    except Exception as e:
+        log.warning("page: couldn't %s: %s", name, e)
+
+
+def open_link(url):
+    try:
+        open_path(url)
+        return True
+    except Exception as e:
+        log.warning("couldn't open a link: %s", e)
+        return False

@@ -1,3 +1,6 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 import ast
 import json
 import os
@@ -13,7 +16,10 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
-CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "oncord" / "settings.json"
+sys.path.insert(0, str(ROOT / "core"))
+import plugin_files  # noqa: E402
+
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "oncord" / "settings.json"
 LOGO_SIZE = 44
 
 CSS = b"""
@@ -31,7 +37,7 @@ switch:checked { background: #5865f2; border-color: #5865f2; }
 
 def load_settings():
     try:
-        return json.loads(CONFIG.read_text())
+        return json.loads(CONFIG.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return {}
     except Exception as e:
@@ -48,12 +54,10 @@ def save_settings(data):
 
 def find_plugins():
     out = []
-    for path in sorted((ROOT / "plugins").glob("*.py")):
-        if path.name.startswith("_"):
-            continue
-        info = {"NAME": path.stem, "DESCRIPTION": "", "ENABLED_BY_DEFAULT": True}
+    for name, path in plugin_files.find_plugins(ROOT / "plugins")[0]:
+        info = {"NAME": name, "DESCRIPTION": "", "ENABLED_BY_DEFAULT": True}
         try:
-            for node in ast.parse(path.read_text()).body:
+            for node in ast.parse(path.read_text(encoding="utf-8")).body:
                 if isinstance(node, ast.Assign) and len(node.targets) == 1:
                     t = node.targets[0]
                     if isinstance(t, ast.Name) and t.id in info and isinstance(node.value, ast.Constant):
@@ -98,11 +102,14 @@ class SettingsWindow(Gtk.Window):
 
         body.pack_start(self._label("APPEARANCE", "section"), False, False, 18)
         animated = bool(self.settings.get("ui", {}).get("animated_logo", True))
-        body.pack_start(self._row("Animated logo", "Play the oncord logo animation in this window",
-                                  animated, self.on_animated), False, False, 0)
+        body.pack_start(
+            self._row("Animated logo", "Play the oncord logo animation in this window", animated, self.on_animated),
+            False,
+            False,
+            0,
+        )
 
-        root.pack_end(self._label("Changes apply right away, even while Discord is open.", "footer"),
-                      False, False, 0)
+        root.pack_end(self._label("Changes apply right away, even while Discord is open.", "footer"), False, False, 0)
 
     # -- helpers
     def _label(self, text, css_class):
@@ -129,8 +136,7 @@ class SettingsWindow(Gtk.Window):
             anim = GdkPixbuf.PixbufAnimation.new_from_file(str(ASSETS / "plug-loop-44.gif"))
             self.logo.set_from_animation(anim)
         else:
-            pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(ASSETS / "plug-256.png"),
-                                                          LOGO_SIZE, LOGO_SIZE, True)
+            pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(ASSETS / "plug-256.png"), LOGO_SIZE, LOGO_SIZE, True)
             self.logo.set_from_pixbuf(pix)
 
     # -- switches
@@ -148,8 +154,9 @@ def main():
     GLib.set_prgname("oncord")  # Wayland app id / window class, for Hyprland rules
     provider = Gtk.CssProvider()
     provider.load_from_data(CSS)
-    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,
-                                             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    Gtk.StyleContext.add_provider_for_screen(
+        Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+    )
     Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", True)
     win = SettingsWindow()
     win.connect("destroy", Gtk.main_quit)

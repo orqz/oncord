@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#if !defined(_WIN32) && !defined(__APPLE__)
+#define PAGE_NAME_LEN 0x11
+#define PAGE_NAME_HASH 0x2e   // the hash's imm64
+
+static char *page_near(uintptr_t from) {
+    uintptr_t page = (uintptr_t)sysconf(_SC_PAGESIZE);
+    for (uintptr_t hint = (base + code_end + 0x100000) & ~(page - 1); hint < from + 0x40000000; hint += 0x1000000) {
+        void *m = mmap((void *)hint, page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+        if (m != MAP_FAILED) return m;
+    }
+    return NULL;
+}
+
+static void rename_page(void) {
+    for (size_t i = 0; i < sizeof PAGE_NAMES / sizeof *PAGE_NAMES; i++) {
+        if (strcmp(PAGE_NAMES[i].version, B->version)) continue;
+        const struct fn *s = &PAGE_NAMES[i].site;
+        uint8_t *p = (uint8_t *)(base + s->addr);
+        if (s->addr < code_start || s->addr + s->len > code_end || fnv1a(p, s->len) != s->fnv) break;
+        char *text = page_near((uintptr_t)p);
+        if (!text) break;
+        memcpy(text, "oncord", 7);
+        mprotect(text, (size_t)sysconf(_SC_PAGESIZE), PROT_READ);
+        intptr_t disp = (intptr_t)text - (intptr_t)(p + 7);
+        if (disp != (int32_t)disp) break;
+        int32_t d = (int32_t)disp;
+        uint32_t len = 6;
+        uint64_t h;
+        memcpy(&h, p + PAGE_NAME_HASH, 8);
+        h ^= 0x6f6e636f72640000ull;   // a hash no translation has
+        if (make_writable(p, s->len, 1)) break;
+        memcpy(p + 3, &d, 4);
+        memcpy(p + PAGE_NAME_LEN, &len, 4);
+        memcpy(p + PAGE_NAME_HASH, &h, 8);
+        make_writable(p, s->len, 0);
+        __builtin___clear_cache((char *)p, (char *)p + s->len);
+        LOG("page title: oncord\n");
+        return;
+    }
+    fprintf(stderr, "[oncord] native: page title not found, it says Phoenix\n");
+}
+#endif
