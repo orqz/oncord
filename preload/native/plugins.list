@@ -14,6 +14,7 @@
 #include "../../plugins/context_menu_api/native.c"
 #include "../../plugins/disable_call_idle/native.c"
 #include "../../plugins/dont_round_my_timestamps/native.c"
+#include "../../plugins/fake_nitro/native.c"
 #include "../../plugins/force_owner_crown/native.c"
 #include "../../plugins/full_search_context/native.c"
 #include "../../plugins/gif_paste/native.c"
