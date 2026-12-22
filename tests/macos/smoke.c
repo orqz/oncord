@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // macOS smoke test for oncord_mac.dylib (CI runs it on macos-latest).
 //
 //   smoke net        resolve discord.com, connect, TLS through the oncord
@@ -23,7 +24,10 @@
 
 static OSStatus rd(SSLConnectionRef c, void *buf, size_t *len) {
     ssize_t n = read((int)(intptr_t)c, buf, *len);
-    if (n <= 0) { *len = 0; return n == 0 ? errSSLClosedGraceful : errSSLClosedAbort; }
+    if (n <= 0) {
+        *len = 0;
+        return n == 0 ? errSSLClosedGraceful : errSSLClosedAbort;
+    }
     OSStatus s = (size_t)n < *len ? errSSLWouldBlock : noErr;
     *len = (size_t)n;
     return s;
@@ -31,7 +35,10 @@ static OSStatus rd(SSLConnectionRef c, void *buf, size_t *len) {
 
 static OSStatus wr(SSLConnectionRef c, const void *buf, size_t *len) {
     ssize_t n = write((int)(intptr_t)c, buf, *len);
-    if (n < 0) { *len = 0; return errSSLClosedAbort; }
+    if (n < 0) {
+        *len = 0;
+        return errSSLClosedAbort;
+    }
     *len = (size_t)n;
     return noErr;
 }
@@ -39,14 +46,23 @@ static OSStatus wr(SSLConnectionRef c, const void *buf, size_t *len) {
 static int net(void) {
     struct addrinfo hints = {0}, *res;
     hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo("discord.com", "443", &hints, &res) != 0) { puts("FAIL resolve"); return 1; }
+    if (getaddrinfo("discord.com", "443", &hints, &res) != 0) {
+        puts("FAIL resolve");
+        return 1;
+    }
     char ip[64];
     inet_ntop(AF_INET, &((struct sockaddr_in *)res->ai_addr)->sin_addr, ip, sizeof ip);
     printf("discord.com -> %s\n", ip);
-    if (strcmp(ip, "127.77.0.1") != 0) { puts("FAIL getaddrinfo isn't hooked"); return 1; }
+    if (strcmp(ip, "127.77.0.1") != 0) {
+        puts("FAIL getaddrinfo isn't hooked");
+        return 1;
+    }
 
     int fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (connect(fd, res->ai_addr, res->ai_addrlen) != 0) { perror("FAIL connect"); return 1; }
+    if (connect(fd, res->ai_addr, res->ai_addrlen) != 0) {
+        perror("FAIL connect");
+        return 1;
+    }
 
     SSLContextRef ctx = SSLCreateContext(NULL, kSSLClientSide, kSSLStreamType);
     SSLSetIOFuncs(ctx, rd, wr);
@@ -54,8 +70,12 @@ static int net(void) {
     SSLSetPeerDomainName(ctx, "discord.com", 11);
     SSLSetSessionOption(ctx, kSSLSessionOptionBreakOnServerAuth, true);
     OSStatus s;
-    do s = SSLHandshake(ctx); while (s == errSSLWouldBlock);
-    if (s != errSSLServerAuthCompleted) { printf("FAIL handshake %d\n", (int)s); return 1; }
+    do s = SSLHandshake(ctx);
+    while (s == errSSLWouldBlock);
+    if (s != errSSLServerAuthCompleted) {
+        printf("FAIL handshake %d\n", (int)s);
+        return 1;
+    }
 
     SecTrustRef trust = NULL;
     SSLCopyPeerTrust(ctx, &trust);
@@ -71,9 +91,16 @@ static int net(void) {
     CFErrorRef err = NULL;
     bool ok = SecTrustEvaluateWithError(trust, &err);
     printf("SecTrustEvaluateWithError: %s\n", ok ? "trusted" : "NOT trusted");
-    if (!ok) { CFShow(err); return 2; }   // 2: the "no ONCORD_CA" run expects this
-    do s = SSLHandshake(ctx); while (s == errSSLWouldBlock);
-    if (s != noErr) { printf("FAIL handshake after trust %d\n", (int)s); return 1; }
+    if (!ok) {
+        CFShow(err);
+        return 2;
+    }   // 2: the "no ONCORD_CA" run expects this
+    do s = SSLHandshake(ctx);
+    while (s == errSSLWouldBlock);
+    if (s != noErr) {
+        printf("FAIL handshake after trust %d\n", (int)s);
+        return 1;
+    }
 
     const char *req = "GET /api/v9/gateway HTTP/1.1\r\nHost: discord.com\r\nConnection: close\r\n\r\n";
     size_t done;
@@ -87,7 +114,10 @@ static int net(void) {
     }
     buf[got] = 0;
     printf("%.*s\n", (int)(strchr(buf, '\r') ? strchr(buf, '\r') - buf : 0), buf);
-    if (strncmp(buf, "HTTP/1.1 200", 12) != 0 || !strstr(buf, "gateway")) { puts("FAIL response"); return 1; }
+    if (strncmp(buf, "HTTP/1.1 200", 12) != 0 || !strstr(buf, "gateway")) {
+        puts("FAIL response");
+        return 1;
+    }
     puts("net OK");
     return 0;
 }
@@ -97,22 +127,22 @@ static int keychain(void) {
     CFStringRef svc = CFSTR("oncord-smoke-test");
     CFDataRef secret = CFDataCreate(NULL, (const UInt8 *)"token", 5);
     const void *k[] = {kSecClass, kSecAttrService, kSecAttrAccount, kSecAttrAccessGroup,
-                       kSecUseDataProtectionKeychain, kSecValueData};
+        kSecUseDataProtectionKeychain, kSecValueData};
     const void *v[] = {kSecClassGenericPassword, svc, CFSTR("ci"), group, kCFBooleanTrue, secret};
     CFDictionaryRef add = CFDictionaryCreate(NULL, k, v, 6, &kCFTypeDictionaryKeyCallBacks,
-                                             &kCFTypeDictionaryValueCallBacks);
+        &kCFTypeDictionaryValueCallBacks);
     CFDictionaryRef q = CFDictionaryCreate(NULL, k, v, 5, &kCFTypeDictionaryKeyCallBacks,
-                                           &kCFTypeDictionaryValueCallBacks);
+        &kCFTypeDictionaryValueCallBacks);
     SecItemDelete(q);
     OSStatus s = SecItemAdd(add, NULL);
     printf("SecItemAdd: %d\n", (int)s);
     if (s != errSecSuccess) return 1;
 
     const void *k2[] = {kSecClass, kSecAttrService, kSecAttrAccount, kSecAttrAccessGroup,
-                        kSecUseDataProtectionKeychain, kSecReturnData};
+        kSecUseDataProtectionKeychain, kSecReturnData};
     const void *v2[] = {kSecClassGenericPassword, svc, CFSTR("ci"), group, kCFBooleanTrue, kCFBooleanTrue};
     CFDictionaryRef get = CFDictionaryCreate(NULL, k2, v2, 6, &kCFTypeDictionaryKeyCallBacks,
-                                             &kCFTypeDictionaryValueCallBacks);
+        &kCFTypeDictionaryValueCallBacks);
     CFTypeRef out = NULL;
     s = SecItemCopyMatching(get, &out);
     printf("SecItemCopyMatching: %d\n", (int)s);

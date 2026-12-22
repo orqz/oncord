@@ -1,6 +1,7 @@
 .venv/
 __pycache__/
 preload/oncord_preload.so
+preload/oncord_preload.*.so
 
 # Windows build output
 windows/*.dll
@@ -8,6 +9,21 @@ windows/*.exe
 windows/*.o
 windows/*.a
 windows/*.lib
+windows/lib-arm64/
 build/
 dist/
 *.spec
+
+# Build leftovers
+*.so.tmp
+*.dylib.tmp
+macos/*.dylib
+
+# Python and tool caches
+*.pyc
+.ruff_cache/
+.pytest_cache/
+
+# Test output (the CI loop writes out.txt)
+/out*.txt
+.venv

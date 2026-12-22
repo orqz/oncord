@@ -1,0 +1,60 @@
+# Changelog
+
+What changed in each oncord release, newest first. This file is generated from
+`core/changelog.txt` (the list the Updater page shows) by `tools/gen_docs.py`:
+edit that file, then run the script.
+
+## [v0.2.0](https://github.com/orqz/oncord/releases/tag/v0.2.0)
+
+- 92 new plugins (91 on Windows and macOS), sorted into groups on the Plugins page
+- Settings pages redesigned: plugin cards, filters and a Quick CSS button
+- New Themes page: switch on .css themes (only their colours apply)
+- New Backup & Restore page: your settings, Quick CSS and themes in one file
+- New right-click options: Translate, Show Connections, Server Info, Copy Raw Data and more
+- oncord's notices show as banners inside Discord
+- MessageLogger shows deleted messages in red, can fold them away, and keeps edit history
+- WhoReacted is faster, and works on Linux and macOS too
+- New: Windows and Linux on ARM64, without the Settings pages or anything drawn in Discord
+- Fixed: plugins missed some of your servers after Discord started
+- Fixed: settings could get lost when two changes came at once
+
+## [v0.1.6](https://github.com/orqz/oncord/releases/tag/v0.1.6)
+
+- New plugin WhoReacted: avatars of who reacted, inside the reaction (Windows)
+- New plugin Dearrow: less clickbait YouTube titles and thumbnails in embeds
+- New plugin OnePingPerDM: only the first unread message in a DM pings you
+- New plugin ViewRaw: see the raw data of a message, channel, server or user
+- New plugin ServerInfo: owner, members, boosts and more for any server
+- New plugin PauseInvitesForever: pause a server's invites with no time limit
+- Discord opens faster after an update on Windows
+
+## [v0.1.5](https://github.com/orqz/oncord/releases/tag/v0.1.5)
+
+- Plugins no longer show up in Discord's Connections page
+- Spotify and your other connections show in Connections again
+- The Releases page only has the installer to download
+
+## [v0.1.4](https://github.com/orqz/oncord/releases/tag/v0.1.4)
+
+- Search box on the Plugins tab
+
+## [v0.1.3](https://github.com/orqz/oncord/releases/tag/v0.1.3)
+
+- oncord Settings redesigned: a banner, quick actions, plugin cards and a new Updater
+- "Look for an update" button that shows when it last looked
+- Switches in oncord Settings flip right away
+- Apply Update button: installs the new version and restarts Discord on it
+- Ctrl+R no longer drops oncord on Windows
+
+## [v0.1.2](https://github.com/orqz/oncord/releases/tag/v0.1.2)
+
+- oncord Settings on Windows and Mac, not just Linux
+- Fixed an empty black window that opened with Discord on Windows
+- If Discord opens at sign-in, it opens with oncord too
+- Device icons next to names on Windows and Mac
+
+## [v0.1.1](https://github.com/orqz/oncord/releases/tag/v0.1.1)
+
+- Discord's own shortcuts open Discord with oncord
+- An installer app with Install, Repair and Uninstall
+- oncord Settings sits above Billing, like Vencord

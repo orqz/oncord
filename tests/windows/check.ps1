@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+param([ValidateSet("x64", "arm64")][string]$Arch = "x64")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $dist = Join-Path $root "dist"
@@ -32,11 +34,17 @@ $code = & curl.exe -s -k -o NUL -w "%{http_code}" -H "Host: discord.com" "https:
 Write-Host "GET /api/v9/experiments through the proxy: HTTP $code"
 if ($code -ne "200") { Fail "the proxy didn't forward a request to Discord" }
 if (-not (Test-Path "$data\mitmproxy\mitmproxy-ca-cert.pem")) { Fail "the proxy made no CA" }
+$folders = @(Get-ChildItem "$root\plugins\*\plugin.py" | Where-Object { -not (Select-String -Quiet "^WAITING = True" $_) }).Count
+$log = "$env:USERPROFILE\.local\share\oncord\oncord.log"
+$loaded = @(Select-String -SimpleMatch "plugin loaded:" $log).Count
+$elsewhere = @(Select-String -SimpleMatch "(not on windows)" $log).Count
+Write-Host "plugins loaded: $loaded of $folders, not for Windows: $elsewhere"
+if ($loaded + $elsewhere -ne $folders) { Fail "the proxy loaded $loaded of $folders plugins" }
 Get-Process oncord-proxy -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 2
 
-Write-Host "== 2. the real Windows Phoenix"
-$m = Invoke-RestMethod "https://updates.discord.com/distributions/phoenix/manifests/latest?channel=stable&platform=win&arch=x64"
+Write-Host "== 2. the real Windows Phoenix ($Arch)"
+$m = Invoke-RestMethod "https://updates.discord.com/distributions/phoenix/manifests/latest?channel=stable&platform=win&arch=$Arch"
 $ver = ($m.full.host_version -join ".")
 Write-Host "Phoenix $ver"
 $distro = Join-Path $env:RUNNER_TEMP "phoenix.distro"
@@ -84,6 +92,24 @@ if (-not $seen["hooks: 4 of 4"]) { Fail "oncord.dll did not hook all 4 imports (
 if (-not $seen["resolve discord.com"]) { Fail "Phoenix never resolved discord.com through oncord" }
 if (-not $seen["connect -> proxy"]) { Fail "Phoenix never connected to the proxy" }
 if (-not $seen["trusting the proxy"]) { Fail "Phoenix didn't trust the proxy's certificate" }
+$dll = if ($Arch -eq "arm64") { "oncord-arm64.dll" } else { "oncord.dll" }
+$loaded = & tasklist /m $dll /fi "imagename eq Discord.exe" /fo csv /nh
+Write-Host "---- Discord.exe with $dll loaded: $loaded"
+if (-not ($loaded -match "Discord.exe")) { Fail "$dll isn't loaded in Phoenix (oncord.exe picked the wrong hooks?)" }
+
+if ($Arch -eq "arm64") {
+    Write-Host "== 4. (ARM64) oncord's native part stays off"
+    $log = if (Test-Path "$data\dll.log") { Get-Content -Raw "$data\dll.log" } else { "" }
+    if ($log -notmatch [regex]::Escape("native: not an x86-64 Phoenix")) { Fail "no 'native: not an x86-64 Phoenix' in dll.log" }
+    if ($log -match "native: hooked") { Fail "native hooks went into the ARM64 Phoenix" }
+    $cfg = Join-Path $env:USERPROFILE ".config\oncord"
+    if (Test-Path "$cfg\native-active") { Fail "native-active was written: the proxy would think the page is in" }
+    Get-Process Discord -ErrorAction SilentlyContinue | Stop-Process -Force
+    Copy-Item "$data\*.log" $out -ErrorAction SilentlyContinue
+    if ($fail) { exit 1 }
+    Write-Host "ALL WINDOWS ARM64 CHECKS PASSED"
+    exit 0
+}
 
 $ours = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -like "oncord*" } | ForEach-Object { $_.ProcessId })
 $consoles = Get-CimInstance Win32_Process | Where-Object { $_.Name -in "conhost.exe", "OpenConsole.exe" -and $ours -contains $_.ParentProcessId }
@@ -120,9 +146,9 @@ function Stop-Phoenix {
     Get-Process Discord -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep 3
 }
-function First-State { (Get-Content "$cfg\native-state.txt" -ErrorAction SilentlyContinue | Select-Object -First 1) }
-foreach ($tab in 0, 1, 2) {
-    $name = @("about", "plugins", "updater")[$tab]
+function Plugin-State { @(Get-Content "$cfg\native-state.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -match "^[^@%#]" }) }
+foreach ($tab in 0, 1, 2, 3, 4) {
+    $name = @("about", "plugins", "themes", "updater", "backup")[$tab]
     Stop-Phoenix
     $env:ONCORD_NATIVE_SHOWCASE = "$tab"
     $env:ONCORD_LOG = "$data\dll-$name.log"
@@ -143,20 +169,24 @@ foreach ($tab in 0, 1, 2) {
         Fail "the device icons weren't found in Phoenix's icon list (see dll-$name.log)"
     }
     if ($name -ne "plugins") { continue }
-    $before = First-State
-    Write-Host "native-state.txt before: $before"
-    [Windows.Forms.SendKeys]::SendWait("{TAB}"); Start-Sleep 1
-    [Windows.Forms.SendKeys]::SendWait(" ")
-    $after = $before
-    for ($i = 0; $i -lt 15 -and $after -eq $before; $i++) { Start-Sleep 1; $after = First-State }
-    Write-Host "native-state.txt after:  $after"
+    $before = Plugin-State
+    $flipped = $null
+    for ($k = 1; $k -le 8 -and -not $flipped; $k++) {
+        [Windows.Forms.SendKeys]::SendWait("{TAB $k}"); Start-Sleep 1
+        [Windows.Forms.SendKeys]::SendWait(" ")
+        for ($i = 0; $i -lt 5 -and -not $flipped; $i++) {
+            Start-Sleep 1
+            $flipped = Plugin-State | Where-Object { $before -notcontains $_ } | Select-Object -First 1
+        }
+    }
+    Write-Host "native-state.txt, flipped: $flipped"
     Shot "oncord-plugins-toggled.png"
-    $plugin = ($before -split "`t")[0]
-    if (-not $before -or $after -eq $before) { Fail "flipping $plugin's switch didn't reach the proxy" }
+    $plugin = ("$flipped" -split "`t")[0]
+    if (-not $before -or -not $flipped) { Fail "flipping a switch with the keyboard didn't reach the proxy" }
     else {
         $json = "$(Get-Content -Raw "$cfg\settings.json" -ErrorAction SilentlyContinue)"
         if ($json -match "`"$plugin`": \w+") { Write-Host "settings.json: $($Matches[0])" }
-        Write-Host "$plugin turned $(if (($after -split "`t")[1] -eq '1') { 'on' } else { 'off' }) through the proxy"
+        Write-Host "$plugin turned $(if (($flipped -split "`t")[1] -eq '1') { 'on' } else { 'off' }) through the proxy"
     }
 }
 Stop-Phoenix

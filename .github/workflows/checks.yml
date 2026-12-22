@@ -1,0 +1,104 @@
+name: Checks
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  lint:
+    # lint and formatting, see docs/style.md
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: ruff, clang-format, generated docs (tools/lint.sh)
+        run: |
+          pip install ruff==0.12.0 clang-format==23.1.5
+          LINT_NO_FETCH=1 bash tools/lint.sh
+
+  native:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux preload library
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc make file
+          make -C preload
+          lib=$(ls preload/oncord_preload*.so)
+          file $lib
+          if [ "$(uname -m)" = aarch64 ]; then
+            test "$lib" = preload/oncord_preload.aarch64.so
+            file $lib | grep -q 'ARM aarch64'
+            nm $lib | grep -q oncord_native_off
+            if nm $lib | grep -E 'oncord_native_start|rename_page'; then echo "x86-only code in the ARM64 library"; exit 1; fi
+          else
+            file $lib | grep -q 'x86-64'
+          fi
+          bash tests/preload_smoke.sh $lib
+      - name: Windows hooks, x64 and ARM64
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          sudo apt-get install -y gcc-mingw-w64-x86-64
+          make -C windows CC=x86_64-w64-mingw32-gcc
+          url=$(gh api repos/mstorsjo/llvm-mingw/releases/latest --jq '.assets[].browser_download_url' | grep -E 'ucrt-ubuntu-[0-9.]+-x86_64\.tar\.xz$' | sort -V | tail -1)
+          echo "llvm-mingw: $url"
+          curl -fsSL "$url" | tar xJ -C "$RUNNER_TEMP"
+          export PATH="$(echo "$RUNNER_TEMP"/llvm-mingw-*/bin):$PATH"
+          make -C windows ARCH=aarch64 CC=aarch64-w64-mingw32-clang
+          file windows/*.dll windows/*.exe
+          file windows/oncord.dll | grep -q x86-64
+          file windows/oncord-inject.exe | grep -q x86-64
+          file windows/oncord-arm64.dll | grep -q ARM64
+          file windows/oncord-inject-arm64.exe | grep -q ARM64
+          # the ARM64 DLL must still hook the network and certificate imports
+          for s in getaddrinfo connect CertGetCertificateChain CertVerifyCertificateChainPolicy CreateProcessW; do
+            grep -aq "$s" windows/oncord-arm64.dll || { echo "no $s in oncord-arm64.dll"; exit 1; }
+          done
+      - name: macOS hook library
+        if: runner.os == 'macOS'
+        run: make -C macos
+
+  tests:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+      - name: Install
+        if: ${{ !(runner.os == 'Windows' && runner.arch == 'ARM64') }}
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Install (Windows on ARM64)
+        if: runner.os == 'Windows' && runner.arch == 'ARM64'
+        run: powershell -ExecutionPolicy Bypass -File windows\arm64-deps.ps1
+      - name: Run every test file
+        shell: bash
+        run: |
+          python -c "import platform, sys; print(sys.version, platform.machine())"
+          failed=""
+          for t in tests/test_*.py plugins/*/test*.py; do
+            if python "$t" > out.txt 2>&1; then
+              echo "ok    $t"
+            else
+              echo "FAIL  $t"; sed 's/^/      /' out.txt | tail -25
+              failed="$failed $t"
+            fi
+          done
+          if [ -n "$failed" ]; then echo "failed:$failed"; exit 1; fi

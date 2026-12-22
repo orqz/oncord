@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """phx.py for the macOS Phoenix (Mach-O, arm64 or x86_64).
 
     PHX=.../Discord.app/Contents/MacOS/Discord python -I tools/re/macho.py str "us-logout"
@@ -10,6 +11,7 @@ Function bounds come from LC_FUNCTION_STARTS. Addresses are the image's own
 (the __TEXT segment starts at 0x100000000). Needs capstone and numpy.
 The index is cached in ~/.cache/oncord/.
 """
+
 import hashlib
 import mmap
 import os
@@ -38,7 +40,7 @@ class MachO:
         self.f = open(path, "rb")
         self.m = mmap.mmap(self.f.fileno(), 0, access=mmap.ACCESS_READ)
         magic, cpu, _sub, _ft, ncmds, _sz, _fl, _r = struct.unpack_from("<IiiIIIII", self.m, 0)
-        assert magic == 0xFEEDFACF, "not a thin 64-bit Mach-O"
+        assert magic == 0xFEEDFACF, "expected a single-architecture 64-bit Mach-O file"
         self.arm = cpu == 0x0100000C
         self.segs, self.secs = [], {}
         p = 32
@@ -46,12 +48,12 @@ class MachO:
         for _ in range(ncmds):
             cmd, size = struct.unpack_from("<II", self.m, p)
             if cmd == 0x19:  # LC_SEGMENT_64
-                name = self.m[p + 8:p + 24].rstrip(b"\0").decode()
+                name = self.m[p + 8 : p + 24].rstrip(b"\0").decode()
                 va, vs, fo, fs, _mx, ip, ns, _f = struct.unpack_from("<QQQQiiII", self.m, p + 24)
                 self.segs.append((name, va, vs, fo, fs, ip))
                 q = p + 72
                 for _ in range(ns):
-                    sn = self.m[q:q + 16].rstrip(b"\0").decode()
+                    sn = self.m[q : q + 16].rstrip(b"\0").decode()
                     a, s, o = struct.unpack_from("<QQI", self.m, q + 32)
                     self.secs[(name, sn)] = (a, s, o)
                     q += 80
@@ -61,7 +63,7 @@ class MachO:
         self.text = self.secs[("__TEXT", "__text")]
         self.base = next(s[1] for s in self.segs if s[0] == "__TEXT")
         o, n = fstarts
-        b = self.m[o:o + n]
+        b = self.m[o : o + n]
         addr, q, out = self.base, 0, []
         while q < n:
             d, q = uleb(b, q)
@@ -73,14 +75,14 @@ class MachO:
         self.key = hashlib.sha1(self.m[:4096] + self.m[-4096:]).hexdigest()[:12]
 
     def off(self, va):
-        for _n, v, vs, fo, fs, _p in self.segs:
+        for _n, v, _vs, fo, fs, _p in self.segs:
             if v <= va < v + fs:
                 return fo + va - v
         return None
 
     def read(self, va, n):
         o = self.off(va)
-        return None if o is None else self.m[o:o + n]
+        return None if o is None else self.m[o : o + n]
 
     def u64(self, va):
         return struct.unpack("<Q", self.read(va, 8))[0]
@@ -136,10 +138,10 @@ class MachO:
                 imm = (immhi << 2) | immlo
                 imm = np.where(imm >= 1 << 20, imm - (1 << 21), imm)
                 page = (pc & ~0xFFF) + (imm << 12)
-                isadd = (w & 0xFF800000) == 0x91000000           # add x, x, #imm12 (shift 0)
-                isldr = (w & 0xFFC00000) == 0xF9400000           # ldr x, [x, #imm*8]
-                isldrw = (w & 0xFFC00000) == 0xB9400000          # ldr w
-                isldrq = (w & 0xFFC00000) == 0x3DC00000          # ldr q
+                isadd = (w & 0xFF800000) == 0x91000000  # add x, x, #imm12 (shift 0)
+                isldr = (w & 0xFFC00000) == 0xF9400000  # ldr x, [x, #imm*8]
+                isldrw = (w & 0xFFC00000) == 0xB9400000  # ldr w
+                isldrq = (w & 0xFFC00000) == 0x3DC00000  # ldr q
                 rn = (w >> 5) & 31
                 imm12 = (w >> 10) & 0xFFF
                 lo = np.where(isadd, imm12, np.where(isldr, imm12 * 8, np.where(isldrw, imm12 * 4, imm12 * 16)))
@@ -154,20 +156,28 @@ class MachO:
             t = np.frombuffer(self.m, dtype=np.uint8, count=size, offset=off)
             if kind == "call":
                 i = np.nonzero(t[:-5] == 0xE8)[0]
-                d = t[i + 1].astype(np.int64) | (t[i + 2].astype(np.int64) << 8) | \
-                    (t[i + 3].astype(np.int64) << 16) | (t[i + 4].astype(np.int64) << 24)
+                d = (
+                    t[i + 1].astype(np.int64)
+                    | (t[i + 2].astype(np.int64) << 8)
+                    | (t[i + 3].astype(np.int64) << 16)
+                    | (t[i + 4].astype(np.int64) << 24)
+                )
                 d = np.where(d >= 1 << 31, d - (1 << 32), d)
                 at = i.astype(np.int64) + va
                 to = at + 5 + d
             else:
                 rex = (t[:-7] == 0x48) | (t[:-7] == 0x4C)
                 i = np.nonzero(rex & ((t[1:-6] == 0x8D) | (t[1:-6] == 0x8B)) & ((t[2:-5] & 0xC7) == 0x05))[0]
-                d = t[i + 3].astype(np.int64) | (t[i + 4].astype(np.int64) << 8) | \
-                    (t[i + 5].astype(np.int64) << 16) | (t[i + 6].astype(np.int64) << 24)
+                d = (
+                    t[i + 3].astype(np.int64)
+                    | (t[i + 4].astype(np.int64) << 8)
+                    | (t[i + 5].astype(np.int64) << 16)
+                    | (t[i + 6].astype(np.int64) << 24)
+                )
                 d = np.where(d >= 1 << 31, d - (1 << 32), d)
                 at = i.astype(np.int64) + va
                 to = at + 7 + d
-        keep = (to >= self.base)
+        keep = to >= self.base
         at, to = at[keep], to[keep]
         o = np.argsort(to, kind="stable")
         at, to = at[o], to[o]
@@ -191,11 +201,12 @@ class MachO:
         at, to = getattr(self, attr)
         a = np.searchsorted(to, lo)
         b = np.searchsorted(to, hi)
-        return [(int(x), int(y)) for x, y in zip(at[a:b], to[a:b])]
+        return [(int(x), int(y)) for x, y in zip(at[a:b], to[a:b], strict=False)]
 
     # ---- disassembly
     def md(self):
         import capstone
+
         if self.arm:
             return capstone.Cs(capstone.CS_ARCH_ARM64, capstone.CS_MODE_ARM)
         return capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
@@ -218,7 +229,11 @@ class MachO:
                         lo = imm12 if ins.mnemonic == "add" else imm12 * (8 if (w >> 30) == 3 else 4)
                         tgt = pages[rn] + lo
                         s = self.cstr(tgt, 48)
-                        note = f"  ; {tgt:#x} {s!r}" if len(s) >= 3 and all(32 <= c < 127 for c in s[:8]) else f"  ; {tgt:#x}"
+                        note = (
+                            f"  ; {tgt:#x} {s!r}"
+                            if len(s) >= 3 and all(32 <= c < 127 for c in s[:8])
+                            else f"  ; {tgt:#x}"
+                        )
             out.append((ins.address, f"{ins.mnemonic} {ins.op_str}{note}"))
         return out
 

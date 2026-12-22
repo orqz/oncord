@@ -1,35 +1,38 @@
-name: Plugin request
-description: Ask for a new plugin or a port of a Vencord plugin
+name: Plugin idea
+description: Suggest a new plugin, or ask for a feature of another client on Phoenix
 labels: [plugin request]
-title: "[Plugin] <name>"
-
 body:
-    - type: input
-      id: name
-      attributes:
-          label: Plugin name
-      validations:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should the plugin do?
+      description: Describe what you'd see or be able to do in Discord with it switched on.
+    validations:
+      required: true
+
+  - type: input
+    id: elsewhere
+    attributes:
+      label: Exists elsewhere?
+      description: If another client mod has this, name it and the plugin, so we know what people expect.
+
+  - type: dropdown
+    id: data-or-ui
+    attributes:
+      label: Does it change data or the interface?
+      description: A guess is fine. Data changes (messages, profiles, presence) can usually be proxy plugins; drawing changes need native code.
+      options:
+        - Data
+        - Interface
+        - Both
+        - Not sure
+
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Before you send it
+      options:
+        - label: I checked docs/plugins.md and open issues, and it isn't there yet
           required: true
-
-    - type: textarea
-      id: description
-      attributes:
-          label: What should it do?
-      validations:
+        - label: It fits the plugin rules in CONTRIBUTING.md (no self-bot behaviour, no paid-feature bypasses)
           required: true
-
-    - type: input
-      id: vencord
-      attributes:
-          label: Vencord plugin it's based on (if any)
-
-    - type: checkboxes
-      id: checks
-      attributes:
-          label: Checks
-          options:
-              - label: It's not already in docs/vencord-plugins.md as done or "won't"
-                required: true
-              - label: It follows the plugin rules in CONTRIBUTING.md
-                required: true
-              - label: I'm willing to write it myself

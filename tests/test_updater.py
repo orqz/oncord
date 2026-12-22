@@ -1,139 +1,167 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The updater, against a fake GitHub. No network."""
+
 import io
 import json
+import os
 import sys
 import tarfile
 import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "core"))
-import updater  # noqa: E402
+import updater
 
-# ---- versions
-assert updater.parse("v0.1.10") == (0, 1, 10)
-assert updater.newer("0.1.10", "0.1.9") and not updater.newer("0.1.2", "0.1.2")
-assert not updater.newer("garbage", "0.1.0")
-assert updater.current_version() == (Path(__file__).resolve().parent.parent / "VERSION").read_text().strip()
-assert updater.install_kind() == "git"          # this checkout
-
-# ---- a fake GitHub
-tmp = Path(tempfile.mkdtemp(prefix="oncord-updater-test-"))
+# versions
 
 
-def fake_release(version, assets):
-    updater.latest_release = lambda: (version, assets)
+def test_updater():
+    assert updater.parse("v0.1.10") == (0, 1, 10)
+    assert updater.newer("0.1.10", "0.1.9") and not updater.newer("0.1.2", "0.1.2")
+    assert not updater.newer("garbage", "0.1.0")
+    assert (
+        updater.current_version()
+        == (Path(__file__).resolve().parent.parent / "VERSION").read_text(encoding="utf-8").strip()
+    )
+    assert updater.install_kind() == "git"  # this checkout
+
+    # a fake GitHub
+    tmp = Path(tempfile.mkdtemp(prefix="oncord-updater-test-"))
+
+    def fake_release(version, assets):
+        updater.latest_release = lambda: (version, assets)
+
+    notes = []
+    updater.hooks.update(notify=notes.append, enabled=lambda: True)
+
+    # a git checkout only says a new version is out
+    fake_release("99.0.0", {"oncord-linux.tar.gz": "x"})
+    updater.check_once()
+    assert updater.status["state"] == "available"
+    assert "git pull" in updater.about_lines()[1] and not notes
+
+    fake_release(updater.current_version(), {})
+    updater.check_once()
+    lines = updater.about_lines()
+    assert lines[0] == f"oncord v{updater.current_version()}" and lines[1].startswith(
+        "You have the newest version, checked at "
+    ), lines
+    assert lines[2] == f"*What's new in v{updater.current_version()}" and all(
+        line.startswith("-") for line in lines[3:]
+    )
+    assert len(lines) > 3 and updater.whats_new("0.0.0-none") == []
+
+    # a Linux release install gets updated in place
+    root = tmp / "app"
+    (root / ".venv").mkdir(parents=True)
+    (root / ".venv" / "keep").write_text("venv")
+    (root / "VERSION").write_text("0.1.0")
+    (root / "old-file").write_text("old")
+    (root / "preload").mkdir()
+    lib = root / "preload" / "oncord_preload.so"
+    lib.write_text("old library")
+    POSIX = os.name != "nt"
+    if POSIX:
+        held = open(lib)  # stands in for Phoenix having it mapped
+    else:
+        real_apply_linux = updater.apply_linux
+        updater.apply_linux = lambda url, version: (root / "VERSION").write_text(version)
+
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as t:
+        for name, text in {
+            "oncord/VERSION": "0.2.0",
+            "oncord/oncord": "#!/bin/sh\n",
+            "oncord/install.sh": "echo installed > installed.txt\n",
+            "oncord/preload/oncord_preload.so": "new library",
+        }.items():
+            data = text.encode()
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            t.addfile(info, io.BytesIO(data))
+    (tmp / "oncord-linux.tar.gz").write_bytes(buf.getvalue())
+
+    updater.ROOT = updater.BUNDLE = root
+    updater.install_kind = lambda: "linux"
+    fake_release("0.2.0", {"oncord-update-linux.tar.gz": (tmp / "oncord-linux.tar.gz").as_uri()})
+    updater.check_once()
+    assert updater.status["state"] == "ready", updater.status
+    assert (root / "VERSION").read_text(encoding="utf-8") == "0.2.0"
+    if POSIX:
+        assert (root / ".venv" / "keep").read_text(encoding="utf-8") == "venv"  # Python environment kept
+        assert (root / "installed.txt").exists()  # install.sh ran
+        assert (root / "preload" / "oncord_preload.so").read_text(encoding="utf-8") == "new library"
+        assert held.read() == "old library"  # the old one was replaced, not overwritten
+    assert notes and "v0.2.0" in notes[0]
+    assert "Restart Discord to use it" in updater.about_lines()[1] and "!apply" in updater.about_lines()
+
+    # switched off: only says it's out
+    notes.clear()
+    updater.hooks["enabled"] = lambda: False
+    fake_release("0.3.0", {"oncord-linux.tar.gz": "x"})
+    updater.check_once()
+    assert updater.status["state"] == "available" and not notes
+    assert updater.about_lines()[1] == "v0.3.0 is out." and "!apply" in updater.about_lines()
+
+    # Apply Update: downloads it even with automatic updates off, then restarts Discord
+    restarts = []
+    updater.hooks["restart"] = lambda: restarts.append(1)
+    fake_release("0.3.0", {"oncord-update-linux.tar.gz": (tmp / "oncord-linux.tar.gz").as_uri()})
+    updater.apply_now()
+    assert updater.status["state"] == "restarting" and restarts == [1], updater.status
+    assert "!apply" not in updater.about_lines()
+    # nothing waiting: the button does nothing
+    updater.status.update(state="current")
+    updater.apply_now()
+    assert restarts == [1]
+    if not POSIX:
+        updater.apply_linux = real_apply_linux
+
+    # Windows: the installer waits for the next launch
+    updater.hooks["enabled"] = lambda: True
+    updater.UPDATE_DIR = tmp / "update"
+    updater.PENDING = updater.UPDATE_DIR / "pending.json"
+    updater.install_kind = lambda: "windows"
+    (tmp / "setup.exe").write_bytes(b"MZ")
+    fake_release("0.4.0", {"oncord-update-windows.exe": (tmp / "setup.exe").as_uri()})
+    updater.check_once()
+    exe = updater.pending_windows_update()
+    assert exe and exe.name == "oncord-setup-0.4.0.exe" and exe.read_bytes() == b"MZ"
+    assert json.loads(updater.PENDING.read_text(encoding="utf-8"))["version"] == "0.4.0"
+    (root / "VERSION").write_text("0.4.0")  # after it installed
+    assert updater.pending_windows_update() is None and not updater.PENDING.exists()
+
+    # macOS: the zip, through the same in-place update as Linux
+    got = []
+    real_apply = updater.apply_linux
+    updater.apply_linux = lambda url, version: got.append((url, version))
+    updater.install_kind = lambda: "macos"
+    fake_release("0.5.0", {"oncord-linux.tar.gz": "linux-url", "oncord-macos.zip": "mac-url"})
+    updater.check_once()
+    assert got == [("mac-url", "0.5.0")] and updater.status["state"] == "ready", (got, updater.status)
+
+    # the new oncord-update- name wins over the old one; the old one still works alone
+    got.clear()
+    fake_release("0.6.0", {"oncord-macos.zip": "old-url", "oncord-update-macos.zip": "new-url"})
+    updater.check_once()
+    assert got == [("new-url", "0.6.0")], got
+    got.clear()
+    updater.status["state"] = "idle"
+    fake_release("0.7.0", {"oncord-macos.zip": "old-url"})
+    updater.check_once()
+    assert got == [("old-url", "0.7.0")], got
+    updater.apply_linux = real_apply
+
+    # GitHub unreachable
+    def offline():
+        raise OSError("no network")
+
+    updater.latest_release = offline
+    updater.check_once()
+    assert updater.status["state"] == "error" and "GitHub" in updater.about_lines()[1]
+
+    print("ALL UPDATER TESTS PASSED")
 
 
-notes = []
-updater.hooks.update(notify=notes.append, enabled=lambda: True)
-
-# a git checkout only says a new version is out
-fake_release("99.0.0", {"oncord-linux.tar.gz": "x"})
-updater.check_once()
-assert updater.status["state"] == "available"
-assert "git pull" in updater.about_lines()[1] and not notes
-
-fake_release(updater.current_version(), {})
-updater.check_once()
-lines = updater.about_lines()
-assert lines[0] == f"oncord v{updater.current_version()}" and lines[1].startswith("Up to date (checked at "), lines
-assert lines[2] == f"*What's new in v{updater.current_version()}" and all(l.startswith("-") for l in lines[3:])
-assert len(lines) > 3 and updater.whats_new("0.0.0-none") == []
-
-# ---- a Linux release install gets updated in place
-root = tmp / "app"
-(root / ".venv").mkdir(parents=True)
-(root / ".venv" / "keep").write_text("venv")
-(root / "VERSION").write_text("0.1.0")
-(root / "old-file").write_text("old")
-(root / "preload").mkdir()
-lib = root / "preload" / "oncord_preload.so"
-lib.write_text("old library")
-held = open(lib)                                 # stands in for Phoenix having it mapped
-
-buf = io.BytesIO()
-with tarfile.open(fileobj=buf, mode="w:gz") as t:
-    for name, text in {"oncord/VERSION": "0.2.0", "oncord/oncord": "#!/bin/sh\n",
-                       "oncord/install.sh": "echo installed > installed.txt\n",
-                       "oncord/preload/oncord_preload.so": "new library"}.items():
-        data = text.encode()
-        info = tarfile.TarInfo(name)
-        info.size = len(data)
-        t.addfile(info, io.BytesIO(data))
-(tmp / "oncord-linux.tar.gz").write_bytes(buf.getvalue())
-
-updater.ROOT = updater.BUNDLE = root
-updater.install_kind = lambda: "linux"
-fake_release("0.2.0", {"oncord-update-linux.tar.gz": (tmp / "oncord-linux.tar.gz").as_uri()})
-updater.check_once()
-assert updater.status["state"] == "ready", updater.status
-assert (root / "VERSION").read_text() == "0.2.0"
-assert (root / ".venv" / "keep").read_text() == "venv"            # Python environment kept
-assert (root / "installed.txt").exists()                          # install.sh ran
-assert (root / "preload" / "oncord_preload.so").read_text() == "new library"
-assert held.read() == "old library"                               # the old one was replaced, not overwritten
-assert notes and "v0.2.0" in notes[0]
-assert "Apply it" in updater.about_lines()[1] and "!apply" in updater.about_lines()
-
-# switched off: only says it's out
-notes.clear()
-updater.hooks["enabled"] = lambda: False
-fake_release("0.3.0", {"oncord-linux.tar.gz": "x"})
-updater.check_once()
-assert updater.status["state"] == "available" and not notes
-assert updater.about_lines()[1] == "v0.3.0 is out." and "!apply" in updater.about_lines()
-
-# Apply Update: downloads it even with automatic updates off, then restarts Discord
-restarts = []
-updater.hooks["restart"] = lambda: restarts.append(1)
-fake_release("0.3.0", {"oncord-update-linux.tar.gz": (tmp / "oncord-linux.tar.gz").as_uri()})
-updater.apply_now()
-assert updater.status["state"] == "restarting" and restarts == [1], updater.status
-assert "!apply" not in updater.about_lines()
-# nothing waiting: the button does nothing
-updater.status.update(state="current")
-updater.apply_now()
-assert restarts == [1]
-
-# ---- Windows: the installer waits for the next launch
-updater.hooks["enabled"] = lambda: True
-updater.UPDATE_DIR = tmp / "update"
-updater.PENDING = updater.UPDATE_DIR / "pending.json"
-updater.install_kind = lambda: "windows"
-(tmp / "setup.exe").write_bytes(b"MZ")
-fake_release("0.4.0", {"oncord-update-windows.exe": (tmp / "setup.exe").as_uri()})
-updater.check_once()
-exe = updater.pending_windows_update()
-assert exe and exe.name == "oncord-setup-0.4.0.exe" and exe.read_bytes() == b"MZ"
-assert json.loads(updater.PENDING.read_text())["version"] == "0.4.0"
-(root / "VERSION").write_text("0.4.0")                            # after it installed
-assert updater.pending_windows_update() is None and not updater.PENDING.exists()
-
-# ---- macOS: the zip, through the same in-place update as Linux
-got = []
-real_apply = updater.apply_linux
-updater.apply_linux = lambda url, version: got.append((url, version))
-updater.install_kind = lambda: "macos"
-fake_release("0.5.0", {"oncord-linux.tar.gz": "linux-url", "oncord-macos.zip": "mac-url"})
-updater.check_once()
-assert got == [("mac-url", "0.5.0")] and updater.status["state"] == "ready", (got, updater.status)
-
-# ---- the new oncord-update- name wins over the old one; the old one still works alone
-got.clear()
-fake_release("0.6.0", {"oncord-macos.zip": "old-url", "oncord-update-macos.zip": "new-url"})
-updater.check_once()
-assert got == [("new-url", "0.6.0")], got
-got.clear()
-updater.status["state"] = "idle"
-fake_release("0.7.0", {"oncord-macos.zip": "old-url"})
-updater.check_once()
-assert got == [("old-url", "0.7.0")], got
-updater.apply_linux = real_apply
-
-# ---- GitHub unreachable
-def offline():
-    raise OSError("no network")
-updater.latest_release = offline
-updater.check_once()
-assert updater.status["state"] == "error" and "GitHub" in updater.about_lines()[1]
-
-print("ALL UPDATER TESTS PASSED")
+if __name__ == "__main__":
+    test_updater()

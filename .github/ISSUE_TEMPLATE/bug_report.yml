@@ -1,54 +1,76 @@
 name: Bug report
-description: Something in oncord doesn't work or crashes Phoenix
+description: oncord misbehaves, a plugin does the wrong thing, or Phoenix crashes with oncord
 labels: [bug]
-title: "[Bug] <title>"
-
 body:
-    - type: textarea
-      id: bug-description
-      attributes:
-          label: What happens?
-          placeholder: When I switch on ..., Phoenix ...
-      validations:
-          required: true
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Security problems go to SECURITY.md instead, please.
+        Remove tokens, email addresses and message text from anything you paste.
 
-    - type: textarea
-      id: expected-behaviour
-      attributes:
-          label: What should happen?
-      validations:
-          required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What went wrong, and what you expected instead.
+    validations:
+      required: true
 
-    - type: textarea
-      id: steps
-      attributes:
-          label: How do you make it happen?
-          placeholder: |
-              1. Start oncord
-              2. ...
-      validations:
-          required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Switch on ...
+        2. Open a DM and ...
+        3. ...
+    validations:
+      required: true
 
-    - type: input
-      id: phoenix-version
-      attributes:
-          label: Phoenix version
-          description: The folder name in `~/.config/discord/`, e.g. `phoenix-2.0.101652`
-      validations:
-          required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: System
+      options:
+        - Windows x64
+        - Windows on ARM
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux x86-64
+        - Linux ARM64
+    validations:
+      required: true
 
-    - type: textarea
-      id: logs
-      attributes:
-          label: Logs
-          description: The end of `~/.local/share/oncord/oncord.log` and `proxy.log`. Remove tokens, IDs and message text first.
-          render: text
+  - type: input
+    id: versions
+    attributes:
+      label: oncord version and Phoenix build
+      description: Both are on Settings → oncord → Updater (for example "oncord 0.1.6, Phoenix 2.0.101989").
+    validations:
+      required: true
 
-    - type: checkboxes
-      id: checks
-      attributes:
-          label: Checks
-          options:
-              - label: I searched the existing issues
-                required: true
-              - label: "`tests/check_native.py` passes on my Phoenix (for bugs in the oncord Settings section)"
+  - type: dropdown
+    id: native-page
+    attributes:
+      label: Is the oncord section in Settings there?
+      options:
+        - "Yes"
+        - "No"
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: plugins
+    attributes:
+      label: Plugins involved
+      description: The plugin(s) the problem goes away with when switched off, if you know.
+
+  - type: textarea
+    id: log
+    attributes:
+      label: oncord.log
+      description: |
+        The last lines of oncord.log, from ~/.local/share/oncord (Linux, macOS) or %LOCALAPPDATA%\oncord (Windows).
+        Settings → oncord → Open Logs Folder opens it.
+      render: text

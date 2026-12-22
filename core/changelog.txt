@@ -1,5 +1,17 @@
 # What's new in each version, newest first. The Updater page shows the
 # lines under the running version. One change per line, short.
+v0.2.0
+92 new plugins (91 on Windows and macOS), sorted into groups on the Plugins page
+Settings pages redesigned: plugin cards, filters and a Quick CSS button
+New Themes page: switch on .css themes (only their colours apply)
+New Backup & Restore page: your settings, Quick CSS and themes in one file
+New right-click options: Translate, Show Connections, Server Info, Copy Raw Data and more
+oncord's notices show as banners inside Discord
+MessageLogger shows deleted messages in red, can fold them away, and keeps edit history
+WhoReacted is faster, and works on Linux and macOS too
+New: Windows and Linux on ARM64, without the Settings pages or anything drawn in Discord
+Fixed: plugins missed some of your servers after Discord started
+Fixed: settings could get lost when two changes came at once
 v0.1.6
 New plugin WhoReacted: avatars of who reacted, inside the reaction (Windows)
 New plugin Dearrow: less clickbait YouTube titles and thumbnails in embeds

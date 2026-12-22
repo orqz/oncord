@@ -1,1 +1,8 @@
 blank_issues_enabled: false
+contact_links:
+  - name: Questions and help
+    url: https://oncord.dev/discord
+    about: Setup questions and general chat are quicker on the community server.
+  - name: Security problem
+    url: https://github.com/orqz/oncord/security/advisories/new
+    about: Report it privately, not as an issue (see SECURITY.md).

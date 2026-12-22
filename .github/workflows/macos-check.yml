@@ -1,8 +1,8 @@
-name: macos-check
+name: Checks (macOS)
 on:
   workflow_dispatch:
   push:
-    paths: ["macos/**", "tests/macos/**", "preload/oncord_native.c", "tests/check_native.py",
+    paths: ["macos/**", "launchers/**", "tests/macos/**", "preload/oncord_native.c", "preload/core/**", "preload/ui/**", "preload/native/**", "plugins/*/native.*", "tests/check_native.py",
             "core/oncord_native.py", ".github/workflows/macos-check.yml"]
 
 jobs:

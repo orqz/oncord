@@ -1,0 +1,5 @@
+# Address tables: lined up by hand, on purpose.
+macos/native_builds.h
+plugins/*/native.addr.h
+preload/core/builds_linux.h
+windows/native_builds.h

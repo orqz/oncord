@@ -1,0 +1,31 @@
+# Ruff settings for oncord's Python (https://docs.astral.sh/ruff/).
+# CI runs `ruff check` and `ruff format --check` on the whole tree (tools/lint.sh).
+target-version = "py312"     # the oldest Python the macOS installer accepts
+line-length = 120
+extend-exclude = ["tests/data", "build", "dist"]
+
+[lint]
+# pycodestyle, pyflakes, import order, bugbear, comprehensions, pie, pyupgrade
+select = ["E4", "E7", "E9", "F", "W", "I", "B", "C4", "PIE", "UP"]
+ignore = [
+    "E402",   # files put core/ on sys.path before they import from it
+    "C419",   # any([f(x) for x in xs]) on purpose: f must run for every x
+    "UP038",  # isinstance(x, (A, B)) reads fine
+]
+
+[lint.per-file-ignores]
+# B023: helpers defined in a loop are called in that same turn. F405: `from parity_common import *`
+"**/test*.py" = ["B023", "F405"]
+"plugins/no_server_emojis/test.py" = ["W291"]  # the expected output has spaces at line ends
+
+[lint.isort]
+known-first-party = ["account", "backup", "chat_rows", "connections_page", "data_shapes", "desktop", "discord_api", "discord_data", "discord_users", "event_filter", "facade", "files", "gateway", "gateway_codec", "host", "http_traffic", "injector", "launcher", "local_only", "logs", "menus", "notices", "oncord", "oncord_api", "oncord_guilds", "oncord_native", "paths", "plugin_commands", "plugin_files", "plugin_info", "plugin_loader", "plugin_settings", "plugin_switch", "plugin_tools", "presence", "proxy_args", "role_info", "settings_page", "settings_proto", "settings_store", "themes", "updater", "uploads"]
+# parity_common puts core/ on sys.path, so tests import it before oncord's own modules
+section-order = ["future", "standard-library", "third-party", "test-setup", "first-party", "local-folder"]
+
+[lint.isort.sections]
+test-setup = ["parity_common"]
+
+[format]
+quote-style = "double"
+line-ending = "lf"

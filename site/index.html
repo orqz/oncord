@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>oncord · a client mod for Discord Phoenix</title>
-<meta name="description" content="oncord is a client mod for Discord Phoenix, the new native Discord client. 38 plugins, Linux and Windows, GPL-3.0.">
+<meta name="description" content="oncord is a client mod for Discord Phoenix, the new native Discord client. 137 plugins for Windows, Linux and macOS. GPL-3.0.">
 <meta property="og:title" content="oncord">
 <meta property="og:description" content="A client mod for Discord Phoenix, the new native Discord client.">
 <meta property="og:image" content="https://oncord.dev/assets/plug-256.png">
@@ -23,7 +23,7 @@
   <nav>
     <a href="#plugins">Plugins</a>
     <a href="#install">Install</a>
-    <a href="https://discord.gg/hejyA25MtU">Discord</a>
+    <a href="https://oncord.dev/discord">Discord</a>
     <a href="https://github.com/orqz/oncord">GitHub</a>
   </nav>
 </header>
@@ -34,17 +34,17 @@
     <p class="label">client mod for discord phoenix</p>
     <h1>Discord Phoenix,<br>the way you want it.</h1>
     <p class="lead">Phoenix is Discord's new native app. There's no web page inside it to patch, so Vencord can't reach it.
-      oncord works on the traffic between Phoenix and Discord instead, and adds 38 plugins on top.</p>
+      oncord works on the traffic between Phoenix and Discord instead, draws a few things inside the app itself, and comes with 137 plugins.</p>
     <div class="actions">
       <a class="button" id="download" href="https://github.com/orqz/oncord/releases/latest/download/oncord-installer.exe">Download for Windows</a>
       <a class="link" href="https://github.com/orqz/oncord">Source on GitHub →</a>
-      <a class="link" href="https://discord.gg/hejyA25MtU">Join the Discord →</a>
+      <a class="link" href="https://oncord.dev/discord">Join the Discord →</a>
     </div>
     <div class="linux-cmd" id="linux-cmd" hidden>
       <pre><code>curl -fsSL https://oncord.dev/install.sh | bash</code></pre>
       <button class="copy" id="copy" type="button">Copy</button>
     </div>
-    <p class="meta"><span id="version">v0.1.6</span> · <a href="#install" id="other">Other platforms</a> · GPL-3.0</p>
+    <p class="meta"><span id="version">Latest release</span> · <a href="#install" id="other">Other platforms</a> · GPL-3.0</p>
   </section>
 
   <section class="dm">
@@ -55,25 +55,29 @@
       <p><span>PlatformIndicators</span><span class="sw">off</span></p>
       <p><span>CustomRPC</span><span class="sw">off</span></p>
     </div>
-    <p class="note">oncord adds its own section to Discord's Settings. Every plugin starts off; switch on what you want and it applies right away.</p>
+    <p class="note">oncord adds its own section to Discord's Settings. Features start off; switch on what you want. Most apply right away, a few ask for a restart.</p>
   </section>
 
   <section id="plugins">
     <h2>Plugins</h2>
-    <p class="sub">All 38 come built in and start off. Most are ports of <a href="https://github.com/Vendicated/Vencord">Vencord</a> plugins. A few of them:</p>
+    <p class="sub">All 137 plugins come built in. Most are ports of <a href="https://github.com/Vendicated/Vencord">Vencord</a> plugins. A few of them:</p>
     <dl class="list">
-      <dt>SilentTyping</dt><dd>Nobody sees you typing.</dd>
-      <dt>MessageLogger</dt><dd>Deleted messages stay, and edits show the old text.</dd>
-      <dt>PlatformIndicators</dt><dd>Shows if people are on desktop, phone, web or console.</dd>
-      <dt>CustomRPC</dt><dd>Show any activity you like on your profile.</dd>
-      <dt>TextReplace</dt><dd>Your own find-and-replace rules for what you send.</dd>
-      <dt>ClearURLs</dt><dd>Strips tracking junk from links you send.</dd>
-      <dt>ShowMeYourName</dt><dd>Shows usernames next to nicknames.</dd>
-      <dt>NoTrack</dt><dd>Blocks Discord's analytics.</dd>
-      <dt>KeywordNotify</dt><dd>Pings you when someone says your words.</dd>
-      <dt>NewGuildSettings</dt><dd>Servers you join start muted.</dd>
+      <dt>MessageLogger</dt><dd>Keeps deleted messages and the earlier text of edited ones.</dd>
+      <dt>SilentTyping</dt><dd>Hides from others that you're typing.</dd>
+      <dt>PlatformIndicators</dt><dd>Shows which devices people are online on.</dd>
+      <dt>WhoReacted</dt><dd>Shows the faces behind each reaction, by asking Discord who reacted.</dd>
+      <dt>QuickReply</dt><dd>Starts replies and edits from the keyboard with Ctrl and the arrow keys.</dd>
+      <dt>SpotifyControls</dt><dd>Shows the song Spotify plays above your account, with buttons to control it.</dd>
+      <dt>CallTimer</dt><dd>Shows how long you've been in the current call.</dd>
+      <dt>QuickCSS</dt><dd>Recolours Discord from a CSS file as soon as you save it.</dd>
+      <dt>MentionAvatars</dt><dd>Shows the person's avatar next to every mention of them.</dd>
+      <dt>TextReplace</dt><dd>Replaces words in the messages you send by your own rules.</dd>
+      <dt>ClearURLs</dt><dd>Removes tracking from the links you send.</dd>
+      <dt>NoTrack</dt><dd>Keeps usage data and crash reports from reaching Discord.</dd>
+      <dt>KeywordNotify</dt><dd>Tells you when someone writes one of your keywords.</dd>
+      <dt>Oneko</dt><dd>Adds a small cat that follows your mouse around the window.</dd>
     </dl>
-    <a class="link" href="https://github.com/orqz/oncord/blob/main/docs/plugins.md">All 38 plugins →</a>
+    <a class="link" href="https://github.com/orqz/oncord/blob/main/docs/plugins.md">See all 137 plugins →</a>
   </section>
 
   <section id="install">
@@ -89,6 +93,10 @@
 <pre><code>curl -fsSL https://oncord.dev/install.sh | bash</code></pre>
       </div>
     </div>
+    <h3>What works where</h3>
+    <p class="note"><b>Windows and Linux on x86-64:</b> everything.</p>
+    <p class="note"><b>macOS on Apple silicon:</b> everything is built and tested automatically, but we haven't used it on a Mac of our own yet, so expect rough edges.</p>
+    <p class="note"><b>Windows and Linux on ARM64, and Intel Macs:</b> the plugins that work on Discord's data. Nothing is drawn inside the app, so there is no oncord section in Settings and no plugins that need one. Linux on ARM64 also needs Discord's development-channel Phoenix, the only one there is.</p>
     <p class="note">oncord never edits Discord's files. Starting Discord the normal way gives you plain Discord.</p>
   </section>
 
@@ -97,7 +105,7 @@
 <footer>
   <p>Built on the work of <a href="https://vencord.dev">Vencord</a> and its plugin authors: most oncord plugins are ports of theirs.</p>
   <p>oncord is not affiliated with Discord. Client mods are against Discord's Terms of Service, so use it on an account you're okay risking.</p>
-  <p><a href="https://github.com/orqz/oncord">GitHub</a> · <a href="https://discord.gg/hejyA25MtU">Discord</a> · <a href="https://github.com/orqz/oncord/releases">Releases</a> · <a href="https://github.com/orqz/oncord/blob/main/LICENSE">GPL-3.0</a></p>
+  <p><a href="https://github.com/orqz/oncord">GitHub</a> · <a href="https://oncord.dev/discord">Discord</a> · <a href="https://github.com/orqz/oncord/releases">Releases</a> · <a href="https://github.com/orqz/oncord/blob/main/LICENSE">GPL-3.0</a></p>
 </footer>
 
 <script>

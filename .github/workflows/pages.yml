@@ -1,5 +1,5 @@
 # Publish the oncord website (site/) to GitHub Pages.
-name: pages
+name: Site
 on:
   push:
     branches: [main]

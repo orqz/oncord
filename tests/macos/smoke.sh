@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 ROOT=$(pwd)
 DATA=$HOME/.local/share/oncord
@@ -118,7 +119,7 @@ front() {   # Phoenix in front (it opens the browser to sign in), as big as the 
 }
 failed=0
 tab=0
-for name in about plugins updater; do
+for name in about plugins themes updater backup; do
     stop_phoenix
     from=$(wc -l <"$DATA/phoenix.log")
     ONCORD_PHOENIX="$WORK/x/files/Discord.app" ONCORD_DEBUG=1 ONCORD_NATIVE_SHOWCASE=$tab bash macos/oncord >/dev/null
@@ -132,23 +133,33 @@ for name in about plugins updater; do
     [ $shown = 1 ] || { echo "FAIL: the $name page wasn't drawn"; failed=1; continue; }
     sleep 10   # let it draw
     PID=$(pgrep -f "$DATA/phoenix/.*/Contents/MacOS/Discord" | head -1 || true)
+    if [ -z "$PID" ] || tail -n +"$((from + 1))" "$DATA/phoenix.log" | grep 'native crash'; then
+        echo "FAIL: Phoenix crashed on the $name page"; failed=1; continue
+    fi
     front "$PID"
     sleep 3
     screencapture -x "$ROOT/oncord-$name.png" || true
     [ $name = plugins ] || continue
-    before=$(head -1 "$CFG/native-state.txt")
-    echo "native-state.txt before: $before"
-    osascript -e 'tell application "System Events" to key code 48' 2>&1 || true   # Tab
-    sleep 1
-    osascript -e 'tell application "System Events" to key code 49' 2>&1 || true   # Space
-    after=$before
-    for _ in $(seq 15); do sleep 1; after=$(head -1 "$CFG/native-state.txt"); [ "$after" != "$before" ] && break; done
-    echo "native-state.txt after:  $after"
+    grep '^[^@%#]' "$CFG/native-state.txt" >"$WORK/plugins-before"
+    after=
+    for tabs in $(seq 8); do
+        for _ in $(seq "$tabs"); do
+            osascript -e 'tell application "System Events" to key code 48' 2>&1 || true   # Tab
+        done
+        sleep 1
+        osascript -e 'tell application "System Events" to key code 49' 2>&1 || true   # Space
+        for _ in $(seq 5); do
+            sleep 1
+            after=$(grep '^[^@%#]' "$CFG/native-state.txt" | grep -vxFf "$WORK/plugins-before" | head -1 || true)
+            [ -n "$after" ] && break 2
+        done
+    done
+    echo "native-state.txt, flipped: $after"
     screencapture -x "$ROOT/oncord-plugins-toggled.png" || true
-    if [ "$after" = "$before" ]; then
-        echo "FAIL: flipping ${before%%$'\t'*}'s switch with the keyboard didn't reach the proxy"; failed=1
+    if [ -z "$after" ]; then
+        echo "FAIL: flipping a switch with the keyboard didn't reach the proxy"; failed=1
     else
-        echo "${before%%$'\t'*} turned $(echo "$after" | cut -f2 | sed 's/1/on/;s/0/off/') through the proxy"
+        echo "${after%%$'\t'*} turned $(echo "$after" | cut -f2 | sed 's/1/on/;s/0/off/') through the proxy"
     fi
 done
 stop_phoenix

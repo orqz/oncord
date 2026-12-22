@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+NATIVE = ROOT / "preload" / "native"
+
+
+def function(src, name):
+    """The text of `static ... name(...) {...}` in src (braces matched)."""
+    m = re.search(r"^static [^\n;]*\b" + re.escape(name) + r"\(", src, re.M)
+    assert m, name
+    i = src.index("{", m.end())
+    depth = 0
+    for j in range(i, len(src)):
+        depth += {"{": 1, "}": -1}.get(src[j], 0)
+        if depth == 0:
+            return src[m.start() : j + 1]
+    raise AssertionError(name)
+
+
+panel = (NATIVE / "panel.h").read_text(encoding="utf-8")
+redraw = (NATIVE / "redraw.h").read_text(encoding="utf-8")
+ct = (NATIVE.parent.parent / "plugins" / "call_timer" / "native.c").read_text(encoding="utf-8")
+sc = (NATIVE.parent.parent / "plugins" / "spotify_controls" / "native.c").read_text(encoding="utf-8")
+row_struct = re.search(r"^struct panel_row \{.*?^\};", panel, re.M | re.S).group(0)
+
+HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define PANEL_MAX_BUTTONS 4
+#define RD_NO_TIMEOUT 0xffffffffu
+%(row_struct)s
+struct cr_table { const char *keys[16], *values[16]; };
+static struct cr_table file;
+static struct cr_table *ct_file = &file, *sc_file = &file;
+static long long wall;
+static char asked[64];
+static void cr_reload(struct cr_table *t) { (void)t; }
+static const char *cr_opt(struct cr_table *t, const char *key) {
+    for (int i = 0; i < 16 && t->keys[i]; i++) if (!strcmp(t->keys[i], key)) return t->values[i];
+    return NULL;
+}
+static long long rd_wall_ms(void) { return wall; }
+static void panel_request(const char *name, const char *command) { snprintf(asked, sizeof asked, "%%s|%%s", name, command); }
+static void set(const char *k, const char *v) {
+    int i = 0;
+    while (i < 15 && file.keys[i] && strcmp(file.keys[i], k)) i++;
+    file.keys[i] = k; file.values[i] = v;
+}
+%(funcs)s
+static void show(void (*fill)(struct panel_row *)) {
+    struct panel_row r;
+    memset(&r, 0, sizeof r);
+    fill(&r);
+    printf("[%%s]", r.text);
+    for (int k = 0; k < r.nbuttons; k++) printf(" %%s/%%s", r.label[k], r.icon[k] ? r.icon[k] : "-");
+    printf("\n");
+}
+int main(void) {
+    char out[64];
+    /* CallTimer */
+    show(ct_fill);                                    /* not in a call: no row */
+    set("since", "1000000"); wall = 1000000 + 65000; show(ct_fill);
+    wall = 1000000 + 3725000; show(ct_fill);
+    set("format", "human"); show(ct_fill);
+    wall = 1000000 + 2 * 86400000LL + 5000; show(ct_fill);
+    set("format", "stopwatch"); show(ct_fill);
+    wall = 0; show(ct_fill);                          /* clock behind: never negative */
+    set("since", "");
+    /* SpotifyControls */
+    set("title", "Lucid Dreams"); set("artist", "Juice WRLD"); set("playing", "1");
+    set("start", "1000000"); set("duration", "240000"); set("position", ""); set("hide", "");
+    wall = 1065000; show(sc_fill);
+    wall = 1000000 + 240000 + 20000; show(sc_fill);  /* ended long ago, nothing new: no row */
+    set("playing", "0"); set("position", "65000"); set("hide", "2000000"); wall = 1500000; show(sc_fill);
+    wall = 2000001; show(sc_fill);                   /* paused for long: gone */
+    set("hide", ""); set("title", "A very long song title that goes on and on"); show(sc_fill);
+    set("title", ""); show(sc_fill);
+    for (int b = -1; b <= 3; b++) { asked[0] = 0; sc_click(b); printf("click %%d:%%s%%s\n", b, asked[0] ? " " : "", asked); }
+    /* panel_fit */
+    panel_fit(out, sizeof out, "short", 10); printf("fit [%%s]\n", out);
+    panel_fit(out, sizeof out, "\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9", 2); printf("fit [%%s]\n", out);
+    /* the Linux wait: never longer than the next tick */
+    uint64_t s; uint32_t n;
+    s = 0; n = RD_NO_TIMEOUT; rd_clamp(&s, &n, 1500); printf("clamp %%llu %%u\n", (unsigned long long)s, n);
+    s = 0; n = 1000000; rd_clamp(&s, &n, 1500); printf("clamp %%llu %%u\n", (unsigned long long)s, n);
+    s = 9; n = 0; rd_clamp(&s, &n, 400); printf("clamp %%llu %%u\n", (unsigned long long)s, n);
+    s = 0; n = 5; rd_clamp(&s, &n, -20); printf("clamp %%llu %%u\n", (unsigned long long)s, n);
+    return 0;
+}
+"""
+
+funcs = "\n".join(
+    [
+        function(panel, "panel_fit"),
+        function(redraw, "rd_clamp"),
+        function(ct, "ct_format"),
+        function(ct, "ct_fill"),
+        function(sc, "sc_num"),
+        function(sc, "sc_mmss"),
+        function(sc, "sc_fill"),
+        function(sc, "sc_click"),
+    ]
+)
+
+EXPECTED = """[]
+[In voice for 01:05]
+[In voice for 01:02:05]
+[In voice for 1h 2m 5s]
+[In voice for 2d 0h 0m 5s]
+[In voice for 2d 00:00:05]
+[In voice for 00:00]
+[Lucid Dreams \xc2\xb7 Juice WRLD  1:05 / 4:00] Prev/SkipBackward Pause/Pause Next/SkipForward
+[]
+[Lucid Dreams \xc2\xb7 Juice WRLD  1:05 / 4:00] Prev/SkipBackward Play/Play Next/SkipForward
+[]
+[A very long song title that\xe2\x80\xa6  1:05 / 4:00] Prev/SkipBackward Play/Play Next/SkipForward
+[]
+click -1:
+click 0: SpotifyControls|panel prev
+click 1: SpotifyControls|panel toggle
+click 2: SpotifyControls|panel next
+click 3:
+fit [short]
+fit [\xc3\xa9\xc3\xa9\xe2\x80\xa6]
+clamp 1 500000000
+clamp 0 1000000
+clamp 0 400000000
+clamp 0 0
+""".encode("latin-1")
+
+cc = next((c for c in ("cc", "gcc", "clang") if shutil.which(c)), None)
+if not cc:
+    print("native panel: no C compiler here, skipped (CI's Linux and macOS runs have one)")
+    sys.exit(0)
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+    c = pathlib.Path(d) / "panel_test.c"
+    exe = pathlib.Path(d) / "panel_test"
+    c.write_text(HARNESS % {"row_struct": row_struct, "funcs": funcs})
+    r = subprocess.run(
+        [cc, "-std=gnu11", "-Wall", "-Wno-unused-function", "-Wno-format-truncation", "-o", str(exe), str(c)],
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode == 0, r.stderr
+    got = subprocess.run([str(exe)], capture_output=True, check=True).stdout.replace(
+        b"\r\n", b"\n"
+    )  # Windows C runtimes write CRLF
+assert got == EXPECTED, "\n" + got.decode("utf-8", "replace")
+print("native panel ok")

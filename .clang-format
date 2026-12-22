@@ -1,0 +1,32 @@
+# CI checks every C file but the tables in .clang-format-ignore; see docs/style.md.
+# ColumnLimit 0 leaves line breaks where the author put them.
+BasedOnStyle: LLVM
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ColumnLimit: 0
+BreakBeforeBraces: Attach
+PointerAlignment: Right
+SpaceBeforeParens: ControlStatements
+AllowShortIfStatementsOnASingleLine: AllIfsAndElse
+AllowShortLoopsOnASingleLine: true
+AllowShortFunctionsOnASingleLine: All
+AllowShortBlocksOnASingleLine: Always
+AllowShortCaseLabelsOnASingleLine: true
+AllowShortEnumsOnASingleLine: false
+AlignTrailingComments:
+  Kind: Leave
+AlignConsecutiveMacros: None
+AlignConsecutiveAssignments: None
+AlignConsecutiveDeclarations: None
+AlignAfterOpenBracket: DontAlign
+AlignOperands: DontAlign
+AlignEscapedNewlines: DontAlign
+ContinuationIndentWidth: 4
+IndentCaseLabels: true
+IndentPPDirectives: None
+ReflowComments: false
+SortIncludes: Never
+SpacesBeforeTrailingComments: 1
+MaxEmptyLinesToKeep: 2
+KeepEmptyLinesAtTheStartOfBlocks: true

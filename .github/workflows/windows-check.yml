@@ -1,8 +1,8 @@
-name: windows-check
+name: Checks (Windows)
 on:
   workflow_dispatch:
   push:
-    paths: ["windows/**", "tests/windows/**", "preload/oncord_native.c", "core/oncord_native.py", ".github/workflows/windows-check.yml"]
+    paths: ["windows/**", "tests/windows/**", "requirements.txt", "preload/oncord_native.c", "preload/core/**", "preload/ui/**", "preload/native/**", "plugins/*/native.*", "core/oncord_native.py", ".github/workflows/windows-check.yml"]
 
 jobs:
   hooks:
@@ -13,12 +13,19 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gcc-mingw-w64-x86-64
           make -C windows CC=x86_64-w64-mingw32-gcc
+          url=$(gh api repos/mstorsjo/llvm-mingw/releases/latest --jq '.assets[].browser_download_url' | grep -E 'ucrt-ubuntu-[0-9.]+-x86_64\.tar\.xz$' | sort -V | tail -1)
+          curl -fsSL "$url" | tar xJ -C "$RUNNER_TEMP"
+          export PATH="$(echo "$RUNNER_TEMP"/llvm-mingw-*/bin):$PATH"
+          make -C windows ARCH=aarch64 CC=aarch64-w64-mingw32-clang
+        env: { GH_TOKEN: "${{ github.token }}" }
       - uses: actions/upload-artifact@v4
         with:
           name: hooks
           path: |
             windows/oncord.dll
             windows/oncord-inject.exe
+            windows/oncord-arm64.dll
+            windows/oncord-inject-arm64.exe
 
   phoenix:
     needs: hooks
@@ -37,13 +44,44 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements-windows.txt brotli
           powershell -ExecutionPolicy Bypass -File windows\build.ps1
-          copy windows\oncord.dll dist\
-          copy windows\oncord-inject.exe dist\
+          copy windows\oncord*.dll dist\
+          copy windows\oncord-inject*.exe dist\
       - name: Check with the real Phoenix
         run: powershell -ExecutionPolicy Bypass -File tests\windows\check.ps1
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: windows-logs
+          path: ci-logs
+          if-no-files-found: ignore
+
+  phoenix-arm64:
+    needs: hooks
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          architecture: arm64
+      - uses: actions/download-artifact@v4
+        with:
+          name: hooks
+          path: windows
+      - name: Build (ARM64 proxy and launcher)
+        run: |
+          powershell -ExecutionPolicy Bypass -File windows\arm64-deps.ps1 requirements-windows.txt brotli
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          powershell -ExecutionPolicy Bypass -File windows\build.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          copy windows\oncord*.dll dist\
+          copy windows\oncord-inject*.exe dist\
+      - name: Check with the real ARM64 Phoenix
+        run: powershell -ExecutionPolicy Bypass -File tests\windows\check.ps1 -Arch arm64
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-arm64-logs
           path: ci-logs
           if-no-files-found: ignore

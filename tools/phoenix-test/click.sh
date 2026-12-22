@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Click at X Y in the hidden test copy, wait, and save a screenshot.
 #   tools/phoenix-test/click.sh X Y out.png      (X Y = - - to only screenshot)
 set -u

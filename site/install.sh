@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 DEST=${XDG_DATA_HOME:-$HOME/.local/share}/oncord/app
 if [[ $(uname -s) == Darwin ]]; then

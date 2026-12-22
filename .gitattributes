@@ -1,0 +1,18 @@
+# Text files are stored with LF; Windows scripts are checked out with CRLF.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.nsi text eol=crlf
+
+# Binary assets and data
+*.png binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.bin binary
+
+# Generated or third-party data: collapsed in diffs, left out of language stats
+plugins/quick_css/quick_css_tokens.txt linguist-generated
+plugins/clear_urls/clear_urls_rules.json linguist-generated
+tests/data/originality-refs.json linguist-generated
+tests/data/originality-shingles.bin linguist-generated
+CHANGELOG.md linguist-generated

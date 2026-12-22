@@ -1,4 +1,4 @@
-name: installer-check
+name: Installer check
 # builds the Windows installer app on demand, to try it before a release
 on: workflow_dispatch
 jobs:

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Which of these Phoenix functions run? Each prints HITS times (default 1) (with a short
 # backtrace) the first time it's hit. Edit ADDRS, then:
 #   GDB=tools/phoenix-test/which-runs.gdb tools/phoenix-test/run.sh
