@@ -1,4 +1,4 @@
-name: release
+name: Release
 on:
   push:
     tags: ["v*"]
@@ -8,16 +8,40 @@ permissions:
   contents: write
 
 jobs:
+  linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          make -C preload
+          file preload/oncord_preload.aarch64.so | grep -q 'ARM aarch64'
+          bash tests/preload_smoke.sh preload/oncord_preload.aarch64.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preload-arm64
+          path: preload/oncord_preload.aarch64.so
+
   linux:
+    needs: linux-arm64
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build the preload library and the Windows hooks
+      - name: Build the preload library and the Windows hooks (x64 and ARM64)
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc gcc-mingw-w64-x86-64
           make -C preload
           make -C windows CC=x86_64-w64-mingw32-gcc
+          url=$(gh api repos/mstorsjo/llvm-mingw/releases/latest --jq '.assets[].browser_download_url' | grep -E 'ucrt-ubuntu-[0-9.]+-x86_64\.tar\.xz$' | sort -V | tail -1)
+          curl -fsSL "$url" | tar xJ -C "$RUNNER_TEMP"
+          export PATH="$(echo "$RUNNER_TEMP"/llvm-mingw-*/bin):$PATH"
+          make -C windows ARCH=aarch64 CC=aarch64-w64-mingw32-clang
+          file windows/oncord-arm64.dll windows/oncord-inject-arm64.exe | grep -c ARM64 | grep -qx 2
+      - uses: actions/download-artifact@v4
+        with:
+          name: preload-arm64
+          path: preload
       - name: Check the tag matches VERSION
         if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-')
         run: |
@@ -27,8 +51,11 @@ jobs:
           # build in dist/: a folder called "oncord" would clash with the launcher script
           staging=dist/oncord
           mkdir -p "$staging"
-          cp -r core plugins preload assets oncord install.sh requirements.txt README.md LICENSE VERSION "$staging"/
-          rm -f "$staging"/preload/*.o
+          cp -r core plugins preload assets launchers oncord install.sh requirements.txt README.md LICENSE VERSION "$staging"/
+          rm -f "$staging"/preload/*.o "$staging"/plugins/*/test*.py
+          # both libraries, newer than their sources so install.sh's make keeps them
+          ls -l "$staging"/preload/oncord_preload.so "$staging"/preload/oncord_preload.aarch64.so
+          touch "$staging"/preload/*.so
           tar czf oncord-linux.tar.gz -C dist oncord
       - uses: actions/upload-artifact@v4
         with:
@@ -36,13 +63,46 @@ jobs:
           path: |
             windows/oncord.dll
             windows/oncord-inject.exe
+            windows/oncord-arm64.dll
+            windows/oncord-inject-arm64.exe
       - uses: actions/upload-artifact@v4
         with:
           name: linux
           path: oncord-linux.tar.gz
 
+  windows-arm64:
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          architecture: arm64
+      - name: Install build tools
+        run: powershell -ExecutionPolicy Bypass -File windows\arm64-deps.ps1 requirements-windows.txt
+      - name: Bundle the proxy and the launcher
+        run: powershell -ExecutionPolicy Bypass -File windows\build.ps1
+      - name: Check they are ARM64
+        shell: bash
+        run: |
+          python - <<'PY'
+          import struct
+          for f in ("dist/proxy/oncord-proxy.exe", "dist/oncord.exe"):
+              b = open(f, "rb").read(4096)
+              pe = struct.unpack_from("<I", b, 0x3c)[0]
+              m = struct.unpack_from("<H", b, pe + 4)[0]
+              print(f, hex(m))
+              assert m == 0xAA64, f + " is not ARM64"
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-arm64-dist
+          path: |
+            dist/proxy
+            dist/oncord.exe
+
   windows:
-    needs: linux
+    needs: [linux, windows-arm64]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -69,17 +129,37 @@ jobs:
           copy ..\windows\installer.nsi .
           copy ..\windows\oncord.dll .
           copy ..\windows\oncord-inject.exe .
+          copy ..\windows\oncord-arm64.dll .
+          copy ..\windows\oncord-inject-arm64.exe .
           copy ..\windows\app.ico app.ico
           copy ..\VERSION VERSION
           $version = (Get-Content ..\VERSION).Trim()
           & "C:\Program Files (x86)\NSIS\makensis.exe" "/DVERSION=$version" installer.nsi
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # at the top level, where the release job picks it up
           copy oncord-setup.exe ..\
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-arm64-dist
+          path: dist-arm64
+      - name: Build the Windows on ARM64 installer
+        run: |
+          # the same files, with the ARM64 proxy and launcher
+          New-Item -ItemType Directory dist-arm64-setup | Out-Null
+          Copy-Item -Recurse dist-arm64\proxy dist-arm64-setup\proxy
+          cd dist-arm64-setup
+          copy ..\dist-arm64\oncord.exe .
+          foreach ($f in "installer.nsi", "oncord.dll", "oncord-inject.exe", "oncord-arm64.dll", "oncord-inject-arm64.exe", "app.ico", "VERSION") { copy ..\dist\$f . }
+          $version = (Get-Content VERSION).Trim()
+          & "C:\Program Files (x86)\NSIS\makensis.exe" "/DVERSION=$version" "/DOUTFILE=oncord-setup-arm64.exe" installer.nsi
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          copy oncord-setup-arm64.exe ..\
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           path: |
             oncord-setup.exe
+            oncord-setup-arm64.exe
 
   macos:
     runs-on: macos-latest
@@ -100,7 +180,9 @@ jobs:
         run: |
           staging=dist/oncord
           mkdir -p "$staging"
-          cp -R core plugins assets macos oncord install.sh requirements.txt README.md LICENSE VERSION "$staging"/
+          cp -R core plugins assets launchers macos oncord install.sh requirements.txt README.md LICENSE VERSION "$staging"/
+          # the hook library is prebuilt: without its sources nothing tries to rebuild it
+          rm -f "$staging"/plugins/*/native.* "$staging"/plugins/*/test*.py
           find "$staging" -name __pycache__ -prune -exec rm -rf {} +
           ditto -c -k --keepParent "$staging" oncord-macos.zip
       - uses: actions/upload-artifact@v4
@@ -111,7 +193,7 @@ jobs:
   installer:
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -134,9 +216,12 @@ jobs:
       - name: Build (Linux)
         if: runner.os == 'Linux'
         run: |
-          pyinstaller --onefile --name oncord-installer-linux --add-data assets/plug-256.png:assets --add-data VERSION:. installer/oncord_installer.py
-          ./dist/oncord-installer-linux status
-          mv dist/oncord-installer-linux .
+          name=oncord-installer-linux
+          if [ "$(uname -m)" = aarch64 ]; then name=oncord-installer-linux-arm64; fi
+          pyinstaller --onefile --name $name --add-data assets/plug-256.png:assets --add-data VERSION:. installer/oncord_installer.py
+          ./dist/$name status
+          file dist/$name
+          mv dist/$name .
       - name: Build (Windows)
         if: runner.os == 'Windows'
         run: |
@@ -149,9 +234,10 @@ jobs:
           ditto -c -k --keepParent "dist/oncord installer.app" oncord-installer-macos.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: installer-${{ runner.os }}
+          name: installer-${{ runner.os }}-${{ runner.arch }}
           path: |
             oncord-installer-linux
+            oncord-installer-linux-arm64
             oncord-installer.exe
             oncord-installer-macos.zip
           if-no-files-found: error
@@ -174,6 +260,7 @@ jobs:
         run: |
           cd out
           cp oncord-setup.exe oncord-update-windows.exe
+          cp oncord-setup-arm64.exe oncord-update-windows-arm64.exe
           cp oncord-linux.tar.gz oncord-update-linux.tar.gz
           cp oncord-macos.zip oncord-update-macos.zip
       - name: Publish the release
@@ -182,8 +269,10 @@ jobs:
           files: |
             out/oncord-installer.exe
             out/oncord-installer-linux
+            out/oncord-installer-linux-arm64
             out/oncord-installer-macos.zip
             out/oncord-update-windows.exe
+            out/oncord-update-windows-arm64.exe
             out/oncord-update-linux.tar.gz
             out/oncord-update-macos.zip
             out/oncord-setup.exe
@@ -196,6 +285,9 @@ jobs:
             | **Windows** | [**oncord-installer.exe**](https://github.com/orqz/oncord/releases/latest/download/oncord-installer.exe) |
             | **macOS** | [**oncord-installer-macos.zip**](https://github.com/orqz/oncord/releases/latest/download/oncord-installer-macos.zip) |
             | **Linux** | [**oncord-installer-linux**](https://github.com/orqz/oncord/releases/latest/download/oncord-installer-linux) |
+            | **Linux on ARM64** | [**oncord-installer-linux-arm64**](https://github.com/orqz/oncord/releases/latest/download/oncord-installer-linux-arm64) |
+
+            Windows on ARM: the same oncord-installer.exe installs the ARM64 build. On ARM64 (Windows and Linux) the plugins work; oncord's own Settings page and native plugins are x86-64 only for now.
 
             Open it, press **Install**, and open Discord as usual. Run it again to Repair or Uninstall.
 
