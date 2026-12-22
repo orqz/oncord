@@ -91,9 +91,14 @@ for line in text.splitlines():
     f = line.split("\t")
     assert (
         len(f) == 4
-        or (len(f) == 5 and f[4] in ("user", "server", "role"))
-        or (len(f) == 6 and f[4] in ("message", "user", "server", "role") and f[5] in ("hide", "show"))
-        or (len(f) == 7 and f[4] in ("message", "user", "server", "role") and f[5] in ("", "hide", "show") and f[6])
+        or (len(f) == 5 and f[4] in ("user", "server", "role", "group"))
+        or (len(f) == 6 and f[4] in ("message", "user", "server", "role", "group") and f[5] in ("hide", "show"))
+        or (
+            len(f) == 7
+            and f[4] in ("message", "user", "server", "role", "group")
+            and f[5] in ("", "hide", "show")
+            and f[6]
+        )
     ), line
 
 # ---- clicks
@@ -377,7 +382,7 @@ assert all(f"[{n}]" in mac for n in ("CM_USER", "CM_ROWS", "CM_SROWS", "CM_SELEC
 assert len(re.findall(r"\[CMD_\w+_SITE\]\s*=\s*\{0x[0-9a-f]+,\s*0x4,", mac)) == 4, "a site is one bl"
 assert all(f"[{n}]" in mac for n in ("CM_RMENU", "CM_RPROFILE", "CM_RDEPLOY")), "macOS: the role menu"
 assert "ME_AROUND_STUB(oncord_cm_rmenu_stub" in c
-for n in ("rows", "srows", "sbuild", "ssub", "select"):
+for n in ("rows", "srows", "sbuild", "ssub", "select", "gmenu"):
     assert f"ME_X8_STUB(oncord_cm_{n}_stub, cm_{n});" in c, n
 assert "ME_AROUND_STUB(oncord_cm_user_stub" in c and "#define ME_AROUND_STUB" in h
 assert "native_on(CM_NAME)" in c and "ME_USER, CM_NAME" in c and "ME_SERVER, g, 0" in c
@@ -424,6 +429,7 @@ int main(int argc, char **argv) {
         printf("when %%s %%s %%d%%d%%d\n", me_list[i].plugin, me_list[i].action, me_applies(&me_list[i], 7),
                me_applies(&me_list[i], 8), me_applies(&me_list[i], 0));
     printf("count user 7=%%zu 8=%%zu\n", me_count(1, 7), me_count(1, 8));
+    printf("count group 7=%%zu 8=%%zu\n", me_count(ME_GROUP, 7), me_count(ME_GROUP, 8));
     for (size_t i = 0; i < me_n; i++)
         printf("%%s|%%s|%%s|%%s|%%d|%%d\n", me_list[i].plugin, me_list[i].action, me_list[i].label,
                me_list[i].icon_name ? me_list[i].icon_name : "-", me_list[i].kind, me_list[i].slot);
@@ -468,11 +474,13 @@ menu_file.write_text(
     "F\tsix\tSix\t\tuser\thide\n"  # shown only for the ids listed
     "G\tseven\tSeven\t\tuser\tshow\n"  # shown except for the ids listed
     "Off\tx\tX\t\tuser\n"  # its plugin is off
+    "J\tten\tTen\t\tgroup\tshow\n"
     "H\teight\tEight\t\tuser\t\tOff\n"  # hidden while Off is on: it's off, so shown
     "I\tnine\tNine\t\tuser\tshow\tB\n"
+    + f"K\tlong\t{'é' * 300}\t\tuser\n"  # over 512 bytes: still one line, no character cut
 )  # hidden while B is on (it is)
 when_file = TMP / "when.txt"
-when_file.write_text("F\tsix\tuser\t7\nG\tseven\tuser\t7\nF\tsix\tserver\t8\nG\tseven\tuser\tx\n")
+when_file.write_text("F\tsix\tuser\t7\nG\tseven\tuser\t7\nF\tsix\tserver\t8\nG\tseven\tuser\tx\nJ\tten\tgroup\t8\n")
 out = native_c.run(code, menu_file, when_file)
 if out is None:
     print("(no C compiler: the parser wasn't run)")
@@ -487,11 +495,15 @@ else:
         "when F six 100",
         "when G seven 011",
         "when Off x 000",
+        "when J ten 101",
         "when H eight 111",
         "when I nine 000",
-        "count user 7=3 8=3",
+        "when K long 111",
+        "count user 7=4 8=4",
+        "count group 7=1 8=0",
     ], when
     lines = [x for x in lines if x not in when]
+    assert lines.pop(10) == f"K|long|{'é' * 300}|-|1|10", lines
     assert lines[:7] == [
         "A|one|One|Copy|0|0",
         "B|two|Two|-|1|1",
@@ -501,8 +513,8 @@ else:
         "G|seven|Seven|-|1|5",
         "Off|x|X|-|1|6",
     ], lines
-    assert lines[7:9] == ["H|eight|Eight|-|1|7", "I|nine|Nine|-|1|8"], lines
-    ids = dict(x.split("=") for x in lines[9:])
+    assert lines[7:10] == ["J|ten|Ten|-|4|7", "H|eight|Eight|-|1|8", "I|nine|Nine|-|1|9"], lines
+    ids = dict(x.split("=") for x in lines[10:])
     assert ids == {
         "oncord-0": "-1",
         "oncord-1": "-1",

@@ -5,7 +5,9 @@
 #include "../../preload/native/redraw.h"
 
 #define PD_NAME "PinDMs"
-#define PD_VIEW 3
+#define PD_VIEW 3              // redraw.h's slot: the sidebar, which draws the DM list
+#define PD_REGION_KIND 0x1358  // u8 in a region's view: which one it is
+#define PD_SIDEBAR 1
 #define PD_MAX_GROUPS 16
 #define PD_MAX_DMS 20000       // more ids than this isn't a DM list we know
 #define PD_COPIES 8
@@ -85,13 +87,11 @@ static void pd_read(FILE *f) {
 
 // Reads the file if it changed. 1: the list has to be built again.
 static int pd_poll(void) {
-    int gone = 0;
-    FILE *f = nf_changed(pd_path, &pd_mtime, &gone);
+    FILE *f = nf_changed(pd_path, &pd_mtime, NULL);   // no file yet: no groups
     if (f) {
         pd_read(f);
         fclose(f);
     }
-    (void)gone;
     return pd_fresh || native_on(PD_NAME) != pd_was_on;
 }
 
@@ -314,16 +314,22 @@ static pd_sync_fn pd_orig_sync;
 static void pd_sync(void *workspace, void *view, uint64_t *section, uint8_t active, uint8_t changed, void *nav,
     void **cx) {
     static int rebuild;
-    if (cx) {
-        rd_view(PD_VIEW, cx);
-        rd_start();
-    }
+    if (cx) rd_start();
     rebuild |= pd_take();
     if (rebuild && active && section && !section[0]) {   // the DM list is the one showing
         changed = 1;
         rebuild = 0;
+        LOG("PinDMs: the DM list gets its new order\n");
     }
     pd_orig_sync(workspace, view, section, active, changed, nav, cx);
+}
+
+typedef void *(*pd_region_fn)(void *out, const uint8_t *view, void *window, void **cx);
+static pd_region_fn pd_orig_region;
+
+static __attribute__((used)) void *pd_region(void *out, const uint8_t *view, void *window, void **cx) {
+    if (view && cx && view[PD_REGION_KIND] == PD_SIDEBAR) rd_view(PD_VIEW, cx);
+    return CALL_OUT(pd_orig_region, out, view, window, cx);
 }
 
 typedef void *(*pd_items_fn)(void *out, void *from);
@@ -396,6 +402,13 @@ __asm__(
     "    mov x1, x0\n"
     "    mov x0, x8\n"
     "    b _pd_items\n"
+    ".private_extern _oncord_pd_region_thunk\n"
+    "_oncord_pd_region_thunk:\n"   // region(out: x8, view: x0, window: x1, cx: x2)
+    "    mov x3, x2\n"
+    "    mov x2, x1\n"
+    "    mov x1, x0\n"
+    "    mov x0, x8\n"
+    "    b _pd_region\n"
     ".private_extern _oncord_pd_row_stub\n"
     "_oncord_pd_row_stub:\n"       // row(out: x8, workspace: x0, view, index: x2, slots: x3, nav, cx: x5)
     "    .cfi_startproc\n"
@@ -434,9 +447,11 @@ __asm__(
 // clang-format on
 void oncord_pd_row_stub(void);
 void oncord_pd_items_thunk(void);
+void oncord_pd_region_thunk(void);
 #define PD_ROW_DETOUR ((void *)oncord_pd_row_stub)
 #define PD_ROW_ORIG oncord_pd_orig_row
 #define PD_ITEMS_DETOUR ((void *)oncord_pd_items_thunk)
+#define PD_REGION_DETOUR ((void *)oncord_pd_region_thunk)
 #else
 typedef void *(*pd_row_fn)(void *out, void *workspace, void *view, size_t index, const struct pd_slots *slots, void *nav,
     void **cx);
@@ -450,16 +465,18 @@ static void *pd_row(void *out, void *workspace, void *view, size_t index, const 
 #define PD_ROW_DETOUR ((void *)pd_row)
 #define PD_ROW_ORIG pd_orig_row
 #define PD_ITEMS_DETOUR ((void *)pd_items)
+#define PD_REGION_DETOUR ((void *)pd_region)
 #endif
 
 static void pd_tick(void) {
     static uint32_t seen;
-    static int again;
+    static int again;   // a second time, should the first have come to nothing
     pd_poll();
     uint32_t state = pd_reads * 2 + (native_on(PD_NAME) != 0);
     if (state != seen) {
         seen = state;
         again = 2;
+        LOG("PinDMs: groups changed, drawing the sidebar again\n");
     }
     if (again) {
         again--;
@@ -474,7 +491,8 @@ static void pd_install(const struct native_build *b) {
     PD_ROW_ORIG = native_hook(b, PD_ROW, PD_ROW_DETOUR);
     if (PD_ROW_ORIG) pd_orig_items = (pd_items_fn)native_hook(b, PD_ITEMS, PD_ITEMS_DETOUR);
     if (pd_orig_items) PD_ORDER_ORIG = native_hook(b, PD_ORDER, PD_ORDER_DETOUR);
-    if (PD_ORDER_ORIG) pd_orig_sync = (pd_sync_fn)native_hook(b, PD_SYNC, (void *)pd_sync);
+    if (PD_ORDER_ORIG) pd_orig_region = (pd_region_fn)native_hook(b, PD_REGION, PD_REGION_DETOUR);
+    if (pd_orig_region) pd_orig_sync = (pd_sync_fn)native_hook(b, PD_SYNC, (void *)pd_sync);
     if (!pd_orig_sync) {
         fprintf(stderr, "[oncord] PinDMs: couldn't hook the DM list, off\n");
         return;

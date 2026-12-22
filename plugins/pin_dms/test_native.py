@@ -26,6 +26,7 @@ CODE = (
 """
     + FILES
     + r"""
+#define LOG(...) ((void)0)
 #define CALL_OUT(f, out, ...) (f)((out), __VA_ARGS__)
 enum { PD_ORDER, PD_SYNC, PD_ROWS, PD_ITEMS, PD_ITEM, PD_ROW, PD_DIV_NEW, PD_DIV_INTO_ANY, PD_CHILDREN_PUSH,
        PD_TEXT_NEW, PD_TEXT_INTO_ANY, PD_THEME, PD_COUNT };
@@ -36,15 +37,10 @@ static struct { uintptr_t div_location, token_names; uint32_t ntokens; uint64_t 
 static uintptr_t base;
 static void *fns[PD_COUNT];
 #define NATIVE_AT(b, i) fns[i]
-static int is_on = 1, redraws, views;
+static int is_on = 1, redraws;
+static void *shown;                // whose Context slot 3 has: the view a redraw is for
 static int native_on(const char *name) { return is_on && !strcmp(name, "PinDMs"); }
-struct rstr { const char *p; size_t n; };
-static struct rstr intern(const char *s, size_t n) {   // kept for good, like the real one
-    char *c = malloc(n + 1);
-    memcpy(c, s, n + 1);
-    return (struct rstr){c, n};
-}
-static void rd_view(int slot, void **cx) { (void)cx; views += slot == 3; }
+static void rd_view(int slot, void **cx) { if (slot == 3) shown = cx; }
 static void rd_start(void) {}
 static void rd_redraw(int slot) { redraws += slot == 3; }
 """
@@ -118,6 +114,12 @@ static int sync_changed;
 static void fake_sync(void *ws, void *v, uint64_t *section, uint8_t active, uint8_t changed, void *nav, void **cx) {
     (void)ws; (void)v; (void)section; (void)active; (void)nav; (void)cx;
     sync_changed = changed;
+}
+static void *drawn;
+static void *fake_region(void *out, const uint8_t *view, void *window, void **cx) {
+    assert(out && view && window && cx);
+    drawn = cx;
+    return out;
 }
 static int synced(int active, uint64_t section, int changed) {
     uint64_t s[2] = {section, 0};
@@ -195,6 +197,7 @@ int main(int argc, char **argv) {
     fns[PD_TEXT_INTO_ANY] = fake_text_any;
     pd_orig_sync = fake_sync;
     pd_orig_items = fake_items;
+    pd_orig_region = fake_region;
     struct pd_slots slots = {4, 8, 2, 1};   // Friends and two more, then the heading: DMs from row 4
     top_count = 4;
 
@@ -292,7 +295,19 @@ int main(int argc, char **argv) {
     is("eabcdf");
     put("");                      // no groups left
     assert(synced(1, 0, 0) == 1 && ask().p == phoenix);
-    assert(views);
+
+    // what a redraw is for is the sidebar's own view: not the workspace (all the
+    // sync gets), which leaves the list as it was drawn, nor another region
+    assert(!shown);
+    static uint8_t region[0x1400];
+    void *cx[7][2] = {{0}};
+    for (int kind = 0; kind < 7; kind++) {
+        region[0x1358] = (uint8_t)kind;
+        assert(pd_region(region, region, region, cx[kind]) == region && drawn == cx[kind]);
+        assert(shown == (kind ? cx[1] : NULL));
+    }
+    synced(1, 0, 0);
+    assert(shown == cx[1]);
     puts("PinDMs native ok");
     return 0;
 }

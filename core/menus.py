@@ -5,8 +5,9 @@ import threading
 
 from discord_api import user_action
 from host import api_hooks, log_line, notify
+from logs import what
 
-MENUS = ("message", "user", "server", "role")
+MENUS = ("message", "user", "server", "role", "group")
 _menu = {}  # (menu, plugin, action) -> {"label", "icon", "handler", "when", "unknown", "unless"}
 _answers = {}  # (menu, plugin, action) -> {id: True/False}, newest last
 MENU_KEEP = 5000  # answers kept per entry
@@ -55,6 +56,18 @@ def role_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=
     _add_entry("role", plugin, action, label, handler, icon, when, shown_unknown, unless)
 
 
+def group_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=False):
+    _add_entry("group", plugin, action, label, handler, icon, when, shown_unknown)
+
+
+def remove_entries(menu, plugin):
+    with _menu_lock:
+        for key in [k for k in _menu if k[:2] == (menu, plugin)]:
+            del _menu[key]
+            _answers.pop(key, None)
+    api_hooks["menu_changed"]()
+
+
 def role_guild(role_id):
     import oncord_guilds
 
@@ -91,7 +104,7 @@ def menu_update(menu, *ids):
             try:
                 answer = when(i)
             except Exception as e:  # a plugin's bug: the entry keeps its default
-                log_line(f"{key[1]}: when() of {menu} menu {key[2]} failed: {e!r}")
+                log_line(f"{key[1]}: when() of {menu} menu {key[2]} failed: {what(e)}")
                 answer = None
             with _menu_lock:
                 if key not in _menu:
@@ -144,7 +157,7 @@ def menu_click(menu, plugin, action, a, b, wait=False):
         try:
             answer = entry["handler"](*(args or (b if b != "0" else role_guild(a), a)))
         except Exception as e:  # a plugin's bug
-            log_line(f"{plugin}: {menu} menu {action} failed: {e!r}")
+            log_line(f"{plugin}: {menu} menu {action} failed: {what(e)}")
             return
         if answer:
             notify(str(answer))

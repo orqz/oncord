@@ -10,9 +10,10 @@ enum {
     ME_USER,
     ME_SERVER,
     ME_ROLE,
+    ME_GROUP,
     ME_KINDS
 };
-static const char *const ME_KIND[ME_KINDS] = {"message", "user", "server", "role"};
+static const char *const ME_KIND[ME_KINDS] = {"message", "user", "server", "role", "group"};
 
 #define ME_MAX 96                 // entries read at most, for all menus together
 #define ME_SLOTS 96
@@ -60,8 +61,9 @@ static void me_reload(void) {
     }
     if (!f) return;
     me_n = 0;
-    char line[512];
-    while (me_n < ME_MAX && fgets(line, sizeof line, f)) {
+    char *line = NULL;
+    size_t cap = 0;
+    while (me_n < ME_MAX && getline(&line, &cap, f) > 0) {
         line[strcspn(line, "\r\n")] = 0;
         char *field[7] = {line, NULL, NULL, NULL, NULL, NULL, NULL};
         for (int k = 1; k < 7; k++) {
@@ -94,6 +96,7 @@ static void me_reload(void) {
         if (e->slot < 0) continue;
         me_n++;
     }
+    free(line);
     fclose(f);
     LOG("menu entries: %zu\n", me_n);
 }

@@ -7,7 +7,18 @@ import threading
 import oncord_guilds
 import paths
 from files import write_atomic
-from oncord_api import config, data_dir, define_settings, id_number, menu_update, my_id, save_config, user_menu
+from oncord_api import (
+    config,
+    data_dir,
+    define_settings,
+    group_menu,
+    id_number,
+    menu_update,
+    my_id,
+    remove_entries,
+    save_config,
+    user_menu,
+)
 
 NAME = "PinDMs"
 LABEL = "Pin DMs"
@@ -19,15 +30,20 @@ NATIVE = True
 EVENTS = ("READY", "CHANNEL_CREATE")
 
 DM = 1
-MAX_GROUPS = 8
+MAX_GROUPS = 8  # each has an entry in both menus; menu_entries.h draws at most ME_MAX of all plugins together
 NAME_LENGTH = 32
 COLOUR = re.compile(r"\s*#([0-9a-fA-F]{6})$")
 NATIVE_FILE = paths.config_dir() / "native-pin-dms.txt"
 SEEN_FILE = data_dir() / "pin-dms.json"
+UNKNOWN = {
+    "user": "oncord hasn't seen your DM with this person yet. Restart Discord and try again.",
+    "group": "oncord doesn't know your account yet. Restart Discord and try again.",
+}
 
 lock = threading.RLock()
 seen = {}  # account id -> {person's id: their DM's channel id}
 named = []  # the groups' names at the last look, to notice a renamed one
+shown = []  # the groups' names in the menu entries
 
 
 def groups():
@@ -55,8 +71,8 @@ def save_members(new):
     save_config(NAME, cfg)
 
 
-def group_of(uid):
-    got = members().get(str(uid))
+def group_of(key):
+    got = members().get(str(key))
     return got[0] if got and got[0] in dict(groups()) else None
 
 
@@ -106,55 +122,123 @@ def write():
         pass
 
 
-def add(index):
+def channel_of(menu, key):
+    """The channel of the chat that was right-clicked, or None if it isn't known."""
+    if not my_id():
+        return None
+    return key if menu == "group" else dms().get(key)
+
+
+def put(key, cid, group):
+    """Put a chat into the group with this name; None takes it out of its group."""
+    now = members()
+    now.pop(key, None)  # to the end, for the order they were added in
+    if group:
+        now[key] = [group, cid]
+    save_members(now)
+    write()
+
+
+def add(menu, index):
     """The click on "Add to ..." of the group with this number."""
 
-    def clicked(uid, _gid):
+    def clicked(key, *_server):
         with lock:
-            names = groups()
-            cid = dms().get(uid) if my_id() else None
+            names, cid = groups(), channel_of(menu, key)
             if index >= len(names) or not cid:
-                return "oncord hasn't seen your DM with this person yet. Restart Discord and try again."
-            now = members()
-            now.pop(uid, None)  # to the end, for the order they were added in
-            now[uid] = [names[index][0], cid]
-            save_members(now)
-            write()
-        menu_update("user", uid)
+                return UNKNOWN[menu]
+            put(key, cid, names[index][0])
+        menu_update(menu, key)
         return None
 
     return clicked
 
 
-def remove(uid, _gid):
-    with lock:
-        now = members()
-        if now.pop(uid, None):
-            save_members(now)
-            write()
-    menu_update("user", uid)
+def every_member():
+    """[(key, group's name, channel id)] of every account."""
+    accounts = (config(NAME).get("members") or {}).values()
+    return [
+        (key, *m)
+        for a in accounts
+        if isinstance(a, dict)
+        for key, m in a.items()
+        if isinstance(m, list) and len(m) == 2
+    ]
 
 
-def can_add(index):
-    def when(uid):
+def new_name():
+    """The first free one of "Group 1", "Group 2"... A group taken out of the setting still has its DMs, so its name
+    isn't free."""
+    taken = {name for name, _colour in groups()} | {group for _key, group, _cid in every_member()}
+    n = 1
+    while f"Group {n}" in taken:
+        n += 1
+    return f"Group {n}"
+
+
+def add_to_new(menu):
+    """The click on "Add to New DM Group"."""
+
+    def clicked(key, *_server):
+        with lock:
+            cid = channel_of(menu, key)
+            if not cid:
+                return UNKNOWN[menu]
+            if len(groups()) >= MAX_GROUPS:
+                return f"There can't be more than {MAX_GROUPS} groups."
+            name = new_name()
+            before = SETTINGS.store.groups.strip(" ,")
+            SETTINGS.set("groups", f"{before}, {name}" if before else name)
+            put(key, cid, name)
+        menu_update(menu, key)
+        return f"Added to {name}. You can rename it in the settings of Pin DMs."
+
+    return clicked
+
+
+def remove(menu):
+    def clicked(key, *_server):
+        with lock:
+            if key in members():
+                put(key, None, None)
+        menu_update(menu, key)
+
+    return clicked
+
+
+def can_add(menu, index):
+    def when(key):
         names = groups()
-        return bool(my_id()) and index < len(names) and uid in dms() and group_of(uid) != names[index][0]
+        return index < len(names) and bool(channel_of(menu, key)) and group_of(key) != names[index][0]
 
     return when
 
 
-entries = []
+def make_entries():
+    """Both menus' entries: one per group, a new one while there's room, and the way out. All are made again when the
+    groups change, so they stay in this order."""
+    shown[:] = [name for name, _colour in groups()]
+    for menu, entry in (("user", user_menu), ("group", group_menu)):
+        chat = menu == "group"  # oncord needn't have seen it: only what's known to be wrong is hidden
+        remove_entries(menu, NAME)
+        for i, name in enumerate(shown):
+            entry(NAME, f"add{i}", f"Add to {name}", add(menu, i), when=can_add(menu, i), shown_unknown=chat)
+        if len(shown) < MAX_GROUPS:
+            has_dm = None if chat else lambda uid: bool(channel_of("user", uid))
+            entry(NAME, "new", "Add to New DM Group", add_to_new(menu), when=has_dm)
+        entry(NAME, "remove", "Remove from DM Group", remove(menu), when=lambda key: group_of(key) is not None)
 
 
 def show_entries():
-    for i, (name, _colour) in enumerate(groups()):
-        label = f"Add to {name}"
-        if i < len(entries) and entries[i] == label:
-            continue
-        entries[i : i + 1] = [label]
-        user_menu(NAME, f"add{i}", label, add(i), when=can_add(i))
-    if my_id():
-        menu_update("user", *dms(), *members())
+    with lock:
+        if shown != [name for name, _colour in groups()]:
+            make_entries()
+        if not my_id():
+            return
+        chats = {key for key, _group, cid in every_member() if key == cid}
+        people = {uid for known in seen.values() for uid in known} | {key for key, _g, _c in every_member()}
+    menu_update("user", *(people - chats))
+    menu_update("group", *chats)
 
 
 def refresh(channels=()):
@@ -216,5 +300,4 @@ def on_switch(on):
 
 
 load_seen()
-show_entries()
-user_menu(NAME, "remove", "Remove from DM Group", remove, when=lambda uid: group_of(uid) is not None)
+make_entries()

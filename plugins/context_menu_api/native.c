@@ -226,6 +226,18 @@ static void cm_install_roles(const struct native_build *b) {
     if (cm_orig_rmenu && cm_orig_rprofile) LOG(CM_NAME ": hooked the role menus\n");
 }
 
+// ---------------------------------------------------------------- the group chat's menu
+
+typedef void *(*cm_gmenu_fn)(void *out, uint64_t channel, void *cx);
+static cm_gmenu_fn cm_orig_gmenu;
+
+// out is a plain Vec, empty for a channel Phoenix has no menu for.
+CM_HOOK void *cm_gmenu(void *out, uint64_t channel, void *cx) {
+    void *r = CALL_OUT(cm_orig_gmenu, out, channel, cx);
+    if (channel) me_add_menu_items((struct me_vec *)out, &cm_fns, ME_GROUP, CM_NAME, channel, 0);
+    return r;
+}
+
 // ---------------------------------------------------------------- macOS stubs
 
 #if NATIVE_MAC
@@ -274,6 +286,7 @@ ME_X8_STUB(oncord_cm_srows_stub, cm_srows);
 ME_X8_STUB(oncord_cm_sbuild_stub, cm_sbuild);
 ME_X8_STUB(oncord_cm_ssub_stub, cm_ssub);
 ME_X8_STUB(oncord_cm_select_stub, cm_select);
+ME_X8_STUB(oncord_cm_gmenu_stub, cm_gmenu);
 #define CM_D(name) ((void *)oncord_cm_##name##_stub)
 #else
 #define CM_D(name) ((void *)cm_##name)
@@ -311,6 +324,12 @@ static void cm_install(const struct native_build *b) {
     else LOG(CM_NAME ": hooked the server menu\n");
 
     cm_install_roles(b);
+
+    if (b->fn[CM_GMENU].addr) {
+        cm_orig_gmenu = (cm_gmenu_fn)native_hook(b, CM_GMENU, CM_D(gmenu));
+        if (!cm_orig_gmenu) fprintf(stderr, "[oncord] " CM_NAME ": couldn't hook the group chat menu\n");
+        else LOG(CM_NAME ": hooked the group chat menu\n");
+    }
 }
 
 NATIVE_PLUGIN(context_menu_api, "ContextMenuAPI", CM_BUILDS, CM_NFN, CMD_NDATA, cm_install);
