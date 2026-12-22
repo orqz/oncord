@@ -1,0 +1,19 @@
+# Posts new commits on main in our Discord server. Issues and stars come from a webhook in the repo's settings.
+name: Discord
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    if: github.repository == 'orqz/oncord'
+    runs-on: ubuntu-26.04
+    env:
+      WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+    steps:
+      - run: |
+          curl -fsS -H "Content-Type: application/json" -H "X-GitHub-Event: push" \
+            --data-binary "@$GITHUB_EVENT_PATH" "$WEBHOOK/github"

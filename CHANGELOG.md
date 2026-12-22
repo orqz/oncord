@@ -4,6 +4,25 @@ What changed in each oncord release, newest first. This file is generated from
 `core/changelog.txt` (the list the Updater page shows) by `tools/gen_docs.py`:
 edit that file, then run the script.
 
+## [v0.2.2](https://github.com/orqz/oncord/releases/tag/v0.2.2)
+
+- New logo and banner, with a bunny that moves, and a new look for the installer
+- New plugin FakeNitro: emojis and stickers you can't use are sent as pictures
+- PinDMs works with group chats too, and makes new groups from a right-click
+- Discord Phoenix opens for accounts that don't have access to it yet
+- The installer can get Discord Phoenix for you, with the new Get Phoenix button
+- Fixed VolumeBooster: people and streams really get louder past 200%, up to 400%
+- NoTrack is on from the start
+- AlwaysTrust still warns you before a risky file
+- Fixed API keys showing up in oncord's log
+- Fixed the installer saying "Offline" with Install greyed out. Refresh also works now
+- Opening the installer no longer closes Discord, and uninstalling keeps your petpet GIFs
+- A failed install puts your old version back
+- Fixed updates failing for people who share an internet address, such as on a VPN
+- Fixed Discord not opening once when Windows blocked an oncord update (Smart App Control)
+- Fixed memory leaks and a few possible crashes
+- Thanks to amarsira for the ideas and for reporting the blocked update
+
 ## [v0.2.1](https://github.com/orqz/oncord/releases/tag/v0.2.1)
 
 - New plugin PinDMs: DMs in named groups at the top of the list, from a right-click

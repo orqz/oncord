@@ -71,6 +71,6 @@ body:
     attributes:
       label: oncord.log
       description: |
-        The last lines of oncord.log, from ~/.local/share/oncord (Linux, macOS) or %LOCALAPPDATA%\oncord (Windows).
+        The last lines of oncord.log, from ~/.local/share/oncord (Linux, macOS) or %USERPROFILE%\.local\share\oncord (Windows).
         Settings → oncord → Open Logs Folder opens it.
       render: text
