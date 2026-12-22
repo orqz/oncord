@@ -86,6 +86,7 @@ static void cm_add_server_rows(struct me_vec *v) {
     if (!v || !v->len || !cm_sguild || !native_on(CM_NAME) || !me_count(ME_SERVER, cm_sguild)) return;
     static uint8_t row[CM_SITEM] __attribute__((aligned(16)));   // UI thread only
     void (*grow)(void *) = (void (*)(void *))NATIVE_AT(cm_b, CM_SGROW);
+    size_t before = v->len;
     memset(row, 0, sizeof row);
     *(uint64_t *)row = CM_SSEPARATOR;
     me_push(v, row, CM_SITEM, grow);
@@ -95,6 +96,7 @@ static void cm_add_server_rows(struct me_vec *v) {
     row[CM_SUBMENU_AT] = 1;   // as Phoenix's "Mute Server" row: an arrow, and a submenu
     row[CM_STAY_AT] = 1;
     me_push(v, row, CM_SITEM, grow);
+    me_raise(v, before, CM_SITEM);
 }
 
 CM_HOOK void *cm_srows(void *out, void *items) {
@@ -150,6 +152,7 @@ CM_HOOK void *cm_select(void *out, const uint64_t *guild, const uint8_t *id) {
 
 // ---------------------------------------------------------------- the role's menu
 
+// A role mention's menu: our rows go in the Vec Phoenix's builder made.
 typedef void *(*cm_rmenu_fn)(void *out, uint64_t has_guild, uint64_t guild, uint64_t role, void *e, void *f,
     void *g);
 static cm_rmenu_fn cm_orig_rmenu;

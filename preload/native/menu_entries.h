@@ -14,8 +14,8 @@ enum {
 };
 static const char *const ME_KIND[ME_KINDS] = {"message", "user", "server", "role"};
 
-#define ME_MAX 48                 // entries read at most, for all menus together
-#define ME_SLOTS 64
+#define ME_MAX 96                 // entries read at most, for all menus together
+#define ME_SLOTS 96
 
 enum {
     ME_ALWAYS,
@@ -253,6 +253,7 @@ static struct me_rc *me_rc_new(const char *plugin, const char *action, const cha
 #define ME_CLICK_AT 0x10          // the Rc<dyn Fn> click handler (data, vtable); the word before it is 0
 #define ME_TAG_ACTION 2
 #define ME_TAG_SEPARATOR 4
+#define ME_ROW_MAX 0x500         // fits both row types
 
 // That menu's constructors (from each plugin's own table).
 struct me_item_fns {
@@ -272,6 +273,18 @@ static void me_push(struct me_vec *v, const uint8_t *item, size_t size, void (*g
     if (v->len >= v->cap) return;   // couldn't grow (Rust aborts first, in practice)
     memcpy(v->ptr + v->len * size, item, size);
     v->len++;
+}
+
+static void me_raise(struct me_vec *v, size_t before, size_t size) {
+    if (v->len != before + 2) return;   // a row didn't fit
+    size_t to = 1;
+    while (to < before && *(const uint64_t *)(v->ptr + to * size) != ME_TAG_SEPARATOR) to++;
+    if (to >= before) return;
+    static uint8_t two[2 * ME_ROW_MAX];   // UI thread only
+    if (size > ME_ROW_MAX) return;
+    memcpy(two, v->ptr + before * size, 2 * size);
+    memmove(v->ptr + (to + 2) * size, v->ptr + to * size, (before - to) * size);
+    memcpy(v->ptr + to * size, two, 2 * size);
 }
 
 static int me_menu_item(uint8_t *out, const struct me_item_fns *f, const struct me_entry *e,
@@ -324,7 +337,7 @@ static size_t me_rows(struct me_vec *v, int kind, uint64_t a, uint64_t b, size_t
     int (*make)(uint8_t *out, const struct me_entry *e, const void *ctx), const void *ctx) {
     uint64_t id = me_id_of(kind, a, b);
     if (!me_count(kind, id)) return 0;
-    static uint8_t item[0x500] __attribute__((aligned(16)));
+    static uint8_t item[ME_ROW_MAX] __attribute__((aligned(16)));   // UI thread only
     size_t n = 0;
     for (size_t i = 0; i < me_n; i++) {
         struct me_entry *e = &me_list[i];
@@ -432,8 +445,10 @@ static void me_add_menu_items(struct me_vec *v, const struct me_item_fns *f, int
     buf line;
     memset(line, 0, ME_ITEM);
     *(uint64_t *)line = ME_TAG_SEPARATOR;
+    size_t before = v->len;
     me_push(v, line, ME_ITEM, f->grow);
     me_push(v, item, ME_ITEM, f->grow);
+    me_raise(v, before, ME_ITEM);
 }
 
 #endif
