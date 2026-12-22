@@ -43,7 +43,7 @@ jobs:
           name: preload-arm64
           path: preload
       - name: Check the tag matches VERSION
-        if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-')
+        if: startsWith(github.ref, 'refs/tags/') && !startsWith(github.ref_name, 'v0.0.0-')
         run: |
           test "${GITHUB_REF_NAME#v}" = "$(cat VERSION)" || { echo "tag $GITHUB_REF_NAME but VERSION says $(cat VERSION)"; exit 1; }
       - name: Package the Linux release
@@ -263,6 +263,14 @@ jobs:
           cp oncord-setup-arm64.exe oncord-update-windows-arm64.exe
           cp oncord-linux.tar.gz oncord-update-linux.tar.gz
           cp oncord-macos.zip oncord-update-macos.zip
+      - name: Notes for a test version
+        if: contains(github.ref_name, '-')
+        run: |
+          cat > notes.md <<'MD'
+          This is a test version, it can have bugs. To get it, open Discord's Settings, go to **Updater** under oncord and turn on **Get test versions**.
+
+          If you just want oncord, use the [latest release](https://github.com/orqz/oncord/releases/latest). The oncord-installer files on this page install that one too.
+          MD
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
@@ -278,6 +286,7 @@ jobs:
             out/oncord-setup.exe
             out/oncord-linux.tar.gz
             out/oncord-macos.zip
+          body_path: ${{ contains(github.ref_name, '-') && 'notes.md' || '' }}
           body: |
 
             | Your system | Download this |

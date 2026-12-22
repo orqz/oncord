@@ -105,6 +105,7 @@ SHAPES = {
     "ui": lambda v: _is_table(v, lambda x: isinstance(x, (bool, int, float, str))),
     "themes": lambda v: isinstance(v, list) and len(v) <= 1000 and all(themes.safe_name(n) for n in v),
     "auto_update": _is_bool,
+    "test_versions": _is_bool,
     "debug": _is_bool,
     "load_notification": _is_bool,
 }

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -15,7 +16,8 @@ from pathlib import Path
 import paths
 
 REPO = "orqz/oncord"
-API = f"https://api.github.com/repos/{REPO}/releases/latest"
+API = f"https://api.github.com/repos/{REPO}/releases/latest"  # never a pre-release
+API_ALL = f"https://api.github.com/repos/{REPO}/releases?per_page=30"
 CHECK_EVERY = 6 * 3600
 
 FROZEN = getattr(sys, "frozen", False)
@@ -29,6 +31,7 @@ PENDING = UPDATE_DIR / "pending.json"  # Windows: {"version": "0.1.3", "installe
 
 hooks = {
     "enabled": lambda: True,  # the "Update automatically" setting
+    "test_versions": lambda: False,
     "notify": lambda text: None,  # tell the user
     "restart": lambda: None,  # restart Discord through oncord
     "changed": lambda: None,  # status changed: redraw the About tab
@@ -56,8 +59,16 @@ def parse(v):
         return (0,)
 
 
+BETA = re.compile(r"[vV]?(\d+(?:\.\d+)*)-beta\.(\d+)")
+
+
+def order(v):
+    beta = BETA.fullmatch(str(v).strip())
+    return (parse(beta[1]), 0, int(beta[2])) if beta else (parse(v), 1, 0)
+
+
 def newer(latest, current):
-    return parse(latest) > parse(current)
+    return order(latest) > order(current)
 
 
 def install_kind():
@@ -114,10 +125,20 @@ def _get(url, timeout=15):
     return urllib.request.urlopen(req, timeout=timeout)
 
 
+def newest(releases):
+    fit = [r for r in releases if not r.get("draft") and (BETA.fullmatch(r["tag_name"]) or not r.get("prerelease"))]
+    return max(fit, key=lambda r: order(r["tag_name"]), default=None)
+
+
 def latest_release():
     """-> (version, {asset name: download url})"""
-    with _get(API) as r:
-        data = json.load(r)
+    data = None
+    if hooks["test_versions"]():
+        with _get(API_ALL) as r:
+            data = newest(json.load(r))
+    if not data:
+        with _get(API) as r:
+            data = json.load(r)
     assets = {a["name"]: a["browser_download_url"] for a in data.get("assets", [])}
     return data["tag_name"].lstrip("vV"), assets
 
@@ -193,6 +214,16 @@ def pending_windows_update():
         return exe
     PENDING.unlink(missing_ok=True)  # already installed, or gone
     return None
+
+
+def test_versions_changed(on):
+    if not on:
+        try:
+            if BETA.fullmatch(json.loads(PENDING.read_text(encoding="utf-8"))["version"]):
+                PENDING.unlink()
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    check_once()
 
 
 def check_once(force=False):
@@ -284,6 +315,8 @@ def about_lines():
 
 
 def whats_new(version):
+    beta = BETA.fullmatch(version)
+    version = beta[1] if beta else version
     for d in (Path(__file__).resolve().parent, BUNDLE / "core", ROOT / "core"):
         try:
             text = (d / "changelog.txt").read_text(encoding="utf-8")

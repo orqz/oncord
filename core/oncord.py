@@ -149,6 +149,7 @@ def wire():
     )
     updater.hooks.update(
         enabled=lambda: bool(settings().get("auto_update", True)),
+        test_versions=lambda: bool(settings().get("test_versions")),
         notify=notices.notify,
         restart=settings_page.restart_discord,
         changed=oncord_native.write_state,

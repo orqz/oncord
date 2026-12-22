@@ -25,6 +25,40 @@ def test_updater():
     )
     assert updater.install_kind() == "git"  # this checkout
 
+    # test versions: after the release before them, before their own
+    row = ["0.2.1", "0.2.2-beta.1", "0.2.2-beta.2", "0.2.2-beta.10", "0.2.2", "0.2.10-beta.1"]
+    for i, a in enumerate(row):
+        for k, b in enumerate(row):
+            assert updater.newer(a, b) == (i > k), (a, b)
+    assert not updater.newer("0.0.0-mac-test", "0.1.0") and not updater.newer("9.0.0-other", "0.1.0")
+    assert updater.whats_new("0.2.0-beta.3") == updater.whats_new("0.2.0") != []
+
+    def rel(tag, pre=False, draft=False):
+        return {"tag_name": tag, "prerelease": pre, "draft": draft, "assets": []}
+
+    page = [
+        rel("v9.9.9", draft=True),
+        rel("v9.0.0-odd", True),
+        rel("v0.2.2-beta.1", True),
+        rel("v0.2.1"),
+        rel("v0.2.0"),
+    ]
+    assert updater.newest(page)["tag_name"] == "v0.2.2-beta.1"
+    assert updater.newest([rel("v0.2.2")] + page)["tag_name"] == "v0.2.2"
+    assert updater.newest([]) is None
+    asked = []
+
+    def fake_get(url, timeout=15):
+        asked.append(url)
+        return io.BytesIO(json.dumps(page if url == updater.API_ALL else page[3]).encode())
+
+    real_get, updater._get = updater._get, fake_get
+    assert updater.latest_release() == ("0.2.1", {}) and asked == [updater.API]  # off: full releases only
+    updater.hooks["test_versions"] = lambda: True
+    assert updater.latest_release() == ("0.2.2-beta.1", {}) and asked[1:] == [updater.API_ALL]
+    updater.hooks["test_versions"] = lambda: False
+    updater._get = real_get
+
     # a fake GitHub
     tmp = Path(tempfile.mkdtemp(prefix="oncord-updater-test-"))
 
@@ -130,6 +164,15 @@ def test_updater():
     assert json.loads(updater.PENDING.read_text(encoding="utf-8"))["version"] == "0.4.0"
     (root / "VERSION").write_text("0.4.0")  # after it installed
     assert updater.pending_windows_update() is None and not updater.PENDING.exists()
+
+    # switched back to full releases: a test version still waiting is dropped, a release isn't
+    fake_release("0.4.0", {})
+    for version, stays in (("0.5.0-beta.1", False), ("0.5.0", True)):
+        updater.PENDING.write_text(json.dumps({"version": version, "installer": str(exe)}))
+        exe.write_bytes(b"MZ")
+        updater.test_versions_changed(False)
+        assert (updater.pending_windows_update() is not None) == stays, version
+    updater.PENDING.unlink()
 
     # macOS: the zip, through the same in-place update as Linux
     got = []

@@ -28,6 +28,12 @@ def options():
             bool(data.get("auto_update", True)),
         ),
         (
+            "test_versions",
+            "Get test versions",
+            "Also updates to versions that aren't finished yet and can have bugs",
+            bool(data.get("test_versions")),
+        ),
+        (
             "launcher",
             "Open oncord with Discord",
             "Makes your usual Discord shortcut open Discord with oncord",
@@ -55,11 +61,13 @@ def set_option(key, on):
                 log.info("launcher: %s", line)
         except Exception as e:
             log.warning("launcher: couldn't %s: %s", "inject" if on else "uninject", e)
-    elif key in ("debug", "auto_update", "load_notification"):
+    elif key in ("debug", "auto_update", "test_versions", "load_notification"):
         settings_store.edit_settings(lambda data: data.update({key: on}))
     log.info("option %s turned %s", key, "on" if on else "off")
     if key == "auto_update" and on:
         threading.Thread(target=updater.check_once, daemon=True).start()
+    elif key == "test_versions":
+        threading.Thread(target=updater.test_versions_changed, args=(on,), daemon=True).start()
 
 
 def restart_discord():

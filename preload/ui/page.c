@@ -7,7 +7,7 @@
 
 // The tab an oncord option ("@key" line) shows on: updates on Updater, the rest on General.
 static int option_tab(const struct plugin *o) {
-    return !strcmp(o->name, "auto_update") ? TAB_UPDATER : TAB_ONCORD;
+    return !strcmp(o->name, "auto_update") || !strcmp(o->name, "test_versions") ? TAB_UPDATER : TAB_ONCORD;
 }
 
 struct rc_dyn {
