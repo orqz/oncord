@@ -5,7 +5,7 @@ import threading
 import time
 import urllib.parse
 
-from oncord_api import block, define_settings, download, json_body
+from oncord_api import block, define_settings, download, json_body, later
 
 NAME = "GifProviderSwitcher"
 DESCRIPTION = "Fills the GIF picker from Tenor or Giphy with your own API key"
@@ -26,6 +26,7 @@ TIPS = 5  # search suggestions
 BATCH = 50
 BACKOFF = 240
 TIMEOUT = 5
+MAX_ANSWER = 8 * 1024 * 1024  # bytes of JSON
 
 skip_until = {}
 cat_cache = {}
@@ -61,7 +62,7 @@ def key_for(provider):
 
 
 def fetch(url):  # tests swap this
-    return json.loads(download(url, timeout=TIMEOUT))
+    return json.loads(download(url, timeout=TIMEOUT, limit=MAX_ANSWER + 1))
 
 
 def _run(fn):  # tests swap this for a direct call
@@ -243,12 +244,16 @@ def on_request(req):
         return block(204)
     if req.method != "GET" or path not in READS or skip_until.get(provider, 0) > time.monotonic():
         return None
-    try:
-        data = answer(provider, path, {k: req.query.get(k) for k in ("q", "locale", "media_format")})
-    except Exception:
-        skip_until[provider] = time.monotonic() + BACKOFF
-        return None
-    return block(200, data)
+    query = {k: req.query.get(k) for k in ("q", "locale", "media_format")}
+
+    def ask():
+        try:
+            return block(200, answer(provider, path, query))
+        except Exception:
+            skip_until[provider] = time.monotonic() + BACKOFF
+            return None
+
+    return later(ask)
 
 
 def _ignore_errors(fn):

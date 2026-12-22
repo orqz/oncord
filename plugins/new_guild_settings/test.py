@@ -100,15 +100,19 @@ def test_parity_new_guild_settings():
     settle()
     assert calls == [], calls
 
+    # an approved join request comes later and without a click: nothing
     calls.clear()
     dispatch("GUILD_JOIN_REQUEST_UPDATE", {"guild_id": "555", "status": "APPROVED", "request": {"user_id": ME}})
-    settle()
-    assert calls == [("PATCH", S, ALL_ON)], calls
-    calls.clear()
-    dispatch("GUILD_JOIN_REQUEST_UPDATE", {"guild_id": "555", "status": "APPROVED", "request": {"user_id": "7"}})
-    dispatch("GUILD_JOIN_REQUEST_UPDATE", {"guild_id": "555", "status": "SUBMITTED", "request": {"user_id": ME}})
+    dispatch("GUILD_CREATE", {"id": "555", "name": "Joined elsewhere"})
     settle()
     assert calls == [], calls
+
+    # the log doesn't say which server
+    lines = []
+    ng.log_line = lines.append
+    ng.apply("555")
+    assert len(lines) == 1 and "555" not in lines[0], lines
+    calls.clear()
 
     # @me / null ignored
     assert ng.apply("@me") is None and ng.apply("null") is None and ng.apply(None) is None and calls == []

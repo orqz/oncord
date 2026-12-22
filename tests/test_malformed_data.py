@@ -175,7 +175,7 @@ broken_plugin = types.SimpleNamespace(NAME="Broken", on_dispatch=lambda event, d
 assert plugin_loader.call(broken_plugin, "on_dispatch", "MESSAGE_CREATE", MESSAGE) is None
 assert lines.crashed == ["plugin Broken crashed in on_dispatch: KeyError('missing')"], lines.crashed
 plugin_loader.call(broken_plugin, "on_dispatch", "MESSAGE_CREATE", dict(MESSAGE, id=["1"]))
-assert lines.ignored == ["plugin Broken ignored MESSAGE_CREATE: id is a list (KeyError('missing'))"], lines.ignored
+assert lines.ignored == ["plugin Broken ignored MESSAGE_CREATE: id is a list (KeyError)"], lines.ignored
 
 assert data_shapes.fits({"id": "1", "content": None}, "id", "content", "author")
 assert not data_shapes.fits({"author": "ann"}, "author")

@@ -14,6 +14,7 @@ ALLOW = {
     ("message_logger.py", "Toggle Deleted Highlight"): "a menu entry's name, kept so people find it",
     ("message_logger.py", "Clear Message History"): "a menu entry's name, kept so people find it",
     ("message_logger.py", "Clear Message Log"): "a menu entry's name, kept so people find it",
+    ("backup.py", "Software\\Microsoft\\Windows"): "a registry key of Windows",
 }
 ALLOW_DOCS = {
     (

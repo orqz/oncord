@@ -322,8 +322,10 @@ SETTINGS = RpcSettings(
 )
 
 
-_assets = {}
+_assets = {}  # (app id, key) -> asset id ("mp:..." or a number)
+_failed = {}  # the same -> when it may be looked up again
 _pending = set()
+RETRY = 300  # seconds
 
 
 def _run(fn):  # tests swap this for a direct call
@@ -348,18 +350,21 @@ def _fetch_asset(app_id, key):
 def asset(app_id, key):
     """The asset id if it's known. Otherwise None, and it's looked up in the background."""
     k = (app_id, key)
-    if k in _assets:
-        return _assets[k]
-    if k not in _pending:
+    if k not in _assets and k not in _pending and _failed.get(k, 0) <= time.monotonic():
         _pending.add(k)
 
         def work():
             try:
-                _assets[k] = _fetch_asset(app_id, key)
+                found = _fetch_asset(app_id, key)
             except Exception:
-                _assets[k] = None
+                found = None
+            if found:
+                _assets[k] = found
+                _failed.pop(k, None)
+            else:
+                _failed[k] = time.monotonic() + RETRY
             _pending.discard(k)
-            if _assets[k]:
+            if found:
                 resend_presence()
 
         _run(work)

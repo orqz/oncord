@@ -90,8 +90,9 @@ def test_core_prompts():
     ]
     for n in (n for n in command_only if n in P):
         assert P[n].RESTART_NEEDED is False and oncord.restart_needed(n) is False, n
+    # every plugin with only on_command: live (a native half may need a restart)
     for p in oncord.PLUGINS:
-        if [h for h in oncord.ALL_HOOKS if hasattr(p, h)] == ["on_command"]:
+        if [h for h in oncord.ALL_HOOKS if hasattr(p, h)] == ["on_command"] and not getattr(p, "NATIVE", False):
             assert oncord.restart_needed(p.NAME) is False, p.NAME
 
     assert oncord.restart_needed("NoSuchPlugin") is False

@@ -66,7 +66,7 @@ static void sc_fill(struct panel_row *r) {
     r->draw = sc_draw;
     r->stamp = sc_stamp(sc_stamp(sc_stamp(sc_stamp(14695981039346656037u, title), artist), sc_now.album), sc_now.cover);
     // the text shows by itself if the player can't be drawn
-    char line[200], fit[200];
+    char line[200], fit[108];
     if (artist && *artist) snprintf(line, sizeof line, "%s \xc2\xb7 %s", title, artist);
     else snprintf(line, sizeof line, "%s", title);
     panel_fit(fit, sizeof fit, line, 28);

@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import json
 import pathlib
 import sys
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from parity_common import ME, P, answer, dispatch, notes, send, sent, set_setting, turn_on  # noqa: F401
@@ -11,15 +13,7 @@ turn_on(N)
 MSG = "/api/v9/channels/9/messages"
 
 assert pl.DESCRIPTION
-assert pl.CLEAR_URLS_JSON_URL == "https://raw.githubusercontent.com/ClearURLs/Rules/master/data.min.json"
-assert pl.OFFLINE, "tests never download the ruleset"
-
-
-def boom():
-    raise AssertionError("network used in a test")
-
-
-pl._download = boom
+assert not hasattr(pl, "download"), "the rules come with oncord, never from the network"
 
 
 def out(text, method="POST", path=MSG):
@@ -87,7 +81,14 @@ assert out("https://example.com/keep?track=1") == "https://example.com/keep?trac
 assert out("https://shop.com/?utm_source=1") == "https://shop.com/?utm_source=1", "only the loaded providers"
 for useless in ({}, None, [], {"providers": []}, {"providers": {"x": 1}}):
     assert not pl.load_rules(useless) and [p.name for p in pl.providers] == ["ex"], "the old rules stay"
-pl.load_rules(pl.FALLBACK)
+pl.load_rules(json.loads(pl.RULES.read_text(encoding="utf-8")))
+
+# no bundled pattern may hang on a long link (4000 characters is Discord's limit)
+start = time.monotonic()
+for site in ("https://a.com/", "https://www.google.com/search?", "https://www.amazon.com/", "https://"):
+    for piece in ("a", "a.", "/", "&a=", "-", "%2F", "ref="):
+        pl.clean_text((site + piece * 4000)[:4000])
+assert time.monotonic() - start < 5, time.monotonic() - start
 
 turn_on()
 assert out("https://shop.com/?utm_source=1") == "https://shop.com/?utm_source=1", "off: unchanged"

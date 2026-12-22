@@ -3,6 +3,7 @@
 import json
 import pathlib
 import sys
+import threading
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
@@ -145,6 +146,8 @@ def test_forums_ready_leaves_out():
     plugin_switch.set_plugin(N, False)
     until(lambda: any(c[1] == "/channels/75" for c in calls) and set(f.ours) == {"75"})
     assert [c["default_forum_layout"] for _e, c in sent] == [0]
+    # its thread must be done, or it takes part in the next test
+    until(lambda: not any(t.name == "oncord-forumdefaults-off" for t in threading.enumerate()))
     f.ours.clear()
     print("OverrideForumDefaults partial READY ok")
 

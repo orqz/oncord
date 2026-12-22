@@ -4,7 +4,7 @@ import chat_rows
 from oncord_api import define_settings
 
 NAME = "AlwaysTrust"
-DESCRIPTION = "Opens links and downloads without asking if you're sure"
+DESCRIPTION = "Opens web links without asking if you're sure"
 CATEGORY = "Utility"
 ENABLED_BY_DEFAULT = False
 NATIVE = True
@@ -33,7 +33,7 @@ SETTINGS = define_settings(
             "type": "bool",
             "label": "Downloads",
             "description": "Opens links to possibly harmful files right away",
-            "default": True,
+            "default": False,
             "on_change": _write,
         },
     },

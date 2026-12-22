@@ -50,6 +50,7 @@ from discord_data import (  # noqa: F401
 from discord_users import fetch_profile, find_user, known_user  # noqa: F401
 from host import api_hooks as hooks  # noqa: F401
 from menus import (  # noqa: F401
+    group_menu,
     menu_click,
     menu_entries,
     menu_update,
@@ -57,6 +58,7 @@ from menus import (  # noqa: F401
     message_menu,
     message_menu_click,
     message_menu_entries,
+    remove_entries,
     role_guild,
     role_menu,
     server_menu,
@@ -162,7 +164,7 @@ ONCORD_USER = {
     "username": "oncord",
     "global_name": "oncord",
     "discriminator": "0000",
-    "avatar": None,
+    "avatar": host.ONCORD_AVATAR,
     "bot": True,
     "public_flags": 0,
 }

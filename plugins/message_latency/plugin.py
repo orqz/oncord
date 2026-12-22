@@ -116,6 +116,7 @@ def tooltip(t):
 
 
 def label(t):
+    """What to write behind a name in the chat."""
     if not t.off:
         return "· old Android app"
     words = in_words(abs(t.off))

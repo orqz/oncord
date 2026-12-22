@@ -11,6 +11,7 @@ SETUP = "write your rules in its settings"
 CATEGORY = "Chat"
 ENABLED_BY_DEFAULT = False
 RULES_CHANNEL_ID = "1102784112584040479"  # Vencord's #textreplace-rules
+NEW_POST = re.compile(r"^/channels/(\d+)/threads$")  # in a forum, with its first message inside
 KINDS = ("stringRules", "regexRules")
 BAD_REGEX = (re.error, ValueError, OverflowError)
 
@@ -233,8 +234,8 @@ def usable_rules(cfg):
             continue
         try:
             pattern, *how = string_to_regex(rule["find"])
-        except BAD_REGEX as e:
-            log_line(f"TextReplace: skipped rule {number}, its regex doesn't work: {e}")
+        except BAD_REGEX:
+            log_line(f"TextReplace: skipped rule {number}, its regex doesn't work")
         else:
             yield rule, (pattern, _new_lines(rule), *how)
 
@@ -253,14 +254,16 @@ def apply_rules(content, cfg=None):
 
 
 def on_request(req):
-    m = SEND_MESSAGE.match(getattr(req, "oncord_path", "") or "")
+    post = NEW_POST.match(req.oncord_path)
+    m = post or SEND_MESSAGE.match(req.oncord_path)
     if req.method != "POST" or not m or m.group(1) == RULES_CHANNEL_ID:
         return
     body = json_body(req)
-    if isinstance(body, dict) and isinstance(body.get("content"), str):
-        new = apply_rules(body["content"])
-        if new != body["content"]:
-            body["content"] = new
+    message = body.get("message") if post and isinstance(body, dict) else body
+    if isinstance(message, dict) and isinstance(message.get("content"), str):
+        new = apply_rules(message["content"])
+        if new != message["content"]:
+            message["content"] = new
             set_json_body(req, body)
 
 

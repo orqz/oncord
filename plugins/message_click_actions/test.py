@@ -2,7 +2,6 @@
 
 import pathlib
 import sys
-import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
@@ -57,7 +56,6 @@ HARNESS = r"""
 #define CP_ABI
 #define NATIVE_MAC 0
 #define CODE(p) ((void *)(p))
-static char state_path[512];
 static uintptr_t stack_top;   /* reads past main's frame: unreadable, as mem_read says for unmapped memory */
 static int mem_read(void *out, const void *p, size_t n) { uintptr_t a = (uintptr_t)p; if (a < 4096 || (stack_top && a < stack_top + (1 << 22) && a + n > stack_top)) return 0; memcpy(out, p, n); return 1; }
 static const uint8_t TYPE_PANE[16] = {0x51, 0x75, 0x1a, 0x87, 0x62, 0x99, 0x7a, 0x93, 0x4c, 0x88, 0xfd, 0xdf, 0x59, 0x87, 0x59, 0xc3};
@@ -129,11 +127,6 @@ int main(int argc, char **argv) {
         printf("%%d\n", mca_decide(atoi(argv[5]), atoi(argv[6]), atoi(argv[7])));
         return 0;
     }
-    if (!strcmp(what, "setting")) {
-        snprintf(state_path, sizeof state_path, "%%s", argv[2]);
-        printf("%%d\n", cp_read_setting("MessageClickActions", argv[3], atoi(argv[4])));
-        return 0;
-    }
     return 1;
 }
 """
@@ -141,7 +134,7 @@ code = HARNESS % {
     "defs": defines(pane, "CP_HANDLE", "CP_SCAN", "CP_SEEN", "CP_ROW_RC", "CP_ROW_VT", "CP_PROPS_ID")
     + "\nenum { CP_PANE_TYPE, CP_ROW_TYPE };\nenum { CP_CMD_REPLY, CP_CMD_EDIT };",
     "fns": "\n".join(
-        [function(pane, f) for f in ("cp_read_setting", "cp_remember", "cp_row_props", "cp_handle_ok")]
+        [function(pane, f) for f in ("cp_remember", "cp_row_props", "cp_handle_ok")]
         + [function(pane, "cp_find_pane"), function(src, "mca_decide")]
     ),
 }
@@ -173,14 +166,4 @@ assert r("decide", 0, 1, 0, 1, 1, 0) == "-1"  # editing off: your own does nothi
 assert r("decide", 1, 0, 0, 0, 1, 0) == "-1"
 assert r("decide", 1, 1, 0, 0, 0, 0) == "-1"  # neither shown (a system message)
 assert r("decide", 1, 1, 1, 1, 1, 0) == "-1" and r("decide", 1, 1, 1, 1, 1, 1) == "1"
-with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-    st = pathlib.Path(d) / "native-state.txt"
-    assert r("setting", st, "requireModifier", 0) == "0"  # no file: the default
-    st.write_text(
-        "MessageClickActions\t1\tx\n%MessageClickActions\trequireModifier\tbool\t1\tRequire\tdesc\t\n"
-        "%MessageClickActions\tenableDoubleClickToEdit\tbool\t0\tEdit\tdesc\t\n%Other\trequireModifier\tbool\t0\n"
-    )
-    assert r("setting", st, "requireModifier", 0) == "1"
-    assert r("setting", st, "enableDoubleClickToEdit", 1) == "0"
-    assert r("setting", st, "enableDoubleClickToReply", 1) == "1"
 print("MessageClickActions native ok")

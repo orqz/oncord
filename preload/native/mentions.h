@@ -24,8 +24,8 @@ typedef void (*mn_before_fn)(void *builder, uint64_t user, const uint8_t *style)
 static mn_before_fn mn_before_cbs[MN_MAX_CALLBACKS];
 static size_t mn_nbefore;
 static mn_fwd_fn mn_orig_walk, mn_orig_run;
-static __thread const uint64_t *mn_run_link;    // the mention's link, while its before callbacks run
-static __thread const uintptr_t *mn_resolver;   // the running walk's {data, vtable}
+THREAD_VAR(const uint64_t *, mn_run_link)       // the mention's link, while its before callbacks run
+THREAD_VAR(const uintptr_t *, mn_resolver)      // the running walk's {data, vtable}
 
 // The member's colour
 
@@ -61,7 +61,7 @@ static uint64_t mn_pair(uintptr_t method, uintptr_t data, uint64_t user) {
 #endif
 
 static uint32_t mn_member_colour(uint64_t user) {
-    const uintptr_t *r = mn_resolver;
+    const uintptr_t *r = *mn_resolver();
     if (!r || !r[0] || !r[1] || !user) return 0;
     uintptr_t method = ((const uintptr_t *)r[1])[MN_COLOUR_SLOT / 8];
     if (!method) return 0;
@@ -90,31 +90,31 @@ static int mn_recolour(uint8_t *style, uint32_t rgb) {
 // Hooks
 
 static void *mn_walk_hook(MN_PARAMS) {
-    const uintptr_t *before = mn_resolver;
-    mn_resolver = (const uintptr_t *)a0;
+    const uintptr_t *before = *mn_resolver();
+    *mn_resolver() = (const uintptr_t *)a0;
     void *r = mn_orig_walk(MN_PASS);
-    mn_resolver = before;
+    *mn_resolver() = before;
     return r;
 }
 
 static void *mn_run_hook(MN_PARAMS) {
     const uint64_t *link = (const uint64_t *)a4;   // run(builder, text, len, &style, &link)
     _Alignas(16) uint8_t copy[MN_STYLE];
-    if (mn_resolver && a3 && link && link[0] == MN_USER_LINK && link[1]) {
+    if (*mn_resolver() && a3 && link && link[0] == MN_USER_LINK && link[1]) {
         memcpy(copy, a3, MN_STYLE);
         int changed = 0;
         for (size_t i = 0; i < mn_nstyle; i++) changed |= mn_style_cbs[i](link[1], copy);
         if (changed) a3 = copy;
-        mn_run_link = link;
+        *mn_run_link() = link;
         for (size_t i = 0; i < mn_nbefore; i++) mn_before_cbs[i](a0, link[1], (const uint8_t *)a3);
-        mn_run_link = NULL;
+        *mn_run_link() = NULL;
     }
     return mn_orig_run(MN_PASS);
 }
 
 __attribute__((unused)) static void mn_push_run(void *builder, const char *text, size_t len, const uint8_t *style) {
-    if (!mn_run_link || !mn_orig_run) return;
-    mn_orig_run(builder, (void *)text, (void *)len, (void *)style, (void *)mn_run_link, 0, 0, 0, 0, 0, 0, 0);
+    if (!*mn_run_link() || !mn_orig_run) return;
+    mn_orig_run(builder, (void *)text, (void *)len, (void *)style, (void *)*mn_run_link(), 0, 0, 0, 0, 0, 0, 0);
 }
 
 static int mn_hook_runs(const struct native_build *b, int i_walk, int i_run) {

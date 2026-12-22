@@ -5,7 +5,6 @@ import pathlib
 import re
 import struct
 import sys
-import tempfile
 from urllib.parse import quote
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -107,13 +106,12 @@ int main(int argc, char **argv) {
     }
     if (!strcmp(what, "text")) { char b[48]; cc_text(b, sizeof b, strtoull(argv[2], NULL, 10), strtoull(argv[3], NULL, 10)); printf("%%s\n", b); return 0; }
     if (!strcmp(what, "tone")) { printf("%%08x\n", cc_tone(strtoull(argv[2], NULL, 10), strtoull(argv[3], NULL, 10))); return 0; }
-    if (!strcmp(what, "effects")) { printf("%%d\n", cc_read_effects(argv[2])); return 0; }
     return 1;
 }
 """
 code = HARNESS % {
     "defs": defines(src, "CC_TAG", "CC_LEFT", "CC_EXTRA", "CC_LIMIT", "CC_COUNT", "CC_FLAIR", "CC_HIDDEN", "CC_SHOWN"),
-    "fns": "\n".join(function(src, f) for f in ("cc_units", "cc_force", "cc_text", "cc_tone", "cc_read_effects")),
+    "fns": "\n".join(function(src, f) for f in ("cc_units", "cc_force", "cc_text", "cc_tone")),
 }
 if run(code, "units", "a") is None:
     print("CharacterCounter: table ok; no C compiler, C half skipped")
@@ -143,11 +141,4 @@ assert r("tone", "1000", "2000") == "f0b232ff" and r("tone", "1499", "2000") == 
 assert r("tone", "1500", "2000") == "f57731ff" and r("tone", "1799", "2000") == "f57731ff"
 assert r("tone", "1800", "2000") == "f23f43ff" and r("tone", "2500", "2000") == "f23f43ff"
 assert r("tone", "5", "0") == "00000000"
-with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-    st = pathlib.Path(d) / "native-state.txt"
-    assert r("effects", st) == "1"
-    st.write_text("CharacterCounter\t1\tx\n%CharacterCounter\tcolorEffects\tbool\t0\tColour effects\tdesc\t\n")
-    assert r("effects", st) == "0"
-    st.write_text("%CharacterCounter\tcolorEffects\tbool\t1\tColour effects\tdesc\t\n%Other\tcolorEffects\tbool\t0\n")
-    assert r("effects", st) == "1"
 print("CharacterCounter native ok" + (f" (call sites: {', '.join(checked)})" if checked else ""))

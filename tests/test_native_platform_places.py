@@ -23,10 +23,10 @@ code = (
 #include <stdlib.h>
 static int log_on, logged;
 #define LOG(...) (logged++)
-static int table_no = 1;            /* the published state table: a new number, a new table */
+static int table_no = 1;            /* a new number: the state file was read again */
 static const char *set_list, *set_badges, *set_messages;
 static int setting_reads;
-static const void *state_now(void) { return (const void *)(uintptr_t)table_no; }
+static unsigned state_gen(void) { return (unsigned)table_no; }
 static const char *native_setting(const char *plugin, const char *key, const char *type) {
     setting_reads++;
     if (strcmp(plugin, "PlatformIndicators") || strcmp(type, "bool")) return NULL;

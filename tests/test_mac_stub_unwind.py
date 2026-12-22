@@ -12,6 +12,7 @@ FILES = [
     "plugins/full_search_context/native.c",
     "plugins/message_menu_api/native.c",
     "plugins/force_owner_crown/native.c",
+    "plugins/fake_nitro/native.c",
     "plugins/open_in_app/native.c",
     "preload/native/chat_pane.h",
     "preload/native/menu_entries.h",

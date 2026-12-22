@@ -143,6 +143,15 @@ def test_parity_custom_rpc():
     later[0]()
     assert mine()["assets"]["large_image"] == "mp:external/abc/w.png"
     R._run = lambda fn: fn()
+    # a lookup that failed isn't repeated with every presence, only after some minutes
+    working, tries = R.oncord_api.api, []
+    R.oncord_api.api = lambda *a, **k: (tries.append(a), (500, None))[1]
+    set_setting("CustomRPC", "imageBig", "https://i.imgur.com/late.png")
+    assert "large_image" not in mine()["assets"] and "large_image" not in mine()["assets"] and len(tries) == 1
+    R.oncord_api.api = working
+    R._failed = dict.fromkeys(R._failed, 0)
+    mine()
+    assert mine()["assets"]["large_image"].startswith("mp:")
     # a button needs its text and its link, and the other keeps its own link
     set_setting("CustomRPC", "buttonOneURL", "")
     assert mine()["buttons"] == ["Wiki"] and mine()["metadata"] == {"button_urls": ["https://wiki.x"]}

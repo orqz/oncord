@@ -110,25 +110,6 @@ static struct cp_seen cp_seen[CP_SEEN];
 static size_t cp_nseen;
 static long long cp_last_row, cp_last_scan;   // when a row was drawn / the stack searched
 
-
-static int cp_read_setting(const char *plugin, const char *key, int def) {
-    FILE *f = fopen(state_path, "r");
-    if (!f) return def;
-    char want[160];
-    int n = snprintf(want, sizeof want, "%%%s\t%s\t", plugin, key);
-    int v = def;
-    char *line = NULL;
-    size_t cap = 0;
-    while (n > 0 && (size_t)n < sizeof want && getline(&line, &cap, f) > 0)
-        if (!strncmp(line, want, (size_t)n)) {
-            const char *t = strchr(line + n, '\t');
-            if (t) v = t[1] != '0';
-        }
-    free(line);
-    fclose(f);
-    return v;
-}
-
 // Messages
 
 static void cp_remember(uint64_t id, uint8_t edit, uint8_t reply, long long when) {

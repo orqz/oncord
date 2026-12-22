@@ -3,7 +3,7 @@
 import re
 
 import oncord_guilds
-from oncord_api import config, define_settings, my_id, notify, save_config, who
+from oncord_api import ONCORD_USER_ID, config, define_settings, my_id, notify, save_config, who
 
 NAME = "KeywordNotify"
 DESCRIPTION = "Tells you when someone writes one of your keywords"
@@ -54,7 +54,7 @@ def on_dispatch(event, data):
     if event != "MESSAGE_CREATE" or not isinstance(data, dict):
         return False
     author = data.get("author") or {}
-    if author.get("id") in (my_id(), "1000000000000000001") or author.get("bot"):
+    if author.get("id") in (my_id(), ONCORD_USER_ID) or author.get("bot"):
         return False
     found = hits(data.get("content") or "", keywords())
     if found:

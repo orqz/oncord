@@ -283,7 +283,7 @@ def api(method, path, body=None, timeout=10):
     if "authorization" not in API_HEADERS:
         return 0, None
     if not path.startswith("/") or path.startswith("//"):
-        return _refused("bad path " + path[:40])
+        return _refused("bad path")
     if local_only.names_ours(path, json.dumps(body)):
         return _refused("it is about one of oncord's own messages")
     if _limiter.auth_bad is not None and _limiter.auth_bad == API_HEADERS.get("authorization"):

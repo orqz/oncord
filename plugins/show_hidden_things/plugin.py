@@ -232,7 +232,7 @@ def on_command(args):
 
 def menu_mod_view(uid, gid):
     if not SETTINGS.store.showModView:
-        return "Show mod view is switched off (showhiddenthings set showModView on)."
+        return "This is switched off: turn on Member details in Show Hidden Things' settings."
     if not gid:
         return "Open it on someone in a server (the member list or chat there)."
     return member_facts(gid, uid)

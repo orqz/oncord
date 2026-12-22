@@ -652,9 +652,9 @@ def test_plugins():
     assert m["author"]["avatar_decoration_data"]["asset"] == "a_deadbeef", (
         "Decor's decoration wins over a real one (Vencord)"
     )
-    dc.images[dc.CDN_URL + "a_deadbeef.png"] = b"\x89PNGfake"
+    dc.pictures.kept[dc.CDN_URL + "a_deadbeef.png"] = b"\x89PNG\r\n\x1a\nfake"
     r = cdn("/avatar-decoration-presets/a_deadbeef.png?size=96&passthrough=true").response
-    assert r is not None and r.content == b"\x89PNGfake"
+    assert r is not None and r.content == b"\x89PNG\r\n\x1a\nfake"
     assert cdn("/avatar-decoration-presets/a_other.png").response is None
     turn_on()
     print("second batch ok")

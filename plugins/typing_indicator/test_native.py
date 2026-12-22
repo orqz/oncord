@@ -85,9 +85,8 @@ static int on = 1;
 #define native_on(n) on
 static uintptr_t fake_ra;
 #define __builtin_return_address(x) ((void *)fake_ra)
-struct cr_entry { uint64_t id; const char *text; };
-struct cr_table { struct cr_entry *slots; size_t mask; };
-static size_t cr_slot(uint64_t id, size_t mask) { return (size_t)((id * 0x9e3779b97f4a7c15ull) >> 17) & mask; }
+struct cr_table { uint64_t typing; };
+static const char *cr_get(struct cr_table *t, uint64_t id) { return id == t->typing ? "1" : NULL; }
 static void cr_reload(struct cr_table *t) { (void)t; }
 static int notified;
 static void fake_notify(void *app, uint32_t lo, uint32_t hi) { (void)app; printf("notify %%u\n", lo); notified++; }
@@ -132,11 +131,8 @@ static ti_build_fn ti_orig_build = fake_build;
 %(build)s
 %(tick)s
 int main(void) {
-    struct cr_entry slots[8] = {{0}};
-    struct cr_table t = {slots, 7};
+    struct cr_table t = {555};
     ti_table = &t;
-    uint64_t typing_in = 555;
-    slots[cr_slot(typing_in, 7)] = (struct cr_entry){typing_in, "2"};
     void *app = (void *)0x77;
     uint32_t cx[4] = {0, 0, 41, 0};
     memcpy(cx, &app, sizeof app);
@@ -152,8 +148,7 @@ int main(void) {
     ti_build(NULL, props, NULL, NULL);
     ti_tick();
     printf("tick1 %%d\n", notified);       /* nothing changed */
-    slots[cr_slot(typing_in, 7)].id = 0;   /* 555 stopped */
-    slots[cr_slot(556, 7)] = (struct cr_entry){556, "1"};   /* 556 started */
+    t.typing = 556;                        /* 555 stopped, 556 started */
     ti_tick();
     ti_tick();
     printf("tick2 %%d\n", notified);

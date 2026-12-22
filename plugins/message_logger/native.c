@@ -4,7 +4,6 @@
 #include "native.addr.h"          // and chat_pane.h
 
 #define MLOG_NAME "MessageLogger"
-#define MLOG_KEEP_MS 60000
 
 // ---------------------------------------------------------------- the file
 
@@ -17,19 +16,16 @@ struct mlog_entry {
     uint64_t id;                  // 0: empty
     uint32_t flags, old;
 };
+// Messages are prepared on more than one thread: see struct nf_file.
 struct mlog_table {
-    struct mlog_table *older;
-    long long replaced;
+    struct nf_data file;
     size_t mask;
     struct mlog_entry slots[];
 };
-static struct mlog_table *mlog_cur;
-static char mlog_reading;
-static long long mlog_next_look;
 static char mlog_path[512];
-static struct timespec mlog_mtime;
 
-static struct mlog_table *mlog_parse(FILE *f) {
+static struct nf_data *mlog_parse(FILE *f, const struct nf_data *was) {
+    (void)was;
     size_t slots = nf_slots(nf_lines(f));
     struct mlog_table *t = calloc(1, sizeof *t + slots * sizeof *t->slots);
     if (!t) return NULL;
@@ -54,53 +50,20 @@ static struct mlog_table *mlog_parse(FILE *f) {
         used += !t->slots[i].id;
         t->slots[i] = e;
     }
-    return t;
+    return &t->file;
 }
-
-static void mlog_publish(struct mlog_table *t, long long now) {
-    struct mlog_table *was = mlog_cur;
-    if (t) t->older = was;
-    else if (!(t = calloc(1, sizeof *t + 64 * sizeof *t->slots))) return;
-    else {
-        t->mask = 63;
-        t->older = was;
-    }
-    __atomic_store_n(&mlog_cur, t, __ATOMIC_RELEASE);
-    if (was) was->replaced = now;
-    for (struct mlog_table *k = t; k->older;) {
-        struct mlog_table *o = k->older;
-        if (now - o->replaced < MLOG_KEEP_MS) {
-            k = o;
-            continue;
-        }
-        k->older = o->older;
-        free(o);
-    }
-}
+static struct nf_file mlog_file = {.path = mlog_path, .parse = mlog_parse};
 
 // What the file says about message `id` (all 0: nothing). Any thread.
 static struct mlog_entry mlog_get(uint64_t id) {
-    long long now = nf_now_ms();
-    if (now >= __atomic_load_n(&mlog_next_look, __ATOMIC_RELAXED) &&
-        !__atomic_test_and_set(&mlog_reading, __ATOMIC_ACQUIRE)) {
-        __atomic_store_n(&mlog_next_look, now + NF_RECHECK_MS, __ATOMIC_RELAXED);
-        int missing;
-        FILE *f = nf_reopen(mlog_path, &mlog_mtime, &missing);
-        if (f) {
-            struct mlog_table *t = mlog_parse(f);
-            fclose(f);
-            if (t) mlog_publish(t, now);
-        } else if (missing && mlog_mtime.tv_sec) {
-            mlog_mtime = (struct timespec){0, 0};
-            mlog_publish(NULL, now);
-        }
-        __atomic_clear(&mlog_reading, __ATOMIC_RELEASE);
-    }
-    const struct mlog_table *t = __atomic_load_n(&mlog_cur, __ATOMIC_ACQUIRE);
+    struct mlog_entry e = {0};
+    nf_enter();
+    const struct mlog_table *t = (const struct mlog_table *)nf_get(&mlog_file);
     if (t && id)
-        for (size_t i = (size_t)(NF_HASH(id) >> 17) & t->mask; t->slots[i].id; i = (i + 1) & t->mask)
-            if (t->slots[i].id == id) return t->slots[i];
-    return (struct mlog_entry){0};
+        for (size_t i = (size_t)(NF_HASH(id) >> 17) & t->mask; t->slots[i].id && !e.id; i = (i + 1) & t->mask)
+            if (t->slots[i].id == id) e = t->slots[i];
+    nf_leave();
+    return e;
 }
 
 static int mlog_rows;             // the row hook is in; without it "overlay" is red text too
@@ -134,8 +97,11 @@ struct mlog_text {
     uint32_t old;                 // earlier versions still to come
 };
 #define MLOG_DEPTH 8              // preparations inside one another
-static __thread struct mlog_text mlog_stack[MLOG_DEPTH];
-static __thread int mlog_depth;
+struct mlog_inside {
+    int depth;
+    struct mlog_text text[MLOG_DEPTH];
+};
+THREAD_VAR(struct mlog_inside, mlog_inside)
 
 static void mlog_enter(const void *message) {
     struct mlog_text t = {0};
@@ -144,10 +110,11 @@ static void mlog_enter(const void *message) {
         t.red = mlog_red(e) && !mlog_overlay();
         t.old = e.old;
     }
-    if (mlog_depth >= 0 && mlog_depth < MLOG_DEPTH) mlog_stack[mlog_depth] = t;
-    mlog_depth++;
+    struct mlog_inside *in = mlog_inside();
+    if (in->depth >= 0 && in->depth < MLOG_DEPTH) in->text[in->depth] = t;
+    in->depth++;
 }
-static void mlog_leave(void) { mlog_depth--; }
+static void mlog_leave(void) { mlog_inside()->depth--; }
 
 static int mlog_blank(const char *s, size_t n) {
     while (n && (*s == ' ' || *s == '\n')) {
@@ -173,8 +140,9 @@ typedef void (*mlog_push_fn)(void *builder, const char *s, size_t n, const uint8
 static mlog_push_fn mlog_orig_push;
 
 static void mlog_push(void *builder, const char *s, size_t n, const uint8_t *style) {
-    if (mlog_depth > 0 && mlog_depth <= MLOG_DEPTH && s && style) {
-        uint32_t mark = mlog_mark(&mlog_stack[mlog_depth - 1], s, n, style);
+    struct mlog_inside *in = mlog_inside();
+    if (in->depth > 0 && in->depth <= MLOG_DEPTH && s && style) {
+        uint32_t mark = mlog_mark(&in->text[in->depth - 1], s, n, style);
         uint32_t tag, pill;
         memcpy(&tag, style + MLOG_S_TAG, 4);
         memcpy(&pill, style + MLOG_S_PILL, 4);
@@ -288,8 +256,8 @@ struct mlog_group {
     uint64_t first, count;        // its first message's id
     uint8_t kind;
 };
-static __thread struct mlog_group mlog_next;
-static void mlog_see(const struct mlog_group *g) { mlog_next = *g; }
+THREAD_VAR(struct mlog_group, mlog_next)
+static void mlog_see(const struct mlog_group *g) { *mlog_next() = *g; }
 
 struct mlog_label {               // the start of what MLOG_LABEL returns, all of it 'static
     const char *key;
@@ -300,8 +268,8 @@ struct mlog_label {               // the start of what MLOG_LABEL returns, all o
 static void mlog_relabel(struct mlog_label *out, uint8_t kind, uint64_t count) {
     static const char KEY[] = "ONCORD_DELETED_MESSAGE_COUNT";
     static const char TEXT[] = "{count, plural, one {# deleted message} other {# deleted messages}}";
-    struct mlog_group g = mlog_next;
-    mlog_next.first = 0;
+    struct mlog_group g = *mlog_next();
+    mlog_next()->first = 0;
     if (kind != MLOG_BLOCKED || g.kind != kind || g.count != count || !mlog_fold(g.first)) return;
     *out = (struct mlog_label){KEY, sizeof KEY - 1, TEXT, sizeof TEXT - 1};
 }

@@ -498,7 +498,6 @@ def status_text():
     layers = [n for n in sorted(oncord_api.palette_layers) if oncord_api.hooks["plugin_enabled"](n)]
     if layers:
         lines.append("Also applied, under these (QuickCSS wins where both set a colour): " + ", ".join(layers) + ".")
-    lines.append("`css tokens <word>` lists Phoenix's colour names.")
     return "\n".join(lines)
 
 

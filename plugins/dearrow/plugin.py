@@ -9,7 +9,7 @@ import time
 from oncord_api import Lookups, define_settings, download, send_event
 
 NAME = "Dearrow"
-DESCRIPTION = "Replaces clickbait YouTube titles and thumbnails with honest ones"
+DESCRIPTION = "Replaces clickbait YouTube titles and thumbnails with DeArrow's"
 LABEL = "DeArrow"
 CATEGORY = "Chat"
 ENABLED_BY_DEFAULT = False

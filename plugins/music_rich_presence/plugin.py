@@ -487,15 +487,15 @@ def build_activity(t):
 def missing():
     s = SETTINGS.store
     if not app_id():
-        return "no Discord application ID set (see the applicationId setting for how to get one)"
+        return "no Discord application ID in its settings yet, which also say how to get one"
     if not app_id().isdigit():
-        return "the applicationId setting should be the number Discord shows as Application ID"
+        return "Discord application ID in its settings should be the number Discord shows as Application ID"
     if not s.username:
-        return "no username set (`musicrichpresence set username <name>`)"
+        return "no Username in its settings yet"
     if s.scrobblerBackend == "lastfm" and not (s.apiKey or "").strip():
-        return "no Last.fm API key set (see the apiKey setting for how to get one)"
+        return "no Last.fm API key in its settings yet, which also say how to get one"
     if s.scrobblerBackend == "listenbrainz-compatible" and not (s.instanceAPIBaseUrl and s.instanceBaseURL):
-        return "set both instanceBaseURL and instanceAPIBaseUrl for your ListenBrainz server"
+        return "Own server and Own server's API in its settings both need an address"
     return None
 
 

@@ -6,6 +6,7 @@ import re
 import threading
 import time
 
+import oncord_guilds
 from oncord_api import (
     APART_LISTS,
     MESSAGE_LISTS,
@@ -42,10 +43,12 @@ IS_SPOILER = 1 << 3
 CHANNELS = re.compile(r"^/guilds/(\d+)/channels$|^/channels/(\d+)$")
 THREADS = (10, 11, 12)
 KEEP = 300
+RETRY = 60  # seconds until a channel is asked for again after a failure
 
 nsfw = {}  # channel id -> True / False
 parent = {}  # thread id -> parent channel id
 asked = set()
+failed = {}
 dms = set()  # DMs and group DMs: never NSFW, never asked for
 waiting = collections.defaultdict(list)
 lock = threading.Lock()
@@ -73,6 +76,13 @@ def is_nsfw(cid):
     if p and p in nsfw:
         return nsfw[p]
     return nsfw.get(cid)
+
+
+def blurred(cid):
+    state = is_nsfw(cid)
+    if state is None:
+        state = cid not in dms and failed.get(cid, 0) > time.monotonic()
+    return state and not ignored(cid)
 
 
 def ignored(cid):
@@ -123,10 +133,16 @@ def resolve(cid):
             s2, p = api("GET", f"/channels/{ch['parent_id']}")
             if s2 == 200:
                 note(p)
+        if ch.get("type") not in THREADS:
+            nsfw.setdefault(cid, False)  # Discord answered and says nothing about it
     with lock:
+        if is_nsfw(cid) is None:
+            failed[cid] = time.monotonic() + RETRY
+            asked.discard(cid)
         msgs = waiting.pop(cid, [])
-    gid = ch.get("guild_id") if status == 200 and isinstance(ch, dict) else None
-    if is_nsfw(cid) and not ignored(cid):
+    seen = ch if status == 200 and isinstance(ch, dict) else oncord_guilds.channel(cid) or {}
+    gid = seen.get("guild_id")
+    if blurred(cid):
         for m in msgs:
             if gid:
                 m.setdefault("guild_id", gid)  # Phoenix ignores a server message's update without it
@@ -143,8 +159,9 @@ def spoil_held(msgs, hint):
     hold(lookups, [str(m["channel_id"]) for m in msgs], resolve, known)
     changed = False
     for m in msgs:
-        if is_nsfw(str(m["channel_id"])) is not None:
-            changed |= handle(m, guild_hint=hint)
+        cid = str(m["channel_id"])
+        if blurred(cid) or (is_nsfw(cid) is None and cid in waiting and not ignored(cid)):
+            changed |= spoil(m)
     return changed
 
 
@@ -152,13 +169,10 @@ def handle(msg, guild_hint=None):
     if not isinstance(msg, dict) or not msg.get("attachments") or not msg.get("channel_id"):
         return False
     cid = str(msg["channel_id"])
-    state = is_nsfw(cid)
-    if state is None:
-        if msg.get("guild_id") or guild_hint:
-            ask_later(cid, msg)
-        return False
-    if state and not ignored(cid):
+    if blurred(cid):
         return spoil(msg)
+    if is_nsfw(cid) is None and (msg.get("guild_id") or guild_hint):
+        ask_later(cid, msg)
     return False
 
 

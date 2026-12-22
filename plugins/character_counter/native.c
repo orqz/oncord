@@ -51,33 +51,6 @@ static uint32_t cc_tone(uint64_t count, uint64_t limit) {
     return 0xf23f43ff;
 }
 
-static int cc_read_effects(const char *path) {
-    int on = 1;
-    FILE *f = fopen(path, "r");
-    if (!f) return on;
-    static const char key[] = "%" CC_NAME "\tcolorEffects\t";
-    char *line = NULL;
-    size_t cap = 0;
-    while (getline(&line, &cap, f) > 0)
-        if (!strncmp(line, key, sizeof key - 1)) {
-            const char *v = strchr(line + sizeof key - 1, '\t');
-            if (v) on = v[1] != '0';
-        }
-    free(line);
-    fclose(f);
-    return on;
-}
-
-static int cc_effects(void) {
-    static struct timespec seen = {-1, 0};
-    static int on = 1;
-    if (seen.tv_sec != state_mtime.tv_sec || seen.tv_nsec != state_mtime.tv_nsec) {
-        seen = state_mtime;
-        on = cc_read_effects(state_path);
-    }
-    return on;
-}
-
 // ---------------------------------------------------------------- hooks
 
 typedef void *(*cc_new_fn)(void *out, const uint8_t *text, size_t len, size_t limit);
@@ -141,7 +114,7 @@ __attribute__((unused)) static void *cc_itoa_hook(void *out, const int64_t *valu
 }
 
 static void *cc_color_hook(void *node, uint32_t rgba) {
-    if (cc_drawing && cc_caller(__builtin_return_address(0)) == CC_COLOR_RET && cc_effects()) {
+    if (cc_drawing && cc_caller(__builtin_return_address(0)) == CC_COLOR_RET && native_setting_on(CC_NAME, "colorEffects", 1)) {
         uint32_t ours = cc_tone(cc_count, cc_limit);
         if (ours) rgba = ours;
     }

@@ -6,7 +6,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
 import check_native
-from native_c import NATIVE, function, run
+from native_c import KEEP, NATIVE, function, run
 
 p = check_native.native_plugins()["role_color_everywhere"]
 assert p["name"] == "RoleColorEverywhere" and set(p["os"]) == {"linux", "windows", "mac"}
@@ -61,7 +61,7 @@ int main(void) {
     link[0] = 6; link[1] = 7;
     ((mn_fwd_fn)the_walk)(resolver, 0, 0, 0, (void *)0x77, 0, 0, 0, 0, 0, 0, 0);
     check(1, 0x123456);
-    if (mn_resolver) { printf("resolver kept after the walk\n"); return 1; }
+    if (*mn_resolver()) { printf("resolver kept after the walk\n"); return 1; }
     link[1] = 8; ((mn_fwd_fn)the_walk)(resolver, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0); check(0, 0);     /* no colour */
     link[0] = 7; link[1] = 7; ((mn_fwd_fn)the_walk)(resolver, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0); check(0, 0);   /* @everyone */
     link[0] = 6; asked = 0;
@@ -86,6 +86,9 @@ code = (
 #include <stdlib.h>
 #define NATIVE_WINDOWS 0
 #define LOG(...) ((void)0)
+"""
+    + KEEP
+    + r"""
 struct native_build { int x; };
 static void *native_hook(const struct native_build *b, int i, void *detour);
 """

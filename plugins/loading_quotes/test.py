@@ -4,7 +4,6 @@ import os
 import pathlib
 import re
 import sys
-import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
@@ -70,7 +69,6 @@ HARNESS = r"""
 #include <string.h>
 #define LQ_NAME "LoadingQuotes"
 %(defs)s
-static char state_path[512];
 %(fns)s
 int main(int argc, char **argv) {
     const char *what = argv[1];
@@ -85,20 +83,13 @@ int main(int argc, char **argv) {
         printf("%%d\n", lq_pick(strtoull(argv[2], NULL, 10), atoi(argv[3]), atoi(argv[4]), atoi(argv[5])));
         return 0;
     }
-    if (!strcmp(what, "read")) {
-        char out[64];
-        snprintf(state_path, sizeof state_path, "%%s", argv[2]);
-        lq_read_string(argv[3], out, sizeof out, argv[4]);
-        printf("[%%s]\n", out);
-        return 0;
-    }
     (void)argc;
     return 1;
 }
 """
 code = HARNESS % {
     "defs": defines(src, "LQ_PHOENIX_TIPS"),
-    "fns": "\n".join(function(src, f) for f in ("lq_read_string", "lq_split", "lq_pick")),
+    "fns": "\n".join(function(src, f) for f in ("lq_split", "lq_pick")),
 }
 if run(code, "pick", "0", "1", "0", "0") is None:
     print("LoadingQuotes: table ok; no C compiler, C half skipped")
@@ -117,14 +108,4 @@ assert r("split", "only", "") == "[only]"
 assert r("pick", 5, 20, 3, 0) == "5" and r("pick", 22, 20, 3, 0) == "22" and r("pick", 23, 20, 3, 0) == "0"
 assert r("pick", 23, 20, 3, 1) == "-1" and r("pick", 80, 20, 3, 1) == "-1" and r("pick", 81, 20, 3, 1) == "0"
 assert r("pick", 7, 0, 0, 0) == "-1"  # nothing to show: Phoenix's own
-with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-    st = pathlib.Path(d) / "native-state.txt"
-    assert r("read", st, "additionalQuotes", "") == "[]"
-    st.write_text(
-        "%LoadingQuotes\tadditionalQuotes\tstring\tHello there|General\tYour own lines\tdesc\t\n"
-        "%LoadingQuotes\tadditionalQuotesDelimiter\tstring\t;\tDelimiter\tdesc\t\n%Other\tadditionalQuotes\tstring\tno\n"
-    )
-    assert r("read", st, "additionalQuotes", "") == "[Hello there|General]"
-    assert r("read", st, "additionalQuotesDelimiter", "|") == "[;]"
-    assert r("read", st, "enablePhoenixTips", "0") == "[0]"
 print("LoadingQuotes native ok" + (f" (tip builders: {', '.join(checked)})" if checked else ""))

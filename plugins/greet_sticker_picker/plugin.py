@@ -22,16 +22,6 @@ IDS = {n: i for n, i, _ in STICKERS}
 SETTINGS = define_settings(
     NAME,
     {
-        "greetMode": {
-            "type": "select",
-            "label": "Send as",
-            "description": "How the sticker is sent",
-            "default": "Greet",
-            "options": [
-                ("Greet", "As a greeting (Discord stops you after 3)"),
-                ("Message", "As a plain message (no limit)"),
-            ],
-        },
         "sticker": {
             "type": "select",
             "label": "Sticker",
@@ -87,7 +77,7 @@ def on_request(req):
     multi = multi_choices() if SETTINGS.store.unholyMultiGreetEnabled else []
     if multi:
         stickers = multi
-    if SETTINGS.store.greetMode == "Message" or len(stickers) > 1:
+    if len(stickers) > 1:
         msg = {"content": "", "tts": False, "sticker_ids": stickers}
         for k in ("message_reference", "allowed_mentions", "nonce"):
             if body.get(k) is not None:
@@ -106,22 +96,17 @@ def on_request(req):
 def status():
     s = SETTINGS.store
     multi = [n for n in (p.strip().lower() for p in (s.multiGreetChoices or "").split(",")) if n in IDS][:3]
-    return "Greet sticker: **{}** · mode: **{}** · Multi-Greet: {}".format(
-        s.sticker, s.greetMode, ", ".join(multi) if s.unholyMultiGreetEnabled and multi else "off"
+    return "Greet sticker: **{}** · Multi-Greet: {}".format(
+        s.sticker, ", ".join(multi) if s.unholyMultiGreetEnabled and multi else "off"
     )
 
 
 def on_command(args):
     a = args.strip().lower().split()
     if not a:
-        return status() + "\nUse: greet <{}|client> · greet mode greet|message · greet multi <names,...>|off".format(
-            "|".join(IDS)
-        )
+        return status() + "\nUse: greet <{}|client> · greet multi <names,...>|off".format("|".join(IDS))
     if a[0] in IDS or a[0] == "client":
         SETTINGS.set("sticker", a[0])
-        return status()
-    if a[0] == "mode" and len(a) > 1 and a[1] in ("greet", "message"):
-        SETTINGS.set("greetMode", a[1].capitalize())
         return status()
     if a[0] == "multi" and len(a) > 1:
         if a[1] == "off":

@@ -17,6 +17,10 @@ def test_parity_edit_users():
     eu = P[EU]
     turn_on(EU)
 
+    def cdn(path):
+        r = eu.on_cdn(SimpleNamespace(path=path))
+        return r.work() if isinstance(r, oncord_api.Later) else r
+
     def cmd(a):
         return oncord.plugin_command(EU, a)
 
@@ -77,10 +81,10 @@ def test_parity_edit_users():
     m = dispatch("MESSAGE_CREATE", msg())
     h = m["author"]["avatar"]
     assert len(h) == 32 and m["member"]["avatar"] is None, "server avatar hidden when ours replaces it"
-    r = eu.on_cdn(SimpleNamespace(path=f"/avatars/9/{h}.webp?size=80"))
+    r = cdn(f"/avatars/9/{h}.webp?size=80")
     assert r.status_code == 200 and r.content == png and r.headers["content-type"] == "image/png"
-    assert eu.on_cdn(SimpleNamespace(path=f"/avatars/8/{h}.webp")) is None
-    assert eu.on_cdn(SimpleNamespace(path="/avatars/9/" + "0" * 32 + ".png")) is None
+    assert cdn(f"/avatars/8/{h}.webp") is None
+    assert cdn("/avatars/9/" + "0" * 32 + ".png") is None
     cmd("set 9 KeepServerAvatar on")
     assert dispatch("MESSAGE_CREATE", msg())["member"]["avatar"] == "gav"
     cmd("set 9 DisableServerAvatars on")
@@ -100,7 +104,7 @@ def test_parity_edit_users():
     cmd("set 9 avatarUrl https://example.invalid/cat.gif")
     h = dispatch("MESSAGE_CREATE", msg())["author"]["avatar"]
     assert h.startswith("a_")
-    r = eu.on_cdn(SimpleNamespace(path=f"/avatars/9/{h}.gif"))
+    r = cdn(f"/avatars/9/{h}.gif")
     assert r.headers["content-type"] == "image/gif"
     cmd("remove 9")
 
@@ -130,7 +134,7 @@ def test_parity_edit_users():
     cmd('set 9 profileEffect {"skuId": "55"}')
     p2 = answer("/api/v9/users/9/profile?guild_id=3", prof())
     assert p2["user_profile"]["profile_effect"]["id"] == "55"
-    r = eu.on_cdn(SimpleNamespace(path=f"/banners/9/{up['banner']}.png?size=600"))
+    r = cdn(f"/banners/9/{up['banner']}.png?size=600")
     assert r.content == png
     cmd("set 9 KeepServerBanner on")
     p = answer("/api/v9/users/9/profile?guild_id=3", prof())

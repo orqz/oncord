@@ -41,13 +41,8 @@ static struct ti_row *ti_row(uint64_t channel) {
     return &ti_rows[ti_slot(channel)];
 }
 
-static int ti_typing(uint64_t channel) {
-    struct cr_table *t = ti_table;
-    if (!t || !t->slots || !channel) return 0;
-    for (size_t i = cr_slot(channel, t->mask); t->slots[i].id; i = (i + 1) & t->mask)
-        if (t->slots[i].id == channel) return 1;
-    return 0;
-}
+// Is the channel in the file ?
+static int ti_typing(uint64_t channel) { return cr_get(ti_table, channel) != NULL; }
 
 // An Arc<str> holding text (strong, weak, bytes), made once per text.
 struct ti_arc {

@@ -91,7 +91,6 @@ HARNESS = r"""
 #include <string.h>
 #define OIA_NAME "OpenInApp"
 %(defs)s
-static char state_path[512];
 %(fns)s
 int main(int argc, char **argv) {
     const char *what = argv[1];
@@ -104,11 +103,6 @@ int main(int argc, char **argv) {
         printf("%%s\n", n ? out : "-");
         return 0;
     }
-    if (!strcmp(what, "bool")) {
-        snprintf(state_path, sizeof state_path, "%%s", argv[2]);
-        printf("%%d\n", oia_read_bool(argv[3], atoi(argv[4])));
-        return 0;
-    }
     (void)argc;
     return 1;
 }
@@ -116,10 +110,7 @@ int main(int argc, char **argv) {
 code = HARNESS % {
     "defs": defines(src, "OIA_MAX"),
     "fns": "enum { OIA_SPOTIFY = 1, OIA_STEAM = 2, OIA_EPIC = 4, OIA_TIDAL = 8, OIA_ITUNES = 16 };\n"
-    + "\n".join(
-        function(src, f)
-        for f in ("oia_lower_eq", "oia_segment", "oia_one_of", "oia_slug", "oia_rewrite", "oia_read_bool")
-    ),
+    + "\n".join(function(src, f) for f in ("oia_lower_eq", "oia_segment", "oia_one_of", "oia_slug", "oia_rewrite")),
 }
 URL_FILE = pathlib.Path(tempfile.mkdtemp()) / "url"
 
@@ -129,7 +120,8 @@ def rw(url, apps=31):
     return run(code, "rw", str(apps), URL_FILE).strip()
 
 
-if run(code, "bool", URL_FILE, "steam", "1") is None:
+URL_FILE.write_bytes(b"x")
+if run(code, "rw", "31", URL_FILE) is None:
     print("OpenInApp: table ok; no C compiler, C half skipped")
     sys.exit(0)
 
@@ -173,13 +165,4 @@ assert (
     rw("https://store.steampowered.com/app/1", 1) == "-"
     and rw("https://open.spotify.com/track/1", 1) == "spotify:track:1"
 )
-with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-    st = pathlib.Path(d) / "native-state.txt"
-    assert run(code, "bool", str(st), "steam", "1").strip() == "1"  # no file: the default
-    st.write_text(
-        "%OpenInApp\tsteam\tbool\t0\tSteam\tdesc\t\n%OpenInApp\tspotify\tbool\t1\tSpotify\tdesc\t\n%Other\ttidal\tbool\t0\n"
-    )
-    assert run(code, "bool", str(st), "steam", "1").strip() == "0"
-    assert run(code, "bool", str(st), "spotify", "0").strip() == "1"
-    assert run(code, "bool", str(st), "tidal", "1").strip() == "1"
 print("OpenInApp native ok" + (f" (the OS hand-off: {', '.join(checked)})" if checked else ""))

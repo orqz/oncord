@@ -144,13 +144,13 @@ static int rd_begin(void) {
 #include <errno.h>
 #include <pthread.h>
 static pthread_t rd_ui;              // the UI thread, from rd_start
-static int rd_ui_known;
+static int rd_ui_known;              // set last: other threads come through the wait hook too
 static long long rd_next;            // oncord_now_ms() of the next tick (CLOCK_MONOTONIC, as Rust's Instant)
 static int rd_waiting;               // Poller::wait is hooked
 static int rd_begin(void) {
     rd_ui = pthread_self();
     rd_next = oncord_now_ms() + RD_TICK_MS;
-    rd_ui_known = 1;
+    __atomic_store_n(&rd_ui_known, 1, __ATOMIC_RELEASE);
     return rd_waiting;
 }
 
@@ -173,7 +173,7 @@ static void rd_clamp(uint64_t *secs, uint32_t *nanos, long long left) {
 static long long rd_next_later;      // the earliest rd_after call, 0: none
 
 static struct rd_result rd_wait_hook(void *poller, void *events, uint64_t secs, uint32_t nanos) {
-    if (!rd_ui_known || !pthread_equal(pthread_self(), rd_ui)) return rd_orig_wait(poller, events, secs, nanos);
+    if (!__atomic_load_n(&rd_ui_known, __ATOMIC_ACQUIRE) || !pthread_equal(pthread_self(), rd_ui)) return rd_orig_wait(poller, events, secs, nanos);
     long long wake = rd_next_later && rd_next_later < rd_next ? rd_next_later : rd_next;
     rd_clamp(&secs, &nanos, wake - oncord_now_ms());
     struct rd_result r = rd_orig_wait(poller, events, secs, nanos);

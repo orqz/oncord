@@ -4,15 +4,12 @@
 
 #define MCA_NAME "MessageClickActions"
 
-static struct timespec mca_seen = {-1, 0};
 static int mca_edit = 1, mca_reply = 1, mca_modifier = 0;
 
 static void mca_settings(void) {
-    if (mca_seen.tv_sec == state_mtime.tv_sec && mca_seen.tv_nsec == state_mtime.tv_nsec) return;
-    mca_seen = state_mtime;
-    mca_edit = cp_read_setting(MCA_NAME, "enableDoubleClickToEdit", 1);
-    mca_reply = cp_read_setting(MCA_NAME, "enableDoubleClickToReply", 1);
-    mca_modifier = cp_read_setting(MCA_NAME, "requireModifier", 0);
+    mca_edit = native_setting_on(MCA_NAME, "enableDoubleClickToEdit", 1);
+    mca_reply = native_setting_on(MCA_NAME, "enableDoubleClickToReply", 1);
+    mca_modifier = native_setting_on(MCA_NAME, "requireModifier", 0);
 }
 
 // What a double click on a message does: CP_CMD_EDIT, CP_CMD_REPLY or -1.

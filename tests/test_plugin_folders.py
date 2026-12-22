@@ -76,7 +76,7 @@ def test_single_files():
 def test_update_from_single_files():
     """core/updater.py: its loop is the same as in v0.1.6, whose updater does this update."""
     if os.name == "nt":
-        return
+        return  # Windows runs the setup: test_setup_clears_first
     root = Path(tempfile.mkdtemp(prefix="oncord-update-"))
     app, archive = root / "app", root / "oncord-update-linux.tar.gz"
     (app / "plugins" / "__pycache__").mkdir(parents=True)
@@ -101,16 +101,14 @@ def test_update_from_single_files():
     assert [name for name, _ in found] == [f.name for f in FOLDERS] and not left_out
 
 
-def test_installers_clear_first():
+def test_setup_clears_first():
     setup = (ROOT / "windows" / "installer.nsi").read_text(encoding="utf-8")
     assert setup.index(r'RMDir /r "$INSTDIR\proxy"') < setup.index('File /r "proxy"')
-    script = (ROOT / "site" / "install.sh").read_text(encoding="utf-8")
-    assert script.index("-exec rm -rf {} +") < script.index('cp -r "$tmp/oncord/." "$DEST/"')
 
 
 if __name__ == "__main__":
     test_every_folder()
     test_single_files()
     test_update_from_single_files()
-    test_installers_clear_first()
+    test_setup_clears_first()
     print("plugin folders ok", file=sys.stderr)

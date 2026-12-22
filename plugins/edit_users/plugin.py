@@ -5,13 +5,10 @@ import json
 import re
 from pathlib import Path
 
-from mitmproxy import http
-
 from oncord_api import (
     MEMBER_PATH,
     config,
     copy_text,
-    download,
     drop_ours,
     my_id,
     notify,
@@ -21,6 +18,7 @@ from oncord_api import (
     user_menu,
     walk,
 )
+from pictures import Pictures, fetch
 from plugin_settings import PluginSettings
 
 NAME = "EditUsers"
@@ -74,7 +72,6 @@ TAGS = {
 }
 HEX = re.compile(r"^#?([0-9a-fA-F]{6})$")
 CDN = re.compile(r"^/(avatars|banners)/(\d+)/(a_)?([0-9a-f]{32})\.\w+$")
-MAX_IMAGE = 10 * 1024 * 1024
 
 
 def users():
@@ -333,40 +330,13 @@ def on_response(req, data):
     return apply(data)
 
 
-images = {}
-
-
-def sniff(raw):
-    if raw[:8] == b"\x89PNG\r\n\x1a\n":
-        return "image/png"
-    if raw[:6] in (b"GIF87a", b"GIF89a"):
-        return "image/gif"
-    if raw[:3] == b"\xff\xd8\xff":
-        return "image/jpeg"
-    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
-        return "image/webp"
-    if raw[4:12] in (b"ftypavif", b"ftypavis"):
-        return "image/avif"
-    return None
+pictures = Pictures(keep=64)
 
 
 def read_image(url):
     if url.startswith(("http://", "https://")):
-        return download(url, agent="Mozilla/5.0", limit=MAX_IMAGE + 1)
+        return fetch(url, agent="Mozilla/5.0")
     return Path(url.removeprefix("file://")).expanduser().read_bytes()
-
-
-def fetch(url):
-    if url not in images:
-        try:
-            raw = read_image(url)
-        except Exception:
-            return None
-        kind = sniff(raw)
-        if not kind or len(raw) > MAX_IMAGE:
-            return None
-        images[url] = (raw, kind)
-    return images[url]
 
 
 def on_cdn(req):
@@ -377,10 +347,7 @@ def on_cdn(req):
     url = o.get("avatarUrl" if m.group(1) == "avatars" else "bannerUrl")
     if not url or fake_hash(url) != m.group(4):
         return None
-    got = fetch(url)
-    if not got:
-        return None
-    return http.Response.make(200, got[0], {"content-type": got[1], "cache-control": "public, max-age=86400"})
+    return pictures.answer(url, read_image)
 
 
 def field_of(word):

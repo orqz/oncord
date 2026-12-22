@@ -10,7 +10,8 @@ import threading
 import time
 
 import oncord_guilds
-from oncord_api import CDN, SUPPRESS_NOTIFICATIONS, default_avatar, define_settings, download, my_id
+from logs import what
+from oncord_api import CDN, SUPPRESS_NOTIFICATIONS, default_avatar, define_settings, download, log_line, my_id
 
 NAME = "XSOverlay"
 DESCRIPTION = "Shows Discord's notifications inside VR through XSOverlay"
@@ -454,7 +455,19 @@ def send_to_overlay(notif_obj):
     return "ws"
 
 
-jobs = queue.Queue()
+jobs = queue.Queue(maxsize=100)
+
+
+def add(job):
+    """Queue a notification; when XSOverlay can't keep up, the oldest one goes."""
+    while True:
+        try:
+            return jobs.put_nowait(job)
+        except queue.Full:
+            try:
+                jobs.get_nowait()
+            except queue.Empty:
+                pass
 
 
 def worker():
@@ -462,8 +475,10 @@ def worker():
         job = jobs.get()
         try:
             job()
-        except Exception:
-            pass
+        except OSError:
+            pass  # XSOverlay went away; reachable() looks for it again
+        except Exception as e:
+            log_line(f"XSOverlay: a notification failed ({what(e)})")
 
 
 threading.Thread(target=worker, daemon=True, name="oncord-xsoverlay").start()
@@ -508,7 +523,7 @@ def on_dispatch(event, data):
     elif event == "MESSAGE_CREATE":
         notify = should_notify(data)
         if notify is not False:
-            jobs.put(lambda: message_job(data, unsure=notify is None))
+            add(lambda: message_job(data, unsure=notify is None))
     elif event in ("CALL_CREATE", "CALL_UPDATE"):
         key = (str(data.get("channel_id")), str(data.get("message_id")))
         ringing = str(my_id()) in {str(u) for u in data.get("ringing") or []}
@@ -519,7 +534,7 @@ def on_dispatch(event, data):
             else:
                 rang.discard(key)
         if new and SETTINGS.store.callNotifications:
-            jobs.put(lambda: call_job(data))
+            add(lambda: call_job(data))
     elif event == "CALL_DELETE":
         with lock:
             for k in [k for k in rang if k[0] == str(data.get("channel_id"))]:
@@ -544,7 +559,7 @@ def on_command(args):
             out.append(e)
         done.set()
 
-    jobs.put(job)
+    add(job)
     if not done.wait(5) or not out:
         return "XSOverlay didn't answer in time."
     if isinstance(out[0], Exception):

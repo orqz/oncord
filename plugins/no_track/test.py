@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import json
+import os
 import pathlib
 import sys
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from mitmproxy.test import tflow, tutils
@@ -13,7 +16,6 @@ import oncord
 def test_parity_no_track():
     NAME = "NoTrack"
     pl = P[NAME]
-    assert not hasattr(pl, "ENABLED_BY_DEFAULT")
     turn_on(NAME)
     assert pl.SETTINGS.store.disableAnalytics is True and pl.SETTINGS.store.allowBadgeTracking is True
 
@@ -54,5 +56,45 @@ def test_parity_no_track():
     print("NoTrack parity ok")
 
 
+def test_on_without_a_choice():
+    """New users have it on; whoever switched it off keeps it off."""
+    turn_on()
+    f, _ = send("POST", "/api/v9/science", {"token": "t", "events": []})
+    assert f.response.status_code == 204
+    oncord.CONFIG.write_text(json.dumps({"plugins": {"NoTrack": False}}))
+    os.utime(oncord.CONFIG, ns=(time.time_ns() + 2 * 10**9,) * 2)
+    f, _ = send("POST", "/api/v9/science", {"token": "t", "events": []})
+    assert f.response is None
+
+
+def test_everything_else_goes_through():
+    """Signing in, updates and what you see must not notice it."""
+    turn_on()
+    for method, path in (
+        ("POST", "/auth/login"),
+        ("POST", "/auth/mfa/totp"),
+        ("POST", "/users/@me/remote-auth"),
+        ("GET", "/experiments"),
+        ("GET", "/apex/experiments"),
+        ("GET", "/gateway"),
+        ("GET", "/users/@me/settings-proto/1"),
+        ("POST", "/channels/1/messages"),
+        ("POST", "/quests/1/heartbeat"),
+    ):
+        f, body = send(method, "/api/v9" + path, {"a": 1})
+        assert f.response is None and body == {"a": 1}, path
+    for host, path in (
+        ("discord.com", b"/api/updates/stable"),
+        ("cdn.discordapp.com", b"/icons/1/a.png"),
+    ):
+        fl = tflow.tflow()
+        fl.request = tutils.treq(method=b"GET", path=path, host=host, port=443)
+        fl.request.headers["host"] = host
+        oncord.request(fl)
+        assert fl.response is None, host
+
+
 if __name__ == "__main__":
     test_parity_no_track()
+    test_on_without_a_choice()
+    test_everything_else_goes_through()

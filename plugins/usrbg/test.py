@@ -24,12 +24,12 @@ def test_parity_usrbg():
     LIST = {"endpoint": "https://usrbg-cdn.example", "bucket": "usrbg", "prefix": "v2/", "users": {"77": "etag1"}}
     fetched = []
 
-    def fake_fetch(url):
+    def fake_fetch(url, limit=0):
         fetched.append(url)
         if url == u.API_URL:
-            return json.dumps(LIST).encode(), "application/json"
+            return json.dumps(LIST).encode()
         if url == "https://usrbg-cdn.example/usrbg/v2/77?etag1":
-            return b"GIF89a...", "image/gif"
+            return b"GIF89a..."
         raise OSError("unexpected " + url)
 
     u.fetch = fake_fetch

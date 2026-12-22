@@ -85,7 +85,7 @@ def test_run_on_their_own():
 
 def test_logo_comes_along():
     """The launcher's shortcuts may use a file in assets/ as their icon, on Linux and macOS."""
-    assert (ROOT / "assets" / "plug-256.png").is_file()
+    assert (ROOT / "assets" / "icon-256.png").is_file()
     release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     copies = [line.split() for line in release.splitlines() if line.strip().startswith(("cp -r core", "cp -R core"))]
     assert len(copies) == 2 and all("assets" in words for words in copies), "the Linux and macOS archives"

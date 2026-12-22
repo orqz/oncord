@@ -153,16 +153,16 @@ static int name_place(const uint8_t *self) {
     return PLACE_LIST;
 }
 static int place_on(int place) {
-    static const void *read_from;
+    static unsigned read_from = UINT32_MAX;
     static char on[NPLACES];
-    const void *t = state_now();
-    if (t != read_from) {
+    unsigned gen = state_gen();
+    if (gen != read_from) {
         static const char *const KEY[NPLACES] = {"list", "badges", "messages"};
         for (int k = 0; k < NPLACES; k++) {
             const char *v = native_setting("PlatformIndicators", KEY[k], "bool");
             on[k] = !v || v[0] != '0';
         }
-        read_from = t;
+        read_from = gen;
     }
     return on[place];
 }

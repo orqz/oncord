@@ -7,6 +7,7 @@ from oncord_api import block, define_settings, json_body, set_json_body
 NAME = "NoTrack"
 DESCRIPTION = "Keeps usage data and crash reports from reaching Discord"
 CATEGORY = "Privacy"
+ENABLED_BY_DEFAULT = True
 
 SETTINGS = define_settings(
     NAME,

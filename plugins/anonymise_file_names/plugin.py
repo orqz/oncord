@@ -17,6 +17,7 @@ CHARS = string.ascii_lowercase + string.digits
 MAX_LENGTH = 64
 EXTENSION = re.compile(r"(?i)(?<=.)(\.tar)?\.[a-z0-9]{1,12}$")
 UPLOAD_SLOTS = re.compile(r"^/channels/\d+/attachments$")
+NEW_POST = re.compile(r"^/channels/\d+/threads$")  # in a forum, with its first message inside
 SPOILER = "SPOILER_"
 
 SETTINGS = define_settings(
@@ -109,4 +110,9 @@ def on_request(req):
     elif SEND_MESSAGE.match(req.oncord_path):
         body = json_body(req)
         if isinstance(body, dict) and rename(body.get("attachments"), done=True):
+            set_json_body(req, body)
+    elif NEW_POST.match(req.oncord_path):
+        body = json_body(req)
+        message = body.get("message") if isinstance(body, dict) else None
+        if isinstance(message, dict) and rename(message.get("attachments"), done=True):
             set_json_body(req, body)

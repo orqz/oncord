@@ -11,7 +11,7 @@ from files import write_atomic
 from oncord_api import CDN, api, default_avatar, send_event
 
 NAME = "WhoReacted"
-DESCRIPTION = "Shows the faces behind each reaction, by asking Discord who reacted"
+DESCRIPTION = "Shows who reacted, and sends Discord requests for that while you scroll"
 CATEGORY = "Chat"
 ENABLED_BY_DEFAULT = False
 

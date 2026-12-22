@@ -109,9 +109,28 @@ def test_parity_blur_nsfw():
     s = answer(
         "/api/v9/channels/73/messages/search", {"messages": [[msg("73", mid="18", gid=None)]], "total_results": 1}
     )
-    assert 1.4 < time.monotonic() - start < 2.0 and s["messages"][0][0]["attachments"][0]["filename"] == "pic.png"
+    assert (
+        1.4 < time.monotonic() - start < 2.0 and s["messages"][0][0]["attachments"][0]["filename"] == "SPOILER_pic.png"
+    )
     wait_until(lambda: any(d.get("id") == "18" for e, d in sent[n:]), 300)
     assert len([1 for e, d in sent[n:] if d.get("id") == "18"]) == 1
+
+    # a channel that can't be looked up counts as NSFW, until it's asked for again
+    b.api.routes["/channels/74"] = (403, None)
+    n = len(sent)
+    dispatch("MESSAGE_CREATE", msg("74", mid="19"))
+    wait_until(lambda: any(d.get("id") == "19" for _e, d in sent[n:]))
+    assert sent[-1][1]["attachments"][0]["filename"] == "SPOILER_pic.png"
+    h = answer("/api/v9/channels/74/messages", [msg("74", mid="20", gid=None)])
+    assert h[0]["attachments"][0]["filename"] == "SPOILER_pic.png" and asked.count("/channels/74") == 1
+    set_setting(N, "ignoredChannels", "74")
+    assert dispatch("MESSAGE_CREATE", msg("74"))["attachments"][0]["filename"] == "pic.png"
+    set_setting(N, "ignoredChannels", "")
+    b.failed["74"] = 0
+    b.api.routes["/channels/74"] = (200, {"id": "74", "type": 0, "guild_id": "9"})
+    dispatch("MESSAGE_CREATE", msg("74", mid="21"))
+    wait_until(lambda: b.is_nsfw("74") is False)
+    assert dispatch("MESSAGE_CREATE", msg("74"))["attachments"][0]["filename"] == "pic.png"
     print("BlurNSFW ok")
 
 

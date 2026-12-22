@@ -31,7 +31,8 @@ def test_keyword_notify():
     assert notes[-1].startswith("bob wrote two words, c++: "), notes
     said("phoenix", author={"id": ME})
     said("phoenix", author={"id": "8", "bot": True})
-    assert len(notes) == 2, "not you, no bots"
+    said("phoenix", author={"id": oncord_api.ONCORD_USER_ID})
+    assert len(notes) == 2, "not you, no bots, not oncord"
     dispatch("GUILD_CREATE", {"id": "5", "name": "Home", "channels": [{"id": "50", "name": "general", "type": 0}]})
     said("phoenix", channel_id="50", guild_id="5")
     assert notes[-1] == "bob wrote Phoenix in #general, Home: phoenix", notes

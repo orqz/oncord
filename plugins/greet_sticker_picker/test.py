@@ -5,9 +5,10 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from parity_common import P, send, set_setting, turn_on  # noqa: E402
+from parity_common import P, send, turn_on  # noqa: E402
 
 import oncord  # noqa: E402
+import oncord_api  # noqa: E402
 
 
 def test_parity_greet_sticker_picker():
@@ -35,19 +36,13 @@ def test_parity_greet_sticker_picker():
     f, b = send("POST", GREET, dict(BODY))
     assert f.request.path == GREET and b["sticker_ids"] == ["749054660769218631"] and b["message_reference"] == REF
 
-    oncord.plugin_command(N, "mode message")
-    assert g.SETTINGS.store.greetMode == "Message"
+    # who had chosen "As a plain message (no limit)" sends a greeting again
+    oncord_api.save_config(N, {"sticker": "wumpus", "greetMode": "Message"})
     f, b = send("POST", GREET, dict(BODY))
-    assert f.request.path == "/api/v9/channels/9/messages", f.request.path
-    assert b == {
-        "content": "",
-        "tts": False,
-        "sticker_ids": ["749054660769218631"],
-        "message_reference": REF,
-        "allowed_mentions": BODY["allowed_mentions"],
-    }, b
+    assert f.request.path == GREET and b["sticker_ids"] == ["749054660769218631"]
+    assert "greetMode" not in g.SETTINGS.defs
 
-    set_setting(N, "greetMode", "Greet")
+    # several at once are a normal reply, at most 3
     assert "Pick 1 to 3" in oncord.plugin_command(N, "multi wumpus,nope")
     assert "Pick 1 to 3" in oncord.plugin_command(N, "multi wumpus,nelly,clyde,choco")
     out = oncord.plugin_command(N, "multi nelly, doggo")
@@ -57,6 +52,7 @@ def test_parity_greet_sticker_picker():
         "751606379340365864",
         "816087792291282944",
     ]
+    assert b["message_reference"] == REF and b["allowed_mentions"] == BODY["allowed_mentions"], b
     oncord.plugin_command(N, "multi off")
     f, b = send("POST", GREET, dict(BODY))
     assert f.request.path == GREET and b["sticker_ids"] == ["749054660769218631"]

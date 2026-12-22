@@ -7,7 +7,7 @@ import urllib.parse
 from oncord_api import MESSAGE_LINK, copy_text, define_settings, download, fetch_message, message_menu
 
 NAME = "Translate"
-DESCRIPTION = "Translates a message into your language"
+DESCRIPTION = "Translates a message into your language with Google Translate"
 CATEGORY = "Chat"
 ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
@@ -109,7 +109,7 @@ def lang_name(code):
 def google(text, target, source="auto"):
     """(translation, detected source code) from Google; raises on failure."""
     q = urllib.parse.urlencode({"client": "gtx", "sl": source, "tl": target, "dt": "t", "q": text})
-    data = json.loads(download(URL + "?" + q, timeout=8, agent="Mozilla/5.0"))
+    data = json.loads(download(URL + "?" + q, timeout=8))
     # [[["translated", "original", ...], ...], null, "detected", ...]
     out = "".join(part[0] for part in data[0] or [] if isinstance(part, list) and part and part[0])
     return out, data[2] if len(data) > 2 else None

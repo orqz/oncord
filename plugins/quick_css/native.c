@@ -61,7 +61,13 @@ static int palette_load(void) {
             unknown++;
             continue;
         }
-        if (n == cap) list = realloc(list, (cap = cap ? cap * 2 : 64) * sizeof *list);
+        if (n == cap) {
+            size_t more = cap ? cap * 2 : 64;
+            struct palette_entry *p = realloc(list, more * sizeof *p);
+            if (!p) break;   // no memory: the colours that fit
+            list = p;
+            cap = more;
+        }
         list[n++] = (struct palette_entry){(uint32_t)token, (uint32_t)rgba};
     }
     free(line);

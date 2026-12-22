@@ -6,6 +6,7 @@ import time
 
 import paths
 from files import write_atomic
+from logs import log, what
 
 OPTION, SETTING, ABOUT = "@", "%", "#"  # oncord's option, a plugin's setting, About text
 BUTTON, MENU_CLICK, PLUGIN_ACTION = "*", "?", "!"  # requests only
@@ -27,7 +28,6 @@ hooks = {
     "menu_entries": list,  # -> [(plugin, action, label, icon[, menu[, when[, unless]]])]
     "menu_when_lines": list,  # -> [(plugin, action, menu, id)]: native-menu-when.txt
     "menu_click": lambda plugin, action, a, b, menu="message": None,  # "?..." lines
-    "log": None,
 }
 
 DIR = paths.config_dir()
@@ -218,7 +218,11 @@ def apply_requests():
     options = {key for key, _label, _desc, _on in hooks["options"]()}
     changed = False
     for line in work.read_text(encoding="utf-8", errors="replace").splitlines():
-        changed |= _apply(line, names, options)
+        try:
+            changed |= _apply(line, names, options)
+        except Exception:  # the other lines still count
+            log.exception("a click on the oncord page failed")
+            changed = True
     work.unlink(missing_ok=True)
     return changed
 
@@ -233,7 +237,7 @@ def _apply(line, names, options):
         hooks["action"](fields[0].strip())
         return True
     if kind == MENU_CLICK and (
-        len(fields) == 4 or len(fields) == 5 and fields[4].strip() in ("user", "server", "role")
+        len(fields) == 4 or len(fields) == 5 and fields[4].strip() in ("user", "server", "role", "group")
     ):
         hooks["menu_click"](*fields[:2], *(f.strip() for f in fields[2:]))
         return False
@@ -264,8 +268,7 @@ def watch(settings_mtime, interval=0.25):
                 last = settings_mtime()
                 write_state()
         except Exception as e:  # never let the thread die
-            if hooks["log"]:
-                hooks["log"].error("native page bridge: %s", e)
+            log.error("native page bridge: %s", what(e))
         time.sleep(interval)
 
 

@@ -88,11 +88,12 @@ assert len(notes) == 2 and "Application ID" in notes[1]
 set_setting(N, "applicationId", APP)
 # no username, then no Last.fm key: idle, each said once
 m.tick()
-assert m.state["activity"] is None and "username" in oncord.plugin_command(N, "") and "username" in notes[-1]
+assert m.state["activity"] is None and "Username" in oncord.plugin_command(N, "") and "Username" in notes[-1]
 set_setting(N, "username", "orqz")
 m.tick()
 m.tick()
 assert fetched == [] and "API key" in oncord.plugin_command(N, "") and "API key" in notes[-1] and len(notes) == 4
+assert not any("`" in n or "applicationId" in n for n in notes), "settings go by the names on their page"
 
 set_setting(N, "apiKey", "k123")
 m.tick()

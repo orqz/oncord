@@ -45,7 +45,7 @@ static void load_reactors(void) {
         char *end;
         uint64_t mid = strtoull(field[0], &end, 10);
         if (!mid || *end) continue;
-        struct reactors r = {mid};
+        struct reactors r = {.mid = mid};
         r.key = intern(field[1], strlen(field[1]));
         for (int k = 2; k + 1 < nf && r.n < MAX_REACTORS; k += 2) {
             r.url[r.n] = intern(field[k], strlen(field[k]));
@@ -74,12 +74,7 @@ static const struct reactors *reactors_for(uint64_t mid, const char *key, size_t
     return NULL;
 }
 
-static int whoreacted_on(void) {
-    load_state();
-    for (size_t i = 0; i < nplugins; i++)
-        if (!strcmp(plugins[i].name, "WhoReacted")) return plugins[i].on;
-    return 0;
-}
+static int whoreacted_on(void) { return plugin_on("WhoReacted"); }
 
 #define PILL_MESSAGE 0x308
 #define PILL_EMOJI 0x2b8

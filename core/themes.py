@@ -9,7 +9,7 @@ import oncord_api
 import paths
 import plugin_loader
 import settings_store
-from logs import log
+from logs import log, what
 
 LAYER = "Themes"  # in palette_layers; sorts after "ClientTheme", so themes win
 MAX_BYTES = 1024 * 1024  # bigger files aren't used
@@ -158,7 +158,7 @@ def _theme(name):
             result = _parse(name, f.read(MAX_BYTES + 1))
     except Exception as e:
         if not isinstance(e, OSError):
-            log.warning("theme %s: %r", name, e)
+            log.warning("theme %s: %s", name, what(e))
         return _short_name(name), "Couldn't be read", {}
     _read[name] = (stamp, result)
     return result
@@ -234,7 +234,7 @@ def _watch(changed, interval):
         try:
             check(changed)
         except Exception as e:  # keep the thread alive
-            log.warning("themes: %r", e)
+            log.warning("themes: %s", what(e))
 
 
 def start(changed=None, interval=1.0):

@@ -1,9 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import base64
+import json
 import re
+import threading
+import time
 
-from oncord_api import json_body, send_event, set_json_body
+import oncord_api
+from files import write_atomic
+from oncord_api import api, block, data_dir, json_body, my_id, send_event, set_json_body, user_action
 
 NAME = "FavoriteEmojiFirst"
 DESCRIPTION = "Puts your favourite emojis first in the suggestions"
@@ -15,8 +20,35 @@ PATH = re.compile(r"^/users/@me/settings-proto/2$")
 FAVORITES, FRECENCY = 5, 6
 MASK64 = (1 << 64) - 1
 
-raised = {}
-latest = [None]
+FILE = data_dir() / "emoji-scores.json"
+lock = threading.RLock()
+
+
+def load():
+    try:
+        kept = json.loads(FILE.read_text(encoding="utf-8"))
+        return {str(who): {str(k): [*map(_number, v)] for k, v in emojis.items()} for who, emojis in kept.items()}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
+
+
+def _number(value):
+    return None if value is None else int(value)
+
+
+# account id -> {emoji key: [its own frecency, its own score (None: it has none), the frecency we gave, the score]}
+raised = load()
+favs_of = {}
+scores_of = {}
+
+
+def save():
+    write_atomic(FILE, json.dumps(raised))
+
+
+def account():
+    """Whose settings these are. Not known after the proxy restarted under a running Discord, but the file may tell."""
+    return my_id() or (next(iter(raised)) if len(raised) == 1 else None)
 
 
 def read_varint(buf, i):
@@ -139,65 +171,73 @@ def with_entries(top, entries):
     return out
 
 
-def raise_favorites(blob):
-    latest[0] = lower_favorites(blob) or blob
+def raise_favorites(blob, partial=False):
+    me = my_id()
     top = fields(blob)
-    favs = list(dict.fromkeys(favorites(top)))
-    if not favs:
+    seen = {num for num, _wt, _v in top}
+    if me is None or (partial and not seen & {FAVORITES, FRECENCY}):
         return None
-    entries = emoji_entries(top)
-    others = [k for k in entries if k not in favs]
-    top_f = max([get_int(entries[k], 3) or 0 for k in others] + [0])
-    top_s = max([get_int(entries[k], 4) or 0 for k in others] + [0])
+    if FAVORITES in seen or not partial:
+        favs_of[me] = list(dict.fromkeys(favorites(top)))
+    if FRECENCY in seen or not partial:
+        scores_of[me] = own_scores(top)
+    if me not in favs_of or me not in scores_of:
+        return None
+    favs = favs_of[me]
+    entries = emoji_entries([(FRECENCY, 2, scores_of[me])])
+    others = [item for key, item in entries.items() if key not in favs]
+    top_f, top_s = (max([get_int(item, num) or 0 for item in others] + [0]) for num in (3, 4))
+    ours = {}
     for i, key in enumerate(favs):
-        item = entries.get(key)
-        added = item is None
-        item = item or []
-        want_f = top_f + len(favs) - i
-        want_s = top_s + len(favs) - i
-        old = raised.get(key)
-        cur_f, cur_s = get_int(item, 3), get_int(item, 4)
-        orig_f = old["frecency"][0] if old and cur_f == old["frecency"][1] else cur_f
-        orig_s = old["score"][0] if old and cur_s == old["score"][1] else cur_s
-        item = set_int(set_int(item, 3, want_f), 4, want_s)
-        entries[key] = item
-        raised[key] = {
-            "frecency": (orig_f, want_f),
-            "score": (orig_s, want_s),
-            "added": added or bool(old and old["added"]),
-        }
+        item = entries.get(key, [])
+        want_f, want_s = top_f + len(favs) - i, top_s + len(favs) - i
+        ours[key] = [get_int(item, 3), get_int(item, 4), want_f, want_s]
+        entries[key] = set_int(set_int(item, 3, want_f), 4, want_s)
+    with lock:
+        before = raised.get(me, {})
+        kept = {**before, **ours}
+        if kept != before:
+            write_atomic(FILE, json.dumps({**raised, me: kept}))
+            raised[me] = kept
+    if not favs and FRECENCY in seen:
+        return None
     return encode(with_entries(top, entries))
 
 
+def own_scores(top):
+    return b"".join(v for num, wt, v in top if num == FRECENCY and wt == 2)
+
+
 def lower_favorites(blob):
-    if not raised:
-        return None
+    """Put back the account's own scores in settings Phoenix saves. None: nothing of ours was in them."""
+    me = account()
+    if me is None:
+        raise ValueError("whose settings are these?")
     top = fields(blob)
     entries = emoji_entries(top)
+    favs = favs_of.get(me)
     changed = False
-    for key, r in list(raised.items()):
+    for key, (own_f, own_s, our_f, our_s) in raised.get(me, {}).items():
         item = entries.get(key)
         if item is None:
             continue
-        restored = True
-        for num, name in ((3, "frecency"), (4, "score")):
-            orig, ours = r[name]
-            if get_int(item, num) == ours:
-                item = set_int(item, num, orig)
-                changed = True
-            else:
-                restored = False
-        if r["added"] and restored and not get_int(item, 1):
-            del entries[key]
-            changed = True
+        if favs is not None and key not in favs and get_int(item, 3) != our_f and get_int(item, 4) != our_s:
+            continue
+        item = set_int(set_int(item, 3, own_f), 4, own_s)
+        if own_f is None and own_s is None and not any(num in (1, 2) and v for num, _wt, v in item):
+            del entries[key]  # we added it, and it was never used
         else:
             entries[key] = item
+        changed = True
     return encode(with_entries(top, entries)) if changed else None
 
 
-def rewrite(container, key, fn):
+# ---------------------------------------------------------------- hooks
+
+
+def rewrite(container, key, partial=False):
     try:
-        new = fn(base64.b64decode(container[key]))
+        new = raise_favorites(base64.b64decode(container[key]), partial)
     except Exception:
         return False
     if new is None:
@@ -206,12 +246,9 @@ def rewrite(container, key, fn):
     return True
 
 
-# ---------------------------------------------------------------- hooks
-
-
 def on_response(req, data):
     if req.method == "GET" and PATH.match(req.oncord_path) and isinstance(data, dict) and data.get("settings"):
-        return rewrite(data, "settings", raise_favorites)
+        return rewrite(data, "settings")
     return False
 
 
@@ -220,35 +257,56 @@ def on_dispatch(event, data):
         return False
     s = data.get("settings")
     if isinstance(s, dict) and s.get("type") == 2 and s.get("proto"):
-        return rewrite(s, "proto", raise_favorites)
+        return rewrite(s, "proto", bool(data.get("partial")))
     return False
 
 
 def on_request(req):
-    if req.method == "PATCH" and PATH.match(req.oncord_path):
+    if req.method != "PATCH" or not PATH.match(req.oncord_path) or not raised:
+        return None
+    try:
         body = json_body(req)
-        if isinstance(body, dict) and body.get("settings"):
-            if rewrite(body, "settings", lower_favorites):
-                set_json_body(req, body)
-            keep_latest(body["settings"])
+        blob = base64.b64decode(body["settings"], validate=True)
+        new = lower_favorites(blob)
+        top = fields(new or blob)
+    except Exception:
+        return block(503)
+    if new is not None:
+        body["settings"] = base64.b64encode(new).decode()
+        set_json_body(req, body)
+    if any(num == FRECENCY for num, _wt, _v in top):
+        scores_of[account()] = own_scores(top)
     return None
 
 
-def keep_latest(settings):
-    try:
-        blob = base64.b64decode(settings)
-        if any(num == FRECENCY for num, _wt, _v in fields(blob)):
-            latest[0] = blob
-    except Exception:
-        pass
+def give_back(me):
+    scores = scores_of.get(me)
+    if scores is None:
+        status, data = api("GET", "/users/@me/settings-proto/2")
+        if status != 200:
+            return False
+        scores = own_scores(fields(base64.b64decode(data["settings"])))
+    proto = base64.b64encode(encode([(FRECENCY, 2, scores)])).decode()
+    send_event("USER_SETTINGS_PROTO_UPDATE", {"partial": True, "settings": {"type": 2, "proto": proto}})
+    with lock:
+        for known in (raised, scores_of, favs_of):
+            known.pop(me, None)
+        save()
+    return True
+
+
+def give_back_later(me):
+    while not oncord_api.hooks["plugin_enabled"](NAME):
+        if oncord_api.hooks["connected"]() and my_id() == me and give_back(me):
+            return
+        time.sleep(30)
 
 
 def on_switch(on):
-    if on or not raised or latest[0] is None:
+    me = account()
+    if on or me not in raised:
         return
-    scores = [f for f in fields(latest[0]) if f[0] == FRECENCY] or [(FRECENCY, 2, b"")]
-    send_event(
-        "USER_SETTINGS_PROTO_UPDATE",
-        {"partial": True, "settings": {"type": 2, "proto": base64.b64encode(encode(scores)).decode()}},
-    )
-    raised.clear()
+    if me in scores_of and oncord_api.hooks["connected"]():
+        give_back(me)
+    else:
+        threading.Thread(target=user_action(give_back_later), args=(me,), daemon=True, name="oncord-emoji").start()

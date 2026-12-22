@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import datetime
 import os
 import sys
 import tempfile
@@ -133,6 +134,15 @@ def test_in_app_notices():
     assert lines() == ["oncord\tBea said hi: snake_case 5 > 3 https://x.y/a_b", "oncord\t{}"], lines()
     oncord_guilds.on_dispatch("GUILD_CREATE", {"id": "5", "channels": [{"id": "50", "type": 0, "name": "general"}]})
     assert notices.plain("<#50> <#51> <@99> <https://x.y/a>") == "#general a channel someone https://x.y/a"
+    oncord_guilds.on_dispatch("GUILD_ROLE_CREATE", {"guild_id": "5", "role": {"id": "60", "name": "Mods"}})
+    assert notices.plain("<@&60> <@&61>") == "@Mods a role"
+    when = datetime.datetime(2023, 11, 4, 9, 5, 7)
+    at = int(when.timestamp())
+    assert notices.plain(f"<t:{at}> <t:{at}:t> <t:{at}:d>") == "4 November 2023 09:05 09:05 04/11/2023"
+    assert notices.plain(f"<t:{at}:F>, <t:{at}:T>") == "Saturday, 4 November 2023 09:05, 09:05:07"
+    now = int(time.time())
+    assert notices.plain(f"<t:{now - 90}:R>, <t:{now + 7205}:R>") == "1 minute ago, in 2 hours"
+    assert notices.plain("<t:99999999999999999:f>") == "<t:99999999999999999:f>"
     print("plugin messages ok")
 
     # the restart prompt

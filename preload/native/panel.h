@@ -85,6 +85,7 @@ static void panel_fit(char *out, size_t n, const char *src, size_t max) {
     while (src[i] && chars < max) {
         size_t k = 1;
         while ((src[i + k] & 0xc0) == 0x80) k++;
+        if (i + k + sizeof "\xe2\x80\xa6" > n) break;
         i += k;
         chars++;
     }

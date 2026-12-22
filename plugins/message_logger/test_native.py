@@ -94,7 +94,8 @@ static void put(const char *text) {
     for (int i = 0; i < k; i++) fputs("\n", f);   // the size changes, should the time not
     fputs(text, f);
     fclose(f);
-    mlog_mtime = (struct timespec){1, k++};
+    k++;
+    if (mlog_file.cur) mlog_file.cur->mtime = (struct timespec){1, k};
 }
 int main(int argc, char **argv) {
     (void)argc;
@@ -109,7 +110,7 @@ int main(int argc, char **argv) {
     assert(say("role", 0, 0, 1) == (MLOG_MARK_RED | MLOG_RED));
     assert(!say("@you", 0, 1, 0));
     mlog_leave();
-    assert(!say("outside a message", 0, 0, 0) && mlog_depth == 0);
+    assert(!say("outside a message", 0, 0, 0) && mlog_inside()->depth == 0);
     // highlight off, an unknown message, lines that aren't ours, the last line without its end
     start(11); assert(!say("hi", 0, 0, 0)); mlog_leave();
     start(99); assert(!say("hi", 0, 0, 0)); mlog_leave();
@@ -171,7 +172,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < MLOG_DEPTH + 3; i++) start(10);
     assert(!say("hi", 0, 0, 0));
     for (int i = 0; i < MLOG_DEPTH + 3; i++) mlog_leave();
-    assert(mlog_depth == 0);
+    assert(mlog_inside()->depth == 0);
     // colours: exactly #f04747 with the text's own alpha, 80% brightness, others untouched
     float c[4], red[4], dark[4];
     cr_hsla(0xf04747ff, red);
@@ -191,11 +192,9 @@ int main(int argc, char **argv) {
     put("20\t1\td\t0\n");
     start(20); assert(say("hi", 0, 0, 0)); mlog_leave();
     start(10); assert(!say("hi", 0, 0, 0)); mlog_leave();
-    assert(mlog_cur->older && !mlog_cur->older->older);
-    mlog_cur->older->replaced -= 2 * MLOG_KEEP_MS;
     remove(mlog_path);
     start(20); assert(!say("hi", 0, 0, 0)); mlog_leave();
-    assert(mlog_cur->older && !mlog_cur->older->older);   // the first one is freed
+    assert(!mlog_file.cur && !nf_replaced);   // the replaced ones are freed
     puts("ok");
     return 0;
 }

@@ -97,6 +97,10 @@ int main(void) {
     /* panel_fit */
     panel_fit(out, sizeof out, "short", 10); printf("fit [%%s]\n", out);
     panel_fit(out, sizeof out, "\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9", 2); printf("fit [%%s]\n", out);
+    /* forty characters of four bytes don't fit a row's 160: only whole ones */
+    char wide[4 * 40 + 1] = "", row[160];
+    for (int k = 0; k < 40; k++) memcpy(wide + 4 * k, "\xf0\x9f\x98\x80", 5);
+    panel_fit(row, sizeof row, wide, 40); printf("fit %%zu %%d\n", strlen(row), !strcmp(row + strlen(row) - 7, "\xf0\x9f\x98\x80\xe2\x80\xa6"));
     /* the Linux wait: never longer than the next tick */
     uint64_t s; uint32_t n;
     s = 0; n = RD_NO_TIMEOUT; rd_clamp(&s, &n, 1500); printf("clamp %%llu %%u\n", (unsigned long long)s, n);
@@ -149,6 +153,7 @@ click 5: SpotifyControls|panel fold
 click 6:
 fit [short]
 fit [\xc3\xa9\xc3\xa9\xe2\x80\xa6]
+fit 159 1
 clamp 1 500000000
 clamp 0 1000000
 clamp 0 400000000

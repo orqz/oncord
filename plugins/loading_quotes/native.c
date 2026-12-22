@@ -31,7 +31,7 @@ static const char *const LQ_OURS[] = {
 };
 #define LQ_NOURS (sizeof LQ_OURS / sizeof *LQ_OURS)
 
-static struct timespec lq_seen = {-1, 0};
+static unsigned lq_seen;                     // state_gen() when these were read
 static int lq_phoenix;
 static char *lq_extra_buf;
 static const char *lq_extra[LQ_MAX_EXTRA];
@@ -39,28 +39,6 @@ static size_t lq_nextra;
 static long long lq_index = -1;             // the tip index the line was chosen for
 static int lq_choice = -1;                  // into ours + extra, or -1: Phoenix's own
 static uint64_t lq_rng;
-
-static void lq_read_string(const char *key, char *out, size_t cap, const char *def) {
-    snprintf(out, cap, "%s", def);
-    FILE *f = fopen(state_path, "r");
-    if (!f) return;
-    char want[96];
-    int n = snprintf(want, sizeof want, "%%" LQ_NAME "\t%s\t", key);
-    char *line = NULL;
-    size_t lcap = 0;
-    while (n > 0 && (size_t)n < sizeof want && getline(&line, &lcap, f) > 0)
-        if (!strncmp(line, want, (size_t)n)) {
-            const char *v = strchr(line + n, '\t');
-            if (!v) continue;
-            v++;
-            size_t len = strcspn(v, "\t\r\n");
-            if (len >= cap) len = cap - 1;
-            memcpy(out, v, len);
-            out[len] = 0;
-        }
-    free(line);
-    fclose(f);
-}
 
 static size_t lq_split(char *text, const char *delim, const char **parts, size_t max) {
     size_t n = 0, dl = strlen(delim);
@@ -80,16 +58,15 @@ static size_t lq_split(char *text, const char *delim, const char **parts, size_t
 }
 
 static void lq_settings(void) {
-    load_state();
-    if (lq_seen.tv_sec == state_mtime.tv_sec && lq_seen.tv_nsec == state_mtime.tv_nsec) return;
-    lq_seen = state_mtime;
-    char flag[8], delim[16], text[4096];
-    lq_read_string("enablePhoenixTips", flag, sizeof flag, "0");
-    lq_phoenix = flag[0] == '1';
-    lq_read_string("additionalQuotesDelimiter", delim, sizeof delim, "|");
-    lq_read_string("additionalQuotes", text, sizeof text, "");
-    lq_extra_buf = strdup(text);
-    lq_nextra = lq_extra_buf ? lq_split(lq_extra_buf, delim, lq_extra, LQ_MAX_EXTRA) : 0;
+    unsigned now = state_gen();
+    if (lq_seen == now) return;
+    lq_seen = now;
+    lq_phoenix = native_setting_on(LQ_NAME, "enablePhoenixTips", 0);
+    const char *delim = native_setting(LQ_NAME, "additionalQuotesDelimiter", NULL);
+    const char *lines = native_setting(LQ_NAME, "additionalQuotes", NULL);
+    free(lq_extra_buf);            // a line on screen is a copy, see lq_tip
+    lq_extra_buf = strdup(lines ? lines : "");
+    lq_nextra = lq_extra_buf ? lq_split(lq_extra_buf, delim ? delim : "|", lq_extra, LQ_MAX_EXTRA) : 0;
     lq_index = -1;                 // choose again with the new lines
 }
 
@@ -122,7 +99,7 @@ static void *lq_tip(void *out, size_t index) {
                                                                                                                     : "yours");
     }
     if (lq_choice < 0) return CALL_OUT(lq_orig, out, index);
-    const char *line = (size_t)lq_choice < LQ_NOURS ? LQ_OURS[lq_choice] : lq_extra[lq_choice - LQ_NOURS];
+    const char *line = (size_t)lq_choice < LQ_NOURS ? LQ_OURS[lq_choice] : kept(lq_extra[lq_choice - LQ_NOURS]);
     memset(out, 0, 8);   // kind 0: plain text
     text((uint8_t *)out + 8, line);
     return out;

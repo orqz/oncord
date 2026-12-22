@@ -13,8 +13,6 @@ enum {
     OIA_ITUNES = 16
 };
 
-static struct timespec oia_seen = {-1, 0};
-static int oia_apps = OIA_SPOTIFY | OIA_STEAM | OIA_EPIC | OIA_TIDAL | OIA_ITUNES;
 static char oia_buf[OIA_MAX];
 
 static int oia_lower_eq(const char *a, size_t n, const char *b) {
@@ -97,31 +95,13 @@ static size_t oia_rewrite(const char *url, size_t n, int apps, char *out, size_t
     return r > 0 && (size_t)r < cap ? (size_t)r : 0;
 }
 
-static int oia_read_bool(const char *key, int def) {
-    FILE *f = fopen(state_path, "r");
-    if (!f) return def;
-    char want[64];
-    int n = snprintf(want, sizeof want, "%%" OIA_NAME "\t%s\t", key);
-    int v = def;
-    char *line = NULL;
-    size_t cap = 0;
-    while (n > 0 && (size_t)n < sizeof want && getline(&line, &cap, f) > 0)
-        if (!strncmp(line, want, (size_t)n)) {
-            const char *t = strchr(line + n, '\t');
-            if (t) v = t[1] != '0';
-        }
-    free(line);
-    fclose(f);
-    return v;
-}
-
-static void oia_settings(void) {
-    if (oia_seen.tv_sec == state_mtime.tv_sec && oia_seen.tv_nsec == state_mtime.tv_nsec) return;
-    oia_seen = state_mtime;
+// The apps switched on, as OIA_ bits.
+static int oia_apps(void) {
     static const char *const keys[] = {"spotify", "steam", "epic", "tidal", "itunes"};
-    oia_apps = 0;
+    int apps = 0;
     for (int i = 0; i < 5; i++)
-        if (oia_read_bool(keys[i], 1)) oia_apps |= 1 << i;
+        if (native_setting_on(OIA_NAME, keys[i], 1)) apps |= 1 << i;
+    return apps;
 }
 
 typedef void (*oia_hand_fn)(void *cx, const char *url, size_t len, uint64_t secs, uint64_t nanos);
@@ -134,8 +114,7 @@ static void oia_hook(void *cx, const char *url, size_t len, uint64_t secs, uint6
         for (; at < len; at += 256)   // mem_read takes a bounded amount at a time
             if (!mem_read(in + at, url + at, len - at < 256 ? len - at : 256)) break;
         if (at >= len) {
-            oia_settings();
-            size_t n = oia_rewrite(in, len, oia_apps, oia_buf, sizeof oia_buf);
+            size_t n = oia_rewrite(in, len, oia_apps(), oia_buf, sizeof oia_buf);
             if (n) {
                 LOG("OpenInApp: %.*s -> %.*s\n", (int)len, in, (int)n, oia_buf);
                 oia_orig(cx, oia_buf, n, secs, nanos);

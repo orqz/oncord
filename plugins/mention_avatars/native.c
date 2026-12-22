@@ -11,30 +11,31 @@
 
 static const struct native_build *ma_b;
 static struct cr_table *ma_table;
-static uint64_t ma_noted[MA_NOTED];   // UI thread only
+static uint64_t ma_noted[MA_NOTED];   // messages are prepared on more than one thread: atomics only
 static unsigned ma_next;
 
 static int ma_is_noted(uint64_t id) {
     for (unsigned i = 0; i < MA_NOTED; i++)
-        if (ma_noted[i] == id) return 1;
+        if (__atomic_load_n(&ma_noted[i], __ATOMIC_RELAXED) == id) return 1;
     return 0;
 }
 
 typedef void (*ma_inline_fn)(void *builder, void *item, const void *style);
 
 // > 0 inside MA_CONTENT or MA_PREP: text whose inline pictures are drawn.
-static __thread int ma_content_depth;
+THREAD_VAR(int, ma_content_depth)
 
 // mentions.h: right before a user mention's run.
 static void ma_before(void *builder, uint64_t user, const uint8_t *style) {
-    if (ma_content_depth <= 0 || !native_on(MA_NAME) || !builder || !style) return;
+    if (*ma_content_depth() <= 0 || !native_on(MA_NAME) || !builder || !style) return;
     const char *known = cr_get(ma_table, user);   // unknown: no picture rather than a wrong one
     if (!known || strncmp(known, "https://", 8)) return;
     _Alignas(16) uint8_t item[MA_ITEM] = {0};
     const uint64_t words[5] = {UINT64_MAX, 0, 1, 0, user};   // a custom emoji with an empty name (nothing to free)
     memcpy(item, words, sizeof words);
     item[MA_ANIMATED_AT] = 0;     // a still picture (the proxy asks for webp)
-    if (!ma_is_noted(user)) ma_noted[ma_next++ % MA_NOTED] = user;
+    if (!ma_is_noted(user))
+        __atomic_store_n(&ma_noted[__atomic_fetch_add(&ma_next, 1, __ATOMIC_RELAXED) % MA_NOTED], user, __ATOMIC_RELAXED);
     ((ma_inline_fn)NATIVE_AT(ma_b, MA_INLINE))(builder, item, style);
     mn_push_run(builder, MA_GAP, sizeof MA_GAP - 1, style);
 }
@@ -88,8 +89,8 @@ void oncord_ma_url_stub(void);
 
 #if NATIVE_MAC
 __attribute__((used, visibility("hidden"))) void *oncord_ma_orig_content, *oncord_ma_orig_prep;
-__attribute__((used, visibility("hidden"))) void oncord_ma_content_in(void) { ma_content_depth++; }
-__attribute__((used, visibility("hidden"))) void oncord_ma_content_out(void) { ma_content_depth--; }
+__attribute__((used, visibility("hidden"))) void oncord_ma_content_in(void) { ++*ma_content_depth(); }
+__attribute__((used, visibility("hidden"))) void oncord_ma_content_out(void) { --*ma_content_depth(); }
 #define MA_AROUND_STUB(name, orig) \
     __asm__(".text\n.p2align 2\n.private_extern _" #name "\n_" #name ":\n" \
             "    .cfi_startproc\n    stp x29, x30, [sp, #-0x60]!\n    mov x29, sp\n" \
@@ -110,9 +111,9 @@ MA_AROUND_STUB(oncord_ma_prep_stub, oncord_ma_orig_prep)
 #else
 static mn_fwd_fn ma_orig_content, ma_orig_prep;
 static void *ma_content(MN_PARAMS) {
-    ma_content_depth++;
+    ++*ma_content_depth();
     void *r = ma_orig_content(MN_PASS);
-    ma_content_depth--;
+    --*ma_content_depth();
     return r;
 }
 #if NATIVE_WINDOWS
@@ -123,9 +124,9 @@ static void *ma_prep(MN_PARAMS) {
     uintptr_t from = (uintptr_t)__builtin_return_address(0);
     if (from != ma_prep_sites[0] && from != ma_prep_sites[1]) return ma_orig_prep(MN_PASS);
 #endif
-    ma_content_depth++;
+    ++*ma_content_depth();
     void *r = ma_orig_prep(MN_PASS);
-    ma_content_depth--;
+    --*ma_content_depth();
     return r;
 }
 #define MA_CONTENT_DETOUR ((void *)ma_content)

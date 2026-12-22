@@ -47,6 +47,8 @@ assert "at_apply(b, 0, AT_NDOMAIN)" in src and "at_apply(b, AT_NDOMAIN, n)" in s
 at = P["AlwaysTrust"]
 assert at.NATIVE is True and at.RESTART_NEEDED is True and at.ENABLED_BY_DEFAULT is False and at.DESCRIPTION
 FILE = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "oncord" / "native-always-trust.txt"
+assert FILE.read_text(encoding="utf-8") == "@domain\t1\n@file\t0\n"  # the warning about files stays by default
+at.SETTINGS.set("file", "on")
 assert FILE.read_text(encoding="utf-8") == "@domain\t1\n@file\t1\n"
 at.SETTINGS.set("file", "off")
 assert FILE.read_text(encoding="utf-8") == "@domain\t1\n@file\t0\n"
@@ -58,14 +60,14 @@ assert FILE.read_text(encoding="utf-8") == "@domain\t1\n@file\t1\n"
 import oncord_api  # noqa: E402
 
 real = oncord_api.hooks["settings"]
-oncord_api.hooks["save_config"]("AlwaysTrust", {"domain": True, "file": False})
+oncord_api.hooks["save_config"]("AlwaysTrust", {"domain": False, "file": True})
 oncord_api.hooks["settings"] = dict
 at.FILE.write_when_ready(at._write)
-assert FILE.read_text(encoding="utf-8") == "@domain\t1\n@file\t1\n"
+assert FILE.read_text(encoding="utf-8") == "@domain\t1\n@file\t0\n"  # the defaults
 oncord_api.hooks["settings"] = real
 for _ in range(100):
-    if FILE.read_text(encoding="utf-8") == "@domain\t1\n@file\t0\n":
+    if FILE.read_text(encoding="utf-8") == "@domain\t0\n@file\t1\n":
         break
     time.sleep(0.02)
-assert FILE.read_text(encoding="utf-8") == "@domain\t1\n@file\t0\n"
+assert FILE.read_text(encoding="utf-8") == "@domain\t0\n@file\t1\n", "a saved choice stays"
 print("AlwaysTrust native ok")

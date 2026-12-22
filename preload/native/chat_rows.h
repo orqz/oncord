@@ -11,13 +11,15 @@ struct cr_entry {
     uint64_t id;
     const char *text;
 };
+struct cr_data {
+    struct nf_data file;
+    size_t mask, nopts;
+    const char *opt_key[CR_MAX_OPTS], *opt_val[CR_MAX_OPTS];
+    struct cr_entry slots[];         // open addressing, mask + 1 of them, id 0 = empty
+};
 struct cr_table {
     char path[512];
-    struct timespec mtime;
-    struct cr_entry *slots;          // open addressing, mask + 1 slots, id 0 = empty
-    size_t mask;
-    char *opt_key[CR_MAX_OPTS], *opt_val[CR_MAX_OPTS];
-    size_t nopts;
+    struct nf_file file;
 };
 static struct cr_table cr_tables[CR_MAX_TABLES];
 static size_t cr_ntables;
@@ -26,6 +28,8 @@ static size_t cr_ntables;
 static void cr_path(char *out, size_t n, const char *file) {
     path_of(out, n, file);
 }
+
+static struct nf_data *cr_parse(FILE *f, const struct nf_data *was);
 
 static struct cr_table *cr_table(const char *file) {
     char path[512];
@@ -38,31 +42,18 @@ static struct cr_table *cr_table(const char *file) {
     }
     struct cr_table *t = &cr_tables[cr_ntables++];
     memcpy(t->path, path, sizeof path);
+    t->file = (struct nf_file){.path = t->path, .parse = cr_parse};
     return t;
 }
 
 static size_t cr_slot(uint64_t id, size_t mask) { return (size_t)((id * 0x9e3779b97f4a7c15ull) >> 17) & mask; }
 
-static void cr_reload(struct cr_table *t) {
-    int gone;
-    FILE *f = nf_changed(t->path, &t->mtime, &gone);
-    if (gone) {
-        if (t->slots) {
-            t->slots = NULL;
-            t->mask = 0;
-            t->nopts = 0;
-        }
-        t->mtime = (struct timespec){0, 0};
-        return;
-    }
-    if (!f) return;
-    size_t slots = nf_slots(nf_lines(f));
-    struct cr_entry *s = calloc(slots, sizeof *s);
-    if (!s) {
-        fclose(f);
-        return;
-    }
-    size_t nopts = 0;
+static struct nf_data *cr_parse(FILE *f, const struct nf_data *was) {
+    (void)was;
+    size_t slots = nf_slots(nf_lines(f)), used = 0;
+    struct cr_data *d = calloc(1, sizeof *d + slots * sizeof *d->slots);
+    if (!d) return NULL;
+    d->mask = slots - 1;
     char *line = NULL;
     size_t cap = 0;
     ssize_t got;
@@ -72,43 +63,55 @@ static void cr_reload(struct cr_table *t) {
         if (!tab) continue;
         *tab = 0;
         if (line[0] == '@') {
-            if (nopts < CR_MAX_OPTS) {
-                t->opt_key[nopts] = strdup(line + 1);
-                t->opt_val[nopts] = strdup(tab + 1);
-                if (t->opt_key[nopts] && t->opt_val[nopts]) nopts++;
+            if (d->nopts < CR_MAX_OPTS) {
+                d->opt_key[d->nopts] = keep(line + 1);
+                d->opt_val[d->nopts++] = keep(tab + 1);
             }
             continue;
         }
         char *end;
         uint64_t id = strtoull(line, &end, 10);
         if (!id || *end) continue;
-        char *text = strdup(tab + 1);
-        if (!text) break;
-        size_t i = cr_slot(id, slots - 1);
-        while (s[i].id && s[i].id != id) i = (i + 1) & (slots - 1);
-        s[i] = (struct cr_entry){id, text};   // a later line for the same id wins
+        size_t i = cr_slot(id, d->mask);
+        while (d->slots[i].id && d->slots[i].id != id) i = (i + 1) & d->mask;
+        if (!d->slots[i].id && ++used > slots / 2) break;   // the file grew since its lines were counted
+        d->slots[i] = (struct cr_entry){id, keep(tab + 1)};   // a later line for the same id wins
     }
     free(line);
-    fclose(f);
-    t->slots = s;
-    t->mask = slots - 1;
-    t->nopts = nopts;
+    return &d->file;
 }
 
+// Re-reads the table if its file changed, for one that's only asked for options.
+static void cr_reload(struct cr_table *t) {
+    if (!t) return;
+    nf_enter();
+    nf_get(&t->file);
+    nf_leave();
+}
+
+// The text for message `id`, or NULL. The text stays valid for good. Any thread.
 static const char *cr_get(struct cr_table *t, uint64_t id) {
     if (!t || !id) return NULL;
-    cr_reload(t);
-    if (!t->slots) return NULL;
-    for (size_t i = cr_slot(id, t->mask); t->slots[i].id; i = (i + 1) & t->mask)
-        if (t->slots[i].id == id) return t->slots[i].text;
-    return NULL;
+    const char *text = NULL;
+    nf_enter();
+    const struct cr_data *d = (const struct cr_data *)nf_get(&t->file);
+    if (d)
+        for (size_t i = cr_slot(id, d->mask); d->slots[i].id && !text; i = (i + 1) & d->mask)
+            if (d->slots[i].id == id) text = d->slots[i].text;
+    nf_leave();
+    return text;
 }
 
+// An option ("@key<TAB>value" line) as of the last cr_get or cr_reload, or NULL. Any thread.
 static const char *cr_opt(struct cr_table *t, const char *key) {
     if (!t) return NULL;
-    for (size_t i = 0; i < t->nopts; i++)
-        if (!strcmp(t->opt_key[i], key)) return t->opt_val[i];
-    return NULL;
+    const char *value = NULL;
+    nf_enter();
+    const struct cr_data *d = (const struct cr_data *)__atomic_load_n(&t->file.cur, __ATOMIC_SEQ_CST);
+    for (size_t i = 0; d && i < d->nopts && !value; i++)
+        if (!strcmp(d->opt_key[i], key)) value = d->opt_val[i];
+    nf_leave();
+    return value;
 }
 
 __attribute__((unused)) static const char *cr_read_opt(const char *file, const char *key, char *out, size_t n) {

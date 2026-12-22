@@ -69,13 +69,13 @@ def test_parity_anonymise_file_names():
     assert len(names) > 1, names
 
     set_setting(N, "randomisedLength", 12)
-    (n,) = upload("a.webp")
+    (n,) = upload("photo.webp")
     assert re.fullmatch(r"[0-9a-z]{12}\.webp", n), n
     set_setting(N, "randomisedLength", 0)
-    (n,) = upload("a.webp")
+    (n,) = upload("photo.webp")
     assert re.fullmatch(r"[0-9a-z]\.webp", n), "min 1"
     set_setting(N, "randomisedLength", 100000)
-    (n,) = upload("a.webp")
+    (n,) = upload("photo.webp")
     assert re.fullmatch(r"[0-9a-z]{64}\.webp", n), "max 64"
 
     set_setting(N, "method", "Consistent")

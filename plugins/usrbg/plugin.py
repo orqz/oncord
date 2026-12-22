@@ -4,11 +4,10 @@ import json
 import re
 import threading
 import time
-import urllib.request
 
-from mitmproxy import http
-
-from oncord_api import Recent, cache_dir, define_settings
+from files import write_atomic
+from oncord_api import cache_dir, define_settings, download
+from pictures import LIMIT, Pictures
 
 NAME = "USRBG"
 DESCRIPTION = "Shows free profile banners from the USRBG project"
@@ -23,7 +22,7 @@ TIMEOUT = 15
 CACHE = cache_dir() / "usrbg.json"
 PROFILE = re.compile(r"^/users/(\d+|@me)/profile$")
 BANNER = re.compile(r"^/banners/(\d+)/" + STAND_IN + r"\.(png|jpg|jpeg|webp|gif)$")
-KEEP_IMAGES = 64
+LIST_LIMIT = 50 * 1024 * 1024  # bytes
 
 SETTINGS = define_settings(
     NAME,
@@ -46,13 +45,14 @@ SETTINGS = define_settings(
 )
 
 data = {"list": None, "at": 0.0, "loading": False}
-images = Recent(KEEP_IMAGES)
+pictures = Pictures(keep=32)
 lock = threading.Lock()
 
 
-def fetch(url):  # tests replace this and _run
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"user-agent": "oncord"}), timeout=TIMEOUT) as r:
-        return r.read(), r.headers.get("content-type") or ""
+def fetch(url, limit=LIMIT):  # tests replace this and _run
+    if not url.startswith("https://"):
+        raise ValueError("not an https address")  # the list says where the pictures are
+    return download(url, timeout=TIMEOUT, limit=limit + 1)
 
 
 def _run(fn):
@@ -71,21 +71,19 @@ def load_cache():
 
 def refresh(force=False):
     """Download the list in the background when it's old."""
-    load_cache()
     with lock:
         if data["loading"] or (not force and data["at"] and time.time() - data["at"] < REFRESH):
             return
         data["loading"] = True
 
     def work():
+        load_cache()
         try:
-            raw, _ = fetch(API_URL)
-            got = json.loads(raw)
+            got = json.loads(fetch(API_URL, LIST_LIMIT))
             if isinstance(got, dict) and isinstance(got.get("users"), dict):
                 data["list"], data["at"] = got, time.time()
                 try:
-                    CACHE.parent.mkdir(parents=True, exist_ok=True)
-                    CACHE.write_text(json.dumps({"list": got}), encoding="utf-8")
+                    write_atomic(CACHE, json.dumps({"list": got}))
                 except Exception:
                     pass
             else:
@@ -135,21 +133,8 @@ def on_response(req, d):
 
 def on_cdn(req):
     m = BANNER.match(req.path.split("?")[0])
-    if not m:
-        return None
-    uid = m.group(1)
-    if uid not in images:
-        url = image_url(uid)
-        if not url:
-            return None
-        try:
-            body, ctype = fetch(url)
-        except Exception:
-            return None
-        images[uid] = (body, ctype or "image/png")
-    images.move_to_end(uid)
-    body, ctype = images[uid]
-    return http.Response.make(200, body, {"content-type": ctype, "cache-control": "public, max-age=86400"})
+    url = image_url(m.group(1)) if m else None
+    return pictures.answer(url, fetch) if url else None
 
 
 def on_command(args):
@@ -158,4 +143,4 @@ def on_command(args):
         return "Asking USRBG for the list again."
     load_cache()
     n = len((data["list"] or {}).get("users") or {})
-    return "USRBG knows {} banners.{}".format(n, "" if data["at"] else " (list not downloaded yet: `usrbg refresh`)")
+    return "USRBG knows {} banners.{}".format(n, "" if data["at"] else " (still downloading the list)")

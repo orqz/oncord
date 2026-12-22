@@ -27,24 +27,11 @@ def test_room_for_every_plugin():
 
 
 def test_room_for_every_file():
-    preload = NATIVE.parent
-    files = (preload / "core" / "files.c").read_text(encoding="utf-8")
+    """nf_seen in preload/core/files.c: one place per nf_changed call."""
+    files = (NATIVE.parent / "core" / "files.c").read_text(encoding="utf-8")
     room = int(re.search(r"#define NF_MAX_FILES (\d+)", files).group(1))
-    code = (
-        "\n".join(
-            p.read_text(encoding="utf-8")
-            for d in ("core", "ui")
-            for p in sorted((preload / d).glob("*.[ch]"))
-            if p.name != "files.c"
-        )
-        + "\n"
-        + SOURCES
-    )
-    calls = re.findall(r"\bnf_changed\((\w+(?:->\w+)?),", code)
-    used = len(re.findall(r'\bcr_table\("', SOURCES)) + sum(1 for c in calls if c != "t->path")
-    assert "t->path" in calls and 0 < used <= room, f"NF_MAX_FILES is {room}, the files read are {used}"
-    cr_room = int(re.search(r"#define CR_MAX_TABLES (\d+)", SOURCES).group(1))
-    assert cr_room + len(calls) - 1 <= room, "nf_seen must have room for every chat_rows table"
+    used = len(re.findall(r"\bnf_changed\(\w+,", SOURCES))
+    assert 0 < used <= room, f"NF_MAX_FILES is {room}, the files read are {used}"
     print(f"NF_MAX_FILES: {used} of {room}")
 
 

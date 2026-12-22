@@ -3,7 +3,7 @@
 import re
 import textwrap
 
-from oncord_api import outgoing_message, set_json_body
+from oncord_api import json_body, outgoing_message, set_json_body
 
 NAME = "Unindent"
 DESCRIPTION = "Removes needless indentation from code blocks"
@@ -14,6 +14,7 @@ FENCE = "```"
 LANGUAGE = re.compile(r"[\w.+#-]*")  # what Discord takes as a language when it is alone on the first line
 AT_THE_EDGE = re.compile(r"^\S", re.M)  # one such line and nothing is shared
 MARGIN = re.compile(r"^[ \t]+", re.M)
+NEW_POST = re.compile(r"^/channels/\d+/threads$")  # in a forum, with its first message inside
 MESSAGES = re.compile(r"^/channels/\d+/messages(?:/\d+)?$")
 
 
@@ -52,11 +53,14 @@ def fix_message(msg):
 
 
 def on_request(req):
-    body = outgoing_message(req)
-    if isinstance(body, dict) and isinstance(body.get("content"), str) and "```" in body["content"]:
-        new = fix(body["content"])
-        if new != body["content"]:
-            body["content"] = new
+    body = message = outgoing_message(req)
+    if req.method == "POST" and NEW_POST.match(req.oncord_path):
+        body = json_body(req)
+        message = body.get("message") if isinstance(body, dict) else None
+    if isinstance(message, dict) and isinstance(message.get("content"), str) and "```" in message["content"]:
+        new = fix(message["content"])
+        if new != message["content"]:
+            message["content"] = new
             set_json_body(req, body)
 
 

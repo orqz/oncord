@@ -51,7 +51,7 @@ def test_left_out_elsewhere():
     oncord.CONFIG = Path(tempfile.mkdtemp()) / "settings.json"
     oncord.CONFIG.write_text(json.dumps({"plugins": {"NoMiddleClickPaste": True}}), encoding="utf-8")
     kept = plugin_info.THIS_SYSTEM, list(plugin_loader.PLUGINS)
-    total = sum(not gen_docs.plugin_info(p).get("WAITING") for p in (ROOT / "plugins").glob("*/plugin.py"))
+    infos = [gen_docs.plugin_info(p) for p in (ROOT / "plugins").glob("*/plugin.py")]
     try:
         for system, shown in (("linux", True), ("windows", False), ("mac", False)):
             plugin_info.THIS_SYSTEM = system
@@ -62,7 +62,7 @@ def test_left_out_elsewhere():
             cards = {row[0] for row in connections_page.hooks["plugins"]()}
             info = {row[0] for row in oncord_native.hooks["plugin_info"]()}
             assert ("NoMiddleClickPaste" in page) is shown and page == cards == info == names, system
-            assert len(names) == total - (not shown)
+            assert names == {i["NAME"] for i in infos if not i.get("WAITING") and system in i.get("SYSTEMS", (system,))}
         assert json.loads(oncord.CONFIG.read_text(encoding="utf-8"))["plugins"] == {"NoMiddleClickPaste": True}
     finally:
         plugin_info.THIS_SYSTEM = kept[0]

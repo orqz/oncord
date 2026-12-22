@@ -8,7 +8,7 @@ import plugin_files
 import plugin_info
 import settings_store
 from event_filter import EventFilter
-from logs import log
+from logs import log, what, where
 from paths import ROOT
 
 DEFAULT_ENABLED = False
@@ -66,15 +66,17 @@ def call(plugin, fn, *args):
     except Exception as error:
         wrong = data_shapes.misfit(args[-1]) if fn in _READS_DATA else None
         if wrong:
-            log.info("plugin %s ignored %s: %s (%r)", getattr(plugin, "NAME", plugin), _what(args[0]), wrong, error)
+            log.info(
+                "plugin %s ignored %s: %s (%s)", getattr(plugin, "NAME", plugin), _source(args[0]), wrong, what(error)
+            )
         else:
             log.exception("plugin %s crashed in %s", getattr(plugin, "NAME", plugin), fn)
         return None
 
 
-def _what(source):
+def _source(source):
     """The event's name, or the request's path, for the log."""
-    return source if isinstance(source, str) else getattr(source, "oncord_path", "an answer")
+    return source if isinstance(source, str) else where(getattr(source, "oncord_path", "an answer"))
 
 
 def is_enabled(plugin, data):
@@ -104,7 +106,8 @@ class ActivePlugins:
 
     def with_hook(self, fn):
         if fn not in self._hooks:
-            self._hooks[fn] = [p for p in self.plugins if hasattr(p, fn)]
+            having = [p for p in self.plugins if hasattr(p, fn)]
+            self._hooks[fn] = sorted(having, key=lambda p: getattr(p, "RUN_LAST", False))
         return self._hooks[fn]
 
     def for_event(self, event):

@@ -41,9 +41,9 @@ def _set_plugin_setting(name, key, value):
         if p.NAME == name and s is not None and key in s.defs:
             try:
                 s.set(key, value)
-                log.info("%s.%s set to %r", name, key, value)
-            except ValueError as e:
-                log.warning("%s.%s: bad value %r (%s)", name, key, value, e)
+                log.info("%s.%s changed", name, key)
+            except ValueError:
+                log.warning("%s.%s: a value that doesn't fit, not changed", name, key)
             return
 
 

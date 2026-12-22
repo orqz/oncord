@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import math
+
 from host import config, save_config
 
 TYPES = ("bool", "select", "string", "number")
@@ -57,6 +59,8 @@ class PluginSettings:
                 n = float(value)
             except (TypeError, ValueError) as e:
                 raise ValueError("a number") from e
+            if not math.isfinite(n):  # "inf", or too big for a float
+                raise ValueError("a number")
             return int(n) if n == int(n) else n
         return "" if value is None else str(value)
 

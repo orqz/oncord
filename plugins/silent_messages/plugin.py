@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import re
+
 from oncord_api import SEND_MESSAGE, SUPPRESS_NOTIFICATIONS, define_settings, json_body, set_json_body
 
 NAME = "SilentMessages"
@@ -7,6 +9,8 @@ DESCRIPTION = "Sends your messages without a notification"
 CATEGORY = "Chat"
 ENABLED_BY_DEFAULT = False
 SETUP = "turn on Send silently in its settings"
+
+NEW_POST = re.compile(r"^/channels/(\d+)/threads$")  # in a forum, with its first message inside
 
 SETTINGS = define_settings(
     NAME,
@@ -60,8 +64,13 @@ def on_command(args):
 
 
 def on_request(req):
-    m = SEND_MESSAGE.match(req.oncord_path)
+    post = NEW_POST.match(req.oncord_path)
+    m = post or SEND_MESSAGE.match(req.oncord_path)
     if req.method != "POST" or not m or not SETTINGS.store.silent:
+        return
+    body = json_body(req)
+    message = body.get("message") if post and isinstance(body, dict) else body
+    if post and not isinstance(message, dict):
         return
     channel = m.group(1)
     if not SETTINGS.store.persistState:
@@ -72,7 +81,6 @@ def on_request(req):
             return
     if SETTINGS.store.autoDisable:
         set_toggle(False)
-    body = json_body(req)
-    if isinstance(body, dict) and not (body.get("flags") or 0) & SUPPRESS_NOTIFICATIONS:
-        body["flags"] = (body.get("flags") or 0) | SUPPRESS_NOTIFICATIONS
+    if isinstance(message, dict) and not (message.get("flags") or 0) & SUPPRESS_NOTIFICATIONS:
+        message["flags"] = (message.get("flags") or 0) | SUPPRESS_NOTIFICATIONS
         set_json_body(req, body)

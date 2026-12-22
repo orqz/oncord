@@ -8,7 +8,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
 import check_native
-from native_c import NATIVE, function, run
+from native_c import KEEP, NATIVE, function, run
 
 from parity_common import P  # noqa: E402
 
@@ -135,13 +135,13 @@ static void *content_walk(MN_PARAMS) { return ((mn_fwd_fn)the_walk)(MN_PASS); }
 static void walk_in_content(void) {
     ma_orig_content = content_walk;
     ma_content((void *)0x5151, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-    if (ma_content_depth) { puts("depth not restored"); exit(1); }
+    if (*ma_content_depth()) { puts("depth not restored"); exit(1); }
 }
 /* an ordinary message's text: the preparation's call of the generic builder (ma_prep) */
 static void walk_in_prep(void) {
     ma_orig_prep = content_walk;
     ma_prep((void *)0x5151, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-    if (ma_content_depth) { puts("depth not restored (prep)"); exit(1); }
+    if (*ma_content_depth()) { puts("depth not restored (prep)"); exit(1); }
 }
 int main(void) {
     struct native_build b = {0};
@@ -192,6 +192,9 @@ code = (
 #define NATIVE_WINDOWS 0
 #endif
 #define LOG(...) ((void)0)
+"""
+    + KEEP
+    + r"""
 struct native_build { int x; };
 struct cr_table;
 typedef void *(*alloc_fn)(size_t, size_t);
@@ -220,7 +223,7 @@ static unsigned ma_next;
     + "\n".join(function(src, f) for f in ("ma_is_noted",))
     + r"""
 typedef void (*ma_inline_fn)(void *builder, void *item, const void *style);
-static __thread int ma_content_depth;
+THREAD_VAR(int, ma_content_depth)
 static mn_fwd_fn ma_orig_content, ma_orig_prep;
 static uintptr_t ma_prep_sites[2];
 """

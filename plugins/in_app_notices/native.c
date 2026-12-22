@@ -41,7 +41,7 @@ static long long ian_offset = -1;   // native-notices.txt: what was read of it
 static long long ian_next_poll;
 
 struct ian_notice {
-    char *title, *body;
+    const char *title, *body;
     long long since;
 };   // since: first drawn (0: waiting)
 static struct ian_notice ian_q[IAN_KEEP];
@@ -55,21 +55,13 @@ static uint32_t ian_bits(float f) {
 
 // ---------------------------------------------------------------- the file
 
-static char *ian_keep(const char *s, size_t n) {
-    char *c = malloc(n + 1);
-    if (!c) return NULL;
-    memcpy(c, s, n);
-    c[n] = 0;
-    return c;
-}
-
 static void ian_add(const char *line, size_t n) {
     const char *tab = strchr(line, '\t');   // (line ends in a \n and a NUL)
     if (tab && tab >= line + n) tab = NULL;
     size_t tn = tab ? (size_t)(tab - line) : n;
-    char *title = ian_keep(line, tn), *body = ian_keep(tab ? tab + 1 : "", tab ? n - tn - 1 : 0);
-    if (!title || !body) return;
-    if (ian_n == IAN_KEEP) {
+    // interned: Phoenix may keep a text it drew (its layout caches)
+    const char *title = intern(line, tn).p, *body = intern(tab ? tab + 1 : "", tab ? n - tn - 1 : 0).p;
+    if (ian_n == IAN_KEEP) {   // full: the oldest goes
         memmove(ian_q, ian_q + 1, sizeof *ian_q * (IAN_KEEP - 1));
         ian_n--;
     }

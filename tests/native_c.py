@@ -9,7 +9,6 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NATIVE = ROOT / "preload" / "native"
-FILES = (ROOT / "preload" / "core" / "files.c").read_text(encoding="utf-8")
 CC = next((c for c in ("cc", "gcc", "clang") if shutil.which(c)), None)
 
 
@@ -23,6 +22,20 @@ def function(src, name):
         if depth == 0:
             return src[m.start() : j + 1]
     raise AssertionError(name)
+
+
+CORE = ROOT / "preload" / "core"
+# the lock
+LOCK = (CORE / "lock.h").read_text(encoding="utf-8")
+# each thread's own variables and the texts kept for good
+KEEP = (
+    "#include <stdint.h>\n#include <string.h>\n"
+    + function((CORE / "image.c").read_text(encoding="utf-8"), "fnv1a")
+    + "\n"
+    + (CORE / "keep.c").read_text(encoding="utf-8")
+)
+# nf_changed(), nf_get() and friends, which the file loaders read through
+FILES = KEEP + (CORE / "files.c").read_text(encoding="utf-8")
 
 
 def defines(src, *names):

@@ -3,7 +3,7 @@
 import re
 import threading
 
-from oncord_api import api, define_settings, json_body, log_line, my_id, user_action
+from oncord_api import api, define_settings, json_body, log_line, user_action
 
 NAME = "NewGuildSettings"
 DESCRIPTION = "Sets the notifications of every server you join the way you like"
@@ -71,7 +71,7 @@ def apply(guild_id):
     if not str(guild_id).isdigit():
         return None
     status, _ = api("PATCH", f"/users/@me/guilds/{guild_id}/settings", settings_body())
-    log_line(f"NewGuildSettings: server {guild_id} -> {status}")
+    log_line(f"NewGuildSettings: sent, Discord said {status}")
     return status
 
 
@@ -100,15 +100,6 @@ def on_response(req, data):
     g = joined(req, data)
     if g:
         apply_later(g)
-
-
-def on_dispatch(event, data):
-    if event != "GUILD_JOIN_REQUEST_UPDATE" or not isinstance(data, dict):
-        return None
-    request = data.get("request") or {}
-    if data.get("status") == "APPROVED" and str(request.get("user_id")) == str(my_id()):
-        apply_later(data.get("guild_id") or request.get("guild_id"))
-    return None
 
 
 def on_command(args):

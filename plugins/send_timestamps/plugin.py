@@ -3,7 +3,7 @@
 import re
 from datetime import datetime, time, timedelta
 
-from oncord_api import SEND_MESSAGE, define_settings, outgoing_message, set_json_body
+from oncord_api import define_settings, json_body, outgoing_message, set_json_body
 
 NAME = "SendTimestamps"
 DESCRIPTION = "Turns times you write into timestamps for everyone's time zone"
@@ -29,6 +29,7 @@ SETTINGS = define_settings(
 )
 
 BACKTICK = re.compile(r"`(\d{1,2}):(\d{2}) ?(AM|PM)?`", re.I)
+NEW_POST = re.compile(r"^/channels/\d+/threads$")  # in a forum, with its first message inside
 SHORT = re.compile(r"<t:([01]?\d|2[0-3]):([0-5]\d)(?::([tTdDfFR]))?>")
 
 
@@ -72,14 +73,17 @@ def convert_short(text, now=None):
 
 
 def on_request(req):
-    body = outgoing_message(req)
-    if not isinstance(body, dict) or not isinstance(body.get("content"), str):
+    body = message = outgoing_message(req)
+    if req.method == "POST" and NEW_POST.match(req.oncord_path):
+        body = json_body(req)
+        message = body.get("message") if isinstance(body, dict) else None
+    if not isinstance(message, dict) or not isinstance(message.get("content"), str):
         return
-    new = body["content"]
-    if SETTINGS.store.replaceMessageContents and req.method == "POST" and SEND_MESSAGE.match(req.oncord_path):
+    new = message["content"]
+    if SETTINGS.store.replaceMessageContents and req.method == "POST":  # not in edits
         new = convert(new)
     if SETTINGS.store.oncordShortTimestamps and "<t:" in new:
         new = convert_short(new)
-    if new != body["content"]:
-        body["content"] = new
+    if new != message["content"]:
+        message["content"] = new
         set_json_body(req, body)

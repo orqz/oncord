@@ -4,13 +4,14 @@ import base64
 import hashlib
 import json
 import pathlib
+import queue
 import socket
 import sys
 import threading
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from helpers import PATH, FakeApi  # noqa: E402
+from helpers import PATH, FakeApi, wait_until  # noqa: E402
 
 from parity_common import ME, P, dispatch, set_setting, turn_on
 
@@ -310,6 +311,19 @@ def test_parity_xs_overlay():
     none_sent(before, 1)
     assert fetched == [] and xo.jobs.empty()
     assert "`test`" in oncord.plugin_command(NAME, "what")
+
+    # a queue that isn't emptied keeps the newest, and a broken notification is logged without its text
+    kept, xo.jobs = xo.jobs, queue.Queue(maxsize=3)
+    for n in range(5):
+        xo.add(n)
+    assert [xo.jobs.get_nowait() for _ in range(3)] == [2, 3, 4]
+    xo.jobs = kept
+    assert kept.maxsize == 100
+    lines = []
+    xo.log_line = lines.append
+    xo.add(lambda: {}["secret text"])
+    wait_until(lambda: lines)
+    assert "KeyError" in lines[0] and "secret" not in lines[0], lines
     print("XSOverlay ok")
 
 

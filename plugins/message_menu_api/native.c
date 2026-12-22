@@ -37,6 +37,7 @@ __attribute__((used, visibility("hidden"))) void *oncord_mm_orig;
 __attribute__((used, visibility("hidden"))) void oncord_mm_after(void *out, uint64_t channel, uint64_t message) {
     if (channel && message) me_add_menu_items((struct me_vec *)out, &mm_fns, ME_MESSAGE, MM_NAME, channel, message);
 }
+// clang-format off: the #if inside the string list would push every line after it right
 __asm__(
     ".text\n"
     ".p2align 2\n"
@@ -53,29 +54,30 @@ __asm__(
     "    .cfi_offset w20, -0x18\n"
     "    str x21, [sp, #0x20]\n"
     "    .cfi_offset w21, -0x10\n"
-    "    mov x19, x8\n"                     // out
+    "    mov x19, x8\n"   // out
     "    mov x20, #0\n"
     "    mov x21, #0\n"
     "    cbz x0, 1f\n"
     "    ldr x20, [x0, #" MM_STR(MM_IN_CHANNEL) "]\n"
-                                                "    ldr x21, [x0, #" MM_STR(MM_IN_MESSAGE) "]\n"
-                                                                                            "1:  adrp x16, _oncord_mm_orig@PAGE\n"
-                                                                                            "    ldr x16, [x16, _oncord_mm_orig@PAGEOFF]\n"
+    "    ldr x21, [x0, #" MM_STR(MM_IN_MESSAGE) "]\n"
+    "1:  adrp x16, _oncord_mm_orig@PAGE\n"
+    "    ldr x16, [x16, _oncord_mm_orig@PAGEOFF]\n"
 #if defined(__arm64e__)
-                                                                                            "    blraaz x16\n"                     // the trampoline is a signed pointer there (CODE)
+    "    blraaz x16\n"   // the trampoline is a signed pointer there (CODE)
 #else
-                                                                                            "    blr x16\n"
+    "    blr x16\n"
 #endif
-                                                                                            "    mov x0, x19\n"
-                                                                                            "    mov x1, x20\n"
-                                                                                            "    mov x2, x21\n"
-                                                                                            "    bl _oncord_mm_after\n"
-                                                                                            "    mov x0, x19\n"
-                                                                                            "    ldr x21, [sp, #0x20]\n"
-                                                                                            "    ldp x19, x20, [sp, #0x10]\n"
-                                                                                            "    ldp x29, x30, [sp], #0x30\n"
-                                                                                            "    ret\n"
-                                                                                            "    .cfi_endproc\n");
+    "    mov x0, x19\n"
+    "    mov x1, x20\n"
+    "    mov x2, x21\n"
+    "    bl _oncord_mm_after\n"
+    "    mov x0, x19\n"
+    "    ldr x21, [sp, #0x20]\n"
+    "    ldp x19, x20, [sp, #0x10]\n"
+    "    ldp x29, x30, [sp], #0x30\n"
+    "    ret\n"
+    "    .cfi_endproc\n");
+// clang-format on
 void oncord_mm_build_stub(void);
 #define MM_DETOUR ((void *)oncord_mm_build_stub)
 #else
