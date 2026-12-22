@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include <libkern/OSCacheControl.h>
 #include <libproc.h>
 #include <limits.h>
@@ -8,8 +10,9 @@
 
 #if defined(__aarch64__)
 
+// from <mach/mach_vm.h>
 extern kern_return_t mach_vm_protect(vm_map_t task, mach_vm_address_t address, mach_vm_size_t size,
-                                     boolean_t set_maximum, vm_prot_t new_protection);
+    boolean_t set_maximum, vm_prot_t new_protection);
 
 // ldr x16, #8; br x16; .quad target
 static void put_jump(uint8_t *p, const void *target) {
@@ -18,11 +21,12 @@ static void put_jump(uint8_t *p, const void *target) {
     memcpy(p + 8, &target, 8);
 }
 
+// Writes n bytes into Phoenix's code.
 static int write_code(void *at_, const void *bytes, size_t n) {
     mach_vm_address_t page = (uintptr_t)at_ & ~(uintptr_t)(vm_page_size - 1);
     mach_vm_size_t len = ((uintptr_t)at_ + n - page + vm_page_size - 1) & ~(uintptr_t)(vm_page_size - 1);
     kern_return_t kr = mach_vm_protect(mach_task_self(), page, len, FALSE,
-                                       VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
+        VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
     if (kr != KERN_SUCCESS) {
         fprintf(stderr, "[oncord] native: can't write to Phoenix's code (%d)\n", kr);
         return -1;
@@ -69,6 +73,7 @@ static void *hook(uint8_t *fn, const uint8_t *expect, size_t n, void *detour) {
     return CODE(t);
 }
 
+// Replaces a whole function (at least 16 bytes long) with a jump to ours.
 static int replace(uint8_t *fn, size_t len, void *with) {
     fn = RAW(fn);
     if (len < 16) return -1;
@@ -78,10 +83,9 @@ static int replace(uint8_t *fn, size_t len, void *with) {
 }
 
 __attribute__((used, visibility("hidden"))) struct str oncord_svg_bytes(const void *params) {
-    static const char want[] = "icons/" PLUG_ICON ".svg";
     struct str path = ((str_of_fn)at(STR_OF))(params);
-    if (path.n != sizeof want - 1 || memcmp(path.p, want, path.n)) return (struct str){NULL, 0};
-    return (struct str){PLUG_SVG, sizeof PLUG_SVG - 1};
+    const struct str *ours = our_svg(path.p, path.n);
+    return ours ? *ours : (struct str){NULL, 0};
 }
 
 __asm__(
@@ -89,8 +93,12 @@ __asm__(
     ".p2align 2\n"
     ".private_extern _oncord_row_thunk\n"
     "_oncord_row_thunk:\n"              // row(out: x8, id: x0, id_len: x1, label, icon, selected, danger, closure)
+    "    .cfi_startproc\n"
     "    stp x29, x30, [sp, #-0x60]!\n"
     "    mov x29, sp\n"
+    "    .cfi_def_cfa w29, 0x60\n"
+    "    .cfi_offset w30, -0x58\n"
+    "    .cfi_offset w29, -0x60\n"
     "    stp x0, x1, [sp, #0x10]\n"
     "    stp x2, x3, [sp, #0x20]\n"
     "    stp x4, x5, [sp, #0x30]\n"
@@ -110,11 +118,16 @@ __asm__(
     "    ldr x16, [x16, _oncord_row_tramp@PAGEOFF]\n"
     "    br x16\n"
     "\n"
+    "    .cfi_endproc\n"
     ".p2align 2\n"
     ".private_extern _oncord_svg_thunk\n"
     "_oncord_svg_thunk:\n"              // render(out: x8, self: x0, params: x1, svg: x2, svg_len: x3)
+    "    .cfi_startproc\n"
     "    stp x29, x30, [sp, #-0x40]!\n"
     "    mov x29, sp\n"
+    "    .cfi_def_cfa w29, 0x40\n"
+    "    .cfi_offset w30, -0x38\n"
+    "    .cfi_offset w29, -0x40\n"
     "    stp x0, x1, [sp, #0x10]\n"
     "    stp x2, x3, [sp, #0x20]\n"
     "    str x8, [sp, #0x30]\n"
@@ -133,11 +146,16 @@ __asm__(
     "    ldr x16, [x16, _oncord_svg_tramp@PAGEOFF]\n"
     "    br x16\n\n"
     "\n"
+    "    .cfi_endproc\n"
     ".p2align 2\n"
     ".private_extern _oncord_name_view_thunk\n"
     "_oncord_name_view_thunk:\n"         // request_layout(out: x8, self: x0, a, b, window, c)
+    "    .cfi_startproc\n"
     "    stp x29, x30, [sp, #-0x60]!\n"
     "    mov x29, sp\n"
+    "    .cfi_def_cfa w29, 0x60\n"
+    "    .cfi_offset w30, -0x58\n"
+    "    .cfi_offset w29, -0x60\n"
     "    stp x0, x1, [sp, #0x10]\n"
     "    stp x2, x3, [sp, #0x20]\n"
     "    stp x4, x5, [sp, #0x30]\n"
@@ -154,6 +172,7 @@ __asm__(
     "    ldr x16, [x16, _oncord_name_view_tramp@PAGEOFF]\n"
     "    br x16\n"
     "\n"
+    "    .cfi_endproc\n"
     ".p2align 2\n"
     ".private_extern _oncord_name_thunk\n"
     "_oncord_name_thunk:\n"              // DisplayName::render(out: x8, self, window, cx)
@@ -162,6 +181,15 @@ __asm__(
     "    mov x1, x0\n"
     "    mov x0, x8\n"
     "    b _oncord_name_render\n"         // (out, self, window, cx): name_render_hook
+    "\n"
+    ".p2align 2\n"
+    ".private_extern _oncord_slot_thunk\n"
+    "_oncord_slot_thunk:\n"              // a reaction pill's slot (out: x8, &closure, window, cx)
+    "    mov x3, x2\n"
+    "    mov x2, x1\n"
+    "    mov x1, x0\n"
+    "    mov x0, x8\n"
+    "    b _oncord_slot_render\n"        // (out, &closure, window, cx): slot_hook
     "\n"
     ".p2align 2\n"
     ".private_extern _oncord_sret\n"
@@ -177,6 +205,10 @@ __asm__(
 
 __attribute__((used, visibility("hidden"))) void *oncord_name_render(void *out, uint8_t *self, void *window, void *cx) {
     return name_render_hook(out, self, window, cx);
+}
+
+__attribute__((used, visibility("hidden"))) void *oncord_slot_render(void *out, void **arg, void *window, void **cx) {
+    return slot_hook(out, arg, window, cx);
 }
 
 static void rename_page(void) {
@@ -195,7 +227,7 @@ static void rename_page(void) {
     intptr_t pages = (intptr_t)(((uintptr_t)name >> 12) - ((uintptr_t)p >> 12));
     if (pages >= (1 << 20) || pages < -(1 << 20)) {
         char *m = mmap((void *)((base + code_end + 0x100000) & ~(uintptr_t)0x3fff), 0x4000,
-                       PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+            PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
         if (m == MAP_FAILED) return;
         memcpy(m, ours, sizeof ours);
         mprotect(m, 0x4000, PROT_READ);
@@ -242,8 +274,14 @@ static void *selftest(void *unused) {
     (void)unused;
     const size_t *vt = (const size_t *)(base + B->msg_vtable);
     fprintf(stderr, "[oncord] selftest: message type size %zu, align %zu\n", vt[1], vt[2]);
-    for (int t = 0; t < 100 && !nplugins; t++) { load_state(); if (!nplugins) usleep(100000); }
-    if (!nplugins) { fprintf(stderr, "[oncord] selftest: FAILED, no plugins from the proxy\n"); return NULL; }
+    for (int t = 0; t < 100 && !nplugins; t++) {
+        load_state();
+        if (!nplugins) usleep(100000);
+    }
+    if (!nplugins) {
+        fprintf(stderr, "[oncord] selftest: FAILED, no plugins from the proxy\n");
+        return NULL;
+    }
     char *name = strdup(plugins[0].name);
     int was = plugins[0].on;
     int ok1 = selftest_click(name, !was);
@@ -256,11 +294,16 @@ static void *selftest(void *unused) {
 #else   // Intel Macs: nothing is hooked yet
 
 static void *hook(uint8_t *fn, const uint8_t *expect, size_t n, void *detour) {
-    (void)fn; (void)expect; (void)n; (void)detour;
+    (void)fn;
+    (void)expect;
+    (void)n;
+    (void)detour;
     return NULL;
 }
 static int replace(uint8_t *fn, size_t len, void *with) {
-    (void)fn; (void)len; (void)with;
+    (void)fn;
+    (void)len;
+    (void)with;
     return -1;
 }
 void oncord_row_thunk(void) {}
@@ -268,13 +311,19 @@ void oncord_svg_thunk(void) {}
 void oncord_name_thunk(void) {}
 void oncord_name_view_thunk(void) {}
 void *oncord_sret(void *out, const void *fn, const void *a, const void *b, const void *c, const void *d,
-                  const void *e) {
-    (void)fn; (void)a; (void)b; (void)c; (void)d; (void)e;
+    const void *e) {
+    (void)fn;
+    (void)a;
+    (void)b;
+    (void)c;
+    (void)d;
+    (void)e;
     return out;
 }
 
 #endif  // __aarch64__
 
+// Is this Phoenix's main process, not a helper or a child process of its own?
 static int is_phoenix(void) {
     char exe[PATH_MAX], real[PATH_MAX], parent[PROC_PIDPATHINFO_MAXSIZE];
     uint32_t n = sizeof exe;
@@ -282,6 +331,7 @@ static int is_phoenix(void) {
     size_t len = strlen(real);
     static const char tail[] = ".app/Contents/MacOS/Discord";
     if (len < sizeof tail || strcmp(real + len - (sizeof tail - 1), tail)) return 0;
+    // Phoenix starts helpers (crash reports) from its own program; they draw no settings
     if (proc_pidpath(getppid(), parent, sizeof parent) > 0 && !strcmp(parent, real)) return 0;
     return 1;
 }
@@ -305,7 +355,9 @@ __attribute__((constructor)) static void oncord_native_mac_init(void) {
     if (!is_phoenix()) return;
 #if !defined(__aarch64__)
     fprintf(stderr, "[oncord] native: oncord's Settings menu isn't ported to Intel Macs yet\n");
-    (void)oncord_native_start; (void)PLUG_SVG; (void)name_render_hook;
+    (void)oncord_native_start;
+    (void)PLUG_SVG;
+    (void)name_render_hook;
 #else
     // Phoenix's own image: the one program (MH_EXECUTE) dyld loaded
     for (uint32_t i = 0; i < _dyld_image_count(); i++) {

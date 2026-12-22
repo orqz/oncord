@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import collections
+import re
+import threading
+import time
+
+import host
+import paths
+from discord_data import created_ms  # noqa: F401
+from files import write_atomic
+
+DIR = paths.config_dir()
+KEEP = 5000  # messages remembered, and lines per file
+MESSAGES = ("MESSAGE_CREATE", "MESSAGE_UPDATE")
+CHANNELS = ("CHANNEL_CREATE", "CHANNEL_UPDATE", "THREAD_CREATE", "THREAD_UPDATE")
+EVENTS = ("READY", "GUILD_CREATE") + CHANNELS + MESSAGES  # what Model.on_dispatch reads
+HISTORY = re.compile(r"^/channels/(\d+)/messages$")
+
+lock = threading.RLock()
+
+
+class Message:
+    __slots__ = ("id", "channel", "guild", "author", "ref")
+
+    def __init__(self, mid, channel, guild, author, ref):
+        self.id, self.channel, self.guild, self.author, self.ref = mid, channel, guild, author, ref
+
+
+class Model:
+
+    def __init__(self):
+        self.messages = collections.OrderedDict()
+        self.guild_of = {}
+        self.opened = set()
+
+    def note_guild(self, g):
+        if isinstance(g, dict) and g.get("id"):
+            for c in (g.get("channels") or []) + (g.get("threads") or []):
+                if isinstance(c, dict) and c.get("id"):
+                    self.guild_of[str(c["id"])] = str(g["id"])
+
+    def note(self, msg):
+        if not isinstance(msg, dict) or not msg.get("id"):
+            return None
+        mid = str(msg["id"])
+        with lock:
+            old = self.messages.pop(mid, None)
+            channel = str(msg.get("channel_id") or (old.channel if old else "") or "")
+            guild = str(msg.get("guild_id") or self.guild_of.get(channel) or (old.guild if old else "") or "")
+            if guild and channel:
+                self.guild_of.setdefault(channel, guild)
+            author = msg.get("author") if isinstance(msg.get("author"), dict) else None
+            author = str(author["id"]) if author and author.get("id") else (old.author if old else "")
+            ref = old.ref if old else None
+            if "referenced_message" in msg:  # null: deleted (or never loaded)
+                r = msg.get("referenced_message")
+                ref = self.note(r) if isinstance(r, dict) else None
+                ref = ref.id if ref else None
+            m = Message(mid, channel, guild, author, ref)
+            self.messages[mid] = m
+            while len(self.messages) > KEEP:
+                self.messages.popitem(last=False)
+            return m
+
+    def get(self, mid):
+        with lock:
+            return self.messages.get(str(mid))
+
+    def on_response(self, req, data):
+        """The messages of a history page, newest first; [] for any other answer."""
+        m = HISTORY.match(getattr(req, "oncord_path", "") or "")
+        if not (m and getattr(req, "method", "") == "GET" and isinstance(data, list)):
+            return []
+        with lock:
+            self.opened.add(m.group(1))
+            return [x for x in (self.note(msg) for msg in data) if x]
+
+    def on_dispatch(self, event, data):
+        if not isinstance(data, dict):
+            return None
+        if event == "READY":
+            for g in data.get("guilds") or []:
+                self.note_guild(g)
+        elif event == "GUILD_CREATE":
+            self.note_guild(data)
+        elif event in CHANNELS and data.get("guild_id"):
+            self.guild_of[str(data.get("id"))] = str(data["guild_id"])
+        elif event in MESSAGES:
+            channel = str(data.get("channel_id") or "")
+            if channel in self.opened or not data.get("guild_id") or str(data.get("id")) in self.messages:
+                return self.note(data)
+        return None
+
+
+class ChatFile:
+    """One native-<name>.txt: message id -> text, the newest KEEP of them."""
+
+    def __init__(self, name):
+        self.path = DIR / f"native-{name}.txt"
+        self.lines = collections.OrderedDict()
+        self.options = {}
+
+    def set(self, mid, text):
+        """Set a message's text (None removes it). True if it changed."""
+        mid = str(mid)
+        with lock:
+            old = self.lines.pop(mid, None)
+            if text is not None:
+                self.lines[mid] = str(text).replace("\t", " ").replace("\n", " ")
+                while len(self.lines) > KEEP:
+                    self.lines.popitem(last=False)
+            return old != self.lines.get(mid)
+
+    def option(self, key, value):
+        with lock:
+            changed = self.options.get(key) != str(value)
+            self.options[key] = str(value)
+            return changed
+
+    def clear(self):
+        with lock:
+            self.lines.clear()
+
+    def write(self):
+        with lock:
+            body = "".join(f"@{k}\t{v}\n" for k, v in self.options.items())
+            body += "".join(f"{k}\t{v}\n" for k, v in self.lines.items())
+            try:
+                write_atomic(self.path, body)
+            except OSError:
+                pass
+
+    def write_when_ready(self, write):
+        stub = host.api_hooks["settings"]
+        write()
+
+        def wait():
+            for _ in range(400):  # up to 20 s
+                if host.api_hooks["settings"] is not stub:
+                    write()
+                    return
+                time.sleep(0.05)
+
+        threading.Thread(target=wait, daemon=True, name="oncord-" + self.path.stem).start()
+
+
+MODEL = Model()

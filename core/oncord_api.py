@@ -1,45 +1,89 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import itertools
 import json
 import re
-import urllib.error
-import urllib.request
+from datetime import UTC, datetime
 
 from mitmproxy import http
+
+import desktop
+import discord_api
+import discord_data
+import discord_users
+import facade
+import host
+import local_only
+import menus
+import plugin_settings
+import plugin_tools
+from data_shapes import fits  # noqa: F401
+from desktop import copy_text  # noqa: F401
+from discord_api import (  # noqa: F401
+    api,
+    guild_names,
+    remember_headers,
+    user_action,
+    user_context,
+    user_triggered,
+)
+from discord_data import (  # noqa: F401
+    APART_LISTS,
+    CDN,
+    EPHEMERAL,
+    IS_VOICE_MESSAGE,
+    MESSAGE_LINK,
+    MESSAGE_LISTS,
+    SUPPRESS_NOTIFICATIONS,
+    OpenedChannel,
+    ServerNames,
+    created_ms,
+    default_avatar,
+    fetch_message,
+    id_number,
+    ids_by_name,
+    new_id,
+    server_name,
+    top_messages,
+    user_id_in,
+)
+from discord_users import fetch_profile, find_user, known_user  # noqa: F401
+from host import api_hooks as hooks  # noqa: F401
+from menus import (  # noqa: F401
+    menu_click,
+    menu_entries,
+    menu_update,
+    menu_when_lines,
+    message_menu,
+    message_menu_click,
+    message_menu_entries,
+    role_guild,
+    role_menu,
+    server_menu,
+    user_menu,
+)
+from paths import cache_dir, data_dir  # noqa: F401
+from plugin_settings import PluginSettings, define_settings  # noqa: F401
+from plugin_tools import Lookups, Recent, download, hold  # noqa: F401
+
+facade.join(__name__, discord_api, discord_data, discord_users, plugin_tools, menus, plugin_settings, desktop, host)
 
 DROP = object()
 
 SEND_MESSAGE = re.compile(r"^/channels/(\d+)/messages$")
 EDIT_MESSAGE = re.compile(r"^/channels/(\d+)/messages/(\d+)$")
 
-hooks = {
-    "send_event": lambda event, data: None,   # push a gateway event to Phoenix
-    "notify": lambda text: None,
-    "settings": lambda: {},                   # current settings.json
-    "save_config": lambda name, cfg: None,    # store a plugin's config
-    "my_id": lambda: None,                    # your user id (from READY)
-    "resend_presence": lambda: None,          # send Discord your presence again
-    "log": lambda text: None,
-}
-
-
-def log_line(text):
-    hooks["log"](text)
-
 PLAYING, STREAMING, LISTENING, WATCHING, CUSTOM, COMPETING = 0, 1, 2, 3, 4, 5
 
 
-def presence_of(op, d):
-    if op == 3 and isinstance(d, dict):
-        return d
-    if op == 2 and isinstance(d, dict) and isinstance(d.get("presence"), dict):
-        return d["presence"]
-    return None
+palette_layers = {}
 
 
-def resend_presence():
-    hooks["resend_presence"]()
+# ---------------------------------------------------------------- requests
 
 
 def block(status=204, body=None):
+    """Return this from on_request to answer the request; it never reaches Discord."""
     if body is None:
         return http.Response.make(status, b"")
     return http.Response.make(status, json.dumps(body).encode(), {"content-type": "application/json"})
@@ -59,6 +103,7 @@ def set_json_body(req, body):
 
 
 def outgoing_message(req):
+    """The body of a message being sent or edited, or None."""
     if req.method == "POST" and SEND_MESSAGE.match(req.oncord_path):
         return json_body(req)
     if req.method == "PATCH" and EDIT_MESSAGE.match(req.oncord_path):
@@ -66,7 +111,123 @@ def outgoing_message(req):
     return None
 
 
+TYPED_COMMAND = re.compile(r"^\s*[./]([\w-]+)(?:\s+(.*?))?\s*$", re.S)
+
+
+def typed_command(content, is_word):
+    m = TYPED_COMMAND.match(content) if isinstance(content, str) else None
+    if not m or not is_word(m.group(1)):
+        return None
+    return m.group(1), m.group(2) or ""
+
+
+class Later:
+
+    def __init__(self, work):
+        self.work = work
+
+
+def later(work):
+    return Later(work)
+
+
+# ---------------------------------------------------------------- events and presence
+
+
+def send_event(event, data):
+    hooks["send_event"](event, data)
+
+
+def presence_of(op, d):
+    if op == 3 and isinstance(d, dict):
+        return d
+    if op == 2 and isinstance(d, dict) and isinstance(d.get("presence"), dict):
+        return d["presence"]
+    return None
+
+
+def resend_presence():
+    hooks["resend_presence"]()
+
+
+# ---------------------------------------------------------------- telling you something
+
+
+def notice(title, body=""):
+    return bool(hooks["notice"](title, body))
+
+
+ONCORD_USER = {
+    "id": host.ONCORD_USER_ID,
+    "username": "oncord",
+    "global_name": "oncord",
+    "discriminator": "0000",
+    "avatar": None,
+    "bot": True,
+    "public_flags": 0,
+}
+_counter = itertools.count()
+
+
+def local_message(channel_id, content, nonce=None):
+    msg = {
+        "id": new_id(next(_counter) & 0xFFF),
+        "channel_id": channel_id,
+        "type": 0,
+        "content": content,
+        "author": dict(ONCORD_USER),
+        "timestamp": datetime.now(UTC).isoformat(),
+        "edited_timestamp": None,
+        "tts": False,
+        "mention_everyone": False,
+        "mentions": [],
+        "mention_roles": [],
+        "attachments": [],
+        "embeds": [],
+        "pinned": False,
+        "flags": EPHEMERAL,
+        "components": [],
+    }
+    if nonce is not None:
+        msg["nonce"] = nonce
+    local_only.ours(msg["id"])
+    return msg
+
+
+def open_link(url):
+    if not re.match(r"^https?://[^\s]+$", str(url or "")):
+        return False
+    return bool(hooks["open_link"](url))
+
+
+# ---------------------------------------------------------------- reading what Discord sends
+
+
+def my_id():
+    return hooks["my_id"]()
+
+
+def someone_else(uid):
+    me = my_id()
+    return bool(me and uid) and str(uid) != str(me)
+
+
+def drop_ours(req, ours):
+    body = json_body(req)
+    if not isinstance(body, dict):
+        return
+    gone = [k for k, values in ours.items() if k in body and body[k] in values]
+    for k in gone:
+        del body[k]
+    if gone:
+        set_json_body(req, body)
+
+
+MEMBER_PATH = re.compile(r"^/guilds/\d+/members/(\d+)$")  # a PATCH of it changes a nickname
+
+
 def walk(node, fn):
+    """Call fn(d) on every dict inside node; fn returns True if it changed d. True if any did."""
     changed = False
     stack = [node]
     while stack:
@@ -77,10 +238,6 @@ def walk(node, fn):
         elif isinstance(n, list):
             stack.extend(v for v in n if isinstance(v, (dict, list)))
     return changed
-
-
-def my_id():
-    return hooks["my_id"]()
 
 
 def clear_keys(node, keys):
@@ -95,29 +252,43 @@ def clear_keys(node, keys):
                 d[k] = None
                 hit = True
         return hit
+
     return walk(node, fn)
 
 
-def config(name, default=None):
-    cfg = hooks["settings"]().get("config", {}).get(name)
-    return cfg if isinstance(cfg, dict) else dict(default or {})
+def users_in(node):
+    """Every dict inside node with an id and a username."""
+    found = []
+    walk(node, lambda d: found.append(d) if "username" in d and "id" in d else None)
+    return found
 
 
-def save_config(name, cfg):
-    hooks["save_config"](name, cfg)
+_MESSAGES_PATH = re.compile(r"^/channels/\d+/(?:messages(?:/\d+)?|pins|messages/pins)$")
 
 
-def notify(text):
-    hooks["notify"](text)
+def messages_in(event=None, data=None, path=None):
+    found = []
 
+    def add(m):
+        if isinstance(m, dict) and isinstance(m.get("message"), dict) and "id" not in m:
+            m = m["message"]  # the newer pins list wraps each one
+        if isinstance(m, dict) and str(m.get("id", "")).isdigit() and m.get("channel_id"):
+            found.append(m)
 
-def send_event(event, data):
-    hooks["send_event"](event, data)
-
-
-def message_link(msg):
-    return "https://discord.com/channels/{}/{}/{}".format(
-        msg.get("guild_id") or "@me", msg.get("channel_id"), msg.get("id"))
+    if event is not None:
+        if event in ("MESSAGE_CREATE", "MESSAGE_UPDATE") and isinstance(data, dict) and "content" in data:
+            add(data)
+        return found
+    path = path or ""
+    if _MESSAGES_PATH.match(path):
+        items = data.get("items") if isinstance(data, dict) and "items" in data else data
+        for m in items if isinstance(items, list) else [items]:
+            add(m)
+    elif path.endswith("/messages/search") and isinstance(data, dict):
+        for group in data.get("messages") or []:
+            for m in group if isinstance(group, list) else [group]:
+                add(m)
+    return found
 
 
 def who(user):
@@ -126,121 +297,10 @@ def who(user):
     return user.get("global_name") or user.get("username") or user.get("id") or "someone"
 
 
-API_HEADERS = {}
-_COPIED = ("authorization", "user-agent", "x-super-properties", "x-discord-locale",
-           "x-discord-timezone", "accept-language")
-
-
-def remember_headers(req):
-    if req.headers.get("authorization"):
-        for k in _COPIED:
-            if k in req.headers:
-                API_HEADERS[k] = req.headers[k]
-
-
-def api(method, path, body=None, timeout=10):
-    if "authorization" not in API_HEADERS:
-        return 0, None
-    data = None if body is None else json.dumps(body).encode()
-    headers = dict(API_HEADERS)
-    if data is not None:
-        headers["content-type"] = "application/json"
-    r = urllib.request.Request("https://discord.com/api/v9" + path, data=data,
-                               headers=headers, method=method)
-    try:
-        with urllib.request.urlopen(r, timeout=timeout) as res:
-            raw = res.read()
-            return res.status, json.loads(raw) if raw else None
-    except urllib.error.HTTPError as e:
-        try:
-            return e.code, json.loads(e.read() or b"null")
-        except Exception:
-            return e.code, None
-    except Exception:
-        return 0, None
-
-
-def users_in(node):
-    found = []
-    walk(node, lambda d: found.append(d) if "username" in d and "id" in d else None)
-    return found
-
-
-TYPES = ("bool", "select", "string", "number")
-
-
-class _Store:
-    def __init__(self, owner):
-        object.__setattr__(self, "_owner", owner)
-
-    def __getattr__(self, key):
-        return self._owner.get(key)
-
-    def __setattr__(self, key, value):
-        self._owner.set(key, value)
-
-
-class PluginSettings:
-    def __init__(self, name, defs):
-        for key, d in defs.items():
-            assert d.get("type") in TYPES, f"{name}.{key}: type must be one of {TYPES}"
-            if d["type"] == "select":
-                d["options"] = [tuple(o) for o in d["options"]]
-        self.name = name
-        self.defs = defs
-        self.store = _Store(self)
-
-    def get(self, key):
-        d = self.defs[key]
-        value = config(self.name).get(key, d.get("default"))
-        try:
-            return self.parse(key, value)
-        except ValueError:
-            return d.get("default")
-
-    def parse(self, key, value):
-        d = self.defs[key]
-        t = d["type"]
-        if t == "bool":
-            if isinstance(value, bool):
-                return value
-            s = str(value).strip().lower()
-            if s in ("1", "on", "true", "yes", "enable", "enabled"):
-                return True
-            if s in ("0", "off", "false", "no", "disable", "disabled"):
-                return False
-            raise ValueError("on or off")
-        if t == "select":
-            s = str(value).strip()
-            for v, label in d["options"]:
-                if s.lower() in (str(v).lower(), label.lower()):
-                    return v
-            raise ValueError(" or ".join(str(v) for v, _l in d["options"]))
-        if t == "number":
-            try:
-                n = float(value)
-            except (TypeError, ValueError):
-                raise ValueError("a number")
-            return int(n) if n == int(n) else n
-        return "" if value is None else str(value)
-
-    def set(self, key, value):
-        value = self.parse(key, value)
-        cfg = config(self.name)
-        cfg[key] = value
-        save_config(self.name, cfg)
-        change = self.defs[key].get("on_change")
-        if change:
-            change(value)
-        return value
-
-    def items(self):
-        """[(key, definition, current value)] in declaration order."""
-        return [(k, d, self.get(k)) for k, d in self.defs.items()]
-
-
-def define_settings(name, defs):
-    return PluginSettings(name, defs)
+def message_link(msg):
+    return "https://discord.com/channels/{}/{}/{}".format(
+        msg.get("guild_id") or "@me", msg.get("channel_id"), msg.get("id")
+    )
 
 
 def id_list(text):

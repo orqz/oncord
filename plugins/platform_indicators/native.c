@@ -1,0 +1,353 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+static char platforms_path[512];
+
+typedef void *(*name_render_fn)(void *out, void *self, void *window, void *cx);
+typedef void *(*icon_render_fn)(void *out, void *icon, void *style, void *cx);
+static name_render_fn orig_name_render;
+
+#define NAME_ID 0x88   // DisplayName: its element id's number
+enum {
+    DESKTOP,
+    MOBILE,
+    WEB,
+    EMBEDDED,
+    NDEVICES
+};
+static const char *const DEVICE_NAME[NDEVICES] = {"desktop", "mobile", "web", "embedded"};
+static const char *const DEVICE_ICON[NDEVICES] = {"Screen", "MobilePhone", "GlobeEarth", "GameController"};
+static int device_icon[NDEVICES] = {0x220, 0x19d, 0x141, 0x13e};
+static int icons_checked;
+
+static int find_icons(void) {
+    if (icons_checked) return icons_checked > 0;
+    const uint64_t *list = icon_list();
+    if (!list || !list[0]) return 1;   // not made yet: this build's numbers
+    int found[NDEVICES] = {-1, -1, -1, -1};
+    const char *dump = getenv("ONCORD_ICON_DUMP");   // RE: every icon's number and name, to this file
+    FILE *df = dump ? fopen(dump, "w") : NULL;
+    for (uint64_t i = 0; i < list[1] && i < 0xffff; i++) {
+        const uint8_t *e = (const uint8_t *)list[0] + i * 0x50;
+        const char *name = *(const char **)e;
+        size_t n = *(const size_t *)(e + 8);
+        if (df) fprintf(df, "%#lx %.*s\n", (unsigned long)i, (int)n, name);
+        for (int k = 0; k < NDEVICES; k++)
+            if (n == strlen(DEVICE_ICON[k]) && !memcmp(name, DEVICE_ICON[k], n)) found[k] = (int)i;
+    }
+    if (df) fclose(df);
+    for (int k = 0; k < NDEVICES; k++)
+        if (found[k] < 0) {
+            LOG("platforms: no %s icon\n", DEVICE_ICON[k]);
+            icons_checked = -1;
+            return 0;
+        }
+    memcpy(device_icon, found, sizeof found);
+    icons_checked = 1;
+    LOG("platforms: icons %#x %#x %#x %#x\n", device_icon[0], device_icon[1], device_icon[2], device_icon[3]);
+    return 1;
+}
+struct devices {
+    uint64_t id;
+    uint32_t rgba[NDEVICES];
+};   // 0: not on that device
+static struct devices *dev_table;
+static size_t dev_mask;
+static struct timespec platforms_mtime;
+
+static uint32_t status_colour(const char *s) {   // Discord's status colours, RGBA
+    if (!strcmp(s, "online")) return 0x23a55aff;
+    if (!strcmp(s, "idle")) return 0xf0b232ff;
+    if (!strcmp(s, "dnd")) return 0xf23f43ff;
+    return 0x80848eff;
+}
+
+static void load_platforms(void) {
+    FILE *f = nf_changed(platforms_path, &platforms_mtime, NULL);
+    if (!f) return;
+    size_t slots = nf_slots(nf_lines(f));
+    struct devices *t = calloc(slots, sizeof *t);
+    if (!t) {
+        fclose(f);
+        return;
+    }
+    char *line = NULL;
+    size_t len = 0;
+    while (getline(&line, &len, f) > 0) {
+        char *rest;
+        uint64_t id = strtoull(line, &rest, 10);
+        if (!id || *rest != '\t') continue;
+        struct devices d = {id, {0}};
+        for (char *w = strtok(rest + 1, " \n"); w; w = strtok(NULL, " \n")) {
+            char *colon = strchr(w, ':');
+            if (!colon) continue;
+            *colon = 0;
+            for (int k = 0; k < NDEVICES; k++)
+                if (!strcmp(w, DEVICE_NAME[k])) d.rgba[k] = status_colour(colon + 1);
+        }
+        size_t i = NF_HASH(id) & (slots - 1);
+        while (t[i].id && t[i].id != id) i = (i + 1) & (slots - 1);
+        t[i] = d;
+    }
+    free(line);
+    fclose(f);
+    free(dev_table);
+    dev_table = t;
+    dev_mask = slots - 1;
+}
+
+static const struct devices *devices_for(uint64_t id) {
+    if (!dev_table || !id) return NULL;
+    for (size_t i = NF_HASH(id) & dev_mask; dev_table[i].id; i = (i + 1) & dev_mask)
+        if (dev_table[i].id == id) return &dev_table[i];
+    return NULL;
+}
+
+static int platforms_on(void) { return plugin_on("PlatformIndicators"); }
+
+// A mana Icon, laid out as Phoenix's own code builds one (0x78 bytes).
+static void make_icon(uint8_t icon[0x78], uint16_t name, uint32_t rgba, uint32_t size) {
+    memset(icon, 0, 0x78);
+    *(int64_t *)icon = -1;                 // no fixed image
+    *(uint32_t *)(icon + 0x20) = 1;        // Some(colour)
+    *(uint32_t *)(icon + 0x24) = rgba;
+    *(uint32_t *)(icon + 0x40) = size;     // 0 tiny .. 2 about the name's text height
+    icon[0x48] = 0xff;
+    *(float *)(icon + 0x68) = 1.0f;        // scale
+    *(uint16_t *)(icon + 0x70) = name;
+}
+
+#define NAME_ID_KIND 0x80   // 5: a name with a number
+#define NAME_ID_TEXT 0x90   // the name's kind byte; address at +8, length at +0x10
+enum {
+    PLACE_LIST,
+    PLACE_BADGES,
+    PLACE_MESSAGES,
+    NPLACES
+};
+static int name_place(const uint8_t *self) {
+    if (self[NAME_ID_KIND] != 5) return PLACE_LIST;
+    const uint8_t *s = self + NAME_ID_TEXT;
+    const char *text;
+    size_t n;
+    if (*s < 0x18) text = (const char *)s + 1, n = *s;
+    else if (*s == 0x18) text = *(const char *const *)(s + 8), n = *(const size_t *)(s + 0x10);
+    else if (*s == 0x19) text = *(const char *const *)(s + 8) + 16, n = *(const size_t *)(s + 0x10);
+    else return PLACE_LIST;
+    if (log_on && text) {   // each new name once, to correct the lists below from a running Phoenix
+        static const char *seen[64];
+        static size_t nseen;
+        size_t i = 0;
+        while (i < nseen && seen[i] != text) i++;
+        if (i == nseen && nseen < 64) {
+            seen[nseen++] = text;
+            LOG("platforms: a name at \"%.*s\"\n", (int)(n < 64 ? n : 64), text);
+        }
+    }
+    // the four names that aren't the list have four different lengths
+    switch (n) {
+        case 12: return memcmp(text, "profile-name", 12) ? PLACE_LIST : PLACE_BADGES;
+        case 17: return memcmp(text, "reply-styled-name", 17) ? PLACE_LIST : PLACE_MESSAGES;
+        case 18: return memcmp(text, "thread-styled-name", 18) ? PLACE_LIST : PLACE_MESSAGES;
+        case 19: return memcmp(text, "message-styled-name", 19) ? PLACE_LIST : PLACE_MESSAGES;
+    }
+    return PLACE_LIST;
+}
+static int place_on(int place) {
+    static const void *read_from;
+    static char on[NPLACES];
+    const void *t = state_now();
+    if (t != read_from) {
+        static const char *const KEY[NPLACES] = {"list", "badges", "messages"};
+        for (int k = 0; k < NPLACES; k++) {
+            const char *v = native_setting("PlatformIndicators", KEY[k], "bool");
+            on[k] = !v || v[0] != '0';
+        }
+        read_from = t;
+    }
+    return on[place];
+}
+#define NAME_GAP_PX 4.0f
+static void push_name_gap(uint8_t *box) {
+    buf gap, any;
+    CALL_OUT((div_new_fn)at(DIV_NEW), gap, (void *)(base + B->div_location));
+    uint8_t *inter = *(uint8_t **)(gap + 0x8);
+    uint8_t *style = inter ? *(uint8_t **)(inter + 0x448) : NULL;
+    if (style) {   // (always there: Phoenix's own setters don't check)
+        float px = NAME_GAP_PX;
+        uint32_t tag = 0;
+        memcpy(style + 0x1e8, &tag, 4);
+        memcpy(style + 0x1e8 + 4, &px, 4);
+    }
+    CALL_OUT((into_any_fn)at(DIV_INTO_ANY), any, gap);
+    ((push_fn)at(CHILDREN_PUSH))(box + 0x40, any);
+}
+
+struct friend_patch {
+    uintptr_t addr;
+    uint8_t n;
+    uint8_t from[8], to[8];
+};
+#if defined(__APPLE__) && defined(__aarch64__)
+static const struct friend_patch FRIEND_PATCH = {   // add x10, x10, #0x810; cbz w0, (the text) -> nop
+    0x101e9952c, 8, {0x4a, 0x41, 0x20, 0x91, 0x80, 0x02, 0x00, 0x34}, {0x4a, 0x41, 0x20, 0x91, 0x1f, 0x20, 0x03, 0xd5}};
+static int write_code(void *at_, const void *bytes, size_t n);   // macos/native_mac.c
+static int friend_write(uint8_t *at_, const uint8_t *bytes, size_t n) { return write_code(at_, bytes, n); }
+#elif defined(__APPLE__)
+static const struct friend_patch FRIEND_PATCH;   // Intel Macs: nothing native runs
+static int friend_write(uint8_t *at_, const uint8_t *bytes, size_t n) {
+    (void)at_;
+    (void)bytes;
+    (void)n;
+    return -1;
+}
+#else
+#if defined(_WIN32)
+static const struct friend_patch FRIEND_PATCH = {   // test al, al; je rel32 (the text) -> 6-byte nop
+    0x2a7c26e, 8, {0x84, 0xc0, 0x0f, 0x84, 0x99, 0x00, 0x00, 0x00}, {0x84, 0xc0, 0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00}};
+#else
+static const struct friend_patch FRIEND_PATCH = {   // test al, al; je rel8 (the text) -> 2-byte nop
+    0xcdefd6c, 4, {0x84, 0xc0, 0x74, 0x5d}, {0x84, 0xc0, 0x66, 0x90}};
+#endif
+static int friend_write(uint8_t *at_, const uint8_t *bytes, size_t n) {
+    if (make_writable(at_, n, 1)) return -1;
+    memcpy(at_, bytes, n);
+    make_writable(at_, n, 0);
+    __builtin___clear_cache((char *)at_, (char *)at_ + n);
+    return 0;
+}
+#endif
+static int friend_patched;   // 1: in, 0: Phoenix's bytes, -1: left alone (not this build, or it failed)
+
+// Patch or unpatch to match the switches; only where the bytes are what we expect.
+static void friend_rows_sync(int want) {
+    const struct friend_patch *p = &FRIEND_PATCH;
+    if (friend_patched < 0 || want == friend_patched) return;
+    if (!p->n || strcmp(B->version, "2.0.101989") || p->addr < code_start || p->addr + p->n > code_end) {
+        friend_patched = -1;
+        return;
+    }
+    uint8_t *at_ = (uint8_t *)(base + p->addr);
+    const uint8_t *now = want ? p->from : p->to, *next = want ? p->to : p->from;
+    if (memcmp(at_, now, p->n) || friend_write(at_, next, p->n)) {
+        LOG("platforms: couldn't %s the Friends rows' name check\n", want ? "patch" : "restore");
+        friend_patched = -1;
+        return;
+    }
+    friend_patched = want;
+    LOG("platforms: Friends rows %s\n", want ? "always draw a DisplayName" : "back to Phoenix's own");
+}
+
+static void *name_render_hook(void *out, uint8_t *self, void *window, void *cx) {
+    friend_rows_sync(platforms_on() && place_on(PLACE_LIST));
+    uint64_t id = *(uint64_t *)(self + NAME_ID);   // read these now: render takes self
+    int place = name_place(self);
+    void *r = CALL_OUT(orig_name_render, out, self, window, cx);
+    if (!place_on(place)) return r;
+    load_platforms();
+    const struct devices *d = devices_for(id);
+    if (!d || !platforms_on() || !find_icons()) return r;
+    int icons = 0;
+    for (int k = 0; k < NDEVICES; k++) icons += d->rgba[k] != 0;
+    if (!icons) return r;   // no icons, no row: the name as Phoenix drew it
+    uint8_t *style = theme_style(cx);
+    buf box, next;
+    CALL_OUT((div_new_fn)at(DIV_NEW), box, (void *)(base + B->div_location));
+    CALL_OUT((into_any_fn)at(DIV_FLEX), next, box);   // a row
+    memcpy(box, next, sizeof next);
+    ((push_fn)at(CHILDREN_PUSH))(box + 0x40, out);    // the name, moved in
+    push_name_gap(box);
+    for (int k = 0; k < NDEVICES; k++) {
+        if (!d->rgba[k]) continue;
+        static uint8_t icon[0x200] __attribute__((aligned(16)));
+        buf any;
+        memset(icon, 0, sizeof icon);
+        memset(any, 0, sizeof any);
+        make_icon(icon, (uint16_t)device_icon[k], d->rgba[k], 2);
+        CALL_OUT((icon_render_fn)at(ICON_RENDER), any, icon, style, cx);
+        ((push_fn)at(CHILDREN_PUSH))(box + 0x40, any);
+    }
+    CALL_OUT((into_any_fn)at(DIV_INTO_ANY), out, box);
+    return r;
+}
+
+typedef void *(*name_view_fn)(void *out, uint8_t *self, void *a, void *b, void *window, void *c);
+static name_view_fn orig_name_view;
+__attribute__((used, visibility("hidden"))) void oncord_name_view_seen(uint8_t *self) {
+    if (dev_table && platforms_on()) *(uint32_t *)(self + 0x450) = 0;
+}
+#ifndef __APPLE__   // macOS: an arm64 stub calls oncord_name_view_seen (macos/native_mac.c)
+static void *name_view_hook(void *out, uint8_t *self, void *a, void *b, void *window, void *c) {
+    oncord_name_view_seen(self);
+    return orig_name_view(out, self, a, b, window, c);
+}
+#define NAME_DETOUR name_render_hook
+#define NAME_VIEW_DETOUR name_view_hook
+#endif
+
+#if !defined(__APPLE__) && !defined(_WIN32)   // macOS, Windows: in their native_builds.h
+static const uint8_t NAME_START[17] = {
+    // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x1000
+    0x55,
+    0x41,
+    0x57,
+    0x41,
+    0x56,
+    0x41,
+    0x55,
+    0x41,
+    0x54,
+    0x53,
+    0x48,
+    0x81,
+    0xec,
+    0x00,
+    0x10,
+    0x00,
+    0x00,
+};
+
+static const uint8_t NAME_VIEW_START[14] = {
+    // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x78
+    0x55,
+    0x41,
+    0x57,
+    0x41,
+    0x56,
+    0x41,
+    0x55,
+    0x41,
+    0x54,
+    0x53,
+    0x48,
+    0x83,
+    0xec,
+    0x78,
+};
+#endif
+
+static void pic_install(void);   // native.chat.c: the icons after names in chat
+
+static void install_platforms(void) {
+    if (!B->fn[NAME_RENDER].addr) {
+        LOG("platforms: not ported to this build\n");
+        return;
+    }
+    static const int need[] = {NAME_RENDER, NAME_VIEW, ICON_RENDER, THEME, DIV_NEW, DIV_FLEX, CHILDREN_PUSH, DIV_INTO_ANY};
+    for (size_t i = 0; i < sizeof need / sizeof *need; i++)
+        if (!B->fn[need[i]].addr) {
+            LOG("platforms: device icons aren't ported to this Phoenix build yet\n");
+            return;
+        }
+    for (size_t i = 0; i < sizeof need / sizeof *need; i++)
+        if (!fits(B, need[i])) {
+            fprintf(stderr, "[oncord] platforms: this Phoenix build differs (function %d), no device icons\n", need[i]);
+            return;
+        }
+    orig_name_render = hook(at(NAME_RENDER), NAME_START, sizeof NAME_START, (void *)NAME_DETOUR);
+    LOG("platforms: %s\n", orig_name_render ? "hooked display names" : "couldn't hook display names");
+    if (orig_name_render) orig_name_view = hook(at(NAME_VIEW), NAME_VIEW_START, sizeof NAME_VIEW_START, (void *)NAME_VIEW_DETOUR);
+#ifdef __APPLE__
+    oncord_name_view_tramp = (uintptr_t)RAW(orig_name_view);
+#endif
+    pic_install();
+}

@@ -1,5 +1,8 @@
-static uintptr_t code_start, code_end;
+// SPDX-License-Identifier: GPL-3.0-or-later
 
+static uintptr_t code_start, code_end;   // defined again in preload/core/image.c: the same variables
+
+// Finds where Phoenix (Discord.exe) is loaded and where its code (.text) is.
 static void find_image(void) {
     extern void *__attribute__((ms_abi)) GetModuleHandleW(const unsigned short *);
     uint8_t *img = GetModuleHandleW(NULL);
@@ -14,6 +17,7 @@ static void find_image(void) {
         }
 }
 
+// Rust's two-word returns, from C: calls fn(arg) and stores rax, rdx in out[0..1].
 void oncord_call2(void *fn, const void *arg, void *out[2]);
 __asm__(
     ".text\n"
@@ -76,15 +80,11 @@ static void *svg_render_hook(void *out, void *self, void *params, const char *by
 }
 #define SVG_DETOUR svg_render_hook
 
-static const char *config_dir(void) {
-    static char dir[1024];
-    const char *cfg = getenv("XDG_CONFIG_HOME"), *home = getenv("USERPROFILE");
-    if (cfg && *cfg) snprintf(dir, sizeof dir, "%s\\oncord", cfg);
-    else snprintf(dir, sizeof dir, "%s\\.config\\oncord", home ? home : ".");
-    return dir;
-}
-
-static const struct { const char *version; struct fn site; uint32_t text; } PAGE_NAMES[] = {
+static const struct {
+    const char *version;
+    struct fn site;
+    uint32_t text;
+} PAGE_NAMES[] = {
     {"2.0.101989", {0xa0a0deb, 0x3d, 0xea25e0360b57a9f4}, 0x174b69fe},
 };
 
@@ -110,3 +110,50 @@ static void rename_page(void) {
     }
     fprintf(stderr, "[oncord] native: page title not found, it says Phoenix\n");
 }
+
+typedef void *HWND_;
+typedef int(__attribute__((ms_abi)) * enum_wnd_fn)(HWND_, intptr_t);
+typedef void(__attribute__((ms_abi)) * timer_fn)(HWND_, uint32_t, uintptr_t, uint32_t);
+struct rect_ {
+    int32_t left, top, right, bottom;
+};
+extern uintptr_t __attribute__((ms_abi)) SetTimer(HWND_, uintptr_t, uint32_t, timer_fn);
+extern int __attribute__((ms_abi)) KillTimer(HWND_, uintptr_t);
+extern int __attribute__((ms_abi)) EnumThreadWindows(uint32_t, enum_wnd_fn, intptr_t);
+extern uint32_t __attribute__((ms_abi)) GetCurrentThreadId(void);
+extern int __attribute__((ms_abi)) IsWindowVisible(HWND_);
+extern int __attribute__((ms_abi)) IsIconic(HWND_);
+extern int __attribute__((ms_abi)) IsZoomed(HWND_);
+extern int32_t __attribute__((ms_abi)) GetWindowLongW(HWND_, int);
+extern int __attribute__((ms_abi)) GetClientRect(HWND_, struct rect_ *);
+extern intptr_t __attribute__((ms_abi)) SendMessageW(HWND_, uint32_t, uintptr_t, intptr_t);
+extern int __attribute__((ms_abi)) InvalidateRect(HWND_, const struct rect_ *, int);
+
+static int palette_load(void);
+
+static int __attribute__((ms_abi)) palette_redraw_window(HWND_ h, intptr_t unused) {
+    (void)unused;
+    if (!IsWindowVisible(h) || IsIconic(h) || (GetWindowLongW(h, -16 /* GWL_STYLE */) & 0x40000000 /* WS_CHILD */))
+        return 1;
+    struct rect_ r;
+    if (!GetClientRect(h, &r) || r.right < 2 || r.bottom < 1) return 1;
+    uintptr_t how = IsZoomed(h) ? 2 /* SIZE_MAXIMIZED */ : 0 /* SIZE_RESTORED */;
+    SendMessageW(h, 0x0005 /* WM_SIZE */, how, ((intptr_t)r.bottom << 16) | (r.right - 1));
+    SendMessageW(h, 0x0005, how, ((intptr_t)r.bottom << 16) | r.right);
+    InvalidateRect(h, NULL, 0);
+    return 1;
+}
+
+static void __attribute__((ms_abi)) palette_tick(HWND_ h, uint32_t msg, uintptr_t id, uint32_t ms) {
+    (void)h;
+    (void)msg;
+    (void)id;
+    (void)ms;
+    if (palette_load()) EnumThreadWindows(GetCurrentThreadId(), palette_redraw_window, 0);
+}
+
+// Called from the theme hook, so on the UI thread. 1 once the timer runs.
+static int palette_timer_start(void) {
+    return SetTimer(NULL, 0, 1000, palette_tick) != 0;
+}
+#define HAVE_PALETTE_TIMER

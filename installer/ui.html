@@ -85,7 +85,7 @@
     </div>
   </header>
 
-  <div class="notice"><b>Official download:</b> oncord.dev and github.com/orqz/oncord are the only official places to get oncord. Anything else claiming to be us is malware.</div>
+  <div class="notice"><b>Official download:</b> oncord.dev and github.com/orqz/oncord are the only official places to get oncord. Anything else claiming to be us is malware.<br><b>Use at your own risk:</b> client mods break Discord's Terms of Service. oncord keeps its requests close to what Discord itself sends, but no mod can promise your account is safe.</div>
 
   <section class="card">
     <div class="card-head">
@@ -102,7 +102,7 @@
   </div>
 
   <footer>
-    <a onclick="api('open_url', 'https://oncord.dev')">oncord.dev</a><span class="sep">|</span><a onclick="api('open_url', 'https://discord.gg/hejyA25MtU')">Support &amp; Discord</a><span class="sep">|</span><a onclick="api('open_url', 'https://github.com/orqz/oncord')">GitHub</a>
+    <a onclick="api('open_url', 'https://oncord.dev')">oncord.dev</a><span class="sep">|</span><a onclick="api('open_url', 'https://oncord.dev/discord')">Support &amp; Discord</a><span class="sep">|</span><a onclick="api('open_url', 'https://github.com/orqz/oncord')">GitHub</a>
   </footer>
 
   <div class="shade" id="shade">
@@ -147,7 +147,7 @@ window.oncord = {
     else if (!s.latest) m.appendChild(el("span", "bad", "Offline: couldn't reach GitHub"));
     else {
       m.append("Latest oncord: v" + s.latest);
-      if (s.installed && s.version === s.latest) { m.append(" "); m.appendChild(el("span", "ok", "(Up to date)")); }
+      if (s.installed && s.version === s.latest) { m.append(" "); m.appendChild(el("span", "ok", "(newest version)")); }
       else if (s.installed) { m.appendChild(sep()); m.append("Installed: v" + s.version); }
     }
     // the Discord installs
@@ -190,7 +190,7 @@ window.oncord = {
     } else {
       const info = el("pre", null, (message + "\n\n" + logText).trim());
       const help = el("p"); help.append("If this keeps happening, ask for help in ");
-      const a = el("a", null, "our Discord"); a.onclick = () => api("open_url", "https://discord.gg/hejyA25MtU");
+      const a = el("a", null, "our Discord"); a.onclick = () => api("open_url", "https://oncord.dev/discord");
       help.appendChild(a); help.append(".");
       modal("Failed to " + current + " oncord", "bad", [help, info], [["Ok", "primary", () => { closeModal(); api("refresh"); }]]);
     }

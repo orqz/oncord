@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>
 #include <arpa/inet.h>
@@ -12,34 +14,28 @@
 
 #define FAKE_IP "127.77.0.1"
 
-#define INTERPOSE(replacement, original)                                              \
-    __attribute__((used)) static struct {                                             \
-        const void *r;                                                                \
-        const void *o;                                                                \
-    } interpose_##original __attribute__((section("__DATA,__interpose"))) = {         \
+#define INTERPOSE(replacement, original) \
+    __attribute__((used)) static struct { \
+        const void *r; \
+        const void *o; \
+    } interpose_##original __attribute__((section("__DATA,__interpose"))) = { \
         (const void *)(unsigned long)&replacement, (const void *)(unsigned long)&original}
 
 static int debug_on(void) { return getenv("ONCORD_DEBUG") != NULL; }
 
+// Network
 
-static int is_hooked_host(const char *h) {
-    if (!h) return 0;
-    static const char *exact[] = {"discord.com", "ptb.discord.com", "canary.discord.com",
-                                  "gateway.discord.gg", NULL};
-    for (int i = 0; exact[i]; i++)
-        if (strcasecmp(h, exact[i]) == 0) return 1;
+static int cdn_on(void) {   // ONCORD_CDN=0 keeps Discord's file server out
     const char *cdn = getenv("ONCORD_CDN");
-    if (!(cdn && strcmp(cdn, "0") == 0) && strcasecmp(h, "cdn.discordapp.com") == 0) return 1;
-    size_t n = strlen(h);
-    const char *suffix = ".discord.gg";
-    size_t sl = strlen(suffix);
-    if (strncasecmp(h, "gateway", 7) == 0 && n > sl && strcasecmp(h + n - sl, suffix) == 0)
-        return 1;
-    return 0;
+    return !(cdn && strcmp(cdn, "0") == 0);
 }
+#define HOST_EQ(a, b) (strcasecmp(a, b) == 0)
+#define HOST_PREFIX(a, b, n) (strncasecmp(a, b, n) == 0)
+#define HOST_CDN_ON cdn_on()
+#include "../preload/core/hosts.h"
 
 static int my_getaddrinfo(const char *node, const char *service, const struct addrinfo *hints,
-                          struct addrinfo **res) {
+    struct addrinfo **res) {
     if (is_hooked_host(node)) {
         struct addrinfo h = {0};
         if (hints) h = *hints;
@@ -71,6 +67,7 @@ static int my_connect(int fd, const struct sockaddr *addr, socklen_t len) {
 }
 INTERPOSE(my_connect, connect);
 
+// Certificates
 
 static SecCertificateRef ca_cert;
 static CFDataRef ca_subject;
@@ -84,6 +81,7 @@ static int b64val(int c) {
     return -1;
 }
 
+// Loads the first certificate of the PEM file ONCORD_CA, once.
 static void load_ca(void) {
     const char *path = getenv("ONCORD_CA");
     if (!path) return;
@@ -156,11 +154,12 @@ static bool my_SecTrustEvaluateWithError(SecTrustRef trust, CFErrorRef *error) {
 }
 INTERPOSE(my_SecTrustEvaluateWithError, SecTrustEvaluateWithError);
 
+// Keychain
 
 static CFDictionaryRef without_access_group(CFDictionaryRef d) {
     if (!d || CFGetTypeID(d) != CFDictionaryGetTypeID()) return NULL;
     const void *drop[] = {kSecAttrAccessGroup, kSecUseDataProtectionKeychain, kSecAttrAccessible,
-                          kSecAttrAccessControl};
+        kSecAttrAccessControl};
     int any = 0;
     for (size_t i = 0; i < sizeof drop / sizeof *drop; i++)
         if (CFDictionaryContainsKey(d, drop[i])) any = 1;

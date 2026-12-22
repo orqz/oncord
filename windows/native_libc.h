@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef ONCORD_NATIVE_LIBC_H
 #define ONCORD_NATIVE_LIBC_H
 
@@ -10,8 +11,14 @@ typedef struct oncord_file FILE;
 extern FILE *stderr;
 #define EOF (-1)
 
-struct timespec { long long tv_sec; long tv_nsec; };
-struct stat { struct timespec st_mtim; long long st_size; };
+struct timespec {
+    long long tv_sec;
+    long tv_nsec;
+};
+struct stat {
+    struct timespec st_mtim;
+    long long st_size;
+};
 int stat(const char *path, struct stat *st);
 
 void *memcpy(void *d, const void *s, size_t n);

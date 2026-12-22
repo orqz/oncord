@@ -1,0 +1,221 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import time
+
+import chat_rows
+import paths
+from files import write_atomic
+from oncord_api import MESSAGE_LISTS, define_settings, my_id, top_messages
+
+NAME = "PlatformIndicators"
+DESCRIPTION = "Shows which devices people are online on"
+CATEGORY = "Profiles"
+
+
+def _changed(_value):
+    _dirty[0] = True
+    _flush()
+
+
+SETTINGS = define_settings(
+    NAME,
+    {
+        "list": {
+            "type": "bool",
+            "label": "Lists",
+            "description": "Adds the icons to the member list, friends and DMs",
+            "default": True,
+            "on_change": _changed,
+        },
+        "badges": {
+            "type": "bool",
+            "label": "Profiles",
+            "description": "Adds the icons to profiles",
+            "default": True,
+            "on_change": _changed,
+        },
+        "messages": {
+            "type": "bool",
+            "label": "Messages",
+            "description": "Adds the icons to names in chat",
+            "default": True,
+            "on_change": _changed,
+        },
+        "colorMobileIndicator": {
+            "type": "bool",
+            "label": "Color mobile indicator",
+            "description": "Tint the phone icon with the person's status colour",
+            "default": True,
+            "hidden": True,
+        },
+    },
+)
+
+DEVICES = ("desktop", "mobile", "web", "embedded")
+FILE = paths.config_dir() / "native-platforms.txt"
+
+devices = {}  # user id -> {"desktop": "online", ...}, only the devices they're on
+dm_users = {}  # DM channel id -> the other person's user id
+bots = set()  # user ids of bots: no icons
+me = [None]
+_dirty = [False]  # devices or DMs changed since the last write
+
+
+def _id_of(node):
+    user = node.get("user")
+    if isinstance(user, dict) and user.get("id"):
+        return str(user["id"])
+    return str(node["user_id"]) if node.get("user_id") else None
+
+
+def _me():
+    return me[0] or my_id()
+
+
+def remember(presence, uid):
+    cs = presence.get("client_status")
+    if not isinstance(cs, dict) or not uid or uid == _me():
+        return
+    on = {d: s for d, s in cs.items() if d in DEVICES and s and s != "offline"}
+    if devices.get(uid) != on:
+        devices[uid] = on
+        _dirty[0] = True
+
+
+PLAIN_STYLE = {"font_id": 11, "effect_id": 1, "colors": []}
+
+
+def walk(node, uid=None):
+    changed = False
+    if isinstance(node, dict):
+        uid = _id_of(node) or uid
+        if node.get("bot") and node.get("id") and "username" in node and str(node["id"]) not in bots:
+            bots.add(str(node["id"]))
+            _dirty[0] = True
+        if "client_status" in node:
+            remember(node, uid)
+        if "username" in node and "display_name_styles" in node and not node["display_name_styles"]:
+            node["display_name_styles"] = dict(PLAIN_STYLE, colors=[])
+            changed = True
+        for v in node.values():
+            if isinstance(v, (dict, list)):
+                changed |= walk(v, uid)
+    elif isinstance(node, list):
+        for v in node:
+            if isinstance(v, (dict, list)):
+                changed |= walk(v)
+    return changed
+
+
+def remember_dms(channels):
+    for ch in channels or []:
+        if not isinstance(ch, dict) or ch.get("type") != 1:  # type 1: a DM with one person
+            continue
+        ids = ch.get("recipient_ids") or [r.get("id") for r in ch.get("recipients") or [] if isinstance(r, dict)]
+        if ids and ids[0]:
+            dm_users[str(ch["id"])] = str(ids[0])
+            _dirty[0] = True
+
+
+BEST_FIRST = ("online", "idle", "dnd")
+
+
+def remember_sessions(sessions):
+    uid = _me()
+    if not isinstance(sessions, list) or not uid:
+        return
+    statuses = {device: set() for device in DEVICES}  # the native side has no icon for other clients
+    for session in sessions:
+        if isinstance(session, dict) and session.get("status"):
+            statuses.get((session.get("client_info") or {}).get("client"), set()).add(session["status"])
+    on = {
+        device: next((s for s in BEST_FIRST if s in seen), min(seen))  # min: a lone "invisible"
+        for device, seen in statuses.items()
+        if seen
+    }
+    if devices.get(uid) != on:
+        devices[uid] = on
+        _dirty[0] = True
+
+
+def lines():
+    if not (SETTINGS.store.list or SETTINGS.store.badges or SETTINGS.store.messages):
+        return []
+
+    def fmt(key, on):
+        return f"{key}\t" + " ".join(f"{d}:{on[d]}" for d in DEVICES if d in on)
+
+    out = [fmt(uid, on) for uid, on in devices.items() if on and uid not in bots]
+    out += [fmt(cid, devices[uid]) for cid, uid in dm_users.items() if devices.get(uid) and uid not in bots]
+    return out
+
+
+def write():
+    write_atomic(FILE, "".join(line + "\n" for line in lines()))
+
+
+HOLD_S = 10
+_hold_until = [0.0]
+
+
+def _flush():
+    if _hold_until[0] and time.monotonic() < _hold_until[0]:
+        return
+    if _dirty[0]:
+        _dirty[0] = False
+        try:
+            write()
+        except OSError:
+            pass
+
+
+AUTHORS = chat_rows.ChatFile("platform-authors")  # message id -> author id, for chat names
+
+
+def is_message(d):
+    return isinstance(d, dict) and isinstance(d.get("author"), dict) and "channel_id" in d and "id" in d
+
+
+def note_authors(node):
+    """Note who wrote each message (none for bots, oncord's own included)."""
+    changed = False
+    for msg in top_messages(node, is_message):
+        author = msg["author"]
+        uid = str(author.get("id") or "")
+        changed |= AUTHORS.set(msg["id"], None if author.get("bot") or not uid or uid in bots else uid)
+    if changed:
+        AUTHORS.write()
+
+
+def on_response(req, data):
+    if req.method == "GET" and MESSAGE_LISTS.match(req.oncord_path):
+        note_authors(data)
+    changed = walk(data)
+    _flush()
+    return changed
+
+
+def on_resend(event, data):
+    return walk(data)
+
+
+def on_dispatch(event, data):
+    if event in ("MESSAGE_CREATE", "MESSAGE_UPDATE"):
+        note_authors(data)
+    if event == "READY":
+        _hold_until[0] = time.monotonic() + HOLD_S
+    elif event == "READY_SUPPLEMENTAL":
+        _hold_until[0] = 0.0
+    if event == "READY" and isinstance(data, dict):
+        if isinstance(data.get("user"), dict) and data["user"].get("id"):
+            me[0] = str(data["user"]["id"])
+        remember_dms(data.get("private_channels"))
+        remember_sessions(data.get("sessions"))
+    elif event == "SESSIONS_REPLACE":
+        remember_sessions(data)
+    elif event == "CHANNEL_CREATE" and isinstance(data, dict):
+        remember_dms([data])
+    changed = walk(data) if isinstance(data, (dict, list)) else False
+    # before Phoenix gets the event: it redraws those names once, then keeps the drawing
+    _flush()
+    return changed  # True: a plain user got PLAIN_STYLE

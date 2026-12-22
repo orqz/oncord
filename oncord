@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 
 ONCORD_DIR=$(dirname "$(readlink -f "$0")")
-DATA=${XDG_DATA_HOME:-$HOME/.local/share}/oncord
-PORT=${ONCORD_PORT:-47443}
-mkdir -p "$DATA"
+. "$ONCORD_DIR/launchers/common.sh"
+
+PHX_NAMES=(discord-phoenix DiscordDevelopm)
+phoenix_running() {
+    local n
+    for n in "${PHX_NAMES[@]}"; do pgrep -x "$n" >/dev/null && return 0; done
+    return 1
+}
 
 if [[ "${1:-}" == "--restart" ]]; then
     old_proxy=${2:-}
-    pkill -x discord-phoenix 2>/dev/null || true
-    for _ in $(seq 50); do pgrep -x discord-phoenix >/dev/null || break; sleep 0.2; done
+    for n in "${PHX_NAMES[@]}"; do pkill -x "$n" 2>/dev/null || true; done
+    wait_while phoenix_running
     [[ -n $old_proxy ]] && kill "$old_proxy" 2>/dev/null || true
-    for _ in $(seq 50); do (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null || break; sleep 0.2; done
+    wait_while port_open
     set --
 fi
 
@@ -24,13 +30,20 @@ case "${1:-}" in
     inject|uninject|repair|status) exec /usr/bin/python3 "$ONCORD_DIR/core/launcher.py" "$1" ;;
 esac
 
-PHX=${ONCORD_PHOENIX:-$(ls -d "$HOME"/.config/discord/phoenix-*/ 2>/dev/null | sort -V | tail -1)}
+PHX=${ONCORD_PHOENIX:-$(ls -d "$HOME"/.config/discord/phoenix-*/ 2>/dev/null | sort -V | tail -1 || true)}
+if [[ -z $PHX ]]; then
+    PHX=$(ls -d "$HOME"/.config/discorddevelopment/phoenix-*/ 2>/dev/null | sort -V | tail -1 || true)
+fi
 PHX=${PHX%/}
+PHX_BIN=
+for b in discord-phoenix DiscordDevelopment; do
+    if [[ -n $PHX && -x $PHX/bin/$b ]]; then PHX_BIN=$PHX/bin/$b; break; fi
+done
 
 FROM_DISCORD=0
 if [[ "${1:-}" == "--discord" ]]; then
     shift
-    if [[ -z "$PHX" || ! -x "$PHX/bin/discord-phoenix" ]]; then
+    if [[ -z "$PHX_BIN" ]]; then
         while read -r real; do
             grep -q '^# oncord-launcher:' "$real" 2>/dev/null && continue   # our own wrapper
             exec "$real" "$@"
@@ -44,61 +57,28 @@ if [[ "${1:-}" == "--discord" ]]; then
     FROM_DISCORD=1
 fi
 
-if [[ -z "$PHX" || ! -x "$PHX/bin/discord-phoenix" ]]; then
+if [[ -z "$PHX_BIN" ]]; then
     echo "oncord: no Phoenix found in ~/.config/discord/phoenix-*" >&2
     exit 1
 fi
 
-PRELOAD=$ONCORD_DIR/preload/oncord_preload.so
+case $(od -An -tu2 -j18 -N2 "$PHX_BIN" | tr -d ' ') in
+    62) PRELOAD=$ONCORD_DIR/preload/oncord_preload.so ;;
+    183) PRELOAD=$ONCORD_DIR/preload/oncord_preload.aarch64.so ;;
+    *) echo "oncord: $PHX_BIN is for a CPU oncord doesn't support (x86-64 and ARM64 only)" >&2; exit 1 ;;
+esac
 make -s -C "$ONCORD_DIR/preload"   # rebuilds only if a .c file changed
-
-port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; }
-
-code_stamp() {
-    echo "$(cat "$ONCORD_DIR/VERSION" 2>/dev/null)-$(find "$ONCORD_DIR/core" "$ONCORD_DIR/plugins" -name '*.py' -printf '%T@\n' 2>/dev/null | sort -n | tail -1)"
-}
+if [[ ! -f $PRELOAD ]]; then
+    echo "oncord: $(basename "$PRELOAD") is missing (Phoenix's CPU isn't this machine's?)" >&2
+    exit 1
+fi
 
 if [[ "${1:-}" == "--proxy-daemon" ]]; then
-    echo "$$ $(code_stamp)" > "$DATA/proxy-stamp"
-    "$ONCORD_DIR/.venv/bin/mitmdump" -q \
-        --listen-host 127.0.0.1 \
-        --set confdir="$DATA/mitmproxy" \
-        --mode "reverse:https://discord.com@$PORT" \
-        --set keep_host_header=true \
-        -s "$ONCORD_DIR/core/oncord.py" &
-    MITM=$!
-    trap 'kill $MITM 2>/dev/null' EXIT
-    sleep 20  # give Phoenix time to start
-    idle=0
-    while kill -0 $MITM 2>/dev/null; do
-        if pgrep -x discord-phoenix >/dev/null; then idle=0; else idle=$((idle + 5)); fi
-        (( idle >= 30 )) && break
-        sleep 5
-    done
-    exit 0
+    run_proxy_daemon
 fi
 
-if port_open && ! pgrep -x discord-phoenix >/dev/null; then
-    old_pid="" old_stamp=""
-    [[ -f "$DATA/proxy-stamp" ]] && read -r old_pid old_stamp < "$DATA/proxy-stamp" || true
-    if [[ "${old_stamp:-}" != "$(code_stamp)" ]]; then
-        echo "oncord: the proxy runs older code, restarting it"
-        [[ -z "${old_pid:-}" ]] && old_pid=$(pgrep -u "$USER" -f -- "--proxy-daemon" | head -1)
-        if [[ -n "${old_pid:-}" ]]; then
-            pkill -P "$old_pid" 2>/dev/null || true
-            kill "$old_pid" 2>/dev/null || true
-        fi
-        for _ in $(seq 50); do port_open || break; sleep 0.2; done
-    fi
-fi
-
-if port_open; then
-    echo "oncord: proxy already running on :$PORT"
-else
-    setsid "$0" --proxy-daemon >>"$DATA/proxy.log" 2>&1 </dev/null &
-    for _ in $(seq 50); do port_open && break; sleep 0.2; done
-    port_open || { echo "oncord: proxy didn't start, see $DATA/proxy.log" >&2; exit 1; }
-fi
+restart_stale_proxy
+start_proxy "$0"
 
 cat "$DATA/mitmproxy/mitmproxy-ca-cert.pem" /etc/ssl/certs/ca-certificates.crt >"$DATA/ca-bundle.pem"
 
@@ -121,7 +101,7 @@ if (( ${#ELECTRON[@]} )); then
     done
 fi
 
-if pgrep -x discord-phoenix >/dev/null; then
+if phoenix_running; then
     (( FROM_DISCORD )) && exit 0
     echo "oncord: Phoenix is already running. Quit it first (tray icon -> Quit), then run oncord again." >&2
     exit 1
@@ -133,4 +113,4 @@ echo "        plugin log: $DATA/oncord.log   Phoenix output: $DATA/phoenix.log"
 LD_PRELOAD="$PRELOAD${LD_PRELOAD:+:$LD_PRELOAD}" \
 ONCORD_PORT=$PORT \
 SSL_CERT_FILE="$DATA/ca-bundle.pem" \
-    setsid "$PHX/bin/discord-phoenix" "$@" >>"$DATA/phoenix.log" 2>&1 </dev/null &
+    setsid "$PHX_BIN" "$@" >>"$DATA/phoenix.log" 2>&1 </dev/null &

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+
+def find_plugins(folder):
+    plugins = {path.parent.name: path for path in folder.glob("*/plugin.py")}
+    left_out = []
+    for path in sorted(folder.glob("*.py")):
+        if path.stem in plugins:
+            left_out.append(path.name)
+        else:
+            plugins[path.stem] = path
+    return [(name, plugins[name]) for name in sorted(plugins) if not name.startswith("_")], left_out

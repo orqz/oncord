@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 static const struct build BUILDS[] = {
     {"2.0.101989", {
         [TRANSLATE]      = {0xb37fcb0,  0x40,  0xd449c936ccb95bcf},
@@ -72,7 +74,13 @@ static const struct build BUILDS[] = {
         [NODE_IMAGE]     = {0xacbede0,  0x40,  0xe04fa0dfbd2abfd8},
         [NODE_PUSH]      = {0x81f5b99,  0x40,  0xf2505aa379e08a84},
         [NODE_MARGIN_LEFT]={0xa0609e3,  0x40,  0x7f6edb496516b594},
-    }, 0x17522b50, 0x20565890, 0x3e8, 0, 0x1d20 - 0xc10, 0x170dbe50, 0x1d58 - 0xc10, 0x171e0588},
+    }, 0x17522b50, 0x20565890, 0x3e8, 0x1d20 - 0xc10, 0x170dbe50, 0x1d58 - 0xc10, 0x171e0588,
+       0x147a0be8, 752, 0x3c910ae453de414f},   // QuickCSS: the colour tokens' names
+};
+
+#define HAVE_THEME_START
+static const uint8_t THEME_START[13] = {        // push rsi, rdi, rbx; sub rsp, 0x80; mov rsi, rcx (then call)
+    0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0x80, 0x00, 0x00, 0x00, 0x48, 0x89, 0xce,
 };
 
 static const uint8_t ROW_START[19] = {          // push rbp, rsi, rdi, rbx; sub rsp, 0xa8; lea rbp, [rsp+0x80]

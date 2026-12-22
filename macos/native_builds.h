@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #if defined(__aarch64__)
 
 static const struct build BUILDS[] = {
@@ -41,8 +43,51 @@ static const struct build BUILDS[] = {
         [LOGIN_MSG]      = {0x106de5144, 0x40,  0x70cf5082e4c5b971},
         [QR_COLUMN]      = {0x106d3763c, 0x40,  0xe6d63d62ce0c2594},
         [NODE_FULL]      = {0x106e276f4, 0x70,  0xbf7dbc7ea258db94},
-    }, 0x11a3e9b58, 0x11a445cc0, 0x3e8, 0, 0x1b0 - 0x1540, 0x11a10f140, 0xd8 - 0x1540, 0},
+        // WhoReacted (found from Linux's, see below)
+        [REACTION_SLOT]  = {0x10235da3c, 0x40,  0x0ed518c823f426a3},  // (these: their start only)
+        [PILL_CONTENTS]  = {0x1066a2194, 0x40,  0xb86ed338cae6778b},
+        [NODE_IMAGE]     = {0x109b4d61c, 0x40,  0xd4963ea090367bdb},
+        [NODE_PUSH]      = {0x10916a5d4, 0x40,  0x1340cddc43c5cd15},
+        [NODE_MARGIN_LEFT]={0x105ddf924, 0x40,  0x809aa2cd21812299},
+        // the page's look (all or none, see have_looks()): found from Linux's, see below
+        [TEXT_STYLE]     = {0x105eabd60, 0x40,  0x6f86b6bad106c8f8},  // (these: their start only)
+        [TEXT_COLOR]     = {0x105eabcb0, 0x40,  0x7790f9de78de29fc},
+        [TEXT_SET]       = {0x105d39fcc, 0x40,  0x9f74ed5e191cafef},
+        [DIVIDER]        = {0x105d91e7c, 0x40,  0x5647eeb84904c8e5},
+        [BG]             = {0x105eabf9c, 0x40,  0x7dd7e62397af5f44},
+        [BORDER_1]       = {0x105eabaac, 0x40,  0xeb9c41ecac52aafa},
+        [BORDER_COLOR]   = {0x105eabd08, 0x40,  0x56fe16e41693f637},
+        [ROUNDED]        = {0x105de0054, 0x40,  0x4fabb62347652032},
+        [PAD]            = {0x105ddf794, 0x40,  0x20ffe05c6b2c6e6e},
+        [SIZE]           = {0x105ddfdb0, 0x40,  0x664331f56fbfb302},
+        [FLEX_WRAP]      = {0x105eabc0c, 0x40,  0x61a396a0de4b5679},
+        [ITEMS_CENTER]   = {0x105eab308, 0x40,  0xc4050beb7ce6bbaf},
+        [ITEMS_START]    = {0x105eab268, 0x40,  0xd7d52b9668c81647},
+        [FLEX_1]         = {0x105eab6c8, 0x40,  0x3e61f5094bb4f0f5},
+        [FLEX_NONE]      = {0x105eabb9c, 0x40,  0x66a786049083d624},
+        [BUTTON_NEW]     = {0x105d2cd9c, 0x40,  0x1b2aa0a124985696},  // out in x8
+        [BUTTON_CLICK]   = {0x105e1e7a0, 0x40,  0x821c4b155b93a458},  // out in x8
+        [BUTTON_RENDER]  = {0x109c994c0, 0x40,  0xe5da6c322012ba1a},
+        [NODE_ID]        = {0x105d3860c, 0x40,  0xc999dd81f1a3ab38},
+        [MIN_W]          = {0x105de0398, 0x40,  0x533459c10d0893d4},
+        [OVERFLOW_HIDDEN]= {0x105eab5cc, 0x40,  0x3d2ff742eb1eb677},
+        [JUSTIFY_CENTER] = {0x105eab52c, 0x40,  0xc7b0a5fa9d109f2b},
+        [SVG_NEW_STR]    = {0x109b4d304, 0x40,  0xcdffc9b2bb645395},  // out in x8
+        [FLEX_ROW]       = {0x105eac39c, 0x40,  0xb16bda1181ad6fb8},
+        [SVG_CHILD]      = {0x109a5a9a4, 0x40,  0x235aab0e47e5e295},
+        [APP_NOTIFY]     = {0x10a9e8e0c, 0x40,  0x52321b65838ca427},  // as in_app_notices.addr.h's
+        // the Plugins search box (the sign-in form's email field)
+        [INPUT_NEW]      = {0x106d8bf98, 0x40,  0x676ee2806352b57b},  // out in x8
+        [INPUT_RENDER]   = {0x106e069a0, 0x40,  0x4d3077af4529ea97},  // out in x8
+        [INPUT_NODE]     = {0x106dc4074, 0x40,  0x29feddb0203ae964},
+    }, 0x11a3e9b58, 0x11a445cc0, 0x3e8, 0x1b0 - 0x1540, 0x11a10f140, 0xd8 - 0x1540, 0x11a19cca0,
+       0x119ff8ff8, 752, 0x3c910ae453de414f},   // QuickCSS: the colour tokens' names (the same 752 as Linux, Windows)
 };
+
+#define HAVE_REACTION_SLOT_START
+
+#define INPUT_MSG_VTABLE_TWIN 0x11a197e98
+#define PILL_CLOSURE_VTABLE 0x119e358e0
 
 static const struct { const char *version; struct fn site; } PAGE_NAMES[] = {
     {"2.0.101989", {0x1090c858c, 0x34, 0x3a6bf8435a4a5498}},
@@ -71,11 +116,21 @@ static const uint8_t LOGIN_MSG_START[16] = {    // sub sp, #0x80; stp x22, x21; 
     W(0xd10203ff), W(0xa90557f6), W(0xa9064ff4), W(0xa9077bfd)};
 static const uint8_t QR_COLUMN_START[16] = {    // stp d11, d10, [sp, #-0x80]!; stp d9, d8; stp x28, x27; stp x26, x25
     W(0x6db82beb), W(0x6d0123e9), W(0xa9026ffc), W(0xa90367fa)};
+static const uint8_t REACTION_SLOT_START[16] = { // stp x22, x21, [sp, #-0x30]!; stp x20, x19; stp x29, x30; add x29, sp, #0x20
+    W(0xa9bd57f6), W(0xa9014ff4), W(0xa9027bfd), W(0x910083fd)};
+static const uint8_t PILL_CONTENTS_START[16] = { // sub sp, #0x1b0; stp x28, x27; stp x22, x21; stp x20, x19
+    W(0xd106c3ff), W(0xa9176ffc), W(0xa91857f6), W(0xa9194ff4)};
+#define HAVE_THEME_START
+static const uint8_t THEME_START[16] = {        // sub sp, #0x90; stp d9, d8; stp x26, x25; stp x24, x23
+    W(0xd10243ff), W(0x6d0323e9), W(0xa90467fa), W(0xa9055ff8)};
 #undef W
+
+void oncord_slot_thunk(void);
+#define SLOT_DETOUR oncord_slot_thunk
 
 #else   // Intel Macs: not ported yet (native_mac.c says so and stops)
 
-static const struct build BUILDS[] = {{"none", {{0, 0, 0}}, 0, 0, 0, 0, 0, 0, 0}};
+static const struct build BUILDS[] = {{"none", {{0, 0, 0}}, 0, 0, 0, 0, 0, 0}};
 static const struct { const char *version; struct fn site; } PAGE_NAMES[] = {{"none", {0, 0, 0}}};
 static const uint8_t ROW_START[16], PHX_RENDER_START[16], PHX_MSG_START[16], PHX_MSG2_START[16],
     MSG_RC_START[16], SVG_RENDER_START[16], NAME_START[16], NAME_VIEW_START[16], LOGIN_FORM_START[16],

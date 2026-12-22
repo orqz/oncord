@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#ifdef _WIN32
+#define PATH_SEP "\\"
+#else
+#define PATH_SEP "/"
+#endif
+
+static char oncord_dir[400];    // ends in PATH_SEP; set by paths_init()
+
+static void paths_init(void) {
+    const char *cfg = getenv("XDG_CONFIG_HOME");
+#ifdef _WIN32
+    const char *home = getenv("USERPROFILE");
+    if (cfg && *cfg) snprintf(oncord_dir, sizeof oncord_dir, "%s\\oncord\\", cfg);
+    else snprintf(oncord_dir, sizeof oncord_dir, "%s\\.config\\oncord\\", home ? home : ".");
+#else
+    const char *home = getenv("HOME");
+    if (cfg && *cfg) snprintf(oncord_dir, sizeof oncord_dir, "%s/oncord/", cfg);
+    else snprintf(oncord_dir, sizeof oncord_dir, "%s/.config/oncord/", home ? home : "");
+#endif
+}
+
+// The path of oncord's file `file`, e.g. "native-state.txt", into out.
+static void path_of(char *out, size_t n, const char *file) {
+    snprintf(out, n, "%s%s", oncord_dir, file);
+}

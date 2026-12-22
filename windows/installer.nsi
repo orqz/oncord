@@ -1,9 +1,13 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
 Unicode true
 Name "oncord"
 !ifndef VERSION
   !define VERSION "0.0.0"
 !endif
-OutFile "oncord-setup.exe"
+!ifndef OUTFILE
+  !define OUTFILE "oncord-setup.exe"
+!endif
+OutFile "${OUTFILE}"
 InstallDir "$LOCALAPPDATA\oncord\app"
 InstallDirRegKey HKCU "Software\oncord" "InstallDir"
 RequestExecutionLevel user
@@ -48,6 +52,8 @@ Section "oncord" SecMain
   File /r "proxy"
   File "oncord-inject.exe"
   File "oncord.dll"
+  File "oncord-inject-arm64.exe"
+  File "oncord-arm64.dll"
   File "app.ico"
   WriteRegStr HKCU "Software\oncord" "InstallDir" "$INSTDIR"
   CreateShortcut "$SMPROGRAMS\oncord.lnk" "$INSTDIR\oncord.exe" "" "$INSTDIR\app.ico"
@@ -96,6 +102,8 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\proxy"
   Delete "$INSTDIR\oncord-inject.exe"
   Delete "$INSTDIR\oncord.dll"
+  Delete "$INSTDIR\oncord-inject-arm64.exe"
+  Delete "$INSTDIR\oncord-arm64.dll"
   Delete "$INSTDIR\app.ico"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"

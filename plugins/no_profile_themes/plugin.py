@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import re
+
+from oncord_api import my_id
+
+NAME = "NoProfileThemes"
+DESCRIPTION = "Hides the colours and effects of other people's profiles"
+CATEGORY = "Profiles"
+ENABLED_BY_DEFAULT = False
+
+PROFILE = re.compile(r"^/users/(\d+)/profile$")
+KEYS = ("theme_colors", "profile_effect", "popout_animation_particle_type", "emoji")
+
+# Phoenix draws the card about 0.4 times as bright as its theme: this gives #27282c, the plain card is #383a40.
+# A lighter grey such as #8b909f counts as a light theme and gives a light card (2.0.101989, Windows).
+GREY = 0x61646E
+
+
+def has_banner(data):
+    return any(
+        isinstance(data.get(k), dict) and data[k].get("banner")
+        for k in ("user", "user_profile", "guild_member", "guild_member_profile")
+    )
+
+
+def clear(p):
+    changed = False
+    for k in KEYS:
+        if isinstance(p, dict) and p.get(k) is not None:
+            p[k] = None
+            changed = True
+    return changed
+
+
+def on_response(req, data):
+    m = PROFILE.match(req.oncord_path)
+    if not m or m.group(1) == my_id() or not isinstance(data, dict):
+        return False
+    changed = clear(data.get("user_profile"))
+    changed |= clear(data.get("guild_member_profile"))
+    if has_banner(data):
+        for k in ("user_profile", "guild_member_profile"):
+            if isinstance(data.get(k), dict):
+                data[k]["theme_colors"] = [GREY, GREY]
+                changed = True
+    return changed

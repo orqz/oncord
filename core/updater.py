@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 import json
 import os
 import shutil
@@ -10,38 +12,37 @@ import time
 import urllib.request
 from pathlib import Path
 
+import paths
+
 REPO = "orqz/oncord"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 CHECK_EVERY = 6 * 3600
 
 FROZEN = getattr(sys, "frozen", False)
 _EXE_DIR = Path(sys.executable).resolve().parent
-ROOT = ((_EXE_DIR.parent if _EXE_DIR.name == "proxy" else _EXE_DIR) if FROZEN
-        else Path(__file__).resolve().parent.parent)
-BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))
+ROOT = (_EXE_DIR.parent if _EXE_DIR.name == "proxy" else _EXE_DIR) if FROZEN else Path(__file__).resolve().parent.parent
+BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # holds VERSION in a PyInstaller build
 
-if os.name == "nt":
-    DATA = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "oncord"
-else:
-    DATA = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "oncord"
+DATA = paths.program_data_dir()
 UPDATE_DIR = DATA / "update"
-PENDING = UPDATE_DIR / "pending.json"        # Windows: {"version": "0.1.3", "installer": "..."}
+PENDING = UPDATE_DIR / "pending.json"  # Windows: {"version": "0.1.3", "installer": "..."}
 
 hooks = {
-    "enabled": lambda: True,
-    "notify": lambda text: None,
-    "restart": lambda: None,
-    "changed": lambda: None,                 # status changed: redraw the About tab
+    "enabled": lambda: True,  # the "Update automatically" setting
+    "notify": lambda text: None,  # tell the user
+    "restart": lambda: None,  # restart Discord through oncord
+    "changed": lambda: None,  # status changed: redraw the About tab
     "log": None,
 }
 
+# shown on the About tab
 status = {"state": "checking", "latest": None, "error": None}
 
 
 def current_version():
     for d in (BUNDLE, ROOT):
         try:
-            return (d / "VERSION").read_text().strip()
+            return (d / "VERSION").read_text(encoding="utf-8").strip()
         except OSError:
             pass
     return "0.0.0"
@@ -71,9 +72,36 @@ def install_kind():
     return "linux"
 
 
-ASSETS = {"linux": ("oncord-update-linux.tar.gz", "oncord-linux.tar.gz"),
-          "macos": ("oncord-update-macos.zip", "oncord-macos.zip"),
-          "windows": ("oncord-update-windows.exe", "oncord-setup.exe")}
+ASSETS = {
+    "linux": ("oncord-update-linux.tar.gz", "oncord-linux.tar.gz"),
+    "macos": ("oncord-update-macos.zip", "oncord-macos.zip"),
+    "windows": ("oncord-update-windows.exe", "oncord-setup.exe"),
+}
+WINDOWS_ARM64_ASSET = "oncord-update-windows-arm64.exe"
+
+
+def windows_arm64():
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        proc, native = wintypes.USHORT(), wintypes.USHORT()
+        if k32.IsWow64Process2(wintypes.HANDLE(-1), ctypes.byref(proc), ctypes.byref(native)):
+            return native.value == 0xAA64
+    except Exception:
+        pass
+    arch = os.environ.get("PROCESSOR_ARCHITEW6432") or os.environ.get("PROCESSOR_ARCHITECTURE", "")
+    return arch.upper() == "ARM64"
+
+
+def asset_names(kind):
+    """The release files for this install, best first."""
+    if kind == "windows" and windows_arm64():
+        return (WINDOWS_ARM64_ASSET,) + ASSETS[kind]
+    return ASSETS[kind]
 
 
 def _log(msg, *args):
@@ -82,8 +110,7 @@ def _log(msg, *args):
 
 
 def _get(url, timeout=15):
-    req = urllib.request.Request(url, headers={"User-Agent": "oncord-updater",
-                                               "Accept": "application/vnd.github+json"})
+    req = urllib.request.Request(url, headers={"User-Agent": "oncord-updater", "Accept": "application/vnd.github+json"})
     return urllib.request.urlopen(req, timeout=timeout)
 
 
@@ -112,13 +139,14 @@ def _set(**kw):
 
 # ---------------------------------------------------------- Linux and macOS
 
+
 def apply_linux(url, version):
     with tempfile.TemporaryDirectory(prefix="oncord-update-") as tmp:
         tmp = Path(tmp)
         if url.endswith(".zip"):
+            # macOS: ditto keeps file permissions, zipfile doesn't
             _download(url, tmp / "oncord.zip")
-            subprocess.run(["ditto", "-x", "-k", str(tmp / "oncord.zip"), str(tmp)],
-                           check=True, timeout=120)
+            subprocess.run(["ditto", "-x", "-k", str(tmp / "oncord.zip"), str(tmp)], check=True, timeout=120)
         else:
             _download(url, tmp / "oncord.tar.gz")
             with tarfile.open(tmp / "oncord.tar.gz") as t:
@@ -133,11 +161,18 @@ def apply_linux(url, version):
             elif dest.exists() or dest.is_symlink():
                 dest.unlink()
             shutil.move(str(entry), str(dest))
-    subprocess.run(["bash", str(ROOT / "install.sh"), "--update"], cwd=ROOT, check=True,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=600)
+    subprocess.run(
+        ["bash", str(ROOT / "install.sh"), "--update"],
+        cwd=ROOT,
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        timeout=600,
+    )
 
 
 # ---------------------------------------------------------------- Windows
+
 
 def apply_windows(url, version):
     UPDATE_DIR.mkdir(parents=True, exist_ok=True)
@@ -148,14 +183,15 @@ def apply_windows(url, version):
 
 
 def pending_windows_update():
+    """The installer the Windows launcher should run before starting, or None."""
     try:
-        p = json.loads(PENDING.read_text())
+        p = json.loads(PENDING.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     exe = Path(p.get("installer", ""))
     if newer(p.get("version"), current_version()) and exe.exists():
         return exe
-    PENDING.unlink(missing_ok=True)       # already installed, or gone
+    PENDING.unlink(missing_ok=True)  # already installed, or gone
     return None
 
 
@@ -168,7 +204,7 @@ def check_once(force=False):
         latest, assets = latest_release()
     except Exception as e:
         _log("couldn't check for updates: %s", e)
-        _set(state="error", error="couldn't reach GitHub")
+        _set(state="error", error="GitHub couldn't be reached")
         return
     current = current_version()
     if not newer(latest, current):
@@ -182,7 +218,7 @@ def check_once(force=False):
         return
     if status.get("state") == "ready" and status.get("latest") == latest:
         return
-    asset = next((a for a in ASSETS[kind] if a in assets), None)
+    asset = next((a for a in asset_names(kind) if a in assets), None)
     if not asset:
         _set(state="available", latest=latest)
         return
@@ -192,10 +228,10 @@ def check_once(force=False):
         (apply_windows if kind == "windows" else apply_linux)(assets[asset], latest)
     except Exception as e:
         _log("update failed: %s", e)
-        _set(state="error", error=f"update to v{latest} failed")
+        _set(state="error", error=f"The update to v{latest} didn't work")
         return
     _set(state="ready", latest=latest)
-    hooks["notify"](f"oncord v{latest} is installed. Restart Discord through oncord to use it.")
+    hooks["notify"](f"oncord v{latest} is installed. Restart Discord to use it.")
 
 
 def can_apply():
@@ -219,29 +255,29 @@ def about_lines():
     kind = install_kind()
     lines = [f"oncord v{v}"]
     if s == "checking":
-        lines.append("Checking for updates...")
+        lines.append("Asking GitHub for the newest version...")
     elif s == "current":
-        lines.append(f"Up to date (checked at {status['checked']})." if status.get("checked") else "Up to date.")
+        lines.append(
+            "You have the newest version" + (f", checked at {status['checked']}." if status.get("checked") else ".")
+        )
     elif s == "available" and kind == "git":
-        lines.append(f"v{latest} is out. This is a git checkout: update it with git pull.")
+        lines.append(f"v{latest} is out. Update this checkout with git pull.")
     elif s == "available":
         lines.append(f"v{latest} is out.")
     elif s == "updating":
         lines.append(f"Downloading v{latest}...")
-    elif s == "ready" and kind in ("linux", "windows"):
-        lines.append(f"v{latest} is ready. Apply it to restart Discord on it.")
     elif s == "ready":
-        lines.append(f"v{latest} is installed. Restart Discord through oncord to use it.")
+        lines.append(f"v{latest} is ready. Restart Discord to use it.")
     elif s == "restarting":
-        lines.append(f"Restarting Discord on v{latest}...")
+        lines.append(f"Restarting Discord with v{latest}...")
     elif s == "off":
-        lines.append("Update checks are off (ONCORD_NO_UPDATE).")
+        lines.append("Updates are off for this install.")
     else:
-        lines.append(f"Couldn't check for updates: {status.get('error')}.")
+        lines.append(f"{status.get('error')}.")
     if can_apply():
         lines.append("!apply")
     changes = whats_new(v)
-    if changes:   # the page shows "*" as a heading and "-" as a list item
+    if changes:  # the page shows "*" as a heading and "-" as a list item
         lines.append(f"*What's new in v{v}")
         lines += ["-" + c for c in changes]
     return lines
@@ -269,7 +305,7 @@ def whats_new(version):
 
 
 def _loop():
-    time.sleep(5)          # let Discord connect first
+    time.sleep(5)  # let Discord connect first
     while True:
         try:
             check_once()

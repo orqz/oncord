@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 import base64
 import hashlib
 import json
@@ -9,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-MARK = "oncord-launcher"
+MARK = "oncord-launcher"  # marks the files we write
 ROOT = Path(__file__).resolve().parent.parent
 WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"
@@ -35,7 +37,7 @@ def enabled():
 
 def load_manifest():
     try:
-        return json.loads(manifest_path().read_text())
+        return json.loads(manifest_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {"files": []}
 
@@ -46,7 +48,7 @@ def save_manifest(entries, autostart=None):
     tmp = path.with_suffix(".json.tmp")
     data = {"version": 1, "files": entries}
     if autostart:
-        data["autostart"] = autostart     # Discord's own "open on startup" command
+        data["autostart"] = autostart  # Discord's own "open on startup" command
     tmp.write_text(json.dumps(data, indent=2) + "\n")
     tmp.replace(path)
 
@@ -58,6 +60,7 @@ def _backup_name(path):
 
 # ---------------------------------------------------------------- Linux
 
+
 def _xdg_data():
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
 
@@ -67,19 +70,21 @@ def _bin_dir():
 
 
 def _desktop_quote(arg):
+    """Quote one Exec argument as the desktop entry spec asks."""
     arg = arg.replace("%", "%%")
-    if not any(c in arg for c in ' \t\n"\'\\><~|&;$*?#()`'):
+    if not any(c in arg for c in " \t\n\"'\\><~|&;$*?#()`"):
         return arg
     out = "".join("\\" + c if c in '"`$\\' else c for c in arg)
-    return f'"{out}"'.replace("\\", "\\\\")   # the string-value level escapes \ once more
+    return f'"{out}"'.replace("\\", "\\\\")  # the string-value level escapes \ once more
 
 
 def _original_icon(apps):
-    dirs = [apps] + [Path(d) / "applications" for d in
-                     (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")]
+    dirs = [apps] + [
+        Path(d) / "applications" for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    ]
     for d in dirs:
         try:
-            for line in (d / "discord.desktop").read_text().splitlines():
+            for line in (d / "discord.desktop").read_text(encoding="utf-8").splitlines():
                 if line.startswith("Icon="):
                     return line[5:].strip()
         except OSError:
@@ -88,31 +93,35 @@ def _original_icon(apps):
 
 
 def linux_files():
+    """{path: (content, mode)} that inject writes on Linux."""
     apps = _xdg_data() / "applications"
     script = str(ROOT / "oncord")
-    desktop = "\n".join([
-        "[Desktop Entry]",
-        "Type=Application",
-        "Name=Discord",
-        "GenericName=Internet Messenger",
-        "Comment=Discord with oncord. Run 'oncord uninject' to get the normal Discord back",
-        f"Exec={_desktop_quote(script)} --discord %u",
-        f"Icon={_original_icon(apps)}",
-        "Terminal=false",
-        "Categories=Network;InstantMessaging;",
-        "MimeType=x-scheme-handler/discord;",
-        "StartupWMClass=discord",
-        f"X-{MARK}=true",
-        "",
-    ])
-    wrapper = "\n".join([
-        "#!/bin/sh",
-        f"# {MARK}: opens Discord with oncord. `oncord uninject` removes this file.",
-        f'exec {shlex.quote(script)} --discord "$@"',
-        "",
-    ])
-    return {apps / "discord.desktop": (desktop, 0o644),
-            _bin_dir() / "discord": (wrapper, 0o755)}
+    desktop = "\n".join(
+        [
+            "[Desktop Entry]",
+            "Type=Application",
+            "Name=Discord",
+            "GenericName=Internet Messenger",
+            "Comment=Discord with oncord. Run 'oncord uninject' to get the normal Discord back",
+            f"Exec={_desktop_quote(script)} --discord %u",
+            f"Icon={_original_icon(apps)}",
+            "Terminal=false",
+            "Categories=Network;InstantMessaging;",
+            "MimeType=x-scheme-handler/discord;",
+            "StartupWMClass=discord",
+            f"X-{MARK}=true",
+            "",
+        ]
+    )
+    wrapper = "\n".join(
+        [
+            "#!/bin/sh",
+            f"# {MARK}: opens Discord with oncord. `oncord uninject` removes this file.",
+            f'exec {shlex.quote(script)} --discord "$@"',
+            "",
+        ]
+    )
+    return {apps / "discord.desktop": (desktop, 0o644), _bin_dir() / "discord": (wrapper, 0o755)}
 
 
 def _is_ours_file(path):
@@ -130,6 +139,7 @@ def _inject_linux():
         entry = entries.get(str(path), {"path": str(path), "backup": None})
         if path.exists() or path.is_symlink():
             if not _is_ours_file(path):
+                # not ours, e.g. the user's own discord.desktop: keep a copy
                 backup = backup_dir() / _backup_name(path)
                 backup.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, backup, follow_symlinks=False)
@@ -143,8 +153,7 @@ def _inject_linux():
         tmp.replace(path)
         done.append(entry)
     save_manifest(done)
-    return [f"{e['path']}" + (" (the old one is kept in launcher-backup)" if e["backup"] else "")
-            for e in done]
+    return [f"{e['path']}" + (" (the old one is kept in launcher-backup)" if e["backup"] else "") for e in done]
 
 
 def _uninject_linux():
@@ -179,29 +188,47 @@ def _status_linux():
 
 # ---------------------------------------------------------------- Windows
 
+
 class PowerShellLinks:
     """Reads and writes .lnk shortcuts through WScript.Shell (no pywin32)."""
 
-    _READ = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:ONCORD_LNK);"
-             "ConvertTo-Json @{target=$s.TargetPath;args=$s.Arguments;"
-             "icon=$s.IconLocation;workdir=$s.WorkingDirectory}")
-    _WRITE = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:ONCORD_LNK);"
-              "$s.TargetPath=$env:ONCORD_TARGET;$s.Arguments=$env:ONCORD_ARGS;"
-              "$s.IconLocation=$env:ONCORD_ICON;$s.WorkingDirectory=$env:ONCORD_WORKDIR;"
-              "$s.Description='Discord with oncord';$s.WindowStyle=7;$s.Save()")
+    _READ = (
+        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:ONCORD_LNK);"
+        "ConvertTo-Json @{target=$s.TargetPath;args=$s.Arguments;"
+        "icon=$s.IconLocation;workdir=$s.WorkingDirectory}"
+    )
+    _WRITE = (
+        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:ONCORD_LNK);"
+        "$s.TargetPath=$env:ONCORD_TARGET;$s.Arguments=$env:ONCORD_ARGS;"
+        "$s.IconLocation=$env:ONCORD_ICON;$s.WorkingDirectory=$env:ONCORD_WORKDIR;"
+        "$s.Description='Discord with oncord';$s.WindowStyle=7;$s.Save()"
+    )
 
     def _run(self, script, env):
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        return subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                              env=dict(os.environ, **env), capture_output=True, text=True,
-                              creationflags=flags, check=True).stdout
+        return subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+            env=dict(os.environ, **env),
+            capture_output=True,
+            text=True,
+            creationflags=flags,
+            check=True,
+        ).stdout
 
     def read(self, path):
         return json.loads(self._run(self._READ, {"ONCORD_LNK": str(path)}))
 
     def write(self, path, target, args, icon, workdir):
-        self._run(self._WRITE, {"ONCORD_LNK": str(path), "ONCORD_TARGET": target,
-                                "ONCORD_ARGS": args, "ONCORD_ICON": icon, "ONCORD_WORKDIR": workdir})
+        self._run(
+            self._WRITE,
+            {
+                "ONCORD_LNK": str(path),
+                "ONCORD_TARGET": target,
+                "ONCORD_ARGS": args,
+                "ONCORD_ICON": icon,
+                "ONCORD_WORKDIR": workdir,
+            },
+        )
 
 
 LINKS = PowerShellLinks()
@@ -214,6 +241,7 @@ class RunKey:
 
     def read(self):
         import winreg
+
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, self.KEY) as k:
                 return winreg.QueryValueEx(k, self.NAME)[0]
@@ -222,6 +250,7 @@ class RunKey:
 
     def write(self, value):
         import winreg
+
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, self.KEY) as k:
             winreg.SetValueEx(k, self.NAME, 0, winreg.REG_SZ, value)
 
@@ -236,18 +265,20 @@ def _is_ours_run(value):
 def oncord_exe():
     if getattr(sys, "frozen", False):
         here = Path(sys.executable).resolve().parent
-        return (here.parent if here.name == "proxy" else here) / "oncord.exe"
+        return (here.parent if here.name == "proxy" else here) / "oncord.exe"  # the proxy runs from proxy\
     return ROOT / "oncord.exe"
 
 
 def shortcut_dirs():
     appdata = Path(os.environ.get("APPDATA", Path.home()))
     profile = Path(os.environ.get("USERPROFILE", Path.home()))
-    return [appdata / "Microsoft/Windows/Start Menu/Programs",
-            profile / "Desktop",
-            profile / "OneDrive/Desktop",
-            appdata / "Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar",
-            appdata / "Microsoft/Internet Explorer/Quick Launch"]
+    return [
+        appdata / "Microsoft/Windows/Start Menu/Programs",
+        profile / "Desktop",
+        profile / "OneDrive/Desktop",
+        appdata / "Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar",
+        appdata / "Microsoft/Internet Explorer/Quick Launch",
+    ]
 
 
 def _discord_root():
@@ -301,10 +332,11 @@ def _inject_windows(links=None):
             notes.append(str(path))
         icon = entry.get("icon") or ""
         if not icon or icon.startswith(","):
-            ico = _discord_root() / "app.ico"
+            ico = _discord_root() / "app.ico"  # the icon of Discord's own shortcuts
             icon = f"{ico},0" if ico.exists() else f"{exe},0"
         links.write(path, str(exe), "", icon, str(exe.parent))
         done.append(entry)
+    # taken over earlier, removed by Discord since
     for e in entries.values():
         if e.get("backup"):
             Path(e["backup"]).unlink(missing_ok=True)
@@ -333,7 +365,7 @@ def _uninject_windows(links=None):
                 os.replace(backup, path)
                 notes.append(f"{path}: put back")
             else:
-                backup.unlink()
+                backup.unlink()  # Discord made a new one since: keep that
                 notes.append(f"{path}: Discord replaced it already")
         elif ours:
             path.unlink()
@@ -347,17 +379,17 @@ def _uninject_windows(links=None):
 
 # ---------------------------------------------------------------- macOS
 
+
 class DefaultsDock:
+    """Reads and writes the Dock's settings (com.apple.dock) with `defaults`."""
 
     def read(self):
-        out = subprocess.run(["defaults", "export", "com.apple.dock", "-"],
-                             capture_output=True, check=True).stdout
+        out = subprocess.run(["defaults", "export", "com.apple.dock", "-"], capture_output=True, check=True).stdout
         return plistlib.loads(out)
 
     def write(self, data):
-        subprocess.run(["defaults", "import", "com.apple.dock", "-"],
-                       input=plistlib.dumps(data), check=True)
-        subprocess.run(["killall", "Dock"], check=False)
+        subprocess.run(["defaults", "import", "com.apple.dock", "-"], input=plistlib.dumps(data), check=True)
+        subprocess.run(["killall", "Dock"], check=False)  # it restarts with the new settings
 
 
 DOCK = DefaultsDock()
@@ -395,7 +427,7 @@ def _inject_mac(dock=None):
         original = base64.b64encode(plistlib.dumps(tile)).decode()
         ours = dict(tile)
         td = dict(tile.get("tile-data") or {})
-        td.pop("book", None)                       # a bookmark to Discord.app would win over the URL
+        td.pop("book", None)  # a bookmark to Discord.app would win over the URL
         td["file-data"] = {"_CFURLString": oncord_app().as_uri() + "/", "_CFURLStringType": 15}
         td["bundle-identifier"] = "dev.oncord.launcher"
         ours["tile-data"] = td
@@ -407,8 +439,10 @@ def _inject_mac(dock=None):
     save_manifest(entries)
     if entries:
         return ["Dock: the Discord icon now opens oncord"]
-    return ["Discord isn't in your Dock: open oncord from Launchpad or Spotlight "
-            "(or drag ~/Applications/oncord.app to the Dock)"]
+    return [
+        "Discord isn't in your Dock: open oncord from Launchpad or Spotlight "
+        "(or drag ~/Applications/oncord.app to the Dock)"
+    ]
 
 
 def _uninject_mac(dock=None):
@@ -428,7 +462,11 @@ def _uninject_mac(dock=None):
     return notes or ["Dock: oncord's icon was removed meanwhile, nothing to put back"]
 
 
+# ---------------------------------------------------------------- every system
+
+
 def _chosen():
+    """Note that the user made a choice, so install.sh keeps it."""
     data_dir().mkdir(parents=True, exist_ok=True)
     (data_dir() / "launcher-chosen").touch()
 

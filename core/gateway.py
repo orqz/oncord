@@ -1,0 +1,175 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import json
+from urllib.parse import parse_qs, urlparse
+
+import account
+import connections_page
+import discord_users
+import injector
+import local_only
+import notices
+import oncord_api
+import oncord_guilds
+import plugin_loader
+import presence
+from gateway_codec import GatewayStream, supported
+from logs import log
+from settings_store import debug
+
+
+def is_gateway(flow):
+    return flow.request.host.startswith("gateway") and flow.request.host.endswith(".discord.gg")
+
+
+def connect(flow):
+    """Called with the request that opens a gateway connection."""
+    q = parse_qs(urlparse(flow.request.path).query)
+    compress = (q.get("compress") or [None])[0]
+    if supported(compress):
+        flow.metadata["oncord_gw"] = GatewayStream(compress)
+    else:
+        log.error("unsupported gateway compression %s; gateway plugins off", compress)
+    log.info("gateway connect %s (compress=%s)", flow.request.pretty_url, compress)
+
+
+def websocket_message(flow):
+    """mitmproxy hook, for both directions."""
+    injector.remember_loop()
+    stream = flow.metadata.get("oncord_gw")
+    if stream is None:
+        return
+    msg = flow.websocket.messages[-1]
+    if msg.from_client:
+        if debug():
+            _log_client_message(msg)
+        if not msg.injected and on_client_message(msg) is oncord_api.DROP:
+            msg.drop()
+    elif msg.injected:
+        if msg.content.startswith(injector.INJECT_MARK):
+            msg.content = stream.encode(msg.content[len(injector.INJECT_MARK) :])
+    else:
+        _on_server_message(flow, stream, msg)
+
+
+def send_plugin_event(event, data):
+    if event in ("MESSAGE_CREATE", "MESSAGE_UPDATE") and not data.get("guild_id"):
+        home = (oncord_guilds.channel(data.get("channel_id")) or {}).get("guild_id")
+        if home:
+            data = dict(data, guild_id=home)
+    plugins = plugin_loader.active().with_hook("on_resend") if event in ("MESSAGE_CREATE", "MESSAGE_UPDATE") else ()
+    if plugins:
+        data = json.loads(json.dumps(data))  # don't change the caller's copy
+        for p in plugins:
+            plugin_loader.call(p, "on_resend", event, data)
+    injector.send_event(event, data)
+
+
+def websocket_end(flow):
+    injector.GATEWAYS.discard(flow)
+
+
+# Discord -> Phoenix
+
+
+def _on_server_message(flow, stream, msg):
+    injector.GATEWAYS.add(flow)
+    try:
+        text = stream.decode(msg.content)
+    except Exception:
+        log.exception("gateway decode failed; connection will likely break")
+        return
+    if text is None:
+        msg.content = b""  # partial zlib message, sent with the rest of it
+        msg.drop()
+        return
+    try:
+        payload = json.loads(text)
+    except Exception:
+        payload = None
+    if isinstance(payload, dict) and payload.get("op") == 0:
+        if payload.get("s") is not None:
+            flow.metadata["oncord_seq"] = payload["s"]
+        result = _dispatch(payload.get("t"), payload.get("d"))
+        if result is oncord_api.DROP:
+            msg.drop()  # not encoded, so our stream stays in sync
+            return
+        if result:
+            text = injector.compact(payload)
+    msg.content = stream.encode(text)
+
+
+def _dispatch(event, d):
+    changed = False
+    try:
+        oncord_guilds.on_dispatch(event, d)  # before plugins can change it
+    except Exception:
+        log.exception("the shared server view could not read %s", event)
+    try:
+        discord_users.on_dispatch(event, d)
+    except Exception:
+        log.exception("could not note the people in %s", event)
+    if event == "READY":
+        changed = _on_ready(d)
+    for p in plugin_loader.active().for_event(event):
+        result = plugin_loader.call(p, "on_dispatch", event, d)
+        if result is oncord_api.DROP:
+            log.info("%s dropped %s", getattr(p, "NAME", "?"), event)
+            return result
+        if result:
+            changed = True
+    if debug():
+        log.info("GW event %s%s", event, " (changed by plugin)" if changed else "")
+    return changed
+
+
+def _on_ready(d):
+    changed = False
+    try:
+        account.on_ready(d)
+        # Phoenix takes its Connections list from here and from GET /users/@me/connections
+        changed = isinstance(d, dict) and connections_page.on_connections_response(d.get("connected_accounts"))
+    except Exception:
+        log.exception("could not read READY")
+    try:
+        notices.loaded_notification()
+    except Exception:
+        log.exception("could not show the oncord loaded notification")
+    return changed
+
+
+# Phoenix -> Discord
+
+
+def on_client_message(msg):
+    try:
+        payload = json.loads(msg.content)
+    except Exception:
+        return oncord_api.DROP if local_only.names_ours(msg.content) else None
+    if not isinstance(payload, dict):
+        return None
+    allowed, changed = local_only.may_send(payload)
+    if not allowed:
+        return oncord_api.DROP  # about something oncord made up
+    if changed:
+        msg.content = injector.compact(payload)
+    if not isinstance(payload.get("d"), dict):
+        return None
+    op, d = payload.get("op"), payload["d"]
+    oncord_guilds.on_send(op, d)
+    wanted = oncord_api.presence_of(op, d)
+    if wanted is not None:
+        presence.from_phoenix(wanted)
+    if presence.apply_send(op, d):
+        msg.content = injector.compact(payload)
+    sent = oncord_api.presence_of(op, d)
+    if sent is not None:
+        presence.sent(sent)
+    return None
+
+
+def _log_client_message(msg):
+    try:
+        log.info("GW client->discord op=%s", json.loads(msg.content).get("op"))
+    except Exception:
+        log.info("GW client->discord (%d bytes, not json)", len(msg.content))

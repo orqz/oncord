@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <dlfcn.h>
@@ -12,25 +14,17 @@
 
 static int debug_on(void) { return getenv("ONCORD_DEBUG") != NULL; }
 
-static int is_hooked_host(const char *h) {
-    if (!h) return 0;
-    static const char *exact[] = {"discord.com", "ptb.discord.com", "canary.discord.com",
-                                  "gateway.discord.gg", NULL};
-    for (int i = 0; exact[i]; i++)
-        if (strcasecmp(h, exact[i]) == 0) return 1;
+static int cdn_on(void) {   // ONCORD_CDN=0 keeps Discord's file server out
     const char *cdn = getenv("ONCORD_CDN");
-    if (!(cdn && strcmp(cdn, "0") == 0) && strcasecmp(h, "cdn.discordapp.com") == 0) return 1;
-    // resume gateways look like gateway-us-east1-b.discord.gg
-    size_t n = strlen(h);
-    const char *suffix = ".discord.gg";
-    size_t sl = strlen(suffix);
-    if (strncasecmp(h, "gateway", 7) == 0 && n > sl && strcasecmp(h + n - sl, suffix) == 0)
-        return 1;
-    return 0;
+    return !(cdn && strcmp(cdn, "0") == 0);
 }
+#define HOST_EQ(a, b) (strcasecmp(a, b) == 0)
+#define HOST_PREFIX(a, b, n) (strncasecmp(a, b, n) == 0)
+#define HOST_CDN_ON cdn_on()
+#include "core/hosts.h"
 
 int getaddrinfo(const char *node, const char *service, const struct addrinfo *hints,
-                struct addrinfo **res) {
+    struct addrinfo **res) {
     static int (*real)(const char *, const char *, const struct addrinfo *, struct addrinfo **);
     if (!real) real = dlsym(RTLD_NEXT, "getaddrinfo");
 

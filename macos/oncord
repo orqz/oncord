@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 
 SELF=$0
@@ -8,10 +9,8 @@ while [ -L "$SELF" ]; do
 done
 ONCORD_DIR=$(cd "$(dirname "$SELF")/.." && pwd)
 
-DATA=${XDG_DATA_HOME:-$HOME/.local/share}/oncord
-PORT=${ONCORD_PORT:-47443}
+. "$ONCORD_DIR/launchers/common.sh"
 COPIES=$DATA/phoenix
-mkdir -p "$DATA"
 
 if [ "${1:-}" = "settings" ]; then
     echo "oncord: the settings window is Linux-only. Change settings in Discord: User Settings -> oncord Settings." >&2
@@ -19,31 +18,10 @@ if [ "${1:-}" = "settings" ]; then
 fi
 
 
-port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; }
 phoenix_running() { pgrep -f "$COPIES/.*/Contents/MacOS/Discord" >/dev/null; }
 
-code_stamp() {
-    echo "$(cat "$ONCORD_DIR/VERSION" 2>/dev/null)-$(find "$ONCORD_DIR/core" "$ONCORD_DIR/plugins" -name '*.py' -exec stat -f %m {} + 2>/dev/null | sort -n | tail -1)"
-}
-
 if [ "${1:-}" = "--proxy-daemon" ]; then
-    echo "$$ $(code_stamp)" > "$DATA/proxy-stamp"
-    "$ONCORD_DIR/.venv/bin/mitmdump" -q \
-        --listen-host 127.0.0.1 \
-        --set confdir="$DATA/mitmproxy" \
-        --mode "reverse:https://discord.com@$PORT" \
-        --set keep_host_header=true \
-        -s "$ONCORD_DIR/core/oncord.py" &
-    MITM=$!
-    trap 'kill $MITM 2>/dev/null' EXIT
-    sleep 20  # give Phoenix time to start
-    idle=0
-    while kill -0 $MITM 2>/dev/null; do
-        if phoenix_running; then idle=0; else idle=$((idle + 5)); fi
-        [ $idle -ge 30 ] && break
-        sleep 5
-    done
-    exit 0
+    run_proxy_daemon
 fi
 
 
@@ -98,8 +76,10 @@ done
 
 DYLIB=$ONCORD_DIR/macos/oncord_mac.dylib
 stale() {
-    for f in macos/oncord_mac.c macos/native_mac.c macos/native_builds.h preload/oncord_native.c; do
-        [ "$ONCORD_DIR/$f" -nt "$DYLIB" ] && return 0
+    local d=$ONCORD_DIR f
+    for f in "$d"/macos/oncord_mac.c "$d"/macos/native_mac.c "$d"/macos/native_builds.h "$d"/preload/oncord_native.c \
+             "$d"/preload/core/* "$d"/preload/ui/* "$d"/preload/native/* "$d"/plugins/*/native.*; do
+        [ "$f" -nt "$DYLIB" ] && return 0
     done
     return 1
 }
@@ -108,28 +88,8 @@ if [ ! -f "$DYLIB" ] || stale; then
         echo "oncord: macos/oncord_mac.dylib is missing; install Xcode's command line tools (xcode-select --install)" >&2; exit 1; }
 fi
 
-if port_open && ! phoenix_running; then
-    old_pid="" old_stamp=""
-    [ -f "$DATA/proxy-stamp" ] && read -r old_pid old_stamp < "$DATA/proxy-stamp" || true
-    if [ "$old_stamp" != "$(code_stamp)" ]; then
-        echo "oncord: the proxy runs older code, restarting it"
-        [ -z "$old_pid" ] && old_pid=$(pgrep -u "$USER" -f -- "--proxy-daemon" | head -1 || true)
-        if [ -n "$old_pid" ]; then
-            pkill -P "$old_pid" 2>/dev/null || true
-            kill "$old_pid" 2>/dev/null || true
-        fi
-        for _ in $(seq 50); do port_open || break; sleep 0.2; done
-    fi
-fi
-
-if port_open; then
-    echo "oncord: proxy already running on :$PORT"
-else
-    nohup "$SELF" --proxy-daemon >>"$DATA/proxy.log" 2>&1 </dev/null &
-    disown 2>/dev/null || true
-    for _ in $(seq 50); do port_open && break; sleep 0.2; done
-    port_open || { echo "oncord: proxy didn't start, see $DATA/proxy.log" >&2; exit 1; }
-fi
+restart_stale_proxy
+start_proxy "$SELF"
 
 CA=$DATA/mitmproxy/mitmproxy-ca-cert.pem
 for _ in $(seq 50); do [ -f "$CA" ] && break; sleep 0.1; done

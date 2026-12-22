@@ -1,52 +1,119 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 import os
 import threading
 import time
-from pathlib import Path
 
+import paths
+from files import write_atomic
+
+OPTION, SETTING, ABOUT = "@", "%", "#"  # oncord's option, a plugin's setting, About text
+BUTTON, MENU_CLICK, PLUGIN_ACTION = "*", "?", "!"  # requests only
+INFO_KEY, INFO_TYPE = "*", "plugin"
+
+# set by wire() in core/oncord.py
 hooks = {
-    "plugins": lambda: [],          # -> [(name, description, on)]
+    "plugins": list,  # -> [(name, description, on)]
+    "plugin_info": list,
     "set_plugin": lambda name, on: None,
-    "options": lambda: [],          # -> [(key, label, description, on)]: oncord's own settings
+    "options": list,  # -> [(key, label, description, on)]: oncord's own settings
     "set_option": lambda key, on: None,
-    "about": lambda: [],            # -> [line]: version and update status, for the About tab
+    "about": list,  # -> [line]: version and update status, for the About tab
     # -> [(plugin, key, type, value, label, description, [(value, label)])]
-    "plugin_settings": lambda: [],
+    "plugin_settings": list,
     "set_plugin_setting": lambda plugin, key, value: None,
     "plugin_action": lambda plugin, command: None,
-    "action": lambda name: None,    # a button on the page: "*name"
+    "action": lambda name: None,  # a button on the page: "*name"
+    "menu_entries": list,  # -> [(plugin, action, label, icon[, menu[, when[, unless]]])]
+    "menu_when_lines": list,  # -> [(plugin, action, menu, id)]: native-menu-when.txt
+    "menu_click": lambda plugin, action, a, b, menu="message": None,  # "?..." lines
     "log": None,
 }
 
-DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "oncord"
+DIR = paths.config_dir()
 STATE = DIR / "native-state.txt"
-ACTIVE = DIR / "native-active"       # the page writes Phoenix's pid here when its hooks are in
+READY = DIR / "native-ready"
+ACTIVE = DIR / "native-active"  # the page writes Phoenix's pid here when its hooks are in
 REQUESTS = DIR / "native-requests.txt"
+NOTICES = DIR / "native-notices.txt"
+MENU_FILE = "native-message-menu.txt"  # beside STATE (menu_path())
+WHEN_FILE = "native-menu-when.txt"  # also beside STATE
+WHEN_DELAY = 0.5  # seconds; a burst of updates writes once
+NOTICES_ACTIVE = DIR / "native-notices-active"
+NOTICES_MAX = 64 * 1024  # past this the file starts again
+NOTICE_CHARS = 300  # longer texts are cut
 
 
 def active():
+    return _alive(ACTIVE)
+
+
+def notices_active():
+    """Is a Phoenix running that draws notices inside itself (InAppNotices)?"""
+    return _alive(NOTICES_ACTIVE)
+
+
+def plugin_active(name):
+    return _alive(DIR / f"native-{name}-active")
+
+
+def notice(title, body="", wait=0.0):
+    end = time.monotonic() + wait
+    while not notices_active():
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.25)
+    title, body = clean(title)[:NOTICE_CHARS], clean(body)
+    if len(body) > NOTICE_CHARS:  # a plugin may pass a whole file
+        body = body[: NOTICE_CHARS - 1].rstrip() + "\u2026"
+    line = f"{title}\t{body}\n"
     try:
-        pid = int(ACTIVE.read_text().split()[0])
-        if os.name == "nt":
+        DIR.mkdir(parents=True, exist_ok=True)
+        big = NOTICES.exists() and NOTICES.stat().st_size > NOTICES_MAX
+        with open(NOTICES, "w" if big else "a", encoding="utf-8", newline="\n") as f:
+            f.write(line)
+        return True
+    except OSError:
+        return False
+
+
+def trim_notices():
+    """Empty native-notices.txt when no Phoenix is reading it. One that starts
+    later reads only new lines."""
+    try:
+        if not notices_active() and NOTICES.exists() and NOTICES.stat().st_size:
+            NOTICES.write_text("", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _alive(path):
+    try:
+        pid = int(path.read_text(encoding="utf-8").split()[0])
+        if pid <= 0:
+            return False
+        if os.name == "nt":  # os.kill would end the process there
             return _alive_nt(pid)
         os.kill(pid, 0)
         return True
     except (FileNotFoundError, ValueError, IndexError, ProcessLookupError):
         return False
-    except PermissionError:   # alive, someone else's
+    except PermissionError:  # alive, someone else's
         return True
 
 
 def _alive_nt(pid):
     import ctypes
+
     k = ctypes.WinDLL("kernel32", use_last_error=True)
     k.OpenProcess.restype = ctypes.c_void_p
-    h = k.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+    h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
     if not h:
-        return ctypes.get_last_error() == 5   # access denied: alive, someone else's
+        return ctypes.get_last_error() == 5  # access denied: alive, someone else's
     code = ctypes.c_ulong()
     ok = k.GetExitCodeProcess(ctypes.c_void_p(h), ctypes.byref(code))
     k.CloseHandle(ctypes.c_void_p(h))
-    return bool(ok) and code.value == 259     # STILL_ACTIVE
+    return bool(ok) and code.value == 259  # STILL_ACTIVE
 
 
 def clean(text):
@@ -54,57 +121,140 @@ def clean(text):
     return " ".join(str(text).split())
 
 
+def _line(prefix, *fields):
+    return prefix + "\t".join(clean(f) for f in fields) + "\n"
+
+
 def write_state():
-    lines = [f"{clean(name)}\t{1 if on else 0}\t{clean(desc)}\n" for name, desc, on in hooks["plugins"]()]
-    lines += [f"@{clean(key)}\t{1 if on else 0}\t{clean(label)}\t{clean(desc)}\n"
-              for key, label, desc, on in hooks["options"]()]
-    for plugin, key, typ, value, label, desc, options in hooks["plugin_settings"]():
+    lines = [_line("", name, 1 if on else 0, desc) for name, desc, on in hooks["plugins"]()]
+    lines += [_line(OPTION, key, 1 if on else 0, label, desc) for key, label, desc, on in hooks["options"]()]
+    lines += [
+        _line(SETTING, name, INFO_KEY, INFO_TYPE, label, category, 1 if restart else 0)
+        for name, label, category, restart in hooks["plugin_info"]()
+    ]
+    for plugin, key, typ, value, label, desc, choices in hooks["plugin_settings"]():
         shown = (1 if value else 0) if typ == "bool" else value
-        opts = "|".join(f"{clean(v)}={clean(lab)}" for v, lab in options)
-        lines.append("\t".join(["%" + clean(plugin), clean(key), typ, clean(shown), clean(label), clean(desc), opts]) + "\n")
-    lines += [f"#{clean(line)}\n" for line in hooks["about"]()]
-    DIR.mkdir(parents=True, exist_ok=True)
-    tmp = STATE.with_suffix(".tmp")
-    tmp.write_text("".join(lines), encoding="utf-8", newline="\n")
-    tmp.replace(STATE)
+        lines.append(
+            _line(
+                SETTING,
+                plugin,
+                key,
+                typ,
+                shown,
+                label,
+                desc,
+                "|".join(f"{clean(v)}={clean(name)}" for v, name in choices),
+            )
+        )
+    lines += [_line(ABOUT, line) for line in hooks["about"]()]
+    write_atomic(STATE, "".join(lines))
+    write_menu()
+
+
+_menu_written = {"text": None}
+
+
+def write_menu():
+    lines = []
+    for entry in hooks["menu_entries"]():
+        plugin, action, label, icon = entry[:4]
+        menu = entry[4] if len(entry) > 4 else "message"
+        when = entry[5] if len(entry) > 5 else ""
+        unless = entry[6] if len(entry) > 6 else ""
+        fields = [plugin, action, label, icon or ""]
+        if unless:
+            fields += [menu, when if when in ("hide", "show") else "", unless]
+        elif when in ("hide", "show"):
+            fields += [menu, when]
+        elif menu != "message":
+            fields.append(menu)
+        lines.append("\t".join(clean(x) for x in fields) + "\n")
+    text = "".join(lines)
+    path = menu_path()
+    if text == _menu_written["text"] and path.exists():
+        return
+    write_atomic(path, text)
+    _menu_written["text"] = text
+
+
+_when_written = {"text": None, "timer": None}
+_when_lock = threading.Lock()
+
+
+def write_when_now():
+    """native-menu-when.txt: the entries' when() answers. Written only when it changed."""
+    with _when_lock:
+        _when_written["timer"] = None
+    text = "".join("\t".join(clean(str(x)) for x in line) + "\n" for line in hooks["menu_when_lines"]())
+    path = menu_path().with_name(WHEN_FILE)
+    if text == _when_written["text"] and path.exists():
+        return
+    write_atomic(path, text)
+    _when_written["text"] = text
+
+
+def write_when():
+    with _when_lock:
+        if _when_written["timer"] is not None:
+            return
+        t = threading.Timer(WHEN_DELAY, write_when_now)
+        t.daemon = True
+        _when_written["timer"] = t
+    t.start()
+
+
+def menu_path():
+    return STATE.parent / MENU_FILE
 
 
 def apply_requests():
     try:
+        # rename first, so a click made meanwhile goes to a new file
         work = REQUESTS.with_suffix(".work")
         REQUESTS.replace(work)
     except FileNotFoundError:
         return False
     names = {name for name, _desc, _on in hooks["plugins"]()}
-    options = {"@" + key for key, _label, _desc, _on in hooks["options"]()}
+    options = {key for key, _label, _desc, _on in hooks["options"]()}
     changed = False
     for line in work.read_text(encoding="utf-8", errors="replace").splitlines():
-        parts = line.split("\t")
-        if line.startswith("%") and len(parts) == 3:
-            hooks["set_plugin_setting"](parts[0][1:], parts[1], parts[2])
-            changed = True
-            continue
-        if line.startswith("*") and len(parts) == 1:
-            hooks["action"](line[1:].strip())
-            changed = True
-            continue
-        if line.startswith("!") and len(parts) == 2:
-            hooks["plugin_action"](parts[0][1:], parts[1])
-            changed = True
-            continue
-        if len(parts) != 2 or parts[1] not in ("0", "1"):
-            continue
-        if parts[0] in names:
-            hooks["set_plugin"](parts[0], parts[1] == "1")
-            changed = True
-        elif parts[0] in options:
-            hooks["set_option"](parts[0][1:], parts[1] == "1")
-            changed = True
+        changed |= _apply(line, names, options)
     work.unlink(missing_ok=True)
     return changed
 
 
+def _apply(line, names, options):
+    """Apply one line of native-requests.txt. True if the state has to be rewritten."""
+    kind, fields = line[:1], line[1:].split("\t")
+    if kind == SETTING and len(fields) == 3:
+        hooks["set_plugin_setting"](*fields)
+        return True
+    if kind == BUTTON and len(fields) == 1:
+        hooks["action"](fields[0].strip())
+        return True
+    if kind == MENU_CLICK and (
+        len(fields) == 4 or len(fields) == 5 and fields[4].strip() in ("user", "server", "role")
+    ):
+        hooks["menu_click"](*fields[:2], *(f.strip() for f in fields[2:]))
+        return False
+    if kind == PLUGIN_ACTION and len(fields) == 2:
+        hooks["plugin_action"](*fields)
+        return True
+    name, *value = line.split("\t")
+    if value not in (["0"], ["1"]):
+        return False
+    on = value == ["1"]
+    if name in names:
+        hooks["set_plugin"](name, on)
+        return True
+    if kind == OPTION and name[1:] in options:
+        hooks["set_option"](name[1:], on)
+        return True
+    return False
+
+
 def watch(settings_mtime, interval=0.25):
+    """The polling loop; runs forever in a daemon thread."""
     last = None
     while True:
         try:
@@ -113,12 +263,17 @@ def watch(settings_mtime, interval=0.25):
             if changed or now != last:
                 last = settings_mtime()
                 write_state()
-        except Exception as e:   # never let the thread die
+        except Exception as e:  # never let the thread die
             if hooks["log"]:
                 hooks["log"].error("native page bridge: %s", e)
         time.sleep(interval)
 
 
 def start(settings_mtime):
+    trim_notices()
     write_state()
+    try:
+        write_atomic(READY, f"{os.getpid()}\n")
+    except OSError:
+        pass
     threading.Thread(target=watch, args=(settings_mtime,), daemon=True, name="oncord-native").start()

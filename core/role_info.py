@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import colorsys
+import re
+
+import oncord_guilds
+from oncord_api import CDN, role_guild
+
+PROFILE = re.compile(r"^/users/\d+/profile$")
+
+
+def find(guild_id, role_id):
+    gid = guild_id or role_guild(role_id)
+    if not gid:
+        return None, None
+    role = oncord_guilds.roles(gid).get(str(role_id)) or oncord_guilds.roles(gid, ask=True).get(str(role_id))
+    return gid, role
+
+
+def known(role_id):
+    """The role dict if oncord has seen it, else None. Never asks Discord."""
+    gid = role_guild(role_id)
+    return oncord_guilds.roles(gid).get(str(role_id)) if gid else None
+
+
+def colours(role):
+    got = []
+    c = role.get("colors") if isinstance(role.get("colors"), dict) else {}
+    for key in ("primary_color", "secondary_color", "tertiary_color"):
+        if isinstance(c.get(key), int) and c[key] and c[key] not in got:
+            got.append(c[key])
+    if not got and isinstance(role.get("color"), int) and role["color"]:
+        got.append(role["color"])
+    return got
+
+
+def spell(value, fmt="hex"):
+    """0xRRGGBB as "#rrggbb", "rgb(r, g, b)" or "hsl(h, s%, l%)"."""
+    r, g, b = (value >> 16) & 255, (value >> 8) & 255, value & 255
+    if fmt == "rgb":
+        return f"rgb({r}, {g}, {b})"
+    if fmt == "hsl":
+        h, line, s = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+        return f"hsl({round(h * 360)}, {round(s * 100)}%, {round(line * 100)}%)"
+    return f"#{value:06x}"
+
+
+def icon_url(role, fmt="png", size=512):
+    icon = role.get("icon")
+    if not icon:
+        return None
+    fmt = fmt if fmt in ("png", "webp", "jpg") else "png"
+    return f"{CDN}/role-icons/{role['id']}/{icon}.{fmt}?size={size}"
+
+
+def note_profile(req, data):
+    """Learn from a profile answer for a server that the member's roles belong to it."""
+    if not isinstance(data, dict) or not PROFILE.match(getattr(req, "oncord_path", "") or ""):
+        return
+    gm = data.get("guild_member") if isinstance(data.get("guild_member"), dict) else {}
+    gid = (
+        (data.get("guild_member_profile") or {}).get("guild_id")
+        if isinstance(data.get("guild_member_profile"), dict)
+        else None
+    )
+    if gid and isinstance(gm.get("roles"), list):
+        oncord_guilds.note_roles(str(gid), gm["roles"])

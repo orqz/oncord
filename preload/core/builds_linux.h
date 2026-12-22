@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+static const struct build BUILDS[] = {
+    {"2.0.101989", {
+        [TRANSLATE]      = {0x155fd5a0, 0x760, 0xe0370be90b16cc3d},
+        [RUST_ALLOC]     = {0xfde4146,  0x5f,  0x3bc8d49888e4cbb0},
+        [PAGE_SELECTED]  = {0x140027a6, 0xf,   0x768b7bc6c5200803},
+        [SIDEBAR_ROW]    = {0xaff8cf4,  0x40,  0x972ed824f29d0b19},  // its start only
+        [SIDEBAR_LOGOUT] = {0xb0c9cae,  0xeb,  0x36244999001aa040},
+        [VEC_GROW]       = {0xb0ab280,  0x30,  0x483bb05c3795ba85},
+        [PHX_RENDER]     = {0x10bd4cf6, 0x40,  0x98808ba711d24532},  // its start only
+        [SIDEBAR_RENDER] = {0xb0c60d0,  0x40,  0xe9b002a1d4546251},  // its start only
+        [NODE_NEW]       = {0x14fedf60, 0x40,  0xa73426692cefa81d},  // its start only
+        [NODE_ADD]       = {0x10946cc5, 0x40,  0x6580787bf9793818},  // (these: their start only)
+        [NODE_FLEX]      = {0x10c0bc96, 0x40,  0xd2d2ba5b87412466},
+        [NODE_COL]       = {0x10c0c0d9, 0x40,  0x1e0b2c14c2533d9c},
+        [NODE_GAP]       = {0x10a5c59c, 0x40,  0x9a5cf9e41bcb1ba2},
+        [REM]            = {0x1627e77f, 0x2b,  0xddd3282bdb002c98},
+        [TITLE_TEXT]     = {0x109f929b, 0x40,  0x6088ef05c7bbf75e},
+        [DESC_TEXT]      = {0x109f922d, 0x40,  0xa933c82b1eeab9b3},
+        [SWITCH_ROW]     = {0x109fb98c, 0x40,  0x0e717ebb2df2340a},
+        [SETTING_WRAP]   = {0x10b6e3ca, 0x40,  0x53336da9c96105e0},
+        [GROUP]          = {0x109f916b, 0x40,  0x1a1f5cae237758ae},
+        [MSG_RC]         = {0x10aff2cc, 0x40,  0xfad2a5ac73e5454f},
+        [PHX_MSG]        = {0x10a70278, 0x40,  0x550b123f0c4f8f06},
+        [PHX_MSG2]       = {0x10ab7ff5, 0x40,  0xf65ad880d24afa6a},
+        [SVG_RENDER]     = {0x165ef510, 0x40,  0x828cf6288fe244e4},
+        [STR_OF]         = {0x16763ee0, 0x40,  0x0d18841d0bb31dab},
+        [DIV_NEW]        = {0x1671b3a0, 0x170, 0x691d678e61e5d84a},
+        [DIV_INTO_ANY]   = {0x164f8c70, 0x1d0, 0x64b80954ed59d38c},
+        [NAME_RENDER]    = {0x1498cdec, 0x40,  0x446d04cb65ad96f5},  // its start only
+        [ICON_RENDER]    = {0x1551af30, 0x40,  0xaaae78584ec9b43a},  // its start only
+        [THEME]          = {0x155a4600, 0x40,  0x8fc9f4295fcd0ee7},  // its start only
+        [NAME_VIEW]      = {0x14992442, 0x40,  0x59411e6da22fe647},  // its start only
+        [CHILDREN_PUSH]  = {0x165bbc20, 0x200, 0xc739c205be01718d},
+        [DIV_FLEX]       = {0x16760120, 0x80,  0x6281c94b4c347326},
+        [DIV_FLEX_COL]   = {0x16760440, 0x80,  0xe170e055f42753a5},
+        [LOGIN_FORM]     = {0x119e424a, 0x40,  0xc35dd3caa749bd7e},  // (these: their start only)
+        [LOGIN_MSG]      = {0x119a5358, 0x40,  0x5b1a4a42290aaa0c},
+        [NODE_FULL]      = {0x11a601ae, 0x5a,  0x517e093927cc2637},
+        [QR_COLUMN]      = {0x119e683d, 0x40,  0xe5cfc3ebe6abb8e8},  // its start only
+        [TEXT_STYLE]     = {0x10c0c2ff, 0x40,  0xa77a689bb8f44452},  // (these: their start only)
+        [TEXT_COLOR]     = {0x10c0c26f, 0x40,  0x0f237b56acb447a3},
+        [TEXT_SET]       = {0x1094708a, 0x40,  0x3f97a8198c2b950d},
+        [DIVIDER]        = {0x109f86ef, 0x40,  0xe3f4056b29450bf9},
+        [BG]             = {0x10c0c562, 0x40,  0xb4b1c662afa3ed31},
+        [BORDER_1]       = {0x10c0c087, 0x40,  0x1d7404cb046bd568},
+        [BORDER_COLOR]   = {0x10c0c2b7, 0x40,  0xc1232c7e0b1bfb1a},
+        [ROUNDED]        = {0x10a5c934, 0x40,  0x6e3285e40275a9f9},
+        [PAD]            = {0x10a5c0e5, 0x40,  0x31e7e9b3325d77d0},
+        [SIZE]           = {0x10a5c6ab, 0x40,  0xdfa0552c0c5c42a0},
+        [FLEX_WRAP]      = {0x10c0c1d6, 0x40,  0x1589843d168144d6},
+        [ITEMS_CENTER]   = {0x10c0b971, 0x40,  0xa6e8013ea93cc271},
+        [ITEMS_START]    = {0x10c0b8e9, 0x40,  0x4614a31b2f9fb7be},
+        [FLEX_1]         = {0x10c0bcda, 0x40,  0xe8cb6c3d8c077cae},
+        [FLEX_NONE]      = {0x10c0c161, 0x40,  0x7656deba2e6412f9},
+        [BUTTON_NEW]     = {0x1093678d, 0x40,  0xbde13e005a02bcc4},
+        [BUTTON_CLICK]   = {0x10ad860f, 0x40,  0x91115e9e2aaa6776},
+        [BUTTON_RENDER]  = {0x14f2ff60, 0x40,  0x4beda793358eba92},
+        [NODE_ID]        = {0x1094541f, 0x40,  0xc1a3084e85686bce},
+        [MIN_W]          = {0x10a5cc58, 0x40,  0x829bdc0430f45e93},
+        [OVERFLOW_HIDDEN]= {0x10c0bbfc, 0x40,  0x4412834feccdf08b},
+        [JUSTIFY_CENTER] = {0x10c0bb74, 0x40,  0x14dae84067de4f1d},
+        [SVG_NEW_STR]    = {0x14b37900, 0x40,  0xe7bcb03af681c331},
+        [FLEX_ROW]       = {0x10c0c8fa, 0x40,  0x8113ed7e569a23b0},
+        [SVG_CHILD]      = {0x149b1af0, 0x40,  0x0ee2f1128b4b96ee},
+        [APP_NOTIFY]     = {0x166a2580, 0x40,  0xcdcc3d5dd8ee6ac9},
+        [INPUT_NEW]      = {0x119173f3, 0x40,  0xbb9215152cba9b07},
+        [INPUT_RENDER]   = {0x119f4b23, 0x40,  0x2c88ef533c13c765},
+        [INPUT_NODE]     = {0x119738b9, 0x40,  0x44c2437735977612},
+        [REACTION_SLOT]  = {0xd209d09,  0x40,  0xec353060caf9ccc3},  // (these: their start only)
+        [PILL_CONTENTS]  = {0x1121bc21, 0x40,  0x591da2c2a6120f72},
+        [NODE_IMAGE]     = {0x14b37ca0, 0x40,  0x501e2320b1aa46a6},
+        [NODE_PUSH]      = {0x13ead798, 0x40,  0x80eaae9e46cd301a},
+        [NODE_MARGIN_LEFT]={0x10a5c26f, 0x40,  0xd7093a403071c997},
+    }, 0x1ab2c0e8, 0x1b567a68, 0x3e8, 0x38 - 0xcc0, 0x1aea0e38, 0x18 - 0xcc0, 0x1af01cb0,
+       0x1adfcdc0, 752, 0x3c910ae453de414f},   // QuickCSS: the colour tokens' names (the same 752 as Windows)
+};
+#define HAVE_REACTION_SLOT_START
+#define PILL_CLOSURE_VTABLE 0x1ac7b038
+static const uint8_t REACTION_SLOT_START[16] = { // push rbp, r15, r14, rbx; sub rsp, 0x688; mov r15, rcx
+    0x55, 0x41, 0x57, 0x41, 0x56, 0x53, 0x48, 0x81, 0xec, 0x88, 0x06, 0x00, 0x00, 0x49, 0x89, 0xcf,
+};
+static const uint8_t PILL_CONTENTS_START[15] = { // push rbp, r15, r14, r12, rbx; sub rsp, 0x170
+    0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x70, 0x01, 0x00, 0x00,
+};
+#define HAVE_THEME_START
+static const uint8_t THEME_START[12] = {        // push r15, r14, rbx; sub rsp, 0x60; mov rbx, rdi (then call [rip+..])
+    0x41, 0x57, 0x41, 0x56, 0x53, 0x48, 0x83, 0xec, 0x60, 0x48, 0x89, 0xfb,
+};
+
+static const struct { const char *version; struct fn site; } PAGE_NAMES[] = {
+    {"2.0.101989", {0x14002863, 0x36, 0xeaacb5a037d2850d}},
+};
