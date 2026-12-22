@@ -4,6 +4,16 @@ What changed in each oncord release, newest first. This file is generated from
 `core/changelog.txt` (the list the Updater page shows) by `tools/gen_docs.py`:
 edit that file, then run the script.
 
+## [v0.2.1](https://github.com/orqz/oncord/releases/tag/v0.2.1)
+
+- New plugin PinDMs: DMs in named groups at the top of the list, from a right-click
+- oncord is near the top of right-click menus now, so you don't have to scroll for it
+- SpotifyControls has a new player: album cover, progress bar, shuffle, repeat
+- Its arrow folds it into one slim line
+- New switch on the Updater page: Get test versions, to try updates before everyone else
+- Fixed SpotifyControls' buttons not fitting in the panel
+- Thanks to amarsira for reporting the SpotifyControls buttons bug
+
 ## [v0.2.0](https://github.com/orqz/oncord/releases/tag/v0.2.0)
 
 - 92 new plugins (91 on Windows and macOS), sorted into groups on the Plugins page
