@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Sends your notification settings for a server right after you join it here.
+
+Joining is POST /invites/<code>, or PUT /guilds/<id>/members/@me from discovery unless that is a lurker preview. The
+change is saved on the account, so a notice says what was done.
+"""
 
 import re
 import threading

@@ -33,7 +33,7 @@ IN_LIST = {
 
 def test_unknown_build():
     """The real library in a program called like Phoenix: no known build."""
-    with tempfile.TemporaryDirectory() as d:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         d = pathlib.Path(d)
         exe = d / "phoenix-9.8.7654" / "bin" / "discord-phoenix"
         exe.parent.mkdir(parents=True)
@@ -89,7 +89,7 @@ def test_some_plugins_differ():
     fnv = 0xCBF29CE484222325
     for byte in code:
         fnv = (fnv ^ byte) * 0x100000001B3 % 2**64
-    with tempfile.TemporaryDirectory() as d:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         d = pathlib.Path(d)
         (d / "plugins.h").write_text((PRE / "native" / "plugins.h").read_text(encoding="utf-8"), encoding="utf-8")
         (d / "plugins.list").write_text(PLUGINS.replace("CODE_FNV", f"{fnv:#x}ull"), encoding="utf-8")

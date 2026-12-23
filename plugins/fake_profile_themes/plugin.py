@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Finds the colours some people put into their bio as invisible text, and gives their profile those colours.
+
+The bio ends in a space and "[#primary,#accent]" in invisible "3y3" characters, each one U+E0000 + the ASCII character.
+Your own profile is left alone: its editor is filled from the same data and could save the fake colours as real.
+"""
 
 import re
 

@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// SecretRingToneEnabler: calls always ring with one of Discord's two secret ringtones; with
+// onlySnow, always the Snow Halation one. Phoenix's once in
+// a thousand calls roll is patched at start; it keeps its first pick for the session anyway.
 
 #include "../../preload/native/chat_rows.h"
 #include "native.addr.h"

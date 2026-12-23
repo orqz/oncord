@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Puts dots on channels where someone is typing.
+Someone counts as typing for 10 seconds after TYPING_START, or until their message arrives.
+native-typing-indicator.txt has "channel id<TAB>how many", with the filters applied."""
 
 import threading
 import time

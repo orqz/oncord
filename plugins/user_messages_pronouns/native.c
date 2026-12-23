@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// UserMessagesPronouns: the author's pronouns after their name in chat (chat_rows.h), "• she/her".
+// plugin.py writes native-pronouns.txt.
 
 #include "../../preload/native/chat_rows.h"
 #include "native.addr.h"

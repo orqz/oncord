@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Opens avatars, banners and icons at full size in your browser, from the menus of people, servers and
+messages.
+Picture hashes are noted from what Discord sends Phoenix; others are asked for (GET /users/{id}/profile,
+GET /guilds/{id}). Animated pictures are always WebP, whatever the format setting."""
 
 import re
 

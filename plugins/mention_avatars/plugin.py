@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Puts a small avatar before each @mention in a message.
+native.c adds the pictures from native-mention-avatars.txt (docs/native-plugins.md, "Mentions")."""
 
 import chat_rows
 from oncord_api import CDN, default_avatar, messages_in

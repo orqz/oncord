@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// ColorSighted: every status mark is a round dot in its own colour. Patched at start: the three functions that pick the shape see every status as
+// online.
 
 #include "native.addr.h"
 

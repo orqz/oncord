@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Hides the attachments, embeds, stickers and components of a message.
+
+The ids are in settings.json. Every copy of such a message is stripped on its way to Phoenix, also what is forwarded in
+it. native.c draws "media hidden" after the author's name; a message drawn without its header has no label.
+"""
 
 import json
 import threading

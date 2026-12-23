@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Copies a link to the first message of a channel, from a message's menu.
+If Discord won't say which message is first, the link has the channel's own id: nothing in it is older."""
 
 from oncord_api import api, copy_text, message_menu
 

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// MoreQuickReactions: more of your most used emojis on the message hover bar. Phoenix's constant take(3) becomes the reactionCount setting at
+// start.
 
 #include "native.addr.h"
 

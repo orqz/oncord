@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// NoMosaic: several images or videos in a message are stacked at full size instead of packed into a
+// grid.
 
 // Phoenix's media builder draws a single item unscaled. So the hook calls it once per item, with
 // the model's items pointer moved and its count set to 1, and adds each element under the first.

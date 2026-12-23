@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// NoReplyMention: a reply starts with its ping on or off as the settings say.
 
 // A click on Reply works out whether the ping starts on and whether the reply bar offers the
 // switch. We change only the first, on the way to the function that opens the bar, so the bar shows

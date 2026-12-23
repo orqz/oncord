@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// VolumeBooster: user and stream volume go up to 400 % instead of 200 %.
 
 // Phoenix's own limits are patched at start, but the media engine, a library of its own, holds
 // every volume to 200 again. It also multiplies with a source gain per person, up to 10x, so the

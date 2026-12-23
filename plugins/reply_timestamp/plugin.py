@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows on a reply's preview when the message it answers was sent.
+
+"[3:45 PM]" if both are from the same day, else "[Yesterday at 3:45 PM]", "[Last Monday at 3:45 PM]" or "[12/18/2026]".
+native-reply-timestamps.txt must have it before Phoenix draws the reply.
+"""
 
 import datetime
 

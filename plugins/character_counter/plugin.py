@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Counts your message's characters in the chat bar, "152/2000".
+native.c makes Phoenix's own counter, which normally shows only near the limit, always show."""
 
 from oncord_api import define_settings
 

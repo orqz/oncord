@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Tints Discord's surfaces with one base colour.
+
+The base is the chat background; the other surfaces shift its lightness by STEPS. The colours are a layer in
+oncord_api.palette_layers, which QuickCSS merges also while it is off.
+"""
 
 import colorsys
 import re

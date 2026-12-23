@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// GifPaste: a GIF picked in the picker goes into the message box (its link and a space) instead of
+// being sent.
 
 // Hooks ChatPaneView's chat_send_gif_link. The send owns three of its arguments (the GIF, an
 // optional text and the link), so when it's skipped they must be freed with the same drops in the

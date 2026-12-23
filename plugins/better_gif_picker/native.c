@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// BetterGifPicker: the GIF picker opens on your favourites.
 
 // Once a new picker view has its tiles, its message handler (BGP_HANDLE, hooked) is given the
 // message of a click on Favorites. Once per view, so Back still shows the front page. Views are

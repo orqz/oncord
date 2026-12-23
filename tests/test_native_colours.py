@@ -111,7 +111,7 @@ int main(int argc, char **argv) {
 
 def test_native_colours():
     for sanitizer in (None, "address"):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             state = pathlib.Path(d) / "native-state.txt"
             out = run(CODE, state, sanitizer=sanitizer)
             if out is None:

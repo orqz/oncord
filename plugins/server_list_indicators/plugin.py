@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Counts your online friends and servers.
+In the user panel, because the server list has no room for a line (native.c says why). Everything is
+counted from gateway events."""
 
 import chat_rows
 from oncord_api import define_settings

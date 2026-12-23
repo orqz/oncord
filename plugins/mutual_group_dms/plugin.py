@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Names the group DMs you share with someone, from their menu.
+The groups come from READY and the channel events, so nothing is fetched."""
 
 import oncord_guilds
 from oncord_api import user_menu

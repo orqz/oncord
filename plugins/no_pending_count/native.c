@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// NoPendingCount: no count or dot for incoming friend requests. Patched at start. Message requests keep theirs: Phoenix also uses it to decide
+// whether that row shows.
 
 #include "native.addr.h"
 

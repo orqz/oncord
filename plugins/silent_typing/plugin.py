@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Keeps "x is typing" of yours from Discord.
+Phoenix's POST /channels/<id>/typing is answered here with 204, as Discord would."""
 
 import re
 

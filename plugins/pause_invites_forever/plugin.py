@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Pauses a server's invites with no time limit.
+Discord's own setting stops at 24 hours, the INVITES_DISABLED server feature has no end. It needs Manage
+Server."""
 
 import oncord_guilds
 from oncord_api import Ask, api, ask_menu, server_menu

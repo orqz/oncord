@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows the file names of a message's pictures, from its menu.
+Tenor, Giphy and Imgur GIFs show the whole link, as their file names say nothing."""
 
 from urllib.parse import unquote, urlsplit
 

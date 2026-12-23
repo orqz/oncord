@@ -1,4 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows the avatar decorations people made with Decor (decor.fieryflames.dev).
+
+Decor is asked only about people who write in the channel you have open and those whose profile you open. Phoenix gets
+a decoration's picture by its SKU id, so each has a made-up one, and on_cdn answers for it. An asset "a_<hash>" is
+animated, its still image has no "a_". It can also be a whole URL: only Decor's own host counts, any other would learn
+who is looking.
+"""
 
 import hashlib
 import json

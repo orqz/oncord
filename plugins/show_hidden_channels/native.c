@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// ShowHiddenChannels: a server's channel list also has the channels you can't open.
 
 // SHC_LIST      makes the list as if you owned the server, only when SHC_BUILDER asks for the
 //               sidebar (SHC_SIDEBAR): "jump to the next channel" uses the same builder and must

@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// ServerListIndicators: how many friends are online and how many servers you're in, as a line in
+// the user panel (panel.h). plugin.py writes
+// native-server-list-indicators.txt:
+//     @text<TAB>"3 online · 42 servers" (empty: no row)
 
 #include "../../preload/native/panel.h"
 #include "native.addr.h"

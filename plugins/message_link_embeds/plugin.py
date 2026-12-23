@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows a preview of a linked message, as an embed added on its way to Phoenix.
+
+An unknown one is fetched while the message's channel is open, one at a time, and the message is sent to Phoenix again.
+Only links to your servers and DMs are asked for, never to channels you can't open.
+"""
 
 import collections
 import itertools

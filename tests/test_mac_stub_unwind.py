@@ -108,7 +108,7 @@ def top_level(text):
 
 
 per_target = {}
-with tempfile.TemporaryDirectory() as d:
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     for target in ("x86_64-apple-macos13", "arm64-apple-macos13", "arm64e-apple-macos13", "x86_64-linux-gnu"):
         a = unit_asm(target, d)
         s = pathlib.Path(d) / f"{target}.s"
@@ -138,7 +138,7 @@ with tempfile.TemporaryDirectory() as d:
 
 
 framed = 0
-with tempfile.TemporaryDirectory() as d:
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     for f in FILES:
         src = ROOT / f
         # the Mac side of each file, as the Mac build sees it (plus the stubs its macros make)

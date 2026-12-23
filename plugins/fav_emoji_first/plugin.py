@@ -1,4 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Puts your favourite emojis first in the ":" suggestions.
+
+native.c sorts the suggestions; this half tells it the favourites. They are in FrecencyUserSettings (settings-proto
+type 2, field numbers from dolfies/discord-protos), which Phoenix gets when the emoji picker is opened first, and in
+what it saves when you add one. They are kept, so that they are there after a restart.
+
+This once raised the favourites' scores in those settings instead, which Phoenix doesn't sort by. Such
+scores (emoji-scores.json) still don't get into the account: a save has the real ones put back, until Phoenix has them.
+"""
 
 import base64
 import json

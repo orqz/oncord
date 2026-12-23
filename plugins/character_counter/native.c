@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// CharacterCounter: the chat bar shows your message's length, "152/2000", as you type.
 
 // It's Phoenix's own counter, normally shown only near the limit: CC_NEW is made to show it
 // whenever there is text, and CC_ITOA (the number) and CC_COLOR are replaced when called from

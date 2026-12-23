@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// QuickCSS: writes the user's colours (native-palette.txt, "token<TAB>rrggbbaa") into Phoenix's
+// theme.
 
 // The theme's colours are one 0xRRGGBBAA per token (core/theme.h), shared by every copy of the
 // theme. The THEME hook writes ours into the table it hands out, keeping Phoenix's own to put back

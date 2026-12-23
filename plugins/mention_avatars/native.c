@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// MentionAvatars: the mentioned person's avatar right before an @mention.
 
 // A custom emoji is an inline item {u64::MAX, name, id, animated} (MA_INLINE) whose picture's
 // address comes from MA_URL. Before each user mention we push such an item with the person's id,

@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Removes the indentation a whole code block shares.
+In messages you send or edit before Discord gets them, in everyone else's as they reach Phoenix. Tabs in
+front of a line go to the next multiple of 4 columns; a block with nothing to remove keeps its tabs."""
 
 import re
 import textwrap

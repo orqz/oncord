@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Copies someone's roles and the permissions they add up to.
+Next to each permission is the highest role that gives it, or the lowest with permissionsSortOrder. Channel
+overwrites and timeouts aren't counted."""
 
 from oncord_api import api, copy_text, define_settings, known_user, user_menu, who
 

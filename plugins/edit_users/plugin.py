@@ -1,4 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Changes how other people look, only for you.
+
+The config has one override per person under `users`: the Names setting is their `username`, the other fields come from
+older versions and still apply. A custom avatar or banner gets a made-up image hash, and on_cdn answers for it.
+
+Phoenix fills its editors from the same data, so an override could be saved as real: your own account is never changed,
+and overrides are taken out of a nickname you save for someone.
+"""
 
 import hashlib
 import re

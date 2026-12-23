@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Adds "Find Voice Channel" to a person's menu.
+Phoenix's READY is partial, so for some servers nobody is seen in voice until someone joins or leaves.
+That's why the answer says "that oncord has seen"."""
 
 import oncord_guilds
 from oncord_api import known_user, user_menu, users_in

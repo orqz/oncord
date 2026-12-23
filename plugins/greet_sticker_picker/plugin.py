@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Changes the sticker the wave button sends.
+A greeting (POST /channels/{id}/greet) can only have one sticker, so several go as a normal reply instead."""
 
 from oncord_api import define_settings, json_body, set_json_body
 

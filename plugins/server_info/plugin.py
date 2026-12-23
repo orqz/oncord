@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Adds "Server Info" to a server's menu, as much as fits in a notice."""
 
 from datetime import datetime
 

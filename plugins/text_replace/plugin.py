@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Replaces text in the messages you send by your own rules.
+
+String rules are case-sensitive, and a space at either end of find also matches the message's start or end. Regex rules
+are JS regexes, `/pattern/flags` or a bare pattern (flag g). Older versions stored stringRules, regexRules and "rules"
+([find, replace] pairs) in the config; those run after the Rules setting.
+"""
 
 import re
 

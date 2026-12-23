@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows the free banners of usrbg.is-hardly.online on profiles.
+
+The list of everyone with a banner is downloaded and matched here, so USRBG only sees your IP. A profile on it gets a
+stand-in banner hash, and the CDN request for that hash is answered with the image. The hash is an animated one (a_), so
+GIF banners play.
+"""
 
 import json
 import re

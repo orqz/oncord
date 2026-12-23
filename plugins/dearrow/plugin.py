@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Replaces the titles and thumbnails of YouTube embeds with DeArrow's (dearrow.ajay.app).
+A video not asked about yet goes through as it is, and the message is sent to Phoenix again later."""
 
 import json
 import re

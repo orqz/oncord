@@ -1,4 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows which devices people are online on.
+
+    native-platforms.txt          "id<TAB>desktop:online mobile:idle", a person's id or a DM channel's
+    native-platform-authors.txt   "message id<TAB>user id", since a name in chat doesn't carry its author's id
+
+native.c can only add icons to a name with a name style, so everyone without one gets Discord's plain style. API answers
+need it too: one user without a style in a profile or message loses their icons everywhere.
+"""
 
 import time
 

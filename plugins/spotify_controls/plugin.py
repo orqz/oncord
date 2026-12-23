@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows a small Spotify player above the account row.
+
+The song comes from the Spotify activity Discord already sends. Discord drops it on pause, so the player then stays for
+PAUSED_FOR. Only a click ("panel next") asks Spotify for something, and Discord for the token of your connected account.
+The player API needs Spotify Premium.
+"""
 
 import json
 import threading

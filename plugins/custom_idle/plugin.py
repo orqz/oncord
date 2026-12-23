@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Changes how long you can be away before you show as idle.
+
+Phoenix sends "idle" after PHOENIX_IDLE_MINUTES and on_send holds it back until idleTimeout, so going idle sooner
+isn't possible. An idle you picked yourself isn't touched, and neither is "afk": Discord uses that to send
+notifications to your phone.
+"""
 
 import threading
 import time

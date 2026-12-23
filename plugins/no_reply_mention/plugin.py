@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Decides whether your replies start with the ping on or off.
+
+native.c sets the "@ ON" / "@ OFF" of the reply bar from native-no-reply-mention.txt: the ids of messages whose author
+is on the list. Where it can't, the reply is changed when it's sent (allowed_mentions.replied_user); the bar then
+keeps saying "@ ON", and replied_user=false counts as "Shift was held". An author we never saw counts as not listed.
+"""
 
 import chat_rows
 import oncord_guilds

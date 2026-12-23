@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Tells you when a new device logs in to your account.
+
+A reconnect sends READY again, so two checks are always MIN_INTERVAL apart: it mustn't look like polling. The very
+first check only learns what is there. `known` in the config has the id hashes of the sessions seen last.
+"""
 
 import threading
 import time

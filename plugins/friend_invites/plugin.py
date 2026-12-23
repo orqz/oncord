@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Makes and cancels friend invite links from your own right-click menu."""
 
 from datetime import datetime
 

@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Says after the name how late a message arrived.
+
+A message's nonce is an id the sender's app makes when it sends, its own id is made when Discord accepts it: the time
+between the two is the delay. Below zero the sender's clock is fast. The old Android app's nonces are a fixed 17 days
+fast, which is taken off.
+"""
 
 from typing import NamedTuple
 

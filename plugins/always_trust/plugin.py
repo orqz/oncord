@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Skips Discord's questions about web links and risky downloads.
+Phoenix reads native-always-trust.txt ("@domain<TAB>1", "@file<TAB>1") when it starts."""
 
 import chat_rows
 from oncord_api import define_settings

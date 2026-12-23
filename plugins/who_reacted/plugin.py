@@ -1,4 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows the avatars of the first few people who reacted, inside each reaction.
+
+    native-reactors.txt           "message id<TAB>emoji<TAB>avatar url<TAB>name<TAB>avatar url<TAB>name..."
+    native-reactor-requests.txt   "message id<TAB>emoji<TAB>channel id (0: not known)<TAB>."
+
+The emoji is the emoji itself, or a custom emoji's id. The requests are reactions on screen that have nobody yet; each
+is asked for once until its count changes. Messages from Phoenix's own cache never pass through here: the ones around
+such a message are asked for once, which gives the names of custom emojis.
+"""
 
 import collections
 import re

@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Rings with one of Discord's rare secret ringtones on every call.
+native.c patches Phoenix's ringtone picker once, at start; holiday ringtones stay. It reads the setting
+from native-secret-ring-tone.txt ("@onlySnow<TAB>1")."""
 
 import chat_rows
 from oncord_api import define_settings

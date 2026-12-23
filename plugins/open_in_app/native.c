@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// OpenInApp: links to Spotify, Steam, the Epic store, Tidal and Apple Music open in their desktop
+// apps.
 
 // The hook sits on Phoenix's OS hand-off (OIA_HAND), which every link reaches after Phoenix's
 // checks. So the blocked-domain check and the leaving-Discord question see the web link, and the

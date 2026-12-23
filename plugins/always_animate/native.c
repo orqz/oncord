@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// AlwaysAnimate: animated emojis, GIFs and stickers always move.
+// Phoenix's getters for its three animation settings are patched at start to answer "animate".
 
 #include "native.addr.h"
 

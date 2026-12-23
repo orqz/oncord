@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""ContextMenuAPI: plugins' entries in the menus of a person and of a server.
+Covers the proxy's half, the native half's text contract, and its entries parser
+and server row ids, compiled and run (that part needs a C compiler).
+The hooks need a logged-in Phoenix: tests/live-checklist.md. No network."""
 
 import pathlib
 import re

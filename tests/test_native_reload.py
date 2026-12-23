@@ -163,7 +163,7 @@ def build(folder, *flags):
 
 
 def check(name, reloads, *flags):
-    with tempfile.TemporaryDirectory() as d:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         exe = build(pathlib.Path(d), *flags)
         if not exe:
             print(f"{name}: not with this compiler, skipped")

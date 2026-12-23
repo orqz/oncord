@@ -73,7 +73,7 @@ int main(int argc, char **argv) {
 }
 """
 code = HARNESS % {"files": FILES, "state": STATE}
-with tempfile.TemporaryDirectory() as d:
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     out = run(code, d)
 if out is None:
     print("state threads: no C compiler, skipped")

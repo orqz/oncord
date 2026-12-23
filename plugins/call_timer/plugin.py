@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows how long you've been in a call, in the panel at the bottom left.
+Only the voice state of this Phoenix's own session (named in READY) counts, not of your other devices."""
 
 import time
 

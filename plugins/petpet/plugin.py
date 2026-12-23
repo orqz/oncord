@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Makes a "pet-pet" GIF, a cartoon hand patting someone's avatar.
+GIFs go to petpet/ in the data folder. Pillow is imported where it's used, to keep oncord's start quick."""
 
 import io
 import math

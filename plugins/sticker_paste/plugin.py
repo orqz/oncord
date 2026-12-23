@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Holds a sticker you pick until your next message in that channel.
+Phoenix's picker sends right away, so a send with only sticker_ids is answered here, with a note only you
+see. Held stickers are forgotten after HOLD_FOR."""
 
 import time
 

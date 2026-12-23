@@ -1,4 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Puts DMs into named groups at the top of the DM list.
+
+native-pin-dms.txt has "#number<TAB>RRGGBB or -<TAB>name" per group, then "channel id<TAB>group number<TAB>place" per
+DM. Place 0 leaves the order to Phoenix (newest message first).
+
+"members" in the settings has [group's name, channel id] per chat, under the person's id for a DM and under the
+channel id for a group chat. A person's menu only knows the person, and READY can leave out DMs, so pin-dms.json keeps
+them.
+"""
 
 import json
 import re

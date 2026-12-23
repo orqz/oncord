@@ -104,7 +104,7 @@ def test_checksums():
 
     def fetch(sums, version="0.3.0", served=b"release"):
         answers.update({name: served, "SHA256SUMS": sums, "latest": b"", "version": version})
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             try:
                 return oi.Backend(log=lambda line: None).fetch([name], folder).name
             except (RuntimeError, urllib.error.HTTPError) as e:

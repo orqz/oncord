@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// VoiceChatDoubleClick: a voice channel joins on a double click; a single click only opens its
+// chat.
 
 // A channel row's click goes through a small wrapper that calls Phoenix's navigation with its "join
 // if it's a call" flag. The hook does the same, but sets the flag only for a second click within

@@ -1,4 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Blurs attachments in age-restricted channels until you click them.
+
+They are sent to Phoenix as spoilers (the IS_SPOILER flag and a SPOILER_ name), so RevealSpoilers undoes this plugin.
+A channel we don't know counts as NSFW until Discord has answered; if it's a normal one, its messages are sent to
+Phoenix again. Pins and search can't be updated afterwards: they wait for the answer (hold()) and stay blurred without
+one.
+"""
 
 import collections
 import json

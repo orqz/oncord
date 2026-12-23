@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// BetterUploadButton: a click on the chat bar's "+" opens the file picker, Shift+click the menu.
+// Nothing is sent until you press Enter.
 
 // When the "+" popover's content is built (BUB_BUILD_A/B) right after a plain left press, we run
 // the menu's "Upload a File" (BUB_OPEN) and give the popover the empty element. It's built again on

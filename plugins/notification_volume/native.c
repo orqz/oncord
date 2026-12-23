@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// NotificationVolume: Discord's own sounds at 0 to 100 % of their volume.
 
 // Every sound goes through one player that takes its volume as a float, which the hook scales by
 // "@volume" of native-notification-volume.txt. Sounds may play from several threads: one at a time

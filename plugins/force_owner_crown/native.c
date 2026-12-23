@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// ForceOwnerCrown: the server owner's crown in the member list, on large servers too.
 
 // The four row builders are hooked to set the "owns the server" byte of the row's props. Owners
 // come from native-owner-crown.txt ("server id<TAB>owner id"). The list keeps the rows it made, so

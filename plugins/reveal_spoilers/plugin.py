@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Opens the spoilers in other people's messages before you see them.
+
+The marks are ||text|| (not inside code), the SPOILER_ prefix of a file name and an attachment's flag 8. Your own
+messages keep theirs: the edit box is filled from the same text, so an edit would remove them for everyone.
+"""
 
 import re
 

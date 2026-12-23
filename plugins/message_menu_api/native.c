@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// MessageMenuAPI: plugins' entries in the menu of a message.
+// Phoenix builds the menu every frame while it's open; the hook appends rows made with Phoenix's
+// own functions (menu_entries.h), so Phoenix owns and frees them.
 
 #include "../../preload/native/menu_entries.h"
 #include "native.addr.h"

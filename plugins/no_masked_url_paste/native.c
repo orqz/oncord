@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// NoMaskedUrlPaste: a link pasted over selected text stays a plain link. The composer's paste callback is patched at start to answer "paste as usual".
 
 #include "native.addr.h"
 

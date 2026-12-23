@@ -69,7 +69,7 @@ int main(int argc, char **argv) {
 
 
 def test_page_state():
-    with tempfile.TemporaryDirectory() as d:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         st = pathlib.Path(d) / "native-state.txt"
         st.write_text(
             "Old\t1\tA plugin\n"

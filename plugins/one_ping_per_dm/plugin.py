@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Lets a DM ping for its first unread message only, until you read it.
+
+Phoenix gets each further message with the SUPPRESS_NOTIFICATIONS flag (what @silent sends). It draws a bell on those,
+so once the DM is read each is sent to Phoenix again with its own flags. Your phone pings as before.
+"""
 
 import re
 

@@ -33,7 +33,8 @@
 #define CB_INTER_ID 0x3c8       // Option<ElementId>: 2 is a name, a SharedString at +8
 #define CB_INTER_STYLE 0x448    // its StyleRefinement
 #define CB_TIP_OPTIONS 0x108    // a tooltip's options: size, and the fields that aren't 0 in the default ones
-#define CB_P_NARROW 0x26
+#define CB_P_WRITE 0x24         // params, u8: you can write here (not in a read-only channel)
+#define CB_P_NARROW 0x26        // u8: the bar is narrow
 // Theme colours the chat bar's own icons use, as offsets in the style
 #define CB_T_TILE 0x698
 #define CB_T_ICON 0x6b0
@@ -185,13 +186,17 @@ static void cb_button(uint8_t any[32], const char *id, const struct chat_button 
     cb_with_tip(any, id, look->tip);
 }
 
+static int cb_shows(int i, struct chat_button *look, const uint8_t *params) {
+    memset(look, 0, sizeof *look);
+    if (!params[CB_P_WRITE] || !native_on(cb_buttons[i].name) || !cb_buttons[i].fill(look)) return 0;
+    return look->icon && look->tip && (look->narrow || !params[CB_P_NARROW]);
+}
+
 static void *cb_part(void *out, void *self, uint8_t *params, void *window, void **cx) {
     struct chat_button look[CB_MAX];
     int n = 0, shown[CB_MAX];
     for (int i = 0; i < cb_n; i++) {
-        memset(&look[i], 0, sizeof look[i]);
-        shown[i] = native_on(cb_buttons[i].name) && cb_buttons[i].fill(&look[i]) && look[i].icon && look[i].tip && (look[i].narrow || !params[CB_P_NARROW]);
-        n += shown[i];
+        n += shown[i] = cb_shows(i, &look[i], params);
     }
     void *r = CALL_OUT(cb_orig, out, self, params, window, cx);
     if (!cx || !cx[0]) return r;

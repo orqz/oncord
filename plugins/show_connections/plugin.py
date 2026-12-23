@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Names a person's connected accounts (Steam, Spotify, GitHub, ...) in a notice."""
 
 from oncord_api import api, known_user, user_menu, who
 

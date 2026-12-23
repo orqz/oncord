@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// SilentTyping's button in the chat bar: whether others see you typing.
 
 #include "native.addr.h"
 

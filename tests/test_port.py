@@ -114,7 +114,7 @@ enum { FN, NFN };
 
 
 def test_port():
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         tmp = Path(tmp)
         was = build(tmp / "old.exe", *program(False))
         now = build(tmp / "new.exe", *program(True))

@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Sends a saved message when you type `.name`.
+
+A dot, because "/" opens Discord's own command picker in Phoenix. Older versions saved the messages as tagsList,
+{name: {name, message}}, in the config: those still work, and the setting wins. The README has the syntax.
+"""
 
 import re
 

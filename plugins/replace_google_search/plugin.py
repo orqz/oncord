@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Searches the web for a message's text with the engine you choose.
+In the message's menu, because Phoenix's menu for selected text can't be changed."""
 
 from urllib.parse import quote
 

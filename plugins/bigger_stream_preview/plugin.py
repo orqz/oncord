@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Opens the preview picture of someone's stream in your browser.
+Who streams comes from the gateway's voice states, so a stream from before the plugin was on isn't known."""
 
 from oncord_api import api, menu_update, open_link, user_menu, who
 

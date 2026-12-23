@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Sets another status while a game runs, unless you're invisible.
+Only the presence this Phoenix sends is changed, and it sends a new one when the game closes."""
 
 from oncord_api import PLAYING, define_settings, presence_of, resend_presence
 

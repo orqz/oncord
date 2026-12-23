@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Tells you when you lose a friend, friend request, server or group.
+
+Discord sends the same events for what you remove yourself, so your own requests are noted and left out. For
+offlineRemovals the lists are saved per account and compared on READY, which has no name for most servers.
+"""
 
 import re
 import threading

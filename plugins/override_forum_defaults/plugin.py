@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Sets the layout and order forums open with.
+
+Both are fields of the channel. READY only has what changed since Phoenix's own copy, so a forum is asked for when you
+open it (once per run) and handed over as a CHANNEL_UPDATE. Phoenix saves our values: forum-defaults.json says which are
+ours, to give the real ones back when the plugin goes off, and to keep ours out of a saved Edit Channel.
+"""
 
 import json
 import re

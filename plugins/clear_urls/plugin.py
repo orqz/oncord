@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Removes tracking from links in messages you send or edit.
+
+clear_urls_rules.json is a copy of the ClearURLs extension's data.min.json (LGPL-3.0, github.com/ClearURLs/Rules).
+A bad pattern could stop the proxy, so new ones come only with oncord's updates, never from the network.
+`rules` match whole parameter names, `rawRules` cut text out of the link itself.
+"""
 
 import json
 import re

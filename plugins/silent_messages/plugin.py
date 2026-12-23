@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Sends your messages as @silent (SUPPRESS_NOTIFICATIONS).
+
+The bell in the chat bar ("Send silently" in the settings) turns itself off after one message, so it can't be forgotten.
+With persistState off it belongs to the first channel you send in: a message in another channel goes out normally and
+turns it off. Phoenix sends a message again if no answer comes; that one stays silent too.
+"""
 
 import re
 

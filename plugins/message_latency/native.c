@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// MessageLatency: a label after the author's name of a message that reached Discord late ("3
+// seconds late"). plugin.py writes
+// native-message-latency.txt.
 
 #include "../../preload/native/chat_rows.h"
 #include "native.addr.h"

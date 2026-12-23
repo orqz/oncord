@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// NoTypingAnimation: the typing dots stand still. One
+// branch is patched at start; the dots' animation clock still runs.
 
 #include "native.addr.h"
 

@@ -37,7 +37,7 @@ int main(int argc, char **argv) {
 
 def check(name, code):
     for sanitizer in (None, "address", "thread"):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             out = run(START + code + MAIN, pathlib.Path(d) / "file.txt", sanitizer=sanitizer)
         if out is None:
             print(f"{name}: no {sanitizer} sanitizer here, skipped")

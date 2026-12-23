@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows oncord's own lines, or yours, on the connecting screen instead of Phoenix's tip. The lines are oncord's and live in native.c, which reads the settings from native-state.txt."""
 
 from oncord_api import define_settings
 

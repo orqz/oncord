@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// NoServerEmojis: typing ':' in the message box suggests only standard emojis.
 
 // One collect call takes the matches from a vec::IntoIter. The hook sorts that buffer, Unicode
 // matches in front, and moves the iterator's end back to the last of them. The custom ones are then

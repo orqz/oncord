@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""chat_bar.h's C with stand-ins for Phoenix: a button that is a switch, the bars it draws again, its colours,
+and where no button shows."""
 
 import pathlib
 import re
@@ -29,7 +31,19 @@ static int native_setting_on(const char *p, const char *k, int def) { (void)p; (
 static void panel_request(const char *name, const char *command) { snprintf(asked, sizeof asked, "%s %s", name, command); }
 static void notify(void *app, uint32_t lo, uint32_t hi) { drawn++; if (!app) puts("no app"); printf(" %u.%u", lo, hi); }
 static void (*rd_notify)(void *, uint32_t, uint32_t) = notify;
+static int native_on(const char *name) { return name[0] != '!'; }
 PARTS
+static int fill_wide(struct chat_button *b) { b->icon = "Bell", b->tip = "Tip"; return 1; }
+static int fill_narrow(struct chat_button *b) { b->narrow = 1; return fill_wide(b); }
+static int fill_none(struct chat_button *b) { (void)b; return 0; }
+static void where(int write, int narrow) {   /* which of the four buttons show */
+    uint8_t params[0x40] = {0};
+    struct chat_button look;
+    params[CB_P_WRITE] = (uint8_t)write, params[CB_P_NARROW] = (uint8_t)narrow;
+    printf("write %d narrow %d:", write, narrow);
+    for (int i = 0; i < 4; i++) printf(" %d", cb_shows(i, &look, params));
+    printf("\n");
+}
 int main(void) {
     static struct cb_switch s = {"X", "key", 0, 0, 0, 0};
     uint64_t cx[2] = {(uint64_t)(uintptr_t)&s, 7};
@@ -45,6 +59,11 @@ int main(void) {
     cb_switch_click(&s); file_value = 1; now = 9500; printf("answered %d", cb_switch_on(&s)); printf(" wanted %d\n", s.wanted);
     cb_switch_tick(&s); drawn = 0; cb_switch_tick(&s); printf(" same: %d\n", drawn);
     file_value = 0; cb_switch_tick(&s); printf(" off by itself: %d\n", drawn);
+    cb_buttons[0].name = "Wide", cb_buttons[0].fill = fill_wide;
+    cb_buttons[1].name = "Narrow", cb_buttons[1].fill = fill_narrow;
+    cb_buttons[2].name = "None", cb_buttons[2].fill = fill_none;
+    cb_buttons[3].name = "!Off", cb_buttons[3].fill = fill_narrow;
+    where(1, 0), where(1, 1), where(0, 0), where(0, 1);
     uint32_t c[] = {0xffffffff, 0x000000ff, 0xff000080, 0x0000ffff, 0x5865f2ff};
     for (int i = 0; i < 5; i++) { struct cb_hsla h = cb_hsla(c[i]); printf("%.3f %.3f %.3f %.3f\n", h.h, h.s, h.l, h.a); }
     return 0;
@@ -58,6 +77,10 @@ nobody answered 0
 answered 1 wanted 0
  23.0 25.0 24.0 22.0 same: 0
  23.0 25.0 24.0 22.0 off by itself: 4
+write 1 narrow 0: 1 1 0 0
+write 1 narrow 1: 0 1 0 0
+write 0 narrow 0: 0 0 0 0
+write 0 narrow 1: 0 0 0 0
 0.000 0.000 1.000 1.000
 0.000 0.000 0.000 1.000
 0.000 1.000 0.500 0.502
@@ -72,6 +95,12 @@ def test_switch_and_bars():
         print("native chat bar: no C compiler, skipped")
         return
     parts = [
+        *re.findall(r"^#define CB_(?:MAX|P_\w+) .*$", src, re.M),
+        part("struct chat_button {", "};\n"),
+        part("typedef int (*cb_fill_fn)", "\n"),
+        part("typedef void (*cb_click_fn)", "\n"),
+        part("static struct {\n    const char *name;", "cb_buttons[CB_MAX];\n"),
+        part("static int cb_shows("),
         part("#define CB_VIEWS", "static void cb_redraw(void) {"),
         part("    for (int i = 0; i < CB_VIEWS; i++)"),
         part("struct cb_hsla {", "};\n"),
@@ -82,7 +111,7 @@ def test_switch_and_bars():
         part("static void cb_switch_click("),
         part("static void cb_switch_tick("),
     ]
-    with tempfile.TemporaryDirectory() as d:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         c, exe = pathlib.Path(d, "t.c"), pathlib.Path(d, "t.exe")
         c.write_text(HARNESS.replace("PARTS", "\n".join(parts)), encoding="utf-8")
         subprocess.run([cc, "-O1", "-Wall", "-Wextra", "-Werror", "-o", exe, c], check=True)

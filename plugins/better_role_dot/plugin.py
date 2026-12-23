@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Copies a role's colour from its right-click menu, all of them for a gradient.
+Not on the dot itself: that has no click handler in Phoenix."""
 
 import role_info
 from oncord_api import define_settings, role_menu

@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows when a member's timeout ends, after their name.
+native.c draws "· timed out until 21:30" from native-timeouts.txt, written before Phoenix gets the message.
+An end time, not a countdown, because Phoenix builds a row once."""
 
 import datetime
 import re

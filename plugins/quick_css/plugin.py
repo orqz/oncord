@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Recolours Phoenix from quickcss.css as you save it.
+
+Phoenix has no CSS, only a palette of named tokens (quick_css_tokens.txt), so only the file's variables count.
+native-palette.txt ("token<TAB>rrggbbaa") has the layers of other plugins (oncord_api.palette_layers) at the bottom,
+also with QuickCSS off, then the file, then the colours picked under Your Colours (core/colours.py).
+"""
 
 import colorsys
 import math

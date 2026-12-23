@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Says what a GIF shows in its alt text, "GIF: happy cat".
+The words come from the attachment's file name. GIFs from the picker are embeds, which have no
+`description`."""
 
 import re
 import textwrap

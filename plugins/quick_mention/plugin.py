@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Adds "Mention" to a message's menu, to start a mention of its author.
+native.c types the text of native-quick-mention.txt into the message box on Phoenix's next mouse or key
+event. Nothing is sent."""
 
 import itertools
 import time

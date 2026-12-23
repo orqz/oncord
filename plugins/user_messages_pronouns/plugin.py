@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows "• she/her" after the author's name in chat.
+
+Pronouns come from the profiles Phoenix itself loads (GET /users/{id}/profile); this plugin never asks for one. The
+server profile's win over the global ones. When a profile arrives, that author's recent messages are sent to Phoenix
+again, so their rows are rebuilt with the label.
+"""
 
 import json
 import re

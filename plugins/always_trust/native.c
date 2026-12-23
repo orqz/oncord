@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// AlwaysTrust: web links open without the "leaving Discord" question (domain), downloads without
+// the suspicious-file warning (file). Patched at start; the
+// blocked-domain and custom-protocol checks must stay as they are.
 
 #include "../../preload/native/chat_rows.h"
 #include "native.addr.h"

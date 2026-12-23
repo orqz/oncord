@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Fills Discord's GIF picker from Giphy instead of Klipy.
+
+With a key set, on_request answers Discord's /gifs/... addresses from Giphy's public API. oncord ships no keys.
+When Giphy fails, it is skipped for BACKOFF seconds, or the search box would stall on every key press.
+"""
 
 import json
 import time

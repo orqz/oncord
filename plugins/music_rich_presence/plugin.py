@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows what you're scrobbling as your activity.
+
+A thread asks Last.fm or ListenBrainz every 16 s. An activity has to belong to an application, so the user needs one of
+their own. Links and the cover come from the track's Last.fm page, or for ListenBrainz from the listen's MusicBrainz
+ids, else a MusicBrainz search, else the thumbnail of a YouTube origin link.
+"""
 
 import json
 import re

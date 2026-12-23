@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows messages from people Discord marks as spammers.
+The mark is a user flag, which is cleared on every user Discord sends."""
 
 from oncord_api import walk
 

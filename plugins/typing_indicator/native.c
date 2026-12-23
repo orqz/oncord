@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// TypingIndicator: three dots after a server channel's name in the channel list while someone types
+// there. native-typing-indicator.txt: "channel id<TAB>how
+// many".
 
 // The list has two kinds of rows, and a tick (redraw.h) has them drawn again when typing starts or
 // stops:

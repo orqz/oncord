@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// SilentMessages' button in the chat bar: the next message goes out silently. The Python half does it, and switches it off again after that message.
 
 #include "native.addr.h"
 

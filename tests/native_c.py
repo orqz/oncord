@@ -126,7 +126,7 @@ def has_sanitizer(name):
     """Whether programs built with it run here (Linux only: elsewhere they need more than the compiler)."""
     if sys.platform != "linux":
         return False
-    with tempfile.TemporaryDirectory() as d:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         exe = str(pathlib.Path(d) / "t")
         built = subprocess.run(
             [CC, *SANITIZERS[name], "-xc", "-", "-o", exe], input=b"int main(void) { return 0; }", capture_output=True

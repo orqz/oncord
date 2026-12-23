@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// HideMedia: "media hidden" after the author's name (chat_rows.h) of a message whose media you hid.
+// plugin.py strips the media and writes
+// native-hide-media.txt. A message drawn without a header has no name, so no label.
 
 #include "../../preload/native/chat_rows.h"
 #include "native.addr.h"

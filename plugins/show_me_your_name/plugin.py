@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows usernames next to nicknames above messages.
+
+The finished name is written into the message: the member's nick in servers, the author's display name in DMs. Phoenix
+copies a nick into its member store and from there into the Change Nickname box. That is why your own messages are never
+changed, and why on_request takes our name out of a nickname you save.
+"""
 
 import re
 

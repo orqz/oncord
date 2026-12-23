@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows the owner's crown also where roles would hide it.
+
+native-owner-crown.txt has "server id<TAB>owner id" ("-": Discord wouldn't show it). READY rarely names owners, so the
+open server, and only that one, is asked for once when its member list comes. Don't use on_send for that: toggling the
+plugin would then resend your presence.
+"""
 
 import re
 import threading

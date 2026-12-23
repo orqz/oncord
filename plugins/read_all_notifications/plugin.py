@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Marks every server channel and joined thread as read.
+
+core/oncord_guilds.py knows each channel's newest message, this file how far you've read and which threads you're in.
+After a yes it sends /read-states/ack-bulk in batches of 100. A channel Discord gave no read mark for is left alone.
+"""
 
 import re
 

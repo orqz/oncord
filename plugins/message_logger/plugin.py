@@ -1,4 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Keeps deleted messages and the earlier text of edited ones.
+
+A MESSAGE_DELETE of a logged message reaches Phoenix as a MESSAGE_UPDATE. Old versions go above the new text as subtext,
+but not on your own messages: the edit box is filled from it, so your next edit would post them.
+
+The log is only in memory; native-message-logger.txt has ids and counts, never text. Phoenix sends "+:emoji:" as a
+reaction to the newest message it shows; if that is one we kept, it is stopped.
+"""
 
 import re
 import threading

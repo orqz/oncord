@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Fixes mentions that show as "@unknown-user".
+
+Phoenix takes a mention's name from the message's `mentions` list, so whoever a <@id> means is added there; people
+oncord hasn't seen as a stand-in user, since Phoenix opens no profile for someone it has never heard of. Your own id
+is never added: it would turn into a ping.
+"""
 
 import re
 import threading

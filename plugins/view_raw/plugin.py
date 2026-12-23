@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Adds "Copy Raw Data" to the menus of messages, people, servers and roles.
+Private fields (SENSITIVE) are left out."""
 
 import json
 

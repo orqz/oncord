@@ -1,4 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Renames the files you upload, keeping only their type.
+
+Phoenix names a file twice, when it asks for an upload slot and in the message (or new forum post), and both must get
+the same new name. A "SPOILER_" in front stays: it makes the file a spoiler.
+
+The slot is asked for as soon as you add a file. native.c's button on the file chooses until you send, so the message
+has the last word. It counts files with other ids than the slots' ones, but names the slot it uses.
+"""
 
 import re
 import secrets

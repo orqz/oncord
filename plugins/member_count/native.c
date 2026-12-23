@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// MemberCount: online and all members, and who is in voice, above the member list and in a server
+// icon's tooltip.
 
 // plugin.py writes native-member-count.txt. A server's line is "id<TAB>online total voice", each a
 // ready text or "-". A channel with a member list of its own has "id + 2^63<TAB>online": the

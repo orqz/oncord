@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Fills in replies that would show "Message could not be loaded".
+
+The original comes from the same page of history or the cache, else it is fetched while the answer or new message waits.
+It can't be repaired afterwards: Phoenix ignores `referenced_message` in updates, and sending the message as new again
+would notify twice. `referenced_message` null means deleted, so a reply that has the key, even null, is left alone.
+"""
 
 import json
 import threading

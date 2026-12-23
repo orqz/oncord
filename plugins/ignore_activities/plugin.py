@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Keeps chosen activities out of the presence Phoenix sends.
+
+An id in the list always shows in Whitelist mode. Anything else is hidden if its type is switched off, its id is listed
+in Blacklist mode, or its name is in "Games to hide". Custom statuses always stay.
+"""
 
 from oncord_api import config, define_settings, id_list, presence_of, resend_presence
 

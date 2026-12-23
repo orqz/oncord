@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Sends a link to the song you're playing for .track, .album and .artist.
+
+A dot, because "/" opens Discord's own command picker. The song comes from your Spotify activity; one from another
+device has no album or artist ids, so those are asked from Spotify with SpotifyControls' token, once per track.
+"""
 
 import sys
 import threading

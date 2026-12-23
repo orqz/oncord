@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// QuickMention: "Mention" in a message's menu types "<@author> " into the message box. Nothing is
+// sent.
 
 // plugin.py writes native-quick-mention.txt ("number<TAB>unix seconds<TAB>text"). On the next mouse
 // or key event (which gives the App) the chat pane is updated with a callback of ours that types

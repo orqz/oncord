@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Adds "Translate" to a message's menu.
+Through Google Translate's keyless gtx endpoint, and only when you click."""
 
 import json
 import urllib.parse

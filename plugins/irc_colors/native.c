@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IrcColors: each person's name in chat in a colour of its own (chat_rows.h). plugin.py writes each message's colour to native-irc-colors.txt;
+// "@only_uncoloured 1" in it leaves names that have a role colour.
 
 #include "../../preload/native/chat_rows.h"
 #include "native.addr.h"

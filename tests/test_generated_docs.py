@@ -51,8 +51,8 @@ readme = G.README.read_text(encoding="utf-8")
 assert "<!-- gen:plugins -->{}<!-- /gen -->".format(c["plugins"]) in readme
 site = G.SITE.read_text(encoding="utf-8")
 assert f"{c['plugins']} plugins" in site and "<dt>" in site
-in_toggles = re.findall(r"<p><span>(\w+)</span><span class=\"sw", site)
-assert in_toggles and set(in_toggles) <= set(names), "the site shows a plugin that doesn't exist"
+on_site = re.findall(r"<dt>(\w+)</dt>", site)
+assert on_site and set(on_site) <= set(names), "the site shows a plugin that doesn't exist"
 listed = re.findall(r"^\| \*\*(\w+)\*\* \|", G.PLUGINS_MD.read_text(encoding="utf-8"), re.M)
 assert sorted(listed) == sorted(names), "docs/plugins.md has a group missing"
 print(

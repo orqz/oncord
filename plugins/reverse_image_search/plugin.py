@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Looks up a message's first picture on the engine you choose.
+The picture's link only goes to that engine, and only when you click."""
 
 import re
 from urllib.parse import quote

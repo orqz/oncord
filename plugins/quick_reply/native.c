@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// QuickReply: Ctrl+Up/Down (Cmd on macOS) moves a reply up and down the messages on screen, with
+// Shift it edits your own; Ctrl+Down past the newest closes the reply.
 
 // Phoenix draws a row again only when it changed, but places every row in view each time the list
 // is laid out (QR_PLACE): that is what's on screen, see qr_shown. A row that changed by itself is

@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Adds search filters that Discord's API takes but its search box doesn't offer.
+
+Phoenix leaves an unknown filter in the text (`content=`); on_request moves it to a query parameter of its own. It's
+typed includeNsfw: or include_nsfw:, in any case. With a value that doesn't fit it stays text.
+"""
 
 import re
 

@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows your Discord notifications in VR through XSOverlay.
+
+Phoenix doesn't say which messages notify you, so should_notify() works it out from your notification settings in READY
+and core/oncord_guilds.py. They go to XSOverlay's WebSocket API, or with preferUDP (older builds) as a UDP packet. While
+the WebSocket doesn't answer, nothing is sent or downloaded and it's tried again every RETRY seconds.
+"""
 
 import base64
 import json

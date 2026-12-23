@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Tells native.c how loud Discord's own sounds may be.
+native-notification-volume.txt has "@volume<TAB>40"; native.c looks at it twice a second at most."""
 
 import chat_rows
 from oncord_api import define_settings

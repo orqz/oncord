@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Turns times you write into Discord timestamps.
+
+`18:30`, `24:00`, `12:00 AM` or `0:13PM` in backticks becomes <t:UNIX:t>: that time today in your time zone, or tomorrow
+if it has passed. oncordShortTimestamps also turns <t:18:30> and <t:9:05:R> into today's timestamp, in edits too.
+"""
 
 import re
 from datetime import datetime, time, timedelta

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// PinDMs: DMs in named groups at the top of the DM list, each under its title. The groups are in native-pin-dms.txt (plugin.py).
 
 // PD_ORDER   gives the DMs' ids in the order they show; everything asks it (rows, selection,
 //            Alt+arrow). The hook returns a copy with the groups' DMs first, and never adds or

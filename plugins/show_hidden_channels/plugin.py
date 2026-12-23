@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Lists a server's channels you can't open.
+
+Discord sends most of them "obfuscated": only the id, kind, category and place are real. native.c adds them to the
+channel list and stops them from opening; a click arrives here as "about <channel id>". core/hidden_channels.py answers
+every request Phoenix makes about them, so none reaches Discord.
+"""
 
 import hidden_channels
 import oncord_guilds

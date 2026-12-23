@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Online and all members of a server above its member list and in its icon's tooltip, and who is in voice.
+
+The numbers come from what Discord sends Phoenix anyway: server data, member list updates and voice states. A channel's
+own list may leave people out, so its online count is that list's. native.c draws the line and asks for a server (once)
+when nothing came by itself. File: native-member-count.txt, see native.c.
+"""
 
 import threading
 

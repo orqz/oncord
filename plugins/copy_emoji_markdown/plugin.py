@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Copies the codes of a message's custom emojis, <:name:id> or <a:name:id>.
+In the message's menu, because Phoenix's own emoji menu takes no entries."""
 
 import re
 

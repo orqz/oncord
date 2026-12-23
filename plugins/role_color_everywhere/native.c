@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// RoleColorEverywhere: a user's @mention in the member's role colour (mentions.h). The colour comes from the walk's own
+// resolver, so it is the right server's.
 
 #include "../../preload/native/mentions.h"
 #include "native.addr.h"

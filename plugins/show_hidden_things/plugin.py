@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows what Discord keeps from non-moderators, in notices.
+
+Timeouts are communication_disabled_until in any member object; paused invites are a server's incidents_data and its
+INVITES_DISABLED feature. Nothing is changed on the way.
+"""
 
 import time
 from datetime import datetime

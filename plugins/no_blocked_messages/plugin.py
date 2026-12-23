@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Takes messages of blocked and ignored people out of what Discord sends.
+Replies that quote a blocked person stay as they are."""
 
 from oncord_api import DROP, define_settings
 

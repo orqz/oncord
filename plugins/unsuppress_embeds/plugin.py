@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Adds "Hide / Show Link Previews" to a message's menu.
+Discord allows that on your own messages, and on others' where you can manage messages; its refusal is
+passed on."""
 
 from oncord_api import Recent, api, menu_update, message_menu, watch_messages
 

@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Adds an activity of your own to the presence Phoenix sends.
+
+Discord wants asset ids for pictures: a link goes through POST /applications/<id>/external-assets ("mp:..."), any
+other key is looked up in the application's own art, both in the background. A part that isn't complete is left out.
+"""
 
 import datetime
 import re

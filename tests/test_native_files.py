@@ -44,7 +44,7 @@ int main(int argc, char **argv) {
     )
     import tempfile
 
-    with tempfile.TemporaryDirectory() as d:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         out = run(code, pathlib.Path(d) / "native-x.txt")
     if out is None:
         return  # no C compiler here
@@ -82,7 +82,7 @@ int main(int argc, char **argv) {
     )
     import tempfile
 
-    with tempfile.TemporaryDirectory() as d:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         out = run(code, pathlib.Path(d) / "native-x.txt")
     if out is None:
         return

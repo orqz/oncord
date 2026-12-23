@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Blocks Discord's analytics and metrics.
+
+Analytics are {"events": [{"type", "properties"}]} posted to /science. With allowBadgeTracking the events that badges
+count stay in: games, and your own streams. Crash reports go to discord.com/error-reporting-proxy or to sentry.io.
+"""
 
 import re
 

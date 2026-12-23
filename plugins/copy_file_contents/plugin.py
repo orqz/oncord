@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Copies the text of the files attached to a message."""
 
 from logs import log, what
 from oncord_api import (

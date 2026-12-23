@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=1223s">
+<link rel="stylesheet" href="style.css?v=1223v">
 </head>
 <body>
 <div class="clouds" id="clouds" aria-hidden="true">
@@ -47,15 +47,11 @@
       <p class="lead">Miss your Vencord plugins? Many of them work on Phoenix now.</p>
       <p class="lead">A client mod for Discord's new app, with 139 plugins, themes and much more.</p>
       <div class="actions">
-        <a class="button" id="download" href="https://github.com/orqz/oncord/releases/latest/download/oncord-installer.exe">Download for Windows</a>
+        <a class="button" href="#install">Install</a>
         <a class="link" href="https://github.com/orqz/oncord">Source on GitHub →</a>
         <a class="link" href="https://oncord.dev/discord">Join the Discord →</a>
       </div>
-      <div class="linux-cmd" id="linux-cmd" hidden>
-        <pre><code>curl -fsSL https://oncord.dev/install.sh | bash</code></pre>
-        <button class="copy" id="copy" type="button">Copy</button>
-      </div>
-      <p class="meta"><span id="version">Latest release</span> · <a href="#install" id="other">Other platforms</a> · GPL-3.0</p>
+      <p class="meta"><span id="version">Latest release</span> · GPL-3.0</p>
     </div>
     <div class="shots">
       <div class="strip" id="strip" tabindex="0" role="region" aria-label="Pictures of oncord">
@@ -71,14 +67,11 @@
   </section>
 
   <section class="dm">
-    <p class="label">settings → oncord → plugins</p>
-    <div class="toggles">
-      <p><span>SilentTyping</span><span class="sw on">on</span></p>
-      <p><span>MessageLogger</span><span class="sw on">on</span></p>
-      <p><span>PlatformIndicators</span><span class="sw">off</span></p>
-      <p><span>CustomRPC</span><span class="sw">off</span></p>
+    <div>
+      <p class="label">settings → oncord → plugins</p>
+      <p class="lead">oncord gets its own section in Discord's settings. Turn on what you like, most of it works right away.</p>
     </div>
-    <p class="note">oncord gets its own section in Discord's settings. Turn on what you like, most of it works right away.</p>
+    <img src="assets/shot-settings.webp" alt="oncord's plugins in Discord's settings" width="1500" height="991" loading="lazy">
   </section>
 
   <section id="plugins">
@@ -108,12 +101,13 @@
     <div class="cols">
       <div>
         <h3>Windows</h3>
-        <p><a href="https://github.com/orqz/oncord/releases/latest/download/oncord-installer.exe">Download the installer</a>, press <b>Install</b>, open Discord. Run it again to uninstall.</p>
+        <a class="button" href="https://github.com/orqz/oncord/releases/latest/download/oncord-installer.exe">Download the installer</a>
+        <p>Press <b>Install</b>, open Discord. Run it again to uninstall.</p>
       </div>
       <div>
         <h3>Linux and Mac</h3>
         <p>Run this, then open <b>oncord</b>:</p>
-<pre><code>curl -fsSL https://oncord.dev/install.sh | bash</code></pre>
+<div class="command"><pre><code id="command">curl -fsSL https://oncord.dev/install.sh | bash</code></pre><button class="copy" id="copy" type="button">Copy</button></div>
       </div>
     </div>
     <h3>What works where</h3>
@@ -130,23 +124,9 @@
 </footer>
 
 <script>
-// Pick the right download for the visitor's computer.
 (() => {
-  const ua = navigator.userAgent, plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
-  const os = /win/i.test(plat) || /Windows/.test(ua) ? "windows"
-           : /mac/i.test(plat) || /Mac OS X/.test(ua) ? "mac"
-           : /linux|x11/i.test(plat) || /Linux/.test(ua) && !/Android/.test(ua) ? "linux" : "other";
-  const btn = document.getElementById("download"), cmd = document.getElementById("linux-cmd");
-  if (os === "linux" || os === "mac") {
-    btn.textContent = os === "mac" ? "Install on macOS" : "Install on Linux";
-    btn.href = "#linux-cmd";
-    btn.addEventListener("click", e => { e.preventDefault(); cmd.hidden = false; btn.hidden = true; });
-  } else if (os === "other") {
-    btn.textContent = "Download";
-    btn.href = "#install";
-  }
   document.getElementById("copy").addEventListener("click", e => {
-    navigator.clipboard.writeText(cmd.querySelector("code").textContent);
+    navigator.clipboard.writeText(document.getElementById("command").textContent);
     e.target.textContent = "Copied";
   });
   // the pictures: arrows, and which one is showing
