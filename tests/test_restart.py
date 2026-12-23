@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from unittest import mock
 
 from own_processes import only_ours
 
@@ -145,6 +146,12 @@ def button_tests():
     """What Restart Discord runs on each system."""
     import settings_page
 
+    if os.name == "nt":
+        ran = []
+        with mock.patch.object(settings_page.subprocess, "Popen", lambda cmd, **kw: ran.append(cmd)):
+            settings_page.restart_discord()
+        assert ran == [[str(settings_page.updater.ROOT / "oncord.exe"), "restart"]], ran
+        return
     for platform, script in (("linux", "oncord"), ("darwin", "macos/oncord")):
         ran = []
         real, settings_page.subprocess.Popen = settings_page.subprocess.Popen, lambda cmd, **kw: ran.append(cmd)
@@ -198,6 +205,31 @@ def windows_tests():
         assert "isn't installed" in main("restart") and ran == []
         # opened from Discord's own shortcut without Phoenix: the normal one, as before
         assert main() is None and ran == [[str(win.LOCAL / "Update.exe"), "--processStart", "Discord.exe"]]
+        # updated while Discord was open: its oncord.dll, renamed by the setup, can't be deleted yet
+        win.ROOT, win.newest_phoenix = tmp / "app", lambda: tmp / "Discord.exe"
+        (win.ROOT / "proxy.1.old").mkdir(parents=True)
+        for f in ("oncord.exe.1.old", "oncord.dll", "oncord-inject.exe", "oncord.dll.1.old"):
+            (win.ROOT / f).write_text("")
+        held, asked, closed, answer = win.ROOT / "oncord.dll.1.old", [], [], [7]  # 7: No
+        real_unlink = Path.unlink
+
+        def unlink(path, **kw):
+            if path == held and not closed:
+                raise PermissionError(path)
+            real_unlink(path, **kw)
+
+        win.discord_without_oncord, win.start_proxy = lambda: False, lambda: None
+        win.ca_bundle, win.launcher_module = lambda: "", lambda: None
+        win.show = lambda text, kind: asked.append(text) or answer[0]
+        win.close_discord = lambda: closed.append(1)
+        started = [[str(win.ROOT / "oncord-inject.exe"), str(win.ROOT / "oncord.dll"), str(tmp / "Discord.exe")]]
+        with mock.patch.object(Path, "unlink", unlink):
+            assert main(open_=["1"]) is None and ran == started and len(asked) == 1 and not closed
+            left = {f.name for f in win.ROOT.iterdir()}
+            assert left == {"oncord.dll", "oncord-inject.exe", held.name}, left
+            answer[0] = 6  # Yes: only then Discord is closed, and opens with the new one
+            assert main(open_=["1"]) is None and ran == started and len(asked) == 2 and closed
+            assert main(open_=["1"]) is None and len(asked) == 2 and not held.exists()  # and that's it
     finally:
         sys.argv = argv
     dll = (REPO / "windows/oncord_win.c").read_text(encoding="utf-8")

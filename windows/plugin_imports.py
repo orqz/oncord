@@ -24,7 +24,8 @@ def imports(source):
             yield from (name.name for name in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
             yield node.module
-            yield from (f"{node.module}.{name.name}" for name in node.names)
+            if not (ROOT / "core" / f"{node.module}.py").exists():  # looking inside one would run it
+                yield from (f"{node.module}.{name.name}" for name in node.names)
 
 
 if __name__ == "__main__":

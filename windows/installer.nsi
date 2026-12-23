@@ -35,31 +35,111 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+; Discord keeps oncord.dll loaded, maybe with its window closed. Such a file can't be overwritten or
+; deleted, but it can be renamed: the old files move to NAME.$Old.old, and move back if anything
+; can't be replaced, so there is never a new version with old files. oncord.exe deletes what is
+; left of them later (windows/oncord.py).
+Var Old
+Var Failed
+
+!macro MoveAway ITEM
+  ${If} $Failed = 0
+  ${AndIf} ${FileExists} "$INSTDIR\${ITEM}"
+    StrCpy $R9 0
+    ${Do}   ; a program that is just closing: at most 5 s
+      ClearErrors
+      Rename "$INSTDIR\${ITEM}" "$INSTDIR\${ITEM}.$Old.old"
+      ${IfNot} ${Errors}
+        ${ExitDo}
+      ${EndIf}
+      IntOp $R9 $R9 + 1
+      ${If} $R9 >= 50
+        StrCpy $Failed 1
+        ${ExitDo}
+      ${EndIf}
+      Sleep 100
+    ${Loop}
+  ${EndIf}
+!macroend
+
+!macro PutBack ITEM
+  ${If} ${FileExists} "$INSTDIR\${ITEM}.$Old.old"
+    Delete "$INSTDIR\${ITEM}"
+    Rename "$INSTDIR\${ITEM}.$Old.old" "$INSTDIR\${ITEM}"
+  ${EndIf}
+!macroend
+
+!macro DropOld ITEM
+  Delete "$INSTDIR\${ITEM}.$Old.old"
+!macroend
+
+!macro EachFile STEP
+  !insertmacro ${STEP} "VERSION"
+  !insertmacro ${STEP} "oncord.exe"
+  !insertmacro ${STEP} "oncord-inject.exe"
+  !insertmacro ${STEP} "oncord.dll"
+  !insertmacro ${STEP} "oncord-inject-arm64.exe"
+  !insertmacro ${STEP} "oncord-arm64.dll"
+!macroend
+
+; started by the launcher for an update: open Discord with oncord again
+Function Relaunch
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/RELAUNCH" $R1
+  ; The launcher that started us is a PyInstaller program too and has exited. Without this,
+  ; oncord.exe inherits its settings and looks for its deleted temp folder: "Failed to load Python
+  ; DLL".
+  ${IfNot} ${Errors}
+    System::Call 'kernel32::SetEnvironmentVariable(t "PYINSTALLER_RESET_ENVIRONMENT", t "1")'
+    Exec '"$INSTDIR\oncord.exe"'
+  ${EndIf}
+FunctionEnd
+
 Section "oncord" SecMain
   SectionIn RO
   SetOutPath "$INSTDIR"
-  ; an update (core/updater.py): the old proxy and launcher must let go of their files
+  SetOverwrite try   ; a file that can't be written sets the error flag
+  install_again:
+  ; an update (core/updater.py): the old proxy must let go of its files
   nsExec::Exec 'taskkill /F /IM oncord-proxy.exe'
-  ; clear the old proxy out, waiting while it still holds its files (at most 5 s)
-  StrCpy $R9 0
-  proxy_clear:
-    Delete "$INSTDIR\oncord-proxy.exe"   ; the one-file proxy, up to v0.1.5
-    RMDir /r "$INSTDIR\proxy"
-    IfFileExists "$INSTDIR\oncord-proxy.exe" proxy_wait
-    IfFileExists "$INSTDIR\proxy\*.*" proxy_wait proxy_done
-  proxy_wait:
-    IntOp $R9 $R9 + 1
-    IntCmp $R9 50 proxy_done
-    Sleep 100
-    Goto proxy_clear
-  proxy_done:
-  File "VERSION"
-  File "oncord.exe"
-  File /r "proxy"
-  File "oncord-inject.exe"
-  File "oncord.dll"
-  File "oncord-inject-arm64.exe"
-  File "oncord-arm64.dll"
+  Pop $R9
+  StrCpy $Failed 0
+  StrCpy $Old 0
+  ${Do}   ; a number that no leftover has
+    IntOp $Old $Old + 1
+  ${LoopWhile} ${FileExists} "$INSTDIR\*.$Old.old"
+  !insertmacro EachFile MoveAway
+  !insertmacro MoveAway "proxy"
+  ${If} $Failed = 0
+    ClearErrors
+    File /r "proxy"
+    File "oncord.exe"
+    File "oncord-inject.exe"
+    File "oncord.dll"
+    File "oncord-inject-arm64.exe"
+    File "oncord-arm64.dll"
+    File "VERSION"
+    ${If} ${Errors}
+      StrCpy $Failed 1
+    ${EndIf}
+  ${EndIf}
+  ${If} $Failed = 1
+    !insertmacro EachFile PutBack
+    ${If} ${FileExists} "$INSTDIR\proxy.$Old.old"
+      RMDir /r "$INSTDIR\proxy"
+      Rename "$INSTDIR\proxy.$Old.old" "$INSTDIR\proxy"
+    ${EndIf}
+    ReadEnvStr $R9 ONCORD_NO_DIALOG
+    ${If} $R9 == ""   ; also in a silent update
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION|MB_TOPMOST "oncord couldn't be updated: Windows didn't let it replace its files.$\r$\n$\r$\nQuit Discord (right-click its tray icon, Quit Discord), then click Retry. Cancel keeps the version you have." IDRETRY install_again
+    ${EndIf}
+    Call Relaunch
+    Abort
+  ${EndIf}
+  !insertmacro EachFile DropOld
+  RMDir /r "$INSTDIR\proxy.$Old.old"
+  Delete "$INSTDIR\oncord-proxy.exe"   ; the one-file proxy, up to v0.1.5
   File "app.ico"
   WriteRegStr HKCU "Software\oncord" "InstallDir" "$INSTDIR"
   CreateShortcut "$SMPROGRAMS\oncord.lnk" "$INSTDIR\oncord.exe" "" "$INSTDIR\app.ico"
@@ -70,16 +150,7 @@ Section "oncord" SecMain
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\oncord" "UninstallString" "$INSTDIR\uninstall.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\oncord" "Publisher" "orqz"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\oncord" "DisplayVersion" "${VERSION}"
-  ; started by the launcher for an update: open Discord with oncord again
-  ${GetParameters} $R0
-  ClearErrors
-  ${GetOptions} $R0 "/RELAUNCH" $R1
-  ; The launcher that started us is a PyInstaller program too and has exited. Without this,
-  ; oncord.exe inherits its settings and looks for its deleted temp folder: "Failed to load Python
-  ; DLL".
-  IfErrors +3 0
-    System::Call 'kernel32::SetEnvironmentVariable(t "PYINSTALLER_RESET_ENVIRONMENT", t "1")'
-    Exec '"$INSTDIR\oncord.exe"'
+  Call Relaunch
 SectionEnd
 
 ; Updates run silently and skip this: oncord.exe keeps whatever the user chose.
@@ -125,6 +196,8 @@ Section "Uninstall"
   Delete "$INSTDIR\oncord.dll"
   Delete "$INSTDIR\oncord-inject-arm64.exe"
   Delete "$INSTDIR\oncord-arm64.dll"
+  Delete "$INSTDIR\oncord*.old"
+  Delete "$INSTDIR\VERSION.*.old"
   Delete "$INSTDIR\app.ico"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"

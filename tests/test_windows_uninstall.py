@@ -40,4 +40,13 @@ assert not [p for p in always if p.startswith(("$R1", "$R2"))]
 # never a whole folder that can hold petpet's GIFs or a kept shortcut
 for path in always + asked:
     assert path not in (LOCAL[:-1], HOME[:-1], "$R2") and "petpet" not in path and "launcher-backup" not in path, path
+
+# installing: everything moves away before anything is written, or all of it comes back
+main = script[script.index('Section "oncord" SecMain') : script.index("SectionEnd")]
+written = re.findall(r'^ +File (?:/r )?"([^"]+)"', main, re.M)
+moved = re.findall(r'insertmacro \$\{STEP\} "([^"]+)"', script) + ["proxy"]
+assert sorted(written) == sorted([*moved, "app.ico"]), (written, moved)
+assert main.index("EachFile MoveAway") < main.index('MoveAway "proxy"') < main.index('File /r "proxy"')
+assert main.index('File "VERSION"') < main.index("EachFile PutBack") < main.index("Abort") < main.index("DropOld")
+assert "SetOverwrite try" in main and "WriteRegStr" not in main[: main.index("Abort")]
 print("windows uninstall ok")

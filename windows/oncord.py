@@ -6,9 +6,11 @@ injected.
     oncord.exe [stop | inject | uninject | status]     (core/launcher.py)
 """
 
+import contextlib
 import importlib
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -23,9 +25,9 @@ CONFDIR = DATA / "mitmproxy"
 LOCAL = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Discord"
 
 
-def fail(msg):
-    """Shows what went wrong and exits. Started from a shortcut, our console closes as we exit, so the
-    error also goes in a message box and in launcher.log."""
+def show(msg, kind):
+    """Notes msg in launcher.log and shows it in a message box: started from a shortcut, our console closes as
+    we exit. Returns the button pressed, or None without a box."""
     try:
         DATA.mkdir(parents=True, exist_ok=True)
         with open(DATA / "launcher.log", "a", encoding="utf-8") as f:
@@ -33,10 +35,15 @@ def fail(msg):
     except OSError:
         pass
     print(msg, file=sys.stderr)
-    if sys.platform == "win32" and not os.environ.get("ONCORD_NO_DIALOG"):
-        import ctypes
+    if sys.platform != "win32" or os.environ.get("ONCORD_NO_DIALOG"):
+        return None
+    import ctypes
 
-        ctypes.windll.user32.MessageBoxW(None, msg, "oncord", 0x10)  # MB_ICONERROR
+    return ctypes.windll.user32.MessageBoxW(None, msg, "oncord", kind)
+
+
+def fail(msg):
+    show(msg, 0x10)  # MB_ICONERROR
     sys.exit(1)
 
 
@@ -95,7 +102,7 @@ def tasklist(*args):
 def discord_without_oncord():
     """Phoenix and the normal Discord open only once: a new one hands over to the running one and quits, so
     oncord would seem to do nothing."""
-    running = tasklist("/fi", "imagename eq Discord.exe")
+    running = tasklist("/FI", "IMAGENAME eq Discord.exe")
     ours = set()
     for _inject, dll in HOOKS.values():
         ours |= tasklist("/m", dll, "/fi", "imagename eq Discord.exe")
@@ -184,6 +191,37 @@ def stop_proxy():
     subprocess.run(["taskkill", "/F", "/IM", "oncord-proxy.exe"], creationflags=subprocess.CREATE_NO_WINDOW)
 
 
+def drop_replaced():
+    """Deletes the old files that the setup moved out of its way. True if an oncord.dll among them is still
+    loaded: that Discord is open since before the update."""
+    for old in [*ROOT.glob("oncord*.old"), *ROOT.glob("VERSION.*.old")]:
+        with contextlib.suppress(OSError):
+            old.unlink()
+    for old in ROOT.glob("proxy.*.old"):
+        shutil.rmtree(old, ignore_errors=True)
+    return any(ROOT.glob("oncord*.dll.*.old")) and bool(tasklist("/FI", "IMAGENAME eq Discord.exe"))
+
+
+UPDATED = (
+    "oncord was updated, but Discord is still running with the old version. Restart Discord now?\n\n"
+    "If you're in a call, you leave it. To do it later, right-click Discord's tray icon, choose Quit Discord, "
+    "then open oncord."
+)
+
+
+def close_discord():
+    subprocess.run(
+        ["taskkill", "/F", "/T", "/IM", "Discord.exe"],
+        capture_output=True,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    for _ in range(50):
+        if not tasklist("/FI", "IMAGENAME eq Discord.exe"):
+            return
+        time.sleep(0.2)
+    fail("oncord: Discord didn't close. End Discord in Task Manager, then open oncord.")
+
+
 NO_PHOENIX = "Discord Phoenix isn't installed (looked in %LOCALAPPDATA%\\Discord\\phoenix-*)."
 
 
@@ -223,6 +261,7 @@ os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "stop":
         stop_proxy()
+        drop_replaced()
         return
     if len(sys.argv) > 1 and sys.argv[1] in ("inject", "uninject", "repair", "status"):
         sys.exit(launcher_module().main(sys.argv))
@@ -230,17 +269,7 @@ def main():
     if restarting:
         # Apply Update: close Discord and the old proxy, then start as usual, which installs the waiting
         # update
-        subprocess.run(
-            ["taskkill", "/F", "/T", "/IM", "Discord.exe"],
-            capture_output=True,
-            creationflags=subprocess.CREATE_NO_WINDOW,
-        )
-        for _ in range(50):
-            if not tasklist("/FI", "IMAGENAME eq Discord.exe"):
-                break
-            time.sleep(0.2)
-        else:
-            fail("oncord: Discord didn't close. End Discord in Task Manager, then open oncord.")
+        close_discord()
         stop_proxy()
         for _ in range(50):
             if not port_open():
@@ -262,6 +291,8 @@ def main():
             "(right-click its tray icon, Quit Discord), then open oncord again."
         )
     start_proxy()
+    if drop_replaced() and show(UPDATED, 0x50024) == 6:  # yes/no, question mark, in front of other windows
+        close_discord()
     env = dict(os.environ, ONCORD_PORT=str(PORT), ONCORD_CA=str(ca_bundle()))
     if pe_machine(phoenix) not in (*HOOKS, None):  # None: unreadable, try x64 as before
         fail(f"oncord: {phoenix} is for a CPU oncord doesn't support (x64 and ARM64 only).")

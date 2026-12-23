@@ -92,7 +92,7 @@ def test_update_from_single_files():
 def test_setup_clears_first():
     """The Windows setup empties the old folder before the new files come."""
     setup = (ROOT / "windows" / "installer.nsi").read_text(encoding="utf-8")
-    assert setup.index(r'RMDir /r "$INSTDIR\proxy"') < setup.index('File /r "proxy"')
+    assert setup.index('insertmacro MoveAway "proxy"') < setup.index('File /r "proxy"')
 
 
 if __name__ == "__main__":
