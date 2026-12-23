@@ -5,7 +5,6 @@ from oncord_api import my_id, walk
 NAME = "HideActivities"
 DESCRIPTION = "Hides what other people are playing or listening to"
 CATEGORY = "Appearance"
-ENABLED_BY_DEFAULT = False
 HIDDEN_TYPES = (0, 2, 3, 5)  # playing, listening, watching, competing
 
 

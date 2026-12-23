@@ -5,7 +5,6 @@ from oncord_api import define_settings
 NAME = "CharacterCounter"
 DESCRIPTION = "Counts the characters of your message in the chat bar"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False
 

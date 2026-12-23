@@ -229,7 +229,7 @@ for method, path, body in (
     assert res is None and req.path == api_v9 + path and req.content == (raw or b""), (method, path)
 
 
-# ---- the gateway
+# the gateway
 class Message:
     def __init__(self, payload):
         self.content = json.dumps(payload).encode()
@@ -262,7 +262,7 @@ sent = tell(login)
 assert sent["d"]["token"] == "t" and int(sent["d"]["client_state"]["highest_last_message_id"]) < int(MESSAGE)
 assert tell({"op": 1, "d": 251}) == {"op": 1, "d": 251} and tell({"op": 13, "d": {"channel_id": REAL}})
 
-# ---- plugins' own requests
+# plugins' own requests
 discord_api.API_HEADERS["authorization"] = "test"
 discord_api._send = lambda *a: (_ for _ in ()).throw(AssertionError("sent to Discord"))
 with discord_api.user_context():

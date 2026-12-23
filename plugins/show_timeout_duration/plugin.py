@@ -8,7 +8,6 @@ import chat_rows
 NAME = "ShowTimeoutDuration"
 DESCRIPTION = "Shows when someone's timeout ends, next to their name"
 CATEGORY = "Servers & Members"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False
 
@@ -62,10 +61,6 @@ def on_dispatch(event, data):
 
 
 def on_response(req, data):
-    if (
-        getattr(req, "method", "") == "GET"
-        and HISTORY.match(getattr(req, "oncord_path", "") or "")
-        and isinstance(data, list)
-    ):
+    if req.method == "GET" and HISTORY.match(req.oncord_path) and isinstance(data, list):
         _store(data)
     return False

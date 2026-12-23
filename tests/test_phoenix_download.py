@@ -139,7 +139,7 @@ def test_which_discord():
 def _open_discord(root, stubborn=False):
     """A process running from Discord's folder, as the normal Discord does."""
     program = root / "app-1.0.174/Discord"
-    shutil.copy(sys.executable if not stubborn else shutil.which("python3"), program)
+    shutil.copy(sys.executable, program)
     code = (
         "import signal,time;"
         + ("signal.signal(15, signal.SIG_IGN);" if stubborn else "")

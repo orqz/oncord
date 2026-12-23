@@ -18,7 +18,7 @@ for osname, tables in p["os"].items():
 
 src = (NATIVE.parent.parent / "plugins" / "loading_quotes" / "native.c").read_text(encoding="utf-8")
 py = (ROOT / "plugins" / "loading_quotes" / "plugin.py").read_text(encoding="utf-8")
-assert "RESTART_NEEDED = False" in py and "ENABLED_BY_DEFAULT = False" in py
+assert "RESTART_NEEDED = False" in py
 for key in ("enablePhoenixTips", "additionalQuotes", "additionalQuotesDelimiter"):
     assert f'"{key}"' in py and f'"{key}"' in src, key
 assert "native_on(LQ_NAME)" in src and "fits(B, TRANSLATE)" in src

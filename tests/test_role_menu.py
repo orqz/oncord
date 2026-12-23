@@ -90,9 +90,7 @@ assert R.spell(0x3498DB) == "#3498db" and R.spell(0x3498DB, "rgb") == "rgb(52, 1
 assert R.spell(0x3498DB, "hsl") == "hsl(204, 70%, 53%)"
 assert R.spell(0x000001) == "#000001"
 copied = []
-oncord_api.copy_text = lambda text: copied.append(text) or True
-for mod in (P["BetterRoleContext"], P["BetterRoleDot"]):
-    mod.copy_text = oncord_api.copy_text
+role_info.copy_text = lambda text: copied.append(text) or True
 oncord_guilds.reset()
 dispatch(
     "GUILD_ROLE_CREATE",

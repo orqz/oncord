@@ -10,13 +10,11 @@ from helpers import METHOD_PATH, FakeApi  # noqa: E402
 
 from parity_common import ME, P, answer, dispatch, sent, set_setting, turn_on
 
-import oncord
-
 
 def test_parity_message_link_embeds():
     ml = P["MessageLinkEmbeds"]
     turn_on("MessageLinkEmbeds")
-    assert ml.DESCRIPTION and ml.ENABLED_BY_DEFAULT is False
+    assert ml.DESCRIPTION
 
     G, C, C2, M = "100000000000000001", "200000000000000001", "200000000000000002", "300000000000000001"
     asked = []
@@ -201,9 +199,6 @@ def test_parity_message_link_embeds():
 
     # a message that links itself gets no preview of itself
     assert ml.links_in({"id": M, "channel_id": C, "content": link}) == []
-
-    assert "Forgot" in oncord.plugin_command("MessageLinkEmbeds", "clear") and not ml.cache
-    assert "Use:" in oncord.plugin_command("MessageLinkEmbeds", "huh")
     print("MessageLinkEmbeds ok")
 
 

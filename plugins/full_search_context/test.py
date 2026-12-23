@@ -25,7 +25,7 @@ for osname, tables in p["os"].items():
 
 src = (NATIVE.parent.parent / "plugins" / "full_search_context" / "native.c").read_text(encoding="utf-8")
 py = (ROOT / "plugins" / "full_search_context" / "plugin.py").read_text(encoding="utf-8")
-assert "RESTART_NEEDED = False" in py and "ENABLED_BY_DEFAULT = False" in py
+assert "RESTART_NEEDED = False" in py
 assert "me_add_menu_items((struct me_vec *)out, &fsc_fns, ME_MESSAGE, FSC_NAME" in src
 off = {k: int(v, 16) for k, v in re.findall(r"#define FSC_IN_(CHANNEL|MESSAGE) (0x[0-9a-f]+)", src)}
 assert off == {"CHANNEL": 0x1F0, "MESSAGE": 0x1E8}

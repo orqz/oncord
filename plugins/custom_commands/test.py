@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""CustomCommands: the messages from the setting and saved ones, and how they are filled in. No network."""
 
 import pathlib
 import sys
@@ -6,15 +7,14 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from parity_common import P, send, sent, set_setting, turn_on  # noqa: E402
 
-import oncord  # noqa: E402
-from plugin_commands import plugin_command  # noqa: E402
+import oncord_api  # noqa: E402
 
 
 def test_parity_custom_commands():
     N = "CustomCommands"
     cc = P[N]
     assert cc.DESCRIPTION
-    assert cc.ENABLED_BY_DEFAULT is False and cc.RESTART_NEEDED is False
+    assert cc.RESTART_NEEDED is False
     MSG = "/api/v9/channels/9/messages"
 
     assert cc.blanks("hi {{who}} {{ Mood = happy }} {{who}} {{}} {{ }}") == {"who": None, "mood": "happy"}
@@ -27,12 +27,12 @@ def test_parity_custom_commands():
     assert b["content"] == "/greet"
 
     turn_on(N)
-    assert "No tags saved so far" in oncord.plugin_command(N, "list")
-    assert "can't be an argument name" in oncord.plugin_command(N, "create x {{ephemeral}}")
-    out = oncord.plugin_command(N, "create greet Hello {{who}}, you seem {{mood=fine}}.\\nBye")
-    assert "Saved" in out and "`.greet`" in out, out
-    assert "`.greet` sends: Hello {{who}}" in plugin_command("CustomCommands", "")
-    assert "`.greet`" in plugin_command("CustomCommands", "list")
+
+    def save_tag(name, message):
+        """As older versions saved them."""
+        oncord_api.save_config(N, {"tagsList": {name: {"name": name, "message": message}}})
+
+    save_tag("greet", "Hello {{who}}, you seem {{mood=fine}}.\\nBye")
 
     # /tag with arguments
     _, b = send("POST", MSG, {"content": "/greet who=Ven"})
@@ -62,13 +62,10 @@ def test_parity_custom_commands():
     assert ev == "MESSAGE_CREATE" and msg["channel_id"] == "9" and msg["flags"] == 64 and msg["nonce"] == "77"
     assert msg["content"] == "Hello me, you seem fine.\nBye"
 
-    assert "no tag called" in oncord.plugin_command(N, "delete nope")
-    assert "Tag **greet** is gone." in oncord.plugin_command(N, "delete GREET")
-    _, b = send("POST", MSG, {"content": "/greet who=Ven"})
-    assert b["content"] == "/greet who=Ven"
-
     # the Messages setting: "name = message" parts, others passed over; it wins over a stored tag
-    oncord.plugin_command(N, "create hi stored")
+    save_tag("hi", "stored")
+    assert send("POST", MSG, {"content": ".hi"})[1]["content"] == "stored"
+    assert send("POST", MSG, {"content": "/greet who=Ven"})[1]["content"] == "/greet who=Ven"
     set_setting(N, "messages", "hi = Hello all; bye=See you, {{who=friend}}; nonsense ;two words = no")
     for typed, out in (
         (".hi", "Hello all"),

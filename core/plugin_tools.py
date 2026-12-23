@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import collections
+import http.client
 import threading
 import time
 import urllib.request
+
+from logs import log
 
 
 class Recent(collections.OrderedDict):
@@ -22,8 +25,11 @@ class Recent(collections.OrderedDict):
 
 def download(url, timeout=10, agent="oncord", limit=None):
     req = urllib.request.Request(url, headers={"user-agent": agent})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read() if limit is None else r.read(limit)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read() if limit is None else r.read(limit)
+    except http.client.HTTPException as error:  # broken off halfway, for example
+        raise OSError(str(error)) from error
 
 
 class Lookups:
@@ -34,6 +40,7 @@ class Lookups:
         self._keys = collections.deque()
         self._asked = collections.deque()  # times of the last minute's lookups
         self._some = threading.Event()
+        self._thread = None
 
     def add(self, key, first=False):
         if first:
@@ -41,6 +48,22 @@ class Lookups:
         else:
             self._keys.append(key)
         self._some.set()
+
+    def start(self, look, name, pause=0.3):
+        if self._thread:
+            return
+
+        def run():
+            while True:
+                key = self.next()
+                try:
+                    look(key)
+                except Exception:
+                    log.exception("%s: a lookup failed", name)
+                time.sleep(pause)
+
+        self._thread = threading.Thread(target=run, daemon=True, name=name)
+        self._thread.start()
 
     def next(self):
         """Wait for a key, and until per_minute allows looking it up."""

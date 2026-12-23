@@ -2,49 +2,25 @@
 
 import io
 import math
-import re
 import threading
 import time
 
 from desktop import open_path
-from oncord_api import (
-    CDN,
-    data_dir,
-    default_avatar,
-    download,
-    find_user,
-    my_id,
-    notify,
-    user_action,
-    user_id_in,
-    user_menu,
-)
+from logs import log
+from oncord_api import CDN, data_dir, default_avatar, download, find_user, notify, user_menu
 
 NAME = "petpet"
 DESCRIPTION = "Makes a GIF of a hand petting someone's avatar"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 FRAMES = 10
-DEFAULT_DELAY = 20
-DEFAULT_RESOLUTION = 128
-MAX_RESOLUTION = 1024
-MAX_IMAGE = 20 * 1024 * 1024
+DELAY = 20  # ms per frame
+SIZE = 128  # px, both ways
+MAX_AVATAR = 20 * 1024 * 1024  # bytes
 DATA = data_dir() / "petpet"
-URL = re.compile(r"^<?https?://\S+$", re.I)
-OPTION = re.compile(r"^-{0,2}(delay|resolution)[=:]?(\d*)$", re.I)
-USAGE = "Use: `petpet <user id or @mention | image URL | me> [delay=20] [resolution=128]`"
 
 jobs = threading.Lock()  # one GIF at a time
-
-
-def fetch(url, limit=MAX_IMAGE):
-    data = download(url, timeout=15, limit=limit + 1)
-    if len(data) > limit:
-        raise ValueError(f"The image is bigger than {limit // (1024 * 1024)} MB.")
-    return data
-
 
 SKIN = (250, 205, 160, 255)
 LINE = (70, 45, 30, 255)
@@ -88,11 +64,11 @@ def paint_hand(res, top, i):
     return layer.resize((res, res), Image.Resampling.LANCZOS)
 
 
-def make_gif(avatar, resolution=DEFAULT_RESOLUTION, delay=DEFAULT_DELAY):
+def make_gif(avatar):
     """The petpet GIF as bytes, from a PIL image."""
     from PIL import Image
 
-    res = resolution
+    res = SIZE
     avatar = avatar.convert("RGBA")
     frames = []
     for i in range(FRAMES):
@@ -120,7 +96,7 @@ def make_gif(avatar, resolution=DEFAULT_RESOLUTION, delay=DEFAULT_DELAY):
         "GIF",
         save_all=True,
         append_images=out[1:],
-        duration=delay,
+        duration=DELAY,
         loop=0,
         transparency=255,
         disposal=2,
@@ -136,90 +112,35 @@ def avatar_url(user):
     return default_avatar(uid, user.get("discriminator"))
 
 
-def parse(args):
-    target, delay, resolution = None, DEFAULT_DELAY, DEFAULT_RESOLUTION
-    words = (args or "").split()
-    i = 0
-    while i < len(words):
-        m = OPTION.match(words[i])
-        if m:
-            value = m.group(2)
-            if not value and i + 1 < len(words) and words[i + 1].isdigit():
-                i += 1
-                value = words[i]
-            if not value:
-                raise ValueError(f"`{m.group(1).lower()}` needs a number.")
-            if m.group(1).lower() == "delay":
-                delay = int(value)
-            else:
-                resolution = int(value)
-        elif target is None:
-            target = words[i]
-        i += 1
-    if not target:
-        raise ValueError("Say whose avatar or which picture to use.")
-    if delay < 20:
-        raise ValueError("delay can't go below 20 ms.")
-    if not 16 <= resolution <= MAX_RESOLUTION:
-        raise ValueError(f"Resolution must be between 16 and {MAX_RESOLUTION}.")
-    return target, delay, resolution
+def save(gif):
+    DATA.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    path, n = DATA / f"petpet-{stamp}.gif", 1
+    while path.exists():
+        n += 1
+        path = DATA / f"petpet-{stamp}-{n}.gif"
+    path.write_bytes(gif)
+    return path
 
 
-def source_url(target):
-    if target.lower() == "me":
-        target = str(my_id() or "")
-    uid = user_id_in(target)
-    if uid:
+def make(uid):
+    """Make the GIF of this person's avatar, say where it is and open its folder."""
+    with jobs:
         user, status, _ = find_user(uid)
         if not user:
-            raise ValueError("Failed to fetch user (Discord said {}).".format(status or "nothing"))
-        return avatar_url(user)
-    if URL.match(target):
-        return target.strip("<>")
-    raise ValueError(f"`{target}` isn't a user or an image URL.")
+            return "Failed to fetch user (Discord said {}).".format(status or "nothing")
+        try:
+            from PIL import Image
 
-
-def deliver(gif, path):
-    notify(f"Your petpet GIF is ready ({max(1, len(gif) // 1024)} KB): {path.name}")
-    open_path(path.parent)
-
-
-def make(args):
-    with jobs:
-        _make(args)
-
-
-def _make(args):
-    try:
-        from PIL import Image
-
-        target, delay, resolution = parse(args)
-        raw = fetch(source_url(target))
-        with Image.open(io.BytesIO(raw)) as im:
-            im.seek(0)
-            avatar = im.convert("RGBA")
-        gif = make_gif(avatar, resolution, delay)
-        DATA.mkdir(parents=True, exist_ok=True)
-        stamp = time.strftime("%Y%m%d-%H%M%S")
-        path, n = DATA / f"petpet-{stamp}.gif", 1
-        while path.exists():
-            n += 1
-            path = DATA / f"petpet-{stamp}-{n}.gif"
-        path.write_bytes(gif)
-        deliver(gif, path)
-    except ValueError as e:
-        notify(str(e))
-    except Exception as e:
-        notify(f"petpet failed: {e} ({e.__class__.__name__})")
-
-
-def on_command(args):
-    try:
-        parse(args)
-    except ValueError as e:
-        return f"{e}\n{USAGE}"
-    threading.Thread(target=user_action(make), args=(args,), daemon=True, name="oncord-petpet").start()
-    return "Making the petpet GIF…"
+            with Image.open(io.BytesIO(download(avatar_url(user), timeout=15, limit=MAX_AVATAR))) as im:
+                gif = make_gif(im)
+            path = save(gif)
+        except Exception as e:
+            log.exception("petpet: could not make the GIF")
+            return f"petpet failed: {e} ({e.__class__.__name__})"
+        notify(f"Your petpet GIF is ready ({max(1, len(gif) // 1024)} KB): {path.name}")
+        open_path(path.parent)
+        return None
 
 
 user_menu(NAME, "make", "Make Petpet GIF", lambda uid, _gid: make(uid))

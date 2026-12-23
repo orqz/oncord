@@ -39,7 +39,7 @@ def test_pin_dms():
     pd = P["PinDMs"]
     turn_on("PinDMs")
     put = pd.SETTINGS.set
-    assert pd.ENABLED_BY_DEFAULT is False and pd.NATIVE
+    assert pd.NATIVE
 
     # the setting
     assert pd.groups() == [("Important", None), ("Calm", None)]

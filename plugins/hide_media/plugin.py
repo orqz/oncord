@@ -1,29 +1,35 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import json
-import re
 import threading
 
 import chat_rows
-from oncord_api import MESSAGE_LISTS, Recent, api, config, fetch_message, message_menu, save_config, send_event, walk
+from oncord_api import (
+    MESSAGE_LISTS,
+    Recent,
+    api,
+    config,
+    fetch_message,
+    is_message,
+    message_menu,
+    save_config,
+    send_event,
+    walk,
+)
 
 NAME = "HideMedia"
 DESCRIPTION = "Hides the pictures, files and embeds of any message you choose"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False
 
-LINK = re.compile(r"\bhttps?://(?:www\.|ptb\.|canary\.)?discord(?:app)?\.com/channels/(@me|[0-9]+)/([0-9]+)/([0-9]+)")
 MEDIA = ("attachments", "embeds", "sticker_items", "components")
-MAX_HIDDEN = 1000
-KEEP = 2000
+MAX_HIDDEN = 1000  # past that the oldest is shown again
 
-seen = Recent(KEEP)  # message id -> untouched copy, to send again
+seen = Recent(2000)  # message id -> untouched copy, to send again
 lock = threading.Lock()
 ROW_TEXT = "media hidden"
-COLOR = "949ba4"
-
+COLOR = "949ba4"  # Discord's muted grey
 
 FILE = chat_rows.ChatFile("hide-media")
 FILE.option("color", COLOR)
@@ -45,10 +51,6 @@ def write_labels():
     for mid in ids:
         FILE.set(mid, ROW_TEXT)
     FILE.write()
-
-
-def is_message(d):
-    return "content" in d and "channel_id" in d and "id" in d
 
 
 def has_media(msg):
@@ -96,6 +98,7 @@ def on_dispatch(event, data):
 
 
 def on_resend(event, data):
+    """A copy that another plugin sends again."""
     return str(data.get("id")) in hidden() and strip(data)
 
 
@@ -115,73 +118,40 @@ def fetch(cid, mid):
     return msg
 
 
-def on_command(args):
-    a = args.strip()
-    cfg = config(NAME)
-    ids = hidden()
-    if a.lower() == "list":
-        if not ids:
-            return "No messages have their media hidden."
-        return "Media hidden on {} message{}: {}".format(len(ids), "" if len(ids) == 1 else "s", ", ".join(ids[-20:]))
-    if a.lower() == "clear":
-        cfg["hidden"] = []
-        save_config(NAME, cfg)
-        write_labels()
-        return "Media of every message is shown again (reopen the channels to see it)."
-    m = LINK.search(a)
-    if not m:
-        return (
-            None
-            if not a
-            else "Use: hidemedia <message link> (hide or show its media) · hidemedia list · hidemedia clear"
-        )
-    gid, cid, mid = m.groups()
-    return toggle(gid, cid, mid)
-
-
 def guild_of(cid, msg):
-    if msg is not None and msg.get("guild_id"):
+    """The message's server id, or None in a DM."""
+    if msg.get("guild_id"):
         return str(msg["guild_id"])
-    status, ch = api("GET", f"/channels/{cid}")
-    if status == 200 and isinstance(ch, dict):
-        return str(ch["guild_id"]) if ch.get("guild_id") else "@me"
-    return "@me"
+    status, channel = api("GET", f"/channels/{cid}")
+    return channel.get("guild_id") if status == 200 and isinstance(channel, dict) else None
 
 
-def toggle(gid, cid, mid):
-    cfg = config(NAME)
+def toggle(cid, mid):
+    """Hide the media of message mid, or show it again. Returns what went wrong, or None."""
     ids = hidden()
     msg = fetch(cid, mid)
-    if gid is None:
-        gid = guild_of(cid, msg)
-    if mid in ids:
-        ids.remove(mid)
-        hide = False
-    else:
-        if msg is not None and not has_media(msg):
+    hide = mid not in ids
+    if hide:
+        if msg and not has_media(msg):
             return "That message has no attachments, embeds or stickers."
         ids.append(mid)
-        ids = ids[-MAX_HIDDEN:]
-        hide = True
-    cfg["hidden"] = ids
+    else:
+        ids.remove(mid)
+    cfg = config(NAME)
+    cfg["hidden"] = ids[-MAX_HIDDEN:]
     save_config(NAME, cfg)
     write_labels()
-    if msg is not None:
-        out = json.loads(json.dumps(msg))
-        if gid != "@me":
-            out.setdefault("guild_id", gid)  # Phoenix ignores a server message's update without it
-        out.pop("reactions", None)  # Phoenix keeps its own
-        if hide:
-            strip(out)
-        send_event("MESSAGE_UPDATE", out)
-    return ("Media hidden." if hide else "Media shown.") + (
-        "" if msg is not None else " (Couldn't load the message: it changes when the channel is opened again.)"
-    )
+    if not msg:
+        done = "Media hidden." if hide else "Media shown."
+        return done + " (Couldn't load the message: it changes when the channel is opened again.)"
+    gid = guild_of(cid, msg)
+    if gid:
+        msg["guild_id"] = gid  # Phoenix ignores a server message's update without it
+    msg.pop("reactions", None)  # Phoenix keeps its own
+    if hide:
+        strip(msg)
+    send_event("MESSAGE_UPDATE", msg)
+    return None
 
 
-def menu_toggle(cid, mid):
-    answer = toggle(None, cid, mid)
-    return None if answer in ("Media hidden.", "Media shown.") else answer
-
-
-message_menu(NAME, "toggle", "Hide / Show Media", menu_toggle, icon="EyeSlash")
+message_menu(NAME, "toggle", "Hide / Show Media", toggle, icon="EyeSlash")

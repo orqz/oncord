@@ -24,7 +24,6 @@ from oncord_api import (
 NAME = "BlurNSFW"
 DESCRIPTION = "Blurs pictures in age-restricted channels until you click them"
 CATEGORY = "Privacy"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(
@@ -53,7 +52,6 @@ dms = set()  # DMs and group DMs: never NSFW, never asked for
 waiting = collections.defaultdict(list)
 lock = threading.Lock()
 lookups = Lookups(lock)
-_worker = []
 
 
 def note(c):
@@ -114,15 +112,7 @@ def ask_later(cid, msg):
             return
         asked.add(cid)
         lookups.add(cid)
-        if not _worker:
-            _worker.append(threading.Thread(target=worker, daemon=True, name="oncord-blurnsfw"))
-            _worker[0].start()
-
-
-def worker():
-    while True:
-        resolve(lookups.next())
-        time.sleep(0.3)
+        lookups.start(resolve, "oncord-blurnsfw")
 
 
 def resolve(cid):
@@ -155,7 +145,7 @@ def known(cid):
         return is_nsfw(cid) is not None or cid not in waiting
 
 
-def spoil_held(msgs, hint):
+def spoil_held(msgs):
     hold(lookups, [str(m["channel_id"]) for m in msgs], resolve, known)
     changed = False
     for m in msgs:
@@ -166,7 +156,7 @@ def spoil_held(msgs, hint):
 
 
 def handle(msg, guild_hint=None):
-    if not isinstance(msg, dict) or not msg.get("attachments") or not msg.get("channel_id"):
+    if not msg.get("attachments") or not msg.get("channel_id"):
         return False
     cid = str(msg["channel_id"])
     if blurred(cid):
@@ -199,15 +189,11 @@ def on_response(req, data):
     if not m:
         return False
     hint = m.group(1) is None or m.group(1) not in dms
-    msgs = top_messages(data, is_message)
+    msgs = top_messages(data)
     changed = False
     for msg in msgs:
         changed |= handle(msg, guild_hint=hint)
     pending = [msg for msg in msgs if msg.get("attachments") and is_nsfw(str(msg["channel_id"])) is None]
     if pending and APART_LISTS.match(path):
-        return later(lambda: spoil_held(pending, hint) or changed)
+        return later(lambda: spoil_held(pending) or changed)
     return changed
-
-
-def is_message(d):
-    return "channel_id" in d and "id" in d and "content" in d

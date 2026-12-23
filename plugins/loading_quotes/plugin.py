@@ -5,7 +5,6 @@ from oncord_api import define_settings
 NAME = "LoadingQuotes"
 DESCRIPTION = "Shows oncord's own lines, or yours, while Discord connects"
 CATEGORY = "Appearance"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False
 

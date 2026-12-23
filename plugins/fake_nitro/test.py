@@ -88,7 +88,6 @@ def test_table():
     assert t["name"] == NAME and set(t["os"]) == {"linux", "windows", "mac"}
     for builds in t["os"].values():
         assert set(builds["2.0.101989"]["start"]) == {"FNIT_EMOJI", "FNIT_WHERE", "FNIT_STICKER"}
-    assert not p.ENABLED_BY_DEFAULT
 
 
 def test_emojis():

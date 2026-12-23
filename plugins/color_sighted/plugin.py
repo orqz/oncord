@@ -3,6 +3,5 @@
 NAME = "ColorSighted"
 DESCRIPTION = "Turns status dots back into plain coloured circles"
 CATEGORY = "Appearance"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = True

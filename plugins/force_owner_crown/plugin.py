@@ -12,7 +12,6 @@ from oncord_api import api, my_id
 NAME = "ForceOwnerCrown"
 DESCRIPTION = "Shows the crown of the server owner even in big servers"
 CATEGORY = "Servers & Members"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False
 
@@ -29,7 +28,7 @@ try:  # what an earlier run learnt: owners rarely change
         _g, _, _o = _line.partition("\t")
         if _g.isdigit() and (_o.isdigit() or _o == NONE):
             FILE.set(_g, _o)
-except OSError:
+except (OSError, ValueError):  # none yet, or damaged
     pass
 
 
@@ -62,10 +61,6 @@ def note(guilds):
     if changed:
         FILE.write()
     return changed
-
-
-def unknown():
-    return [g for g in oncord_guilds.guild_ids() if g not in FILE.lines]
 
 
 def ask(gid):
@@ -175,8 +170,8 @@ def on_dispatch(event, data):
 
 
 def on_response(req, data):
-    path = getattr(req, "oncord_path", "") or ""
-    if getattr(req, "method", "") != "GET":
+    path = req.oncord_path
+    if req.method != "GET":
         return False
     if GUILD.match(path) and isinstance(data, dict):
         note([data])

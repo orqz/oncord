@@ -14,7 +14,6 @@ def test_parity_no_blocked_messages():
     turn_on(NB)
 
     assert nb.DESCRIPTION
-    assert nb.SETTINGS.store.ignoreMessages is False
     assert nb.SETTINGS.store.applyToIgnoredUsers is True
 
     def msg(uid, mid="1"):
@@ -46,11 +45,6 @@ def test_parity_no_blocked_messages():
     out = answer("/api/v9/channels/9/messages", [msg("66", "1"), msg("77", "2")])
     assert [m["id"] for m in out] == ["2"], out
     set_setting(NB, "applyToIgnoredUsers", True)
-
-    set_setting(NB, "ignoreMessages", True)
-    assert dispatch("MESSAGE_CREATE", msg("66")) is oncord_api.DROP
-    assert dispatch("MESSAGE_CREATE", msg("88")) is not oncord_api.DROP
-    set_setting(NB, "ignoreMessages", False)
 
     # relationship changes
     dispatch("RELATIONSHIP_UPDATE", {"id": "88", "type": 1, "user_ignored": True})

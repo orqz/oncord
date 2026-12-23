@@ -6,7 +6,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 import check_native
-from native_c import NATIVE, function, run
+from native_c import KEEP, NATIVE, function, run
 
 
 def test_native_header_labels():
@@ -54,7 +54,7 @@ def test_native_header_labels():
     static cr_name_fn cr_name_cbs[CR_MAX_CALLBACKS];
     static size_t cr_nname;
     static cr_fwd_fn cr_orig_name;
-    static uint64_t cr_building;
+    %(keep)s
     static void cr_hsla(uint32_t rgba, float out[4]) { out[0] = (float)(rgba >> 24); out[1] = out[2] = 0; out[3] = 1; }
 
     /* Phoenix-shaped stand-ins: a node has a text, a colour and child nodes. */
@@ -144,7 +144,7 @@ def test_native_header_labels():
         show(header(10, 1, 0));                                 /* the other line builder */
         on = 0;
         show(header(10, 0, 0));
-        printf("%%d\n", (int)cr_building);
+        printf("%%d\n", (int)*cr_line_message());
         on = 1;
         show(header(10, 0, 1));                                 /* the first slot taken */
         struct node *l = header(10, 0, 0);
@@ -174,11 +174,17 @@ def test_native_header_labels():
     )
     one_line = "\n".join(
         [line for line in cr.splitlines() if line.startswith(("#define CR_S_", "#define CR_LABEL_GAP"))]
-        + ["static cr_style_fn cr_node_style;", "static char cr_line_token;", "static void *cr_row;"]
+        + ["static cr_style_fn cr_node_style;", "static char cr_line_token;", "THREAD_VAR(void *, cr_row)"]
         + [function(cr, f) for f in ("cr_put", "cr_after_name")]
     )
     i, j = cr.index("typedef void *(*cr_label_fn)"), cr.index("// Hook the name producer (function i_name")
-    code = HARNESS % {"params": params, "line": one_line, "header": cr[i:j], "label": function(cr, "cr_label")}
+    code = HARNESS % {
+        "keep": KEEP,
+        "params": params,
+        "line": one_line,
+        "header": cr[i:j],
+        "label": function(cr, "cr_label"),
+    }
     out = run(code).splitlines()
     labels = "{ZWSP ICON until 21:30/f23f43 she/her}"  # a text strut first (the row's height)
     assert out[0] == f"line{{ Ana {labels} APP time}}", out  # after the name: icons, labels; then tag, time

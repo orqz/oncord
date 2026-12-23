@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from datetime import UTC, datetime
+from datetime import datetime
 
 from oncord_api import api, copy_text, menu_update, my_id, user_menu
 
 NAME = "FriendInvites"
 DESCRIPTION = "Makes and cancels friend invite links from your own right-click menu"
 CATEGORY = "Servers & Members"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
-
 
 EVENTS = ("READY", "READY_SUPPLEMENTAL", "MESSAGE_CREATE", "PRESENCE_UPDATE")
 shown = {"id": None}
@@ -22,53 +20,15 @@ def on_dispatch(event, data):
     return False
 
 
-def unix(when):
-    try:
-        t = datetime.fromisoformat(str(when).replace("Z", "+00:00"))
-    except (TypeError, ValueError):
-        return "NaN"
-    if t.tzinfo is None:
-        t = t.replace(tzinfo=UTC)
-    return round(t.timestamp())
-
-
-def created_line(inv):
-    return "discord.gg/{} · runs out <t:{}:R> · up to {} uses".format(
-        inv.get("code"), unix(inv.get("expires_at")), inv.get("max_uses")
-    )
-
-
-def list_line(inv):
-    return "_discord.gg/{}_ · runs out <t:{}:R> · used {} of {}".format(
-        inv.get("code"), unix(inv.get("expires_at")), inv.get("uses"), inv.get("max_uses")
-    )
-
-
-def on_command(args):
-    cmd = " ".join(args.lower().split())
-    if cmd in ("create", "new"):
-        status, inv = api("POST", "/users/@me/invites", {})
-        return created_line(inv) if status == 200 and isinstance(inv, dict) else f"Couldn't make one ({status})."
-    if cmd in ("list", "view"):
-        status, invs = api("GET", "/users/@me/invites")
-        if status != 200 or not isinstance(invs, list):
-            return f"Couldn't get them ({status})."
-        return "\n".join(list_line(i) for i in invs) or "No friend invite links are open right now."
-    if cmd in ("revoke",):
-        status, _ = api("DELETE", "/users/@me/invites")
-        return (
-            "Every friend invite link is cancelled now." if 200 <= status < 300 else f"Couldn't revoke them ({status})."
-        )
-    return None
-
-
 def runs_out(inv):
     """ " It runs out on 25 Dec at 02:00, or after 5 uses.", with what Discord said."""
-    when, uses = unix(inv.get("expires_at")), inv.get("max_uses")
     parts = []
-    if when != "NaN":
-        t = datetime.fromtimestamp(when)
-        parts.append("on {} {}".format(t.day, t.strftime("%b at %H:%M")))
+    try:
+        t = datetime.fromisoformat(inv.get("expires_at")).astimezone()
+        parts.append(f"on {t.day} {t:%b at %H:%M}")
+    except (TypeError, ValueError):
+        pass  # it doesn't say
+    uses = inv.get("max_uses")
     if uses:
         parts.append("after {} use{}".format(uses, "" if uses == 1 else "s"))
     return " It runs out {}.".format(", or ".join(parts)) if parts else ""
@@ -81,7 +41,14 @@ def menu_make(_uid, _gid):
     link = "https://discord.gg/{}".format(inv["code"])
     if copy_text(link):
         return "Copied a new friend invite link." + runs_out(inv)
-    return f"Couldn't reach the clipboard. Your new friend invite link is {link}" + "." + runs_out(inv)
+    return f"Couldn't reach the clipboard. Your new friend invite link is {link}." + runs_out(inv)
+
+
+def menu_cancel(_uid, _gid):
+    status, _ = api("DELETE", "/users/@me/invites")
+    if 200 <= status < 300:
+        return "Every friend invite link is cancelled now."
+    return f"Couldn't revoke them ({status})."
 
 
 def yours(uid):
@@ -89,4 +56,4 @@ def yours(uid):
 
 
 user_menu(NAME, "make", "Copy New Friend Invite Link", menu_make, icon="Copy", when=yours)
-user_menu(NAME, "cancel", "Cancel All Friend Invite Links", lambda _uid, _gid: on_command("revoke"), when=yours)
+user_menu(NAME, "cancel", "Cancel All Friend Invite Links", menu_cancel, when=yours)

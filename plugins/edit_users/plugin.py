@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import hashlib
-import json
 import re
 from pathlib import Path
 
@@ -14,7 +13,6 @@ from oncord_api import (
     notify,
     save_config,
     someone_else,
-    user_id_in,
     user_menu,
     walk,
 )
@@ -24,7 +22,6 @@ from plugin_settings import PluginSettings
 NAME = "EditUsers"
 DESCRIPTION = "Gives other people names that only you see"
 CATEGORY = "Profiles"
-ENABLED_BY_DEFAULT = False
 SETUP = "write names in its settings"
 
 # Saved as one number, a bit each: new ones go at the end.
@@ -48,29 +45,6 @@ SERVER_LOOK = {
     "avatar": ("avatarUrl", ("DisableServerAvatars", "UseDefaultAvatar"), "KeepServerAvatar"),
     "banner": ("bannerUrl", ("DisableServerBanners",), "KeepServerBanner"),
 }
-FIELDS = (
-    "username",
-    "usernameColor",
-    "avatarUrl",
-    "bannerUrl",
-    "bannerColor",
-    "pronouns",
-    "decoration",
-    "profileEffect",
-    "nameplate",
-    "profileFrame",
-    "tag",
-)
-COSMETICS = ("decoration", "profileEffect", "nameplate", "profileFrame")
-TAGS = {
-    "": "Default",
-    "BOT": "App",
-    "OFFICIAL": "Official",
-    "SERVER": "Server",
-    "ORIGINAL_POSTER": "Original Poster",
-    "NONE": "Hide tag",
-}
-HEX = re.compile(r"^#?([0-9a-fA-F]{6})$")
 CDN = re.compile(r"^/(avatars|banners)/(\d+)/(a_)?([0-9a-f]{32})\.\w+$")
 
 
@@ -129,7 +103,7 @@ class NameSettings(PluginSettings):
         if key != "nameList":
             return super().set(key, value)
         try:
-            new = read_names(str(value or ""))
+            new = read_names(value)
         except ValueError as e:
             notify(f"Your names weren't changed: {e}.")
             raise
@@ -348,122 +322,3 @@ def on_cdn(req):
     if not url or fake_hash(url) != m.group(4):
         return None
     return pictures.answer(url, read_image)
-
-
-def field_of(word):
-    return next((f for f in FIELDS + tuple(FLAGS) if f.lower() == word.lower()), None)
-
-
-def parse(field, value):
-    value = value.strip()
-    if field in FLAGS:
-        s = value.lower()
-        if s in ("1", "on", "true", "yes"):
-            return True
-        if s in ("0", "off", "false", "no"):
-            return False
-        raise ValueError("on or off")
-    if field in ("usernameColor", "bannerColor"):
-        m = HEX.match(value)
-        if not m:
-            raise ValueError("a hex colour like `ff8800`")
-        return m.group(1).lower()
-    if field == "tag":
-        v = value.upper().replace(" ", "_")
-        for key, label in TAGS.items():
-            if key and v in (key, label.upper().replace(" ", "_")):
-                return key
-        raise ValueError(", ".join(f"`{k}`" for k in TAGS if k))
-    if field in COSMETICS and value.startswith("{"):
-        try:
-            obj = json.loads(value)
-        except ValueError:
-            obj = None
-        if not isinstance(obj, dict) or not obj.get("skuId"):
-            raise ValueError('a SKU id or JSON like {"skuId": "...", "asset": "..."}')
-        return obj
-    if (
-        field in ("avatarUrl", "bannerUrl")
-        and not value.startswith(("http://", "https://", "file://", "/", "~"))
-        and not Path(value).is_absolute()
-    ):
-        raise ValueError("an image URL (https://...) or a file path")
-    return value
-
-
-def describe(uid, o):
-    lines = [f"<@{uid}>:"]
-    for f in FIELDS:
-        v = o.get(f)
-        if v:
-            lines.append(f"`{f}` = " + (TAGS[v] if f == "tag" else json.dumps(v) if isinstance(v, dict) else v))
-    on = [n for n in FLAGS if flag(o, n)]
-    if on:
-        lines.append("flags: " + ", ".join(f"`{n}`" for n in on))
-    return "\n".join(lines) if len(lines) > 1 else f"<@{uid}> has nothing set."
-
-
-def set_field(table, uid, field, v):
-    o = table.setdefault(uid, {})
-    if field in FLAGS:
-        bits = int(o.get("flags") or 0)
-        o["flags"] = bits | FLAGS[field] if v else bits & ~FLAGS[field]
-    elif v in ("", None):
-        o.pop(field, None)
-    else:
-        o[field] = v
-    save(table)
-
-
-def on_command(args):
-    words = args.split(maxsplit=3)
-    cmd = words[0].lower() if words else ""
-    table = users()
-    uid = user_id_in(words[1].strip()) if len(words) >= 2 else None
-    if cmd == "list":
-        if not table:
-            return "Nobody edited yet: `editusers set <@id> <name>`"
-        return "\n".join(
-            "<@{}> → {}".format(i, o.get("username") or ", ".join(k for k in o if o[k])) for i, o in table.items()
-        )
-    if cmd == "show" and uid:
-        return describe(uid, table.get(uid, {}))
-    if cmd == "set" and uid and uid == str(my_id()):
-        return "That's you. EditUsers only changes other people, so nothing here can end up in your real profile."
-    if cmd == "set" and uid and len(words) >= 3:
-        field = field_of(words[2]) if len(words) == 4 else None
-        if field is None:
-            field, value = "username", args.split(maxsplit=2)[2]
-        else:
-            value = words[3]
-        try:
-            v = parse(field, value)
-        except ValueError as e:
-            return f"`{field}` must be {e}."
-        set_field(table, uid, field, v)
-        if field == "username":
-            return f"<@{uid}> is now **{v}** (for you)."
-        shown = (
-            ("on" if v else "off")
-            if field in FLAGS
-            else TAGS[v]
-            if field == "tag"
-            else (json.dumps(v) if isinstance(v, dict) else v)
-        )
-        return f"<@{uid}> `{field}` is now **{shown}** (for you)."
-    if cmd == "clear" and uid and len(words) >= 3 and field_of(words[2]):
-        field = field_of(words[2])
-        set_field(table, uid, field, False if field in FLAGS else "")
-        return f"<@{uid}> `{field}` is back to normal."
-    if cmd == "remove" and uid:
-        if table.pop(uid, None) is None:
-            return "That person isn't edited."
-        save(table)
-        return "Removed. Their real name comes back as Discord sends them again."
-    if cmd in ("set", "remove", "clear", "show"):
-        return (
-            "Use `editusers set <@id> <name>`, `editusers set <@id> <field> <value>`, "
-            "`editusers clear <@id> <field>`, `editusers show <@id>` or `editusers remove <@id>`. Fields: "
-            + ", ".join(f"`{f}`" for f in FIELDS + tuple(FLAGS))
-        )
-    return None

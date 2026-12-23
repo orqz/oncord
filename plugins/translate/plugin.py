@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import json
-import re
 import urllib.parse
 
-from oncord_api import MESSAGE_LINK, copy_text, define_settings, download, fetch_message, message_menu
+from oncord_api import copy_text, define_settings, download, fetch_message, message_menu
 
 NAME = "Translate"
 DESCRIPTION = "Translates a message into your language with Google Translate"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(
@@ -24,9 +22,8 @@ SETTINGS = define_settings(
     },
 )
 
-TO = re.compile(r"\s+(?:to|->)\s+([A-Za-z][A-Za-z\- ]{1,30})\s*$", re.I)
 URL = "https://translate.googleapis.com/translate_a/single"
-LIMIT = 1900
+NOTICE = 250  # characters of a translation that fit in a notice
 
 # Google's language codes (a subset of Vencord's languages.ts)
 LANGUAGES = {
@@ -94,7 +91,7 @@ LANGUAGES = {
 
 def lang_code(text):
     """A language code or name ("es", "Spanish", "chinese") as Google's code, or None."""
-    t = (text or "").strip()
+    t = text.strip()
     for code, name in LANGUAGES.items():
         if t.lower() in (code.lower(), name.lower()):
             return code
@@ -106,9 +103,9 @@ def lang_name(code):
     return LANGUAGES.get(code) or code or "?"
 
 
-def google(text, target, source="auto"):
+def google(text, target):
     """(translation, detected source code) from Google; raises on failure."""
-    q = urllib.parse.urlencode({"client": "gtx", "sl": source, "tl": target, "dt": "t", "q": text})
+    q = urllib.parse.urlencode({"client": "gtx", "sl": "auto", "tl": target, "dt": "t", "q": text})
     data = json.loads(download(URL + "?" + q, timeout=8))
     # [[["translated", "original", ...], ...], null, "detected", ...]
     out = "".join(part[0] for part in data[0] or [] if isinstance(part, list) and part and part[0])
@@ -132,36 +129,6 @@ def my_language():
     return lang_code(SETTINGS.store.receivedOutput) or SETTINGS.store.receivedOutput or "en"
 
 
-def on_command(args):
-    text = args.strip()
-    if not text:
-        return None
-    target = my_language()
-    m = TO.search(text)
-    if m and lang_code(m.group(1)):
-        target = lang_code(m.group(1))
-        text = text[: m.start()].strip()
-    link = MESSAGE_LINK.search(text)
-    if link:
-        text, err = message_text(link.group(1), link.group(2))
-        if err:
-            return err
-    if not text:
-        return "Use: translate <text or message link> [to <language>]"
-    try:
-        out, src = google(text, target)
-    except Exception as e:
-        return f"Couldn't translate ({e.__class__.__name__})."
-    if not out:
-        return "Google gave no translation."
-    if len(out) > LIMIT:
-        out = out[:LIMIT] + "…"
-    return f"{out}\n-# {lang_name(src)} → {lang_name(target)}"
-
-
-NOTICE = 250  # characters of a translation that fit in a notice
-
-
 def menu_translate(cid, mid):
     text, problem = message_text(cid, mid)
     if problem:
@@ -169,7 +136,7 @@ def menu_translate(cid, mid):
     target = my_language()
     try:
         out, src = google(text, target)
-    except Exception as e:
+    except (OSError, ValueError, LookupError, TypeError) as e:
         return f"Couldn't translate ({e.__class__.__name__})."
     if not out:
         return "Google gave no translation."

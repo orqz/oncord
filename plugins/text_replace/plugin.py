@@ -1,18 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import re
-import uuid
 
-from oncord_api import SEND_MESSAGE, config, define_settings, json_body, log_line, save_config, set_json_body
+from oncord_api import SEND_MESSAGE, config, define_settings, json_body, log_line, set_json_body
 
 NAME = "TextReplace"
 DESCRIPTION = "Replaces words in the messages you send by your own rules"
 SETUP = "write your rules in its settings"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 RULES_CHANNEL_ID = "1102784112584040479"  # Vencord's #textreplace-rules
 NEW_POST = re.compile(r"^/channels/(\d+)/threads$")  # in a forum, with its first message inside
-KINDS = ("stringRules", "regexRules")
 BAD_REGEX = (re.error, ValueError, OverflowError)
 
 
@@ -29,50 +26,41 @@ SETTINGS = define_settings(
 )
 
 
-def empty_rule():
-    return {"name": "", "find": "", "replace": "", "onlyIfIncludes": "", "id": str(uuid.uuid4())}
-
-
 def written_rules():
     """The Rules setting's string rules. Parts without "=>" are skipped."""
     pairs = (part.partition("=>") for part in SETTINGS.store.replacements.split(";"))
-    return [{**empty_rule(), "find": _part(find), "replace": _part(repl)} for find, arrow, repl in pairs if arrow]
+    return [_rule(_part(find), _part(repl)) for find, arrow, repl in pairs if arrow]
 
 
-def _normalize(rule):
-    if not isinstance(rule, dict):
-        return None
-    rule = dict(rule)
-    for key in ("name", "find", "replace", "onlyIfIncludes"):
-        if not isinstance(rule.get(key), str):
-            rule[key] = "" if rule.get(key) is None else str(rule[key])
-    if not rule.get("id"):
-        rule["id"] = str(uuid.uuid4())
-    return rule
+def _part(text):
+    text = text.strip()
+    if len(text) >= 2 and text[0] == text[-1] == "`":
+        return text[1:-1]
+    return text
 
 
-def load():
-    cfg = config(NAME)
-    before = repr(cfg)
-    for kind in KINDS:
-        if not isinstance(cfg.get(kind), list):
-            cfg[kind] = [empty_rule()]
-    old = cfg.pop("rules", None)
-    if isinstance(old, list):
-        pairs = [r for r in old if isinstance(r, list) and len(r) == 2 and r[0]]
-        if pairs:
-            rules = [r for r in cfg["stringRules"] if isinstance(r, dict) and r.get("find")]
-            for find, repl in pairs:
-                rule = empty_rule()
-                rule["find"], rule["replace"] = str(find), str(repl)
-                rules.append(rule)
-            cfg["stringRules"] = rules
-    for kind in KINDS:
-        cfg[kind] = [r for r in map(_normalize, cfg[kind]) if r is not None] or [empty_rule()]
-    if repr(cfg) != before:
-        save_config(NAME, cfg)
-    return cfg
+def _rule(find, replace, only_if=None):
+    find, replace, only_if = ("" if text is None else str(text) for text in (find, replace, only_if))
+    return {"find": find, "replace": replace.replace("\\n", "\n"), "onlyIfIncludes": only_if}
 
+
+def stored_rules(kind):
+    """The stringRules or regexRules saved by an older version."""
+    rules = config(NAME).get(kind)
+    return [
+        _rule(r.get("find"), r.get("replace"), r.get("onlyIfIncludes"))
+        for r in (rules if isinstance(rules, list) else [])
+        if isinstance(r, dict)
+    ]
+
+
+def stored_pairs():
+    """The [find, replace] rules from before stringRules."""
+    pairs = config(NAME).get("rules")
+    return [_rule(*r) for r in (pairs if isinstance(pairs, list) else []) if isinstance(r, list) and len(r) == 2]
+
+
+# JS regexes and replacement strings, in Python's re
 
 _W = "A-Za-z0-9_"
 _B = f"(?:(?<![{_W}])(?=[{_W}])|(?<=[{_W}])(?![{_W}]))"
@@ -224,30 +212,26 @@ def literal_pattern(find):
     return re.compile(before + re.escape(find[len(before and " ") : len(find) - len(after and " ")]) + after)
 
 
-def usable_rules(cfg):
+def usable_rules():
     """(rule, js_replace's arguments after the text) for every rule that can run, in running order."""
-    for rule in written_rules() + cfg["stringRules"]:
+    for rule in written_rules() + stored_rules("stringRules") + stored_pairs():
         if rule["find"]:
-            yield rule, (literal_pattern(rule["find"]), _new_lines(rule))
-    for number, kind, _i, rule in _numbered(cfg):
-        if kind != "regexRules" or not rule["find"]:
+            yield rule, (literal_pattern(rule["find"]), rule["replace"])
+    for number, rule in enumerate(stored_rules("regexRules"), 1):
+        if not rule["find"]:
             continue
         try:
             pattern, *how = string_to_regex(rule["find"])
         except BAD_REGEX:
-            log_line(f"TextReplace: skipped rule {number}, its regex doesn't work")
+            log_line(f"TextReplace: skipped regex rule {number}, it doesn't work")
         else:
-            yield rule, (pattern, _new_lines(rule), *how)
+            yield rule, (pattern, rule["replace"], *how)
 
 
-def _new_lines(rule):
-    return rule["replace"].replace("\\n", "\n")
-
-
-def apply_rules(content, cfg=None):
+def apply_rules(content):
     """The message after every rule had its turn. An empty one (only a file) stays empty."""
     if content:
-        for rule, change in usable_rules(cfg or load()):
+        for rule, change in usable_rules():
             if rule["onlyIfIncludes"] in content:  # "" is in every text
                 content = js_replace(content, *change).strip(" ")
     return content.strip()
@@ -265,93 +249,3 @@ def on_request(req):
         if new != message["content"]:
             message["content"] = new
             set_json_body(req, body)
-
-
-def _numbered(cfg):
-    out = []
-    for kind in KINDS:
-        for i, r in enumerate(cfg[kind]):
-            if r["find"] or r["replace"] or r["name"] or r["onlyIfIncludes"]:
-                out.append((len(out) + 1, kind, i, r))
-    return out
-
-
-def _part(text):
-    text = text.strip()
-    if len(text) >= 2 and text[0] == text[-1] == "`":
-        return text[1:-1]
-    return text
-
-
-def _show(n, kind, r):
-    line = "{}. {}{}`{}` → `{}`".format(
-        n,
-        "regex " if kind == "regexRules" else "",
-        "**{}** ".format(r["name"]) if r["name"] else "",
-        r["find"],
-        r["replace"],
-    )
-    if r["onlyIfIncludes"]:
-        line += " (only if it includes `{}`)".format(r["onlyIfIncludes"])
-    return line
-
-
-USAGE = (
-    "Use `textreplace add brb => be right back`, `textreplace addregex /pattern/flags => text`, "
-    "`textreplace remove 1`, `textreplace name 1 <name>`, `textreplace onlyif 1 <text>` "
-    "or `textreplace test <message>`."
-)
-
-
-def on_command(args):
-    words = args.split(maxsplit=1)
-    if not words:
-        return None
-    cmd, rest = words[0].lower(), (words[1] if len(words) > 1 else "")
-    if cmd not in ("list", "test", "add", "addregex", "remove", "name", "onlyif"):
-        return None
-    cfg = load()
-    numbered = _numbered(cfg)
-    if cmd == "list":
-        if not numbered:
-            return "No TextReplace rules yet. Add one: `textreplace add brb => be right back`"
-        return "\n".join(_show(n, k, r) for n, k, _i, r in numbered)
-    if cmd == "test" and rest:
-        return f"`{apply_rules(rest, cfg)}`"
-    if cmd in ("add", "addregex") and "=>" in rest:
-        a, b = (_part(x) for x in rest.split("=>", 1))
-        if not a:
-            return "The part before `=>` can't be empty."
-        kind = "regexRules" if cmd == "addregex" else "stringRules"
-        if kind == "regexRules":
-            try:
-                string_to_regex(a)
-            except BAD_REGEX as e:
-                return f"That regex doesn't work: {e}"
-        rules = cfg[kind]
-        last = rules[-1] if rules else None
-        if last is not None and not (last["find"] or last["replace"] or last["name"] or last["onlyIfIncludes"]):
-            rule = last
-        else:
-            rule = empty_rule()
-            rules.append(rule)
-        rule["find"], rule["replace"] = a, b
-        save_config(NAME, cfg)
-        return "Added{}: `{}` → `{}`".format(" regex" if kind == "regexRules" else "", a, b)
-    pick = rest.split(maxsplit=1)
-    if cmd in ("remove", "name", "onlyif") and pick and pick[0].isdigit():
-        n = int(pick[0])
-        hit = next((x for x in numbered if x[0] == n), None)
-        if hit is None:
-            return f"There's no rule {n}."
-        _n, kind, i, rule = hit
-        if cmd == "remove":
-            cfg[kind].pop(i)
-            if not cfg[kind]:
-                cfg[kind].append(empty_rule())
-            save_config(NAME, cfg)
-            return "Removed `{}` → `{}`".format(rule["find"], rule["replace"])
-        rule["name" if cmd == "name" else "onlyIfIncludes"] = _part(pick[1]) if len(pick) > 1 else ""
-        save_config(NAME, cfg)
-        return _show(n, kind, rule)
-    return USAGE

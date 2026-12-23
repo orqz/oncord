@@ -5,12 +5,22 @@ import json
 import threading
 import time
 
-from oncord_api import APART_LISTS, MESSAGE_LISTS, Lookups, Recent, api, hold, later, send_event, top_messages
+from oncord_api import (
+    APART_LISTS,
+    MESSAGE_LISTS,
+    Lookups,
+    Recent,
+    api,
+    hold,
+    is_message,
+    later,
+    send_event,
+    top_messages,
+)
 
 NAME = "ValidReply"
 DESCRIPTION = "Fills in replies that Discord shows without their message"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 FORWARD = 1
@@ -19,14 +29,9 @@ KEEP = 100
 
 cache = Recent(KEEP)  # message id -> message, or None (deleted)
 waiting = collections.defaultdict(dict)
-guild_of = {}
+guild_of = {}  # channel id -> server id
 lock = threading.Lock()
 lookups = Lookups(lock, per_minute=PER_MINUTE)
-_worker = []
-
-
-def is_message(d):
-    return isinstance(d, dict) and "content" in d and "channel_id" in d and "id" in d
 
 
 def wanted(msg):
@@ -73,11 +78,7 @@ def see(msg, page=None):
         if not waiting[want]:
             lookups.add(want)
         waiting[want][str(msg["id"])] = copy
-        start = not _worker
-        if start:
-            _worker.append(threading.Thread(target=worker, daemon=True, name="oncord-validreply"))
-    if start:
-        _worker[0].start()
+        lookups.start(resolve, "oncord-validreply")
     return False
 
 
@@ -104,12 +105,6 @@ def resolve(key):
             send_event("MESSAGE_UPDATE", m)
 
 
-def worker():
-    while True:
-        resolve(lookups.next())
-        time.sleep(0.3)
-
-
 def known(key):
     """Found, or no longer being asked (hold() stops waiting for it)."""
     with lock:
@@ -134,7 +129,7 @@ def on_dispatch(event, data):
 def on_response(req, data):
     if req.method != "GET" or not MESSAGE_LISTS.match(req.oncord_path):
         return False
-    msgs = top_messages(data, is_message)
+    msgs = top_messages(data)
     page = {str(m["id"]): m for m in msgs}
     changed = False
     for m in msgs:

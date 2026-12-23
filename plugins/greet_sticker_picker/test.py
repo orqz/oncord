@@ -5,9 +5,8 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from parity_common import P, send, turn_on  # noqa: E402
+from parity_common import P, send, set_setting, turn_on  # noqa: E402
 
-import oncord  # noqa: E402
 import oncord_api  # noqa: E402
 
 
@@ -15,7 +14,6 @@ def test_parity_greet_sticker_picker():
     N = "GreetStickerPicker"
     g = P[N]
     assert g.DESCRIPTION
-    assert g.ENABLED_BY_DEFAULT is False
     GREET = "/api/v9/channels/9/greet"
     REF = {"channel_id": "9", "message_id": "5", "guild_id": "1"}
     BODY = {
@@ -32,7 +30,7 @@ def test_parity_greet_sticker_picker():
     f, b = send("POST", GREET, dict(BODY))  # client's pick: untouched
     assert b == BODY and f.request.path == GREET
 
-    assert "wumpus" in oncord.plugin_command(N, "wumpus")
+    set_setting(N, "sticker", "wumpus")
     f, b = send("POST", GREET, dict(BODY))
     assert f.request.path == GREET and b["sticker_ids"] == ["749054660769218631"] and b["message_reference"] == REF
 
@@ -43,17 +41,19 @@ def test_parity_greet_sticker_picker():
     assert "greetMode" not in g.SETTINGS.defs
 
     # several at once are a normal reply, at most 3
-    assert "Pick 1 to 3" in oncord.plugin_command(N, "multi wumpus,nope")
-    assert "Pick 1 to 3" in oncord.plugin_command(N, "multi wumpus,nelly,clyde,choco")
-    out = oncord.plugin_command(N, "multi nelly, doggo")
-    assert "Multi-Greet: nelly, doggo" in out, out
+    set_setting(N, "multiGreetChoices", "wumpus,nelly,clyde,choco")
+    assert g.multi_choices() == [g.IDS[n] for n in ("wumpus", "nelly", "clyde")]
+    set_setting(N, "multiGreetChoices", "nelly, nope, Doggo")
+    f, b = send("POST", GREET, dict(BODY))
+    assert f.request.path == GREET, "several stickers are switched off"
+    set_setting(N, "unholyMultiGreetEnabled", True)
     f, b = send("POST", GREET, dict(BODY))
     assert f.request.path.endswith("/channels/9/messages") and b["sticker_ids"] == [
         "751606379340365864",
         "816087792291282944",
     ]
     assert b["message_reference"] == REF and b["allowed_mentions"] == BODY["allowed_mentions"], b
-    oncord.plugin_command(N, "multi off")
+    set_setting(N, "unholyMultiGreetEnabled", False)
     f, b = send("POST", GREET, dict(BODY))
     assert f.request.path == GREET and b["sticker_ids"] == ["749054660769218631"]
 
@@ -62,7 +62,6 @@ def test_parity_greet_sticker_picker():
     assert b == {"content": "hi"}
     f, b = send("GET", GREET)
     assert f.request.path == GREET
-    assert "Use: greet" in oncord.plugin_command(N, "")
     print("GreetStickerPicker ok")
 
 

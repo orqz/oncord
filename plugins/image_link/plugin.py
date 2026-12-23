@@ -5,7 +5,6 @@ from oncord_api import MESSAGE_LISTS, walk
 NAME = "ImageLink"
 DESCRIPTION = "Keeps the link of a picture visible when it's the whole message"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 SIMPLE = ("image", "gifv")

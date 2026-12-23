@@ -10,7 +10,6 @@ from oncord_api import message_menu, notify
 NAME = "QuickMention"
 DESCRIPTION = "Starts a mention of a message's author from the message's menu"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False
 

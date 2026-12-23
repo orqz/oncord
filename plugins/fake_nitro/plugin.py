@@ -10,7 +10,6 @@ from oncord_api import define_settings, json_body, log_line, notify, outgoing_me
 NAME = "FakeNitro"
 DESCRIPTION = "Sends emojis and stickers you'd need Nitro for as links to their pictures"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False
 RUN_LAST = True  # after StickerPaste adds its stickers and TextReplace changes the text

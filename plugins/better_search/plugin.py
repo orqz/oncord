@@ -5,11 +5,9 @@ import re
 NAME = "BetterSearch"
 DESCRIPTION = "Adds hidden search filters, such as repliedToUserId and mentionEveryone"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 SEARCH = re.compile(r"^/(?:guilds|channels)/\d+/messages/search$")
-
 
 YES_NO = "true|false"
 ID = "[0-9]{17,20}"

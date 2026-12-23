@@ -9,8 +9,6 @@ from helpers import temp_xdg  # noqa: E402
 XDG = temp_xdg()  # before the plugins load, so their native-*.txt go here
 from parity_common import ME, P, dispatch, set_setting, turn_on  # noqa: E402
 
-import oncord  # noqa: E402
-
 
 def test_parity_server_list_indicators():
     N = "ServerListIndicators"
@@ -28,24 +26,27 @@ def test_parity_server_list_indicators():
             },
         },
     )
-    assert oncord.plugin_command(N, "") == "1 online"
+    f = XDG / "oncord" / "native-server-list-indicators.txt"  # read by native.c
+
+    def shown():
+        return f.read_text(encoding="utf-8")
+
+    assert "@text\t1 online\n" in shown()
     dispatch("PRESENCE_UPDATE", {"user": {"id": "11"}, "status": "dnd"})
     dispatch("PRESENCE_UPDATE", {"user": {"id": "10"}, "status": "online", "guild_id": "1"})  # server presence: ignored
-    assert oncord.plugin_command(N, "") == "2 online"
+    assert "@text\t2 online\n" in shown()
     dispatch("RELATIONSHIP_REMOVE", {"id": "11", "type": 1})
-    assert oncord.plugin_command(N, "") == "1 online"
+    assert "@text\t1 online\n" in shown()
     set_setting(N, "mode", "3")
     dispatch("GUILD_CREATE", {"id": "3"})
     dispatch("GUILD_DELETE", {"id": "1", "unavailable": True})
     dispatch("GUILD_DELETE", {"id": "2"})
-    assert oncord.plugin_command(N, "") == "1 online\n2 servers"
+    assert "@text\t1 online · 2 servers\n" in shown()
     set_setting(N, "mode", "Servers")
-    assert oncord.plugin_command(N, "") == "2 servers"
-    f = XDG / "oncord" / "native-server-list-indicators.txt"
-    assert "@text\t2 servers" in f.read_text(encoding="utf-8")
+    assert "@text\t2 servers\n" in shown()
     set_setting(N, "mode", "3")
     dispatch("GUILD_CREATE", {"id": "4"})
-    assert "@text\t1 online · 3 servers" in f.read_text(encoding="utf-8")
+    assert "@text\t1 online · 3 servers\n" in shown()
     assert pl.NATIVE is True and pl.RESTART_NEEDED is False
     print("ServerListIndicators ok")
 

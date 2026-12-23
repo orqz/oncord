@@ -60,7 +60,7 @@ def test_core_prompts():
         delattr(sm, h)
     assert oncord.restart_needed("ShowMeYourName") is True  # no hooks at all: native
     sm.on_command = lambda args: "x"
-    assert oncord.restart_needed("ShowMeYourName") is False
+    assert oncord.restart_needed("ShowMeYourName") is False  # only a panel's buttons
     del sm.on_command
     for h, f in saved.items():
         setattr(sm, h, f)
@@ -70,12 +70,12 @@ def test_core_prompts():
     P["CustomIdle"].RESTART_NEEDED = True
     assert oncord.restart_needed("CustomIdle") is True
     del P["CustomIdle"].RESTART_NEEDED
-    command_only = [
+    # plugins that only act on a click never prompt
+    on_click = [
         "CopyFileContents",
         "CopyUserURLs",
         "FriendInvites",
         "ReverseImageSearch",
-        "ReviewDB",
         "ShowConnections",
         "Translate",
         "UnsuppressEmbeds",
@@ -88,7 +88,7 @@ def test_core_prompts():
         "PermissionsViewer",
         "KeywordNotify",
     ]
-    for n in (n for n in command_only if n in P):
+    for n in on_click:
         assert P[n].RESTART_NEEDED is False and oncord.restart_needed(n) is False, n
     # every plugin with only on_command: live (a native half may need a restart)
     for p in oncord.PLUGINS:
@@ -98,7 +98,7 @@ def test_core_prompts():
     assert oncord.restart_needed("NoSuchPlugin") is False
     print("restart needed ok")
 
-    # ---- restart prompt from the Settings page
+    # restart prompt from the Settings page
     oncord.DESKTOP_ALERTS = True
     oncord.RESTART_DELAY = 0.3
     page = oncord_native.hooks["set_plugin"]
@@ -143,7 +143,7 @@ def test_core_prompts():
     assert not shown
     print("settings page restart prompt ok")
 
-    # ---- "oncord loaded"
+    # "oncord loaded"
     opts = {k: (label, v) for k, label, _d, v in oncord.options()}
     assert opts["load_notification"] == ("Notify me when oncord loads", True)
     oncord.DESKTOP_ALERTS = True
@@ -187,7 +187,7 @@ def test_core_prompts():
     )
     print("loaded notification ok")
 
-    # ---- desktop_notify on each OS (nothing is run)
+    # desktop_notify on each OS (nothing is run)
     popen, which, real_name, run = (
         desktop.subprocess.Popen,
         desktop.shutil.which,

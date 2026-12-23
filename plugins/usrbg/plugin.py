@@ -6,13 +6,13 @@ import threading
 import time
 
 from files import write_atomic
+from logs import log, what
 from oncord_api import cache_dir, define_settings, download
 from pictures import LIMIT, Pictures
 
 NAME = "USRBG"
 DESCRIPTION = "Shows free profile banners from the USRBG project"
 CATEGORY = "Profiles"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = True
 
 API_URL = "https://usrbg.is-hardly.online/users"
@@ -34,13 +34,6 @@ SETTINGS = define_settings(
             "default": True,
             "options": [(True, "Nitro banner"), (False, "USRBG banner")],
         },
-        "voiceBackground": {
-            "type": "bool",
-            "label": "Voice background",
-            "description": "Use those banners behind people in voice calls too",
-            "default": True,
-            "hidden": True,
-        },
     },
 )
 
@@ -60,36 +53,38 @@ def _run(fn):
 
 
 def load_cache():
-    if data["list"] is None:
-        try:
-            saved = json.loads(CACHE.read_text(encoding="utf-8"))
-            if isinstance(saved.get("list"), dict) and isinstance(saved["list"].get("users"), dict):
-                data["list"], data["at"] = saved["list"], 0.0
-        except Exception:
-            pass
+    if data["list"] is not None:
+        return
+    try:
+        saved = json.loads(CACHE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # not there yet, or broken: the download replaces it
+        return
+    if isinstance(saved, dict) and is_list(saved.get("list")):
+        data["list"] = saved["list"]  # usable until the new one is here
 
 
-def refresh(force=False):
+def is_list(got):
+    return isinstance(got, dict) and isinstance(got.get("users"), dict)
+
+
+def refresh():
     """Download the list in the background when it's old."""
     with lock:
-        if data["loading"] or (not force and data["at"] and time.time() - data["at"] < REFRESH):
+        if data["loading"] or (data["at"] and time.time() - data["at"] < REFRESH):
             return
         data["loading"] = True
 
     def work():
         load_cache()
+        data["at"] = time.time() - REFRESH + 600  # if this fails: try again in 10 minutes
         try:
             got = json.loads(fetch(API_URL, LIST_LIMIT))
-            if isinstance(got, dict) and isinstance(got.get("users"), dict):
-                data["list"], data["at"] = got, time.time()
-                try:
-                    write_atomic(CACHE, json.dumps({"list": got}))
-                except Exception:
-                    pass
-            else:
-                data["at"] = time.time() - REFRESH + 600
-        except Exception:
-            data["at"] = time.time() - REFRESH + 600
+            if not is_list(got):
+                raise ValueError("not a list of banners")
+            data["list"], data["at"] = got, time.time()
+            write_atomic(CACHE, json.dumps({"list": got}))
+        except (OSError, ValueError) as error:
+            log.warning("USRBG: the list of banners wasn't downloaded or saved: %s", what(error))
         finally:
             data["loading"] = False
 
@@ -111,7 +106,7 @@ def on_dispatch(event, d):
 
 
 def on_response(req, d):
-    m = PROFILE.match(getattr(req, "oncord_path", "") or "")
+    m = PROFILE.match(req.oncord_path)
     if req.method != "GET" or not m or not isinstance(d, dict):
         return False
     refresh()
@@ -135,12 +130,3 @@ def on_cdn(req):
     m = BANNER.match(req.path.split("?")[0])
     url = image_url(m.group(1)) if m else None
     return pictures.answer(url, fetch) if url else None
-
-
-def on_command(args):
-    if args.strip().lower() == "refresh":
-        refresh(force=True)
-        return "Asking USRBG for the list again."
-    load_cache()
-    n = len((data["list"] or {}).get("users") or {})
-    return "USRBG knows {} banners.{}".format(n, "" if data["at"] else " (still downloading the list)")

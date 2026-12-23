@@ -14,7 +14,7 @@ def test_parity_blur_nsfw():
     N = "BlurNSFW"
     b = P[N]
     assert b.DESCRIPTION
-    assert b.ENABLED_BY_DEFAULT is False and b.RESTART_NEEDED is False
+    assert b.RESTART_NEEDED is False
     asked = []
     b.api = FakeApi(
         {

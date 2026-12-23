@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import importlib.util
 import json
 import os
 import sys
@@ -22,8 +21,6 @@ import account
 import menus
 import oncord_api
 import oncord_guilds
-import plugin_files
-import plugin_loader
 
 P = {p.NAME: p for p in oncord.PLUGINS}
 ME = "42"
@@ -33,20 +30,6 @@ notes = []  # what notify() was told to show
 oncord_api.hooks["send_event"] = lambda e, d: sent.append((e, d))
 oncord_api.hooks["connected"] = lambda: True
 oncord_api.hooks["notify"] = notes.append
-
-
-def load_waiting(name):
-    for folder, path in plugin_files.find_plugins(ROOT / "plugins")[0]:
-        if f'NAME = "{name}"' not in path.read_text(encoding="utf-8"):
-            continue
-        spec = importlib.util.spec_from_file_location(f"oncord_plugin_{folder}", path)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        assert mod.NAME == name and mod.WAITING is True and name not in P
-        sys.modules[spec.name] = P[name] = mod
-        plugin_loader.PLUGINS.append(mod)
-        return mod
-    raise AssertionError(f"no plugin called {name}")
 
 
 def menu(kind, plugin, action, *ids):

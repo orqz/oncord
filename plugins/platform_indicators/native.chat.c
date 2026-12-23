@@ -102,13 +102,11 @@ static void *pic_label(void *line, uint64_t message) {
     if (!platforms_on() || !place_on(PLACE_MESSAGES)) return line;
     const char *author = cr_get(pic_authors, message);
     if (!author || !*author) return line;
-    load_platforms();
-    const struct devices *d = devices_for(strtoull(author, NULL, 10));
-    if (!d || !find_icons()) return line;
+    struct devices d = devices_for(strtoull(author, NULL, 10));
     static const char *const PATH[NDEVICES] = {"icons/Screen.svg", "icons/MobilePhone.svg", "icons/GlobeEarth.svg",
         "icons/GameController.svg"};
     for (int k = 0; k < NDEVICES; k++)
-        if (d->rgba[k]) line = cr_after_name(line, pic_icon(PATH[k], d->rgba[k]));
+        if (d.rgba[k]) line = cr_after_name(line, pic_icon(PATH[k], d.rgba[k]));
     return line;
 }
 

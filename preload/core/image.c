@@ -22,18 +22,17 @@ static int mem_read(void *out, const void *p, size_t n) {
 #else
 static int mem_read(void *out, const void *p, size_t n) {
     static int fd[2] = {-1, -1};
-    if (fd[0] < 0) {
-        if (pipe(fd)) {
-            fd[0] = -1;
-            return 0;
-        }
-    }
+    static char busy;        // one at a time, or a thread could read what another wrote
     if (n > 512) return 0;   // what a pipe is sure to hold
-    ssize_t w = write(fd[1], p, n);
-    if (w <= 0) return 0;
-    uint8_t sink[512];
-    ssize_t got = read(fd[0], w == (ssize_t)n ? out : sink, (size_t)w);
-    return w == (ssize_t)n && got == w;
+    uint8_t copy[512];       // read back also after a partial write, so the pipe stays empty
+    ssize_t w = -1, got = -1;
+    lock(&busy);
+    if (fd[0] >= 0 || !pipe(fd)) w = write(fd[1], p, n);
+    if (w > 0) got = read(fd[0], copy, (size_t)w);
+    unlock(&busy);
+    if (w != (ssize_t)n || got != w) return 0;
+    memcpy(out, copy, n);
+    return 1;
 }
 #endif
 

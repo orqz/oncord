@@ -74,7 +74,7 @@ def on_connection_request(req):
     if req.method == "PATCH":
         try:
             body = req.json()
-        except Exception:
+        except (TypeError, ValueError):
             body = {}
         if "visibility" in body:
             hooks["set_plugin"](name, bool(body["visibility"]))

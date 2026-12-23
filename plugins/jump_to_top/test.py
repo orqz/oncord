@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""JumpToTop: the link and the menu entry. No network."""
 
 import pathlib
 import sys
@@ -6,9 +7,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from helpers import FakeApi  # noqa: E402
 
-from parity_common import P, menu, send, turn_on  # noqa: E402
-
-import oncord  # noqa: E402
+from parity_common import P, dispatch, menu, turn_on  # noqa: E402
 
 
 def test_parity_jump_to_top():
@@ -28,15 +27,14 @@ def test_parity_jump_to_top():
         },
         calls,
     )
-    assert oncord.plugin_command(N, "50").endswith("https://discord.com/channels/5/50/51")
-    assert "Forum" in oncord.plugin_command(N, "<#60>")
-    assert oncord.plugin_command(N, "70").endswith("https://discord.com/channels/@me/70/70")  # the channel's own id
-    assert "open a channel" in oncord.plugin_command(N, "")
-    send("GET", "/api/v9/channels/50/messages?limit=50")
-    assert oncord.plugin_command(N, "").endswith("/5/50/51")
+    assert pl.first_link("50") == ("https://discord.com/channels/5/50/51", None)
+    assert "Forum" in pl.first_link("60")[1]
+    assert pl.first_link("70") == ("https://discord.com/channels/@me/70/70", None)  # the channel's own id
+    assert pl.first_link("80") == (None, "Can't see channel 80 (404).")
+    dispatch("MESSAGE_CREATE", {"id": "999", "channel_id": "50", "guild_id": "5"})
     calls.clear()
-    out = oncord.plugin_command(N, "https://discord.com/channels/5/50/999")
-    assert out.endswith("/5/50/51") and ("GET", "/channels/50", None) not in calls
+    assert pl.first_link("50")[0].endswith("/5/50/51")
+    assert ("GET", "/channels/50", None) not in calls, "its server is known by now"
 
     # the menu entry copies it
     got = []

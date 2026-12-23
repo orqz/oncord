@@ -47,6 +47,7 @@
 #include "../../plugins/role_color_everywhere/native.c"
 #include "../../plugins/secret_ring_tone/native.c"
 #include "../../plugins/server_list_indicators/native.c"
+#include "../../plugins/show_hidden_channels/native.c"
 #include "../../plugins/show_timeout_duration/native.c"
 #include "../../plugins/spotify_controls/native.c"
 #include "../../plugins/typing_indicator/native.c"

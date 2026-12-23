@@ -50,9 +50,11 @@ struct devices {
     uint64_t id;
     uint32_t rgba[NDEVICES];
 };   // 0: not on that device
-static struct devices *dev_table;
-static size_t dev_mask;
-static struct timespec platforms_mtime;
+struct platforms {
+    struct nf_data file;
+    size_t mask;
+    struct devices slots[];   // open addressing, mask + 1 of them
+};
 
 static uint32_t status_colour(const char *s) {   // Discord's status colours, RGBA
     if (!strcmp(s, "online")) return 0x23a55aff;
@@ -61,15 +63,12 @@ static uint32_t status_colour(const char *s) {   // Discord's status colours, RG
     return 0x80848eff;
 }
 
-static void load_platforms(void) {
-    FILE *f = nf_changed(platforms_path, &platforms_mtime, NULL);
-    if (!f) return;
-    size_t slots = nf_slots(nf_lines(f));
-    struct devices *t = calloc(slots, sizeof *t);
-    if (!t) {
-        fclose(f);
-        return;
-    }
+static struct nf_data *platforms_parse(FILE *f, const struct nf_data *was) {
+    (void)was;
+    size_t slots = nf_slots(nf_lines(f)), used = 0;
+    struct platforms *p = calloc(1, sizeof *p + slots * sizeof *p->slots);
+    if (!p) return NULL;
+    p->mask = slots - 1;
     char *line = NULL;
     size_t len = 0;
     while (getline(&line, &len, f) > 0) {
@@ -77,29 +76,34 @@ static void load_platforms(void) {
         uint64_t id = strtoull(line, &rest, 10);
         if (!id || *rest != '\t') continue;
         struct devices d = {id, {0}};
-        for (char *w = strtok(rest + 1, " \n"); w; w = strtok(NULL, " \n")) {
+        for (char *w = rest + 1, *next; *w; w = next) {
+            next = w + strcspn(w, " \n");
+            if (*next) *next++ = 0;
             char *colon = strchr(w, ':');
             if (!colon) continue;
             *colon = 0;
             for (int k = 0; k < NDEVICES; k++)
                 if (!strcmp(w, DEVICE_NAME[k])) d.rgba[k] = status_colour(colon + 1);
         }
-        size_t i = NF_HASH(id) & (slots - 1);
-        while (t[i].id && t[i].id != id) i = (i + 1) & (slots - 1);
-        t[i] = d;
+        size_t i = NF_HASH(id) & p->mask;
+        while (p->slots[i].id && p->slots[i].id != id) i = (i + 1) & p->mask;
+        if (!p->slots[i].id && ++used > slots / 2) break;   // the file grew since its lines were counted
+        p->slots[i] = d;
     }
     free(line);
-    fclose(f);
-    free(dev_table);
-    dev_table = t;
-    dev_mask = slots - 1;
+    return &p->file;
 }
+static struct nf_file platforms_file = {.path = platforms_path, .parse = platforms_parse, .keep = 1};
 
-static const struct devices *devices_for(uint64_t id) {
-    if (!dev_table || !id) return NULL;
-    for (size_t i = NF_HASH(id) & dev_mask; dev_table[i].id; i = (i + 1) & dev_mask)
-        if (dev_table[i].id == id) return &dev_table[i];
-    return NULL;
+static struct devices devices_for(uint64_t id) {
+    struct devices d = {0};
+    nf_enter();
+    const struct platforms *p = (const struct platforms *)nf_get(&platforms_file);
+    if (p && id)
+        for (size_t i = NF_HASH(id) & p->mask; p->slots[i].id && !d.id; i = (i + 1) & p->mask)
+            if (p->slots[i].id == id) d = p->slots[i];
+    nf_leave();
+    return d;
 }
 
 static int platforms_on(void) { return plugin_on("PlatformIndicators"); }
@@ -153,18 +157,19 @@ static int name_place(const uint8_t *self) {
     return PLACE_LIST;
 }
 static int place_on(int place) {
-    static unsigned read_from = UINT32_MAX;
-    static char on[NPLACES];
+    static uint64_t cache = UINT64_MAX;   // the state's number, then a bit per switch: one word, as any thread asks
     unsigned gen = state_gen();
-    if (gen != read_from) {
+    uint64_t on = __atomic_load_n(&cache, __ATOMIC_RELAXED);
+    if (on >> NPLACES != gen) {
+        on = (uint64_t)gen << NPLACES;
         static const char *const KEY[NPLACES] = {"list", "badges", "messages"};
         for (int k = 0; k < NPLACES; k++) {
             const char *v = native_setting("PlatformIndicators", KEY[k], "bool");
-            on[k] = !v || v[0] != '0';
+            if (!v || v[0] != '0') on |= 1u << k;
         }
-        read_from = gen;
+        __atomic_store_n(&cache, on, __ATOMIC_RELAXED);
     }
-    return on[place];
+    return on >> place & 1;
 }
 #define NAME_GAP_PX 4.0f
 static void push_name_gap(uint8_t *box) {
@@ -243,12 +248,10 @@ static void *name_render_hook(void *out, uint8_t *self, void *window, void *cx) 
     int place = name_place(self);
     void *r = CALL_OUT(orig_name_render, out, self, window, cx);
     if (!place_on(place)) return r;
-    load_platforms();
-    const struct devices *d = devices_for(id);
-    if (!d || !platforms_on() || !find_icons()) return r;
+    struct devices d = devices_for(id);
     int icons = 0;
-    for (int k = 0; k < NDEVICES; k++) icons += d->rgba[k] != 0;
-    if (!icons) return r;   // no icons, no row: the name as Phoenix drew it
+    for (int k = 0; k < NDEVICES; k++) icons += d.rgba[k] != 0;
+    if (!icons || !platforms_on() || !find_icons()) return r;   // no icons, no row: the name as Phoenix drew it
     uint8_t *style = theme_style(cx);
     buf box, next;
     CALL_OUT((div_new_fn)at(DIV_NEW), box, (void *)(base + B->div_location));
@@ -257,12 +260,12 @@ static void *name_render_hook(void *out, uint8_t *self, void *window, void *cx) 
     ((push_fn)at(CHILDREN_PUSH))(box + 0x40, out);    // the name, moved in
     push_name_gap(box);
     for (int k = 0; k < NDEVICES; k++) {
-        if (!d->rgba[k]) continue;
+        if (!d.rgba[k]) continue;
         static uint8_t icon[0x200] __attribute__((aligned(16)));
         buf any;
         memset(icon, 0, sizeof icon);
         memset(any, 0, sizeof any);
-        make_icon(icon, (uint16_t)device_icon[k], d->rgba[k], 2);
+        make_icon(icon, (uint16_t)device_icon[k], d.rgba[k], 2);
         CALL_OUT((icon_render_fn)at(ICON_RENDER), any, icon, style, cx);
         ((push_fn)at(CHILDREN_PUSH))(box + 0x40, any);
     }
@@ -273,7 +276,7 @@ static void *name_render_hook(void *out, uint8_t *self, void *window, void *cx) 
 typedef void *(*name_view_fn)(void *out, uint8_t *self, void *a, void *b, void *window, void *c);
 static name_view_fn orig_name_view;
 __attribute__((used, visibility("hidden"))) void oncord_name_view_seen(uint8_t *self) {
-    if (dev_table && platforms_on()) *(uint32_t *)(self + 0x450) = 0;
+    if (__atomic_load_n(&platforms_file.cur, __ATOMIC_ACQUIRE) && platforms_on()) *(uint32_t *)(self + 0x450) = 0;
 }
 #ifndef __APPLE__   // macOS: an arm64 stub calls oncord_name_view_seen (macos/native_mac.c)
 static void *name_view_hook(void *out, uint8_t *self, void *a, void *b, void *window, void *c) {

@@ -11,7 +11,6 @@ DESCRIPTION = "Tints Discord's backgrounds with a colour you pick"
 DOCS_NOTE = "With a Nitro gradient theme on, only panels, fields and borders are tinted"
 SETUP = "pick a colour in its settings"
 CATEGORY = "Appearance"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 DEFAULT_COLOR = "313338"  # the classic dark chat grey, so the default looks like stock dark
@@ -54,7 +53,7 @@ STEPS = {
 
 def parse_base(text):
     """'313338', '#313338' or '#abc' -> (r, g, b) in 0..1, or None."""
-    m = re.fullmatch(r"#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", (text or "").strip())
+    m = re.fullmatch(r"#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", text.strip())
     if not m:
         return None
     h = m.group(1)
@@ -68,10 +67,10 @@ def palette_for(base):
     rgb = parse_base(base)
     if rgb is None:
         return {}
-    h, line, s = colorsys.rgb_to_hls(*rgb)
+    h, light, s = colorsys.rgb_to_hls(*rgb)
     out = {}
     for token, step in STEPS.items():
-        r, g, b = colorsys.hls_to_rgb(h, max(0.0, min(1.0, line + step / 100)), s)
+        r, g, b = colorsys.hls_to_rgb(h, max(0.0, min(1.0, light + step / 100)), s)
         out[token] = round(r * 255) << 24 | round(g * 255) << 16 | round(b * 255) << 8 | 0xFF
     return out
 
@@ -81,18 +80,3 @@ def colors():
 
 
 oncord_api.palette_layers[NAME] = colors
-
-
-def on_command(args):
-    words = args.split()
-    if words:
-        if parse_base(words[0]) is None:
-            return f"`{words[0]}` isn't a colour: give six hex digits, such as 2a1f3d."
-        SETTINGS.set("color", words[0].lstrip("#").lower())
-    base = SETTINGS.get("color")
-    if parse_base(base) is None:
-        return f"**ClientTheme**: the base colour `{base}` isn't a colour; set one in its settings."
-    return (
-        f"**ClientTheme**: base colour `#{base.lstrip('#')}` ({len(colors())} Discord colours). "
-        "QuickCSS's own colours win where both set one."
-    )

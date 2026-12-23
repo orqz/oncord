@@ -246,12 +246,12 @@ static void cr_put(uint8_t *s, size_t at, uint32_t tag, float v) {
 }
 
 static char cr_line_token;   // what the label callbacks are given (cr_label_fn)
-static void *cr_row;         // our row, once a label went in
+THREAD_VAR(void *, cr_row)   // our row, once a label went in
 
 static void *cr_after_name(void *line, void *label) {
     if (!line || !label || !cr_node_style || !cr_node_new) return line;
-    if (line != cr_row) {
-        if (line != (void *)&cr_line_token || cr_row) return line;
+    if (line != *cr_row()) {
+        if (line != (void *)&cr_line_token || *cr_row()) return line;
         void *row = cr_node_new();
         uint8_t *s = row ? cr_node_style(&row) : NULL;
         if (!s) return line;
@@ -267,12 +267,12 @@ static void *cr_after_name(void *line, void *label) {
         if (!z) return line;
         cr_put(z, CR_S_MARGIN_RIGHT, 0, -CR_LABEL_GAP);
         cr_put(z, CR_S_SHRINK, 1, 0.0f);
-        cr_row = cr_add(row, strut);
-        return cr_after_name(cr_row, label);
+        *cr_row() = cr_add(row, strut);
+        return cr_after_name(*cr_row(), label);
     }
     uint8_t *l = cr_node_style(&label);
     if (l) cr_put(l, CR_S_SHRINK, 1, 0.0f);
-    return cr_row = cr_add(cr_row, label);
+    return *cr_row() = cr_add(*cr_row(), label);
 }
 
 // Hooks with many arguments
@@ -290,7 +290,6 @@ typedef int (*cr_name_fn)(uint64_t message, int coloured, uint32_t *rgba);
 static cr_name_fn cr_name_cbs[CR_MAX_CALLBACKS];
 static size_t cr_nname;
 static cr_fwd_fn cr_orig_name;
-static uint64_t cr_building;
 
 typedef void *(*cr_label_fn)(void *line, uint64_t message);
 static cr_label_fn cr_label_cbs[CR_MAX_CALLBACKS];
@@ -298,7 +297,7 @@ static size_t cr_nlabel;
 // Icons (cr_hook_icons) are labels that go right after the name, before the others.
 static cr_label_fn cr_icon_cbs[CR_MAX_CALLBACKS];
 static size_t cr_nicon;
-static uint64_t cr_line_message;
+THREAD_VAR(uint64_t, cr_line_message)
 
 static void *cr_name_hook(CR_PARAMS) {
     uint64_t id = (uint64_t)(uintptr_t)a0;
@@ -315,11 +314,8 @@ static void *cr_name_hook(CR_PARAMS) {
         cr_hsla(rgba, ours.hsla);
         a3 = &ours;
     }
-    uint64_t outer = cr_building;
-    cr_building = id;
     void *r = cr_orig_name(CR_PASS);
-    cr_building = outer;
-    cr_line_message = r ? id : 0;
+    *cr_line_message() = r ? id : 0;
     return r;
 }
 
@@ -327,15 +323,15 @@ typedef void *(*cr_line_fn)(void *metrics, void *lead, void *name, void **extras
 static cr_line_fn cr_orig_line[2];
 
 static void cr_line_extras(void **extras) {
-    uint64_t id = cr_line_message;
-    cr_line_message = 0;
+    uint64_t id = *cr_line_message();
+    *cr_line_message() = 0;
     if (!id || !extras) return;
-    cr_row = NULL;
+    *cr_row() = NULL;
     void *r = &cr_line_token;
     for (size_t i = 0; i < cr_nicon; i++) r = cr_icon_cbs[i](r, id);
     for (size_t i = 0; i < cr_nlabel; i++) r = cr_label_cbs[i](r, id);
-    if (r && r == cr_row) extras[0] = extras[0] ? cr_add(cr_row, extras[0]) : cr_row;
-    cr_row = NULL;
+    if (r && r == *cr_row()) extras[0] = extras[0] ? cr_add(r, extras[0]) : r;
+    *cr_row() = NULL;
 }
 static void *cr_line_hook0(void *metrics, void *lead, void *name, void **extras) {
     cr_line_extras(extras);

@@ -104,7 +104,7 @@ class MachO:
                 p += 1
         return out
 
-    # ---- functions
+    # functions
     def func_start(self, va):
         f = self._fstarts
         i = np.searchsorted(f, va, side="right") - 1
@@ -115,7 +115,7 @@ class MachO:
         i = np.searchsorted(f, va, side="right")
         return int(f[i]) if i < len(f) else self.text[0] + self.text[1]
 
-    # ---- index: (at, to) sorted by to
+    # index: (at, to) sorted by to
     def _index(self, kind):
         cache = os.path.expanduser(f"~/.cache/oncord/macho-{self.key}-{kind}.npz")
         if os.path.exists(cache):
@@ -203,7 +203,7 @@ class MachO:
         b = np.searchsorted(to, hi)
         return [(int(x), int(y)) for x, y in zip(at[a:b], to[a:b], strict=False)]
 
-    # ---- disassembly
+    # disassembly
     def md(self):
         import capstone
 

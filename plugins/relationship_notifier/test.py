@@ -19,7 +19,6 @@ def test_parity_relationship_notifier():
     # settings: keys, defaults, texts
     assert rn.DESCRIPTION
     want = {
-        "notices": (False, "Also put a banner at the top of the window, so you can't miss it"),
         "offlineRemovals": (True, "Reports at the start what you lost in the meantime"),
         "friends": (True, "Reports friends who removed you"),
         "friendRequestCancels": (True, "Reports friend requests that were taken back"),
@@ -160,7 +159,6 @@ def test_parity_relationship_notifier():
     notes.clear()
     dispatch("READY", {"user": {"id": "43"}, "relationships": [], "guilds": [], "private_channels": []})
     assert notes == []
-    set_setting(RN, "notices", True)
 
     import time
 

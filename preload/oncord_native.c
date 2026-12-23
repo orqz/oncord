@@ -45,10 +45,10 @@ __attribute__((constructor)) static void oncord_native_off(void) {
 
 #include "core/build.h"
 #include "core/log.h"
+#include "core/lock.h"
 #include "core/image.c"
 #include "core/hook_x86.c"
 #include "core/paths.c"
-#include "core/lock.h"
 #include "core/keep.c"
 #include "core/files.c"
 #include "core/state.c"

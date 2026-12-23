@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from oncord_api import my_id, user_id_in, user_menu
+from oncord_api import user_menu
 
 NAME = "MutualGroupDMs"
 DESCRIPTION = "Lists the group chats you share with someone"
 CATEGORY = "Profiles"
-ENABLED_BY_DEFAULT = False
 
 GROUP_DM = 3
 groups = {}  # channel id -> {"name": str or None, "recipients": [user ids]}
@@ -87,34 +86,14 @@ def group_name(g):
 
 
 def shared(uid):
-    return [(cid, g) for cid, g in groups.items() if uid in g["recipients"]]
+    return [g for g in groups.values() if uid in g["recipients"]]
 
 
-def on_command(args):
-    if not args.strip():
-        return None
-    uid = user_id_in(args.strip())
-    if not uid:
-        return "Use: mutualgroupdms <user id or @mention>"
-    if uid == my_id():
-        return "That's you."
-    lines = [
-        f"- {group_name(g)}, {len(g['recipients']) + 1} people: https://discord.com/channels/@me/{cid}"
-        for cid, g in shared(uid)
-    ]
-    if not lines:
-        return f"You share no group chats with <@{uid}>."
-    return "\n".join([f"Group chats with <@{uid}> ({len(lines)}):", *lines])
-
-
-SHOW = 5
-
-
-def menu_groups(uid, gid):
-    names = [group_name(g) for _cid, g in shared(uid)]
+def menu_groups(uid, _gid):
+    names = [group_name(g) for g in shared(uid)]
     if not names:
         return f"You share no group chats with {display(uid)}."
-    return f"Group chats with {display(uid)} ({len(names)}): {some([n[:40] for n in names], SHOW)}"
+    return f"Group chats with {display(uid)} ({len(names)}): {some([n[:40] for n in names], 5)}"
 
 
 user_menu(NAME, "groups", "Show Mutual Groups", menu_groups)

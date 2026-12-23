@@ -2,12 +2,11 @@
 
 import re
 
-from oncord_api import someone_else, walk
+from oncord_api import is_message, someone_else, walk
 
 NAME = "RevealSpoilers"
 DESCRIPTION = "Shows other people's messages with their spoilers already open"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 
 IS_SPOILER = 1 << 3
 # Discord's code: ```fenced```, ``double`` and `single` backtick spans
@@ -64,10 +63,6 @@ def reveal(msg):
                 a["flags"] &= ~IS_SPOILER
                 changed = True
     return changed
-
-
-def is_message(d):
-    return "content" in d and "channel_id" in d and isinstance(d.get("author"), dict)
 
 
 def reveal_theirs(d):

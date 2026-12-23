@@ -48,7 +48,7 @@ def click(plugin, action, a, b, menu):
     return list(notes)
 
 
-# ---- registering
+# registering
 entries = {(p, a, m): label for p, a, label, _icon, m, _when, _unless in oncord_api.menu_entries()}
 want = {
     ("ViewIcons", "avatar", "user"): "Open Avatar",
@@ -101,7 +101,7 @@ for line in text.splitlines():
         )
     ), line
 
-# ---- clicks
+# clicks
 seen = []
 oncord_api.user_menu("TestPlugin", "u", "U", lambda uid, gid: seen.append(("u", uid, gid, oncord_api.user_triggered())))
 oncord_api.server_menu("TestPlugin", "s", "S", lambda gid: seen.append(("s", gid, oncord_api.user_triggered())))
@@ -122,7 +122,7 @@ oncord_native.REQUESTS.write_text("?ViewIcons\ticon\t5\t0\tchannel\n")
 oncord_native.apply_requests()
 assert not calls
 
-# ---- the plugins
+# the plugins
 GET_ONLY = {"ViewIcons", "BiggerStreamPreview", "CopyUserURLs", "ShowHiddenThings"}
 
 # ViewIcons
@@ -257,7 +257,7 @@ for name in GET_ONLY:
     for m in menus:
         assert not re.search(r'api\("(POST|PUT|PATCH|DELETE)"', m), (name, m[:60])
 
-# ---- when an entry shows
+# when an entry shows
 # a when() is asked only on menu_update, and only flips of the entry's default reach the file
 asked = []
 oncord_api.user_menu("TestPlugin", "w", "W", lambda uid, gid: None, when=lambda uid: asked.append(uid) or uid == "7")
@@ -367,7 +367,7 @@ assert shown("message", "ExpressionManager", "clone", "40")
 assert not shown("message", "ExpressionManager", "clone", "99")  # never seen
 assert not calls, "learning when an entry applies never calls Discord"
 
-# ---- the native half's contract
+# the native half's contract
 c = (ROOT / "plugins" / "context_menu_api" / "native.c").read_text(encoding="utf-8")
 h = (ROOT / "preload" / "native" / "menu_entries.h").read_text(encoding="utf-8")
 addr = (ROOT / "plugins" / "context_menu_api" / "native.addr.h").read_text(encoding="utf-8")
@@ -477,7 +477,8 @@ menu_file.write_text(
     "J\tten\tTen\t\tgroup\tshow\n"
     "H\teight\tEight\t\tuser\t\tOff\n"  # hidden while Off is on: it's off, so shown
     "I\tnine\tNine\t\tuser\tshow\tB\n"
-    + f"K\tlong\t{'é' * 300}\t\tuser\n"  # over 512 bytes: still one line, no character cut
+    + f"K\tlong\t{'é' * 300}\t\tuser\n",  # over 512 bytes: still one line, no character cut
+    encoding="utf-8",
 )  # hidden while B is on (it is)
 when_file = TMP / "when.txt"
 when_file.write_text("F\tsix\tuser\t7\nG\tseven\tuser\t7\nF\tsix\tserver\t8\nG\tseven\tuser\tx\nJ\tten\tgroup\t8\n")

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""CopyEmojiMarkdown: the codes its menu entry copies. No network."""
 
 import pathlib
 import sys
@@ -6,9 +7,8 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from helpers import FakeApi  # noqa: E402
 
-from parity_common import P, set_setting, turn_on  # noqa: E402
+from parity_common import P, menu, set_setting, turn_on  # noqa: E402
 
-import oncord  # noqa: E402
 import oncord_api
 
 
@@ -18,7 +18,7 @@ def test_parity_copy_emoji_markdown():
     N = "CopyEmojiMarkdown"
     pl = P[N]
     assert pl.DESCRIPTION
-    assert pl.ENABLED_BY_DEFAULT is False and pl.RESTART_NEEDED is False
+    assert pl.RESTART_NEEDED is False
     msg = {
         "id": "20",
         "channel_id": "10",
@@ -31,14 +31,18 @@ def test_parity_copy_emoji_markdown():
     }
     oncord_api.api = FakeApi({("GET", "/channels/10/messages?limit=1&around=20"): (200, [msg])}, calls)
     turn_on(N)
-    out = oncord.plugin_command(N, "https://discord.com/channels/1/10/20")
-    assert out.split("\n") == ["`<:blob:111>`", "`<a:dance:222>`", "`<:pog:333>`", "👽", "`<:fwd:444>`"], out
+    got = []
+    pl.copy_text = lambda text: got.append(text) or True
+    codes = ["<:blob:111>", "<a:dance:222>", "<:pog:333>", "👽", "<:fwd:444>"]
+    out = menu("message", N, "copy", "10", "20")
+    assert got == [" ".join(codes)], got
+    assert out == "Copied `<:blob:111>` `<a:dance:222>` `<:pog:333>` 👽 `<:fwd:444>`", out
     set_setting(N, "copyUnicode", False)
-    out = oncord.plugin_command(N, "https://discord.com/channels/1/10/20")
-    assert "👽" not in out
-    assert oncord.plugin_command(N, "<a:x:5>") == "`<a:x:5>`"
-    assert "Use" in oncord.plugin_command(N, "nothing")
-    assert "Couldn't" in oncord.plugin_command(N, "https://discord.com/channels/1/10/99")
+    menu("message", N, "copy", "10", "20")
+    assert "👽" not in got[-1] and "<:fwd:444>" in got[-1]
+    pl.copy_text = lambda text: False
+    assert "`<:blob:111>`" in menu("message", N, "copy", "10", "20")
+    assert "Couldn't" in menu("message", N, "copy", "10", "99")
     print("CopyEmojiMarkdown ok")
 
 

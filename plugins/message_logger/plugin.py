@@ -32,7 +32,6 @@ from oncord_api import (
 NAME = "MessageLogger"
 DESCRIPTION = "Keeps deleted messages and the earlier text of edited ones"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 KEEP = 5000
 EVENTS = ("MESSAGE_CREATE", "MESSAGE_UPDATE", "MESSAGE_DELETE", "MESSAGE_DELETE_BULK")
@@ -321,7 +320,7 @@ def on_response(req, data):
     if not (path.startswith("/channels/") and path.endswith("/messages")) or not isinstance(data, list):
         return False
     with lock:
-        return _put_back(path.split("/")[2], getattr(req, "query", None) or {}, data)
+        return _put_back(path.split("/")[2], req.query, data)
 
 
 def _put_back(cid, query, data):
@@ -340,10 +339,9 @@ def _put_back(cid, query, data):
         have = {m.get("id") for m in data if isinstance(m, dict)}
         added = False
         for mid, h in history.items():
-            m = cache.get(mid)
+            m = cache[mid]
             if (
                 h["deleted"]
-                and m is not None
                 and m.get("channel_id") == cid
                 and mid not in have
                 and mid.isdigit()
@@ -446,23 +444,6 @@ def history_pages(mid):
     return pages
 
 
-def history_text(mid):
-    return "\n".join(history_pages(mid)) or f"No edit history logged for message `{mid}`."
-
-
-def on_command(args):
-    words = args.split()
-    if not words:
-        return None
-    if words[0].lower() == "clear":
-        if len(words) >= 3:
-            return cleared_text(clear([words[2]]))
-        return cleared_text(clear(logged(lambda m: len(words) < 2 or m.get("channel_id") == words[1])))
-    if words[0].lower() == "history" and len(words) == 2:
-        return history_text(words[1])
-    return None
-
-
 def on_switch(on):
     write_state(on)
 
@@ -482,9 +463,11 @@ def menu_highlight(_cid, mid):
 
 def menu_history(cid, mid):
     pages = history_pages(mid)
+    if not pages:
+        return f"No edit history logged for message `{mid}`."
     for page in pages:
         send_event("MESSAGE_CREATE", local_message(cid, page))
-    return "The versions are at the bottom of this channel. Only you see them." if pages else history_text(mid)
+    return "The versions are at the bottom of this channel. Only you see them."
 
 
 def in_dm(uid):

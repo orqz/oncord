@@ -7,7 +7,6 @@ import chat_rows
 NAME = "ReplyTimestamp"
 DESCRIPTION = "Shows when the message being replied to was sent"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False
 
@@ -24,18 +23,15 @@ def short_time(t):
 
 
 def calendar(t, now=None):
+    """The day a message was sent as you'd say it now; a date after a week."""
     now = now or datetime.datetime.now()
     days = (t.date() - now.date()).days
     if days == 0:
         return f"Today at {short_time(t)}"
     if days == -1:
         return f"Yesterday at {short_time(t)}"
-    if days == 1:
-        return f"Tomorrow at {short_time(t)}"
     if -7 < days < 0:
         return f"Last {t:%A} at {short_time(t)}"
-    if 1 < days < 7:
-        return f"{t:%A} at {short_time(t)}"
     return f"{t.month:02d}/{t.day:02d}/{t.year}"
 
 

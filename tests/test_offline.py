@@ -13,7 +13,9 @@ import os
 os.environ["ONCORD_NO_NATIVE_BRIDGE"] = "1"  # no bridge thread, no live files
 import oncord  # loads plugins
 
-oncord.DEFAULT_ENABLED = True
+for plugin in oncord.PLUGINS:  # on from the start here
+    if plugin.NAME in ("PlatformIndicators", "QuickCSS", "SilentTyping"):
+        plugin.ENABLED_BY_DEFAULT = True
 import connections_page
 
 connections_page.hooks["native_page"] = lambda: False  # tests use the fallback page

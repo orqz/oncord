@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""SpotifyShareCommands: .track .album .artist, and the same with "/". No network."""
 
 import pathlib
 import sys
@@ -14,7 +15,6 @@ def test_parity_spotify_share_commands():
     N = "SpotifyShareCommands"
     sp = P[N]
     assert sp.DESCRIPTION
-    assert sp.ENABLED_BY_DEFAULT is False
     MSG = "/api/v9/channels/9/messages"
     now = int(time.time() * 1000)
 
@@ -40,6 +40,7 @@ def test_parity_spotify_share_commands():
     assert b["content"] == "/track"
 
     turn_on(N)
+    # nothing playing: blocked, a notice says so
     dispatch("READY", {"user": {"id": ME}, "sessions": [{"session_id": "s", "activities": []}]})
     n = len(notes)
     f, b = send("POST", MSG, {"content": "/track", "nonce": "1"})
@@ -80,9 +81,6 @@ def test_parity_spotify_share_commands():
         assert b["content"] == other, other
     _, b = send("PATCH", MSG + "/5", {"content": "/track"})  # edits aren't touched
     assert b["content"] == "/track"
-
-    out = oncord.plugin_command(N, "")
-    assert "Lucid Dreams" in out and "open.spotify.com/album/ALB" in out, out
 
     # local file: no Spotify id
     dispatch("SESSIONS_REPLACE", [{"session_id": "s", "activities": [song(sync_id=None, metadata={})]}])
@@ -148,15 +146,15 @@ def test_parity_spotify_share_commands():
     sc.token.update(account=None, value=None, at=0.0)
 
     dispatch("SESSIONS_REPLACE", [{"session_id": "s", "activities": [song(sync_id="BARE", metadata={})]}])
-    out = oncord.plugin_command(N, "")
-    assert ".album` (Discord didn't say; asked from Spotify when you send it)" in out and not spotify_calls, out
+    assert not spotify_calls, "only asked when a message needs it"
     f, b = send("POST", MSG, {"content": "/album what an album", "nonce": "3"})
     assert f.response is None and b["content"] == "what an album https://open.spotify.com/album/LA", b
     assert spotify_calls == [("GET", "https://api.spotify.com/v1/tracks/BARE", "tok")], spotify_calls
     assert discord == ["/users/@me/connections", "/users/@me/connections/spotify/acc/access-token"], discord
     _, b = send("POST", MSG, {"content": "/artist"})
     assert b["content"] == "https://open.spotify.com/artist/LA1" and len(spotify_calls) == 1, "remembered per track"
-    assert "open.spotify.com/album/LA" in oncord.plugin_command(N, "")
+    _, b = send("POST", MSG, {"content": "/album"})
+    assert b["content"] == "https://open.spotify.com/album/LA" and len(spotify_calls) == 1
     _, b = send("POST", MSG, {"content": "/track"})
     assert b["content"] == "https://open.spotify.com/track/BARE" and len(spotify_calls) == 1
 

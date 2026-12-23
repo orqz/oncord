@@ -3,6 +3,5 @@
 NAME = "BetterUploadButton"
 DESCRIPTION = "Opens the file picker when you click the plus button in the chat bar"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False

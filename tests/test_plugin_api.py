@@ -24,13 +24,11 @@ def test_ids():
     before = int(time.time() * 1000)
     assert before <= api.created_ms(api.new_id(7)) <= time.time() * 1000 and int(api.new_id(7)) & 4095 == 7
     assert api.id_number("12") == 12 and api.id_number(None) == api.id_number("x") == api.id_number([]) == 0
-    assert [api.user_id_in(t) for t in ("12", "<@12>", "<@!12>", "12 13", "<@&12>", "")] == ["12"] * 3 + [None] * 3
     assert api.default_avatar("77", "0") == api.default_avatar("77") == api.CDN + "/embed/avatars/0.png"
     assert api.default_avatar(str(5 << 22)).endswith("/5.png") and api.default_avatar("77", "0007").endswith("/2.png")
 
 
 def test_messages():
-    assert api.MESSAGE_LINK.search("see https://ptb.discord.com/channels/@me/1/2 !").groups() == ("1", "2")
     for path in (
         "/channels/1/messages",
         "/channels/1/messages/pins",
@@ -70,25 +68,6 @@ def test_opened_channel():
     assert history.id is None and history.note(request("/channels/5/messages")) and history.id == "5"
     assert not history.note(request("/channels/5/messages")), "still the same one"
     assert not history.note(request("/channels/6/typing")) and typing.note(request("/channels/6/typing"))
-    assert not typing.note(types.SimpleNamespace()), "a request without a path"
-
-
-def test_server_names():
-    names = api.ServerNames()
-    names.on_dispatch("READY", {"guilds": [{"id": "1", "properties": {"name": "Cave"}}, {"id": "2"}, None]})
-    names.on_dispatch("GUILD_CREATE", {"id": "3", "name": "Cave club"})
-    names.on_dispatch("GUILD_UPDATE", {"id": "3"})
-    assert names == {"1": "Cave", "2": "2", "3": "Cave club"}
-    kept = api.guild_names
-    try:
-        api.guild_names = lambda *a, **k: {"2": "Lake"}
-        assert names.find(" cave ") == ["1"] and names.find("cav") == ["1", "3"] and names.find("77") == ["77"]
-        assert names.find("lake") == ["2"] and names.find("") == []
-    finally:
-        api.guild_names = kept
-    assert names.not_one([]) == "No server called that." and names.not_one(["1", "3"]) == "Which one? Cave, Cave club"
-    names.on_dispatch("GUILD_DELETE", {"id": "3"})
-    assert "3" not in names
 
 
 def test_recent():
@@ -182,7 +161,6 @@ if __name__ == "__main__":
     test_ids()
     test_messages()
     test_opened_channel()
-    test_server_names()
     test_recent()
     test_download()
     test_lookups()

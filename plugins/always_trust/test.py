@@ -45,7 +45,7 @@ assert 'native_on("AlwaysTrust")' in src
 assert "at_apply(b, 0, AT_NDOMAIN)" in src and "at_apply(b, AT_NDOMAIN, n)" in src
 
 at = P["AlwaysTrust"]
-assert at.NATIVE is True and at.RESTART_NEEDED is True and at.ENABLED_BY_DEFAULT is False and at.DESCRIPTION
+assert at.NATIVE is True and at.RESTART_NEEDED is True and at.DESCRIPTION
 FILE = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "oncord" / "native-always-trust.txt"
 assert FILE.read_text(encoding="utf-8") == "@domain\t1\n@file\t0\n"  # the warning about files stays by default
 at.SETTINGS.set("file", "on")

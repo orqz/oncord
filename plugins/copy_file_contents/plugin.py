@@ -1,60 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import threading
-
+from logs import log, what
 from oncord_api import (
-    MESSAGE_LINK,
     Recent,
     copy_text,
     download,
     fetch_message,
     menu_update,
     message_menu,
-    messages_in,
-    notify,
-    user_action,
+    watch_messages,
 )
 
 NAME = "CopyFileContents"
 DESCRIPTION = "Copies the text of files attached to a message"
 CATEGORY = "Utility"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 MAX_BYTES = 256 * 1024  # per file
-LIMIT = 3800
 MEDIA = ("image/", "video/", "audio/")
-LANGS = {
-    "py": "py",
-    "js": "js",
-    "ts": "ts",
-    "json": "json",
-    "lua": "lua",
-    "rs": "rs",
-    "c": "c",
-    "h": "c",
-    "cpp": "cpp",
-    "cs": "cs",
-    "java": "java",
-    "go": "go",
-    "sh": "sh",
-    "ps1": "powershell",
-    "html": "html",
-    "css": "css",
-    "xml": "xml",
-    "yml": "yaml",
-    "yaml": "yaml",
-    "toml": "toml",
-    "ini": "ini",
-    "md": "md",
-    "sql": "sql",
-    "diff": "diff",
-    "patch": "diff",
-    "kt": "kt",
-    "rb": "rb",
-    "php": "php",
-    "log": "",
-}
+KEEP = 5000
+has_files = Recent(KEEP)  # message id -> whether it has a file that may be text
 
 
 def attachment(url):
@@ -79,66 +44,6 @@ def as_text(data, cut=False):
         return None
 
 
-def code_block(text, filename):
-    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-    return "```{}\n{}\n```".format(LANGS.get(ext, ""), text.replace("```", "`\u200b``"))
-
-
-def contents(cid, mid):
-    msg, problem = fetch_message(cid, mid)
-    if problem:
-        return problem
-    files = [a for a in msg.get("attachments") or [] if isinstance(a, dict) and a.get("url")]
-    if not files:
-        return "That message has no attachments."
-    parts, room = [], LIMIT
-    for a in files:
-        name = a.get("filename") or "file"
-        kind = a.get("content_type") or ""
-        if kind.startswith(MEDIA):
-            parts.append(f"**{name}**: not a text file ({kind}).")
-            continue
-        try:
-            raw, cut = attachment(a["url"])
-        except Exception as e:
-            parts.append(f"**{name}**: couldn't download it ({e.__class__.__name__}).")
-            continue
-        text = as_text(raw, cut)
-        if text is None:
-            parts.append(f"**{name}**: binary file (or not UTF-8 text), nothing to copy.")
-            continue
-        if room <= 0:
-            parts.append(f"**{name}**: no room left in this message.")
-            continue
-        if len(text) > room:
-            text, cut = text[:room], True
-        room -= len(text)
-        note = " (cut: only the start is shown)" if cut else ""
-        parts.append(f"**{name}**{note}\n{code_block(text, name)}")
-    return "\n".join(parts)
-
-
-def run(cid, mid):
-    try:
-        notify(contents(cid, mid))
-    except Exception as e:
-        notify(f"CopyFileContents failed: {e}")
-
-
-def on_command(args):
-    m = MESSAGE_LINK.search(args or "")
-    if not m:
-        return "Use: `filecontents <message link>` (right-click a message → Copy Message Link)."
-    threading.Thread(
-        target=user_action(run), args=(m.group(1), m.group(2)), daemon=True, name="oncord-filecontents"
-    ).start()
-    return "Reading the attachments…"
-
-
-KEEP = 5000
-has_files = Recent(KEEP)  # message id -> whether it has a file that may be text
-
-
 def text_files(msg):
     return [
         a
@@ -156,6 +61,7 @@ def menu_copy(cid, mid):
         try:
             raw, cut = attachment(a["url"])
         except Exception as e:
+            log.warning("CopyFileContents: a download failed: %s", what(e))
             return "Couldn't download {} ({}).".format(a.get("filename") or "the file", e.__class__.__name__)
         text = as_text(raw, cut)
         if text is not None:
@@ -175,16 +81,7 @@ def note(msg):
     menu_update("message", mid)
 
 
-def on_dispatch(event, data):
-    for msg in messages_in(event, data):
-        note(msg)
-    return False
-
-
-def on_response(req, data):
-    for msg in messages_in(data=data, path=getattr(req, "oncord_path", "")):
-        note(msg)
-    return False
+EVENTS, on_dispatch, on_response = watch_messages(note)
 
 
 message_menu(NAME, "copy", "Copy File Text", menu_copy, icon="Copy", when=lambda mid: has_files.get(mid))

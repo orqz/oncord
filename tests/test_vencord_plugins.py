@@ -29,11 +29,6 @@ OWN = {
 WITHOUT_PORT = {"built in", "not needed", "not in oncord"}
 
 plugins = {p["NAME"]: p for p in gen_docs.plugins()}
-waiting = set()
-for path in (ROOT / "plugins").glob("*/plugin.py"):
-    text = path.read_text(encoding="utf-8")
-    if re.search(r"^WAITING = True\b", text, re.M):
-        waiting.add(re.search(r'^NAME = "(\w+)"', text, re.M)[1])
 files = {p.parent.name for p in (ROOT / "plugins").glob("*/plugin.py")}
 rows = [
     [c.strip() for c in line[1:-1].split("|")]
@@ -49,9 +44,6 @@ for row in rows:
             problems.append(f"{vencord}: no port, but listed as {how!r}")
         if re.sub(r"(?<!^)(?=[A-Z])", "_", vencord).lower() in files:
             problems.append(f"{vencord}: has a port now")
-    elif oncord in waiting:
-        if how != "waiting":
-            problems.append(f"{vencord}: {oncord} is waiting, but listed as {how!r}")
     elif oncord not in plugins:
         problems.append(f"{vencord}: there is no plugin {oncord}")
     elif how != ("native" if plugins[oncord]["PORTED"] else "data"):
@@ -62,7 +54,7 @@ for row in rows:
 names = [r[0] for r in rows]
 ported = [r[1] for r in rows if r[1] != "—"]
 problems += [f"{n} is listed twice" for n in set(names) if names.count(n) > 1]
-problems += [f"{n} isn't in the table (or in OWN here)" for n in (set(plugins) | waiting) - set(ported) - OWN]
+problems += [f"{n} isn't in the table (or in OWN here)" for n in set(plugins) - set(ported) - OWN]
 problems += [f"{n} has no row in docs/live-checklist.md" for n in plugins if f"\n| {n} |" not in CHECKLIST]
 assert not problems, "the docs are out of date:\n  " + "\n  ".join(sorted(problems))
 print(f"Vencord's plugins ok ({len(rows)} rows, {len(ported)} ported)")

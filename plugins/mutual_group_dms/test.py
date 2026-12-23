@@ -7,16 +7,14 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from parity_common import ME, P, dispatch, menu, turn_on
 
-import oncord
-
 
 def test_parity_mutual_group_dms():
     mg = P["MutualGroupDMs"]
     turn_on("MutualGroupDMs")
-    assert mg.DESCRIPTION and mg.ENABLED_BY_DEFAULT is False
+    assert mg.DESCRIPTION
 
-    def cmd(a):
-        return oncord.plugin_command("MutualGroupDMs", a)
+    def groups(uid):
+        return menu("user", "MutualGroupDMs", "groups", uid)
 
     # new READY: recipient_ids + users
     dispatch(
@@ -36,29 +34,26 @@ def test_parity_mutual_group_dms():
             ],
         },
     )
-    out = cmd("<@77>")
-    assert out.startswith("Group chats with <@77> (2):\n"), out
-    assert "- squad, 3 people: https://discord.com/channels/@me/g1" in out
-    assert "- Bob, Amy N, zed, 4 people:" in out and "d1" not in out, out
-    assert "<@79> (1):" in cmd("79") and cmd("80") == "You share no group chats with <@80>."
-    assert cmd(ME) == "That's you."
+    assert groups("77") == "Group chats with Bob (2): squad, Bob, Amy N, zed", groups("77")
+    assert groups("79") == "Group chats with zed (1): Bob, Amy N, zed"
+    assert groups("80") == "You share no group chats with 80."
 
     # events
     dispatch(
         "CHANNEL_CREATE",
         {"id": "g3", "type": 3, "recipients": [{"id": "80", "username": "new"}, {"id": "77", "username": "bob"}]},
     )
-    assert "- new, bob, 3 people:" in cmd("80"), cmd("80")
+    assert groups("80") == "Group chats with new (1): new, bob"
     dispatch("CHANNEL_RECIPIENT_ADD", {"channel_id": "g1", "user": {"id": "80", "username": "new"}})
-    assert "<@80> (2):" in cmd("80")
+    assert groups("80") == "Group chats with new (2): squad, new, bob"
     dispatch("CHANNEL_RECIPIENT_REMOVE", {"channel_id": "g2", "user": {"id": "79", "username": "zed"}})
-    assert "no group chats" in cmd("79")
+    assert "no group chats" in groups("79")
     dispatch("CHANNEL_UPDATE", {"id": "g1", "type": 3, "name": "squad 2"})  # no member list: keep it
-    assert "- squad 2, 4 people:" in cmd("77"), cmd("77")
+    assert "squad 2" in groups("77") and mg.groups["g1"]["recipients"] == ["77", "78", "80"]
     dispatch("CHANNEL_DELETE", {"id": "g1", "type": 3})
-    assert "<@77> (2):" in cmd("77") and "squad" not in cmd("77")
+    assert "(2): " in groups("77") and "squad" not in groups("77")
     dispatch("CHANNEL_CREATE", {"id": "d5", "type": 1, "recipients": [{"id": "77", "username": "bob"}]})
-    assert "<@77> (2):" in cmd("77")
+    assert "(2): " in groups("77"), "a DM is no group"
 
     # a group without a name goes by a few of its people
     assert mg.group_name({"name": None, "recipients": ["1", "2", "3", "4", "5"]}) == "1, 2, 3 and 2 more"
@@ -71,8 +66,7 @@ def test_parity_mutual_group_dms():
             "private_channels": [{"id": "g9", "type": 3, "recipients": [{"id": "55", "username": "old"}]}],
         },
     )
-    assert "- old, 2 people:" in cmd("<@!55>") and "no group chats" in cmd("77")
-    assert "Use:" in cmd("bob") and cmd("") is None
+    assert groups("55") == "Group chats with old (1): old" and "no group chats" in groups("77")
 
     # the person menu's entry: their names, a few of them
     dispatch(

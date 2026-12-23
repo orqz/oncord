@@ -15,7 +15,7 @@ def test_parity_valid_reply():
     N = "ValidReply"
     v = P[N]
     assert v.DESCRIPTION
-    assert v.ENABLED_BY_DEFAULT is False and v.RESTART_NEEDED is False
+    assert v.RESTART_NEEDED is False
     asked = []
     ORIG = {
         "id": "10",

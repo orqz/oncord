@@ -8,6 +8,7 @@ import re
 import socket
 import threading
 import time
+from datetime import datetime
 
 import oncord_guilds
 from logs import what
@@ -17,7 +18,6 @@ NAME = "XSOverlay"
 DESCRIPTION = "Shows Discord's notifications inside VR through XSOverlay"
 LABEL = "XSOverlay"
 CATEGORY = "Utility"
-ENABLED_BY_DEFAULT = False
 
 HOST = "127.0.0.1"
 RETRY = 10  # seconds between tries to reach XSOverlay's WebSocket
@@ -111,7 +111,6 @@ SETTINGS = define_settings(
     },
 )
 
-
 lock = threading.Lock()
 notif = {}  # guild id ("@me" for DMs) -> your user_guild_settings entry
 rang = set()  # (channel id, call message id) already shown
@@ -136,8 +135,6 @@ def _muted(entry):
     if not end:
         return True
     try:
-        from datetime import datetime
-
         return datetime.fromisoformat(end.replace("Z", "+00:00")).timestamp() > time.time()
     except ValueError:
         return True
@@ -424,10 +421,7 @@ def send_udp(notif_obj):
 
 
 def ws_port():
-    try:
-        return int(SETTINGS.store.webSocketPort or 42070)
-    except (TypeError, ValueError):
-        return 42070
+    return int(SETTINGS.store.webSocketPort or 42070)
 
 
 def reachable():
@@ -441,9 +435,10 @@ def reachable():
 
 
 def send_to_overlay(notif_obj):
+    """OSError if the WebSocket is unreachable."""
     if SETTINGS.store.preferUDP:
         send_udp(notif_obj)
-        return "udp"
+        return
     api_object = {
         "sender": "oncord",
         "target": "xsoverlay",
@@ -452,7 +447,6 @@ def send_to_overlay(notif_obj):
         "rawData": None,
     }
     ws.send(json.dumps(api_object), ws_port())
-    return "ws"
 
 
 jobs = queue.Queue(maxsize=100)
@@ -495,14 +489,9 @@ def message_job(msg, unsure=False):
     title, content = title_of(msg, c), content_of(msg, c)
     try:
         icon = avatar_b64(msg.get("author") or {})
-    except Exception:
+    except (OSError, ValueError):
         icon = None
     send_to_overlay(notification(title, content, icon))
-
-
-def send_other(content, title):
-    if reachable():
-        send_to_overlay(notification(title, content))
 
 
 def call_job(data):
@@ -510,7 +499,8 @@ def call_job(data):
     c = oncord_guilds.channel(cid) or {}
     people = [u.get("username") or "?" for u in c.get("recipients") or []]
     name = (c.get("name") or "").strip() or ", ".join(people) or channel_name(cid) or "Someone"
-    send_other("Ringing", f"Call from {name}")
+    if reachable():
+        send_to_overlay(notification(f"Call from {name}", "Ringing"))
 
 
 def on_dispatch(event, data):
@@ -540,33 +530,3 @@ def on_dispatch(event, data):
             for k in [k for k in rang if k[0] == str(data.get("channel_id"))]:
                 rang.discard(k)
     return False
-
-
-def on_command(args):
-    if (args or "").strip().lower() != "test":
-        return "Use: `test` sends a test notification."
-    done, out = threading.Event(), []
-
-    def job():
-        ws.down_until = 0.0
-        try:
-            out.append(
-                send_to_overlay(
-                    notification("Hello from oncord!", "oncord test: if you can read this in VR, it works.")
-                )
-            )
-        except OSError as e:
-            out.append(e)
-        done.set()
-
-    add(job)
-    if not done.wait(5) or not out:
-        return "XSOverlay didn't answer in time."
-    if isinstance(out[0], Exception):
-        return (
-            f"Couldn't reach XSOverlay's WebSocket on port {ws_port()} ({out[0]}). Is XSOverlay running? "
-            "Older builds need the UDP switch in its settings."
-        )
-    return "Test notification sent to XSOverlay ({}).".format(
-        f"WebSocket, port {ws_port()}" if out[0] == "ws" else f"UDP, port {UDP_PORT}"
-    )

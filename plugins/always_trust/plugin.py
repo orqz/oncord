@@ -6,7 +6,6 @@ from oncord_api import define_settings
 NAME = "AlwaysTrust"
 DESCRIPTION = "Opens web links without asking if you're sure"
 CATEGORY = "Utility"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = True
 

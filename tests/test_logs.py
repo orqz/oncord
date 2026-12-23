@@ -23,7 +23,7 @@ def written(run):
     """What run() adds to oncord.log."""
     before = logs.LOG_FILE.stat().st_size
     run()
-    return logs.LOG_FILE.read_text(encoding="utf-8")[before:]
+    return logs.LOG_FILE.read_bytes()[before:].decode("utf-8").replace("\r\n", "\n")
 
 
 def test_settings():

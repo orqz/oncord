@@ -23,7 +23,6 @@ from oncord_api import (
 NAME = "ValidUser"
 DESCRIPTION = "Shows real names in mentions of people Discord hasn't loaded"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 MENTION = re.compile(r"<@!?(\d{15,21})>")
@@ -38,7 +37,6 @@ waiting = collections.defaultdict(dict)
 guild_of = {}  # channel id -> server id
 lock = threading.Lock()
 lookups = Lookups(lock, per_minute=PER_MINUTE)
-_worker = []
 
 
 def learn(u):
@@ -54,12 +52,12 @@ def text_of(msg):
     for e in msg.get("embeds") or []:
         if isinstance(e, dict):
             parts += [e.get("title") or "", e.get("description") or ""]
-            parts += [(f or {}).get("value") or "" for f in e.get("fields") or [] if isinstance(f, dict)]
+            parts += [f.get("value") or "" for f in e.get("fields") or [] if isinstance(f, dict)]
     return "\n".join(str(p) for p in parts)
 
 
 def missing(msg):
-    have = {str((u or {}).get("id")) for u in msg.get("mentions") or [] if isinstance(u, dict)}
+    have = {str(u.get("id")) for u in msg.get("mentions") or [] if isinstance(u, dict)}
     me = str(my_id())
     out = []
     for uid in MENTION.findall(text_of(msg)):
@@ -85,27 +83,18 @@ def fill(msg):
     return changed, unknown
 
 
-def is_message(d):
-    return "content" in d and "channel_id" in d and "id" in d and "author" in d
-
-
 def see(msg):
     changed, unknown = fill(msg)
     if not unknown:
         return changed
     copy = json.loads(json.dumps(msg))
     copy.pop("reactions", None)
-    started = False
     with lock:
         for uid in unknown[:PER_MESSAGE]:
             if not waiting[uid]:
                 lookups.add(uid)
             waiting[uid][str(msg["id"])] = copy
-        if not _worker:
-            _worker.append(threading.Thread(target=worker, daemon=True, name="oncord-validuser"))
-            started = True
-    if started:
-        _worker[0].start()
+        lookups.start(resolve, "oncord-validuser")
     return changed
 
 
@@ -140,12 +129,6 @@ def resolve(uid):
             send_event("MESSAGE_UPDATE", m)
 
 
-def worker():
-    while True:
-        resolve(lookups.next())
-        time.sleep(0.3)
-
-
 def known(uid):
     """Found, or no longer being asked (hold() stops waiting for it)."""
     with lock:
@@ -172,7 +155,7 @@ def fix(node):
     for u in users_in(node):
         learn(u)
     changed = False
-    for msg in top_messages(node, is_message):
+    for msg in top_messages(node):
         note_guild(msg)
         ref = msg.get("referenced_message")
         if isinstance(ref, dict):
@@ -207,7 +190,7 @@ def on_dispatch(event, data):
 def on_response(req, data):
     if req.method == "GET" and MESSAGE_LISTS.match(req.oncord_path):
         changed = fix(data)
-        msgs = [m for m in top_messages(data, is_message) if fill(m)[1]]
+        msgs = [m for m in top_messages(data) if fill(m)[1]]
         if msgs and APART_LISTS.match(req.oncord_path):
             return later(lambda: fill_held(msgs) or changed)
         return changed

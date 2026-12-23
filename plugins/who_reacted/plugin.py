@@ -8,12 +8,12 @@ import urllib.parse
 
 import paths
 from files import write_atomic
+from logs import log
 from oncord_api import CDN, api, default_avatar, send_event
 
 NAME = "WhoReacted"
 DESCRIPTION = "Shows who reacted, and sends Discord requests for that while you scroll"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 
 SHOWN = 5  # avatars per reaction (the native side draws at most 5)
 KEEP = 3000  # reactions and messages remembered, oldest dropped first
@@ -52,6 +52,7 @@ context_at = {}
 pace = {"next": 0.0, "paused": 0.0, "bg": -1e9}
 native = {"seen": -1e9, "stamp": None, "started": time.time()}
 redrawing = set()
+logged = set()  # what failed before and is in the log
 
 
 def key_of(emoji):
@@ -92,27 +93,26 @@ def idle():
         return not (visible or urgent or background or queued)
 
 
-def enqueue(cid, mid, emoji, burst=False, front=False, count=None, where=None):
+def enqueue(cid, mid, emoji, burst=False, count=None, where=background):
     k = (str(mid), key_of(emoji))
     if not k[1] or not cid:
         return
-    q = where if where is not None else urgent if front else background
     with lock:
         if count is not None and counts.get(k) == count:
             return
         emojis[k] = emoji
         _cap(emojis)
         if k in queued:
-            lower = (background,) if q is urgent else (background, urgent) if q is visible else ()
+            lower = (background,) if where is urgent else (background, urgent) if where is visible else ()
             for other in lower:
                 for j in list(other):
                     if j[0] == "r" and (j[2], key_of(j[3])) == k:
                         other.remove(j)
-                        q.append(j)
+                        where.append(j)
                         cv.notify()
             return
         queued.add(k)
-        q.append(("r", str(cid), str(mid), emoji, burst))
+        where.append(("r", str(cid), str(mid), emoji, burst))
         while len(background) > MAX_QUEUE:
             old = background.popleft()
             queued.discard((old[2], key_of(old[3])))
@@ -320,6 +320,14 @@ def store(job, found):
         schedule_redraw(mid)
 
 
+def log_failure(doing):
+    """Log the error being handled, but only the first one: the threads go on, and it could come back many times a
+    second."""
+    if doing not in logged:
+        logged.add(doing)
+        log.exception("WhoReacted: %s failed", doing)
+
+
 def take():
     with lock:
         while True:
@@ -347,6 +355,7 @@ def worker():
                 if found is None:
                     counts.pop(k, None)
         except Exception:
+            log_failure("a lookup")
             with lock:
                 if job[0] == "c":
                     queued.discard(("ctx", job[1]))
@@ -390,7 +399,7 @@ def watcher():
         try:
             read_requests()
         except Exception:
-            pass
+            log_failure("reading the requests")
         time.sleep(POLL)
 
 
@@ -425,7 +434,7 @@ def note_guild(g):
 
 
 def on_request(req):
-    m = VIEWED.match(getattr(req, "oncord_path", "") or "")
+    m = VIEWED.match(req.oncord_path)
     if m:
         with lock:
             recent.pop(m.group(1), None)

@@ -14,7 +14,7 @@ def test_parity_better_search():
     N = "BetterSearch"
     b = P[N]
     assert b.DESCRIPTION
-    assert b.ENABLED_BY_DEFAULT is False and b.RESTART_NEEDED is False
+    assert b.RESTART_NEEDED is False
     ID = "123456789012345678"
 
     def q(path):

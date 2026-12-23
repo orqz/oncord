@@ -11,7 +11,6 @@ from oncord_api import json_body, outgoing_message, set_json_body
 NAME = "ClearURLs"
 DESCRIPTION = "Removes tracking from the links you send"
 CATEGORY = "Privacy"
-ENABLED_BY_DEFAULT = False
 
 RULES = Path(__file__).with_name("clear_urls_rules.json")
 NEW_POST = re.compile(r"^/channels/\d+/threads$")  # in a forum, with its first message inside

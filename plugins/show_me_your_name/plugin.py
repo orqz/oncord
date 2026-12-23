@@ -2,12 +2,11 @@
 
 import re
 
-from oncord_api import MEMBER_PATH, Recent, define_settings, drop_ours, fits, someone_else
+from oncord_api import MEMBER_PATH, Recent, define_settings, drop_ours, fits, someone_else, top_messages
 
 NAME = "ShowMeYourName"
 DESCRIPTION = "Shows other people's usernames next to nicknames or in place of them"
 CATEGORY = "Appearance"
-ENABLED_BY_DEFAULT = False
 
 SETTINGS = define_settings(
     NAME,
@@ -133,21 +132,6 @@ def fix_message(m):
     return changed
 
 
-def messages_in(node):
-    found = []
-    stack = [node]
-    while stack:
-        n = stack.pop()
-        if isinstance(n, dict):
-            if isinstance(n.get("author"), dict) and "channel_id" in n and "id" in n:
-                found.append(n)
-                continue
-            stack.extend(v for v in n.values() if isinstance(v, (dict, list)))
-        elif isinstance(n, list):
-            stack.extend(v for v in n if isinstance(v, (dict, list)))
-    return found
-
-
 def on_dispatch(event, data):
     if not isinstance(data, dict):
         return False
@@ -198,6 +182,6 @@ def on_response(req, data):
     if not MESSAGE_PATHS.search(path):
         return False
     changed = False
-    for m in messages_in(data):
+    for m in top_messages(data):
         changed |= fix_message(m)
     return changed

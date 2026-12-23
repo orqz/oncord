@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""ViewIcons: links from collected hashes, answered when no browser opens. No network."""
 
 import pathlib
 import sys
@@ -6,9 +7,8 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from helpers import FakeApi  # noqa: E402
 
-from parity_common import P, answer, dispatch, set_setting, turn_on  # noqa: E402
+from parity_common import P, answer, dispatch, menu, set_setting, turn_on  # noqa: E402
 
-import oncord
 import oncord_api  # noqa: E402
 
 
@@ -25,10 +25,15 @@ def test_parity_view_icons():
                 200,
                 {"user": {"id": "500", "username": "far", "avatar": None, "discriminator": "0"}},
             ),
+            ("GET", "/channels/2/messages?limit=1&around=1"): (
+                200,
+                [{"id": "1", "author": {"id": "100", "username": "bob", "avatar": "a_anim"}}],
+            ),
             ("GET", "/guilds/9"): (200, {"id": "9", "name": "Nine", "icon": "ic9", "banner": None}),
         },
         calls,
     )
+    pl.open_link = lambda url: False
     dispatch(
         "MESSAGE_CREATE",
         {
@@ -48,23 +53,22 @@ def test_parity_view_icons():
             "guild_member_profile": {"guild_id": "3", "banner": "gbn"},
         },
     )
-    out = oncord.plugin_command(N, "user <@100>")
+    out = menu("message", N, "avatar", "2", "1")
     assert "https://cdn.discordapp.com/avatars/100/a_anim.webp?size=1024&animated=true" in out, out
     assert "https://cdn.discordapp.com/banners/100/b2.webp?size=1024" in out
     assert "guilds/3/users/100/avatars/gav.webp" in out and "guilds/3/users/100/banners/gbn.webp" in out
     set_setting(N, "format", "png")
     set_setting(N, "imgSize", "4096")
-    out = oncord.plugin_command(N, "user 100")
-    assert "banners/100/b2.png?size=4096" in out
-    out = oncord.plugin_command(N, "user 500")  # not seen: asked of Discord
+    assert "banners/100/b2.png?size=4096" in pl.user_icons("100")
+    assert "guilds/3/users/100/banners/gbn.png?size=4096" in menu("user", N, "banner", "100", "3")
+    out = menu("user", N, "avatar", "500")  # not seen: asked of Discord
     assert "embed/avatars/" in out and calls[-1][1] == "/users/500/profile"
     dispatch("GUILD_CREATE", {"id": "3", "properties": {"name": "Three", "icon": "a_gic", "banner": "gb"}})
-    out = oncord.plugin_command(N, "server 3")
-    assert "icons/3/a_gic.webp?size=4096&animated=true" in out and "banners/3/gb.png" in out, out
-    assert "icons/9/ic9.png" in oncord.plugin_command(N, "server 9")
-    dispatch("CHANNEL_CREATE", {"id": "70", "type": 3, "recipients": [], "icon": "gi", "name": "pals"})
-    assert "channel-icons/70/gi.png" in oncord.plugin_command(N, "group 70")
-    assert "Use" in oncord.plugin_command(N, "")
+    out = menu("server", N, "icon", "3")
+    assert out == "Icon of Three: https://cdn.discordapp.com/icons/3/a_gic.webp?size=4096&animated=true", out
+    assert "banners/3/gb.png" in menu("server", N, "banner", "3")
+    assert "icons/9/ic9.png" in menu("server", N, "icon", "9")  # not seen: asked of Discord
+    assert menu("server", N, "banner", "9") == "Nine has no banner."
     print("ViewIcons ok")
 
 

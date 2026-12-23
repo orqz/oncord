@@ -8,8 +8,8 @@ import threading
 import time
 
 from files import write_atomic
-from logs import what
-from oncord_api import data_dir, download, log_line, my_id
+from logs import log, what
+from oncord_api import data_dir, download, my_id
 from pictures import LIMIT, Pictures, image_type
 
 NAME = "OncordBadges"
@@ -67,8 +67,8 @@ def load_cache():
     global badges
     try:
         badges = clean(json.loads(CACHE.read_text(encoding="utf-8")))
-    except Exception:
-        pass
+    except (OSError, ValueError):
+        pass  # none yet, or broken: refresh() makes a new one
 
 
 def refresh():
@@ -76,20 +76,23 @@ def refresh():
     global badges
     try:
         got = clean(json.loads(fetch(LIST_URL)))
-    except Exception as e:
-        log_line(f"OncordBadges: could not download the list ({what(e)})")
+    except (OSError, ValueError) as e:
+        log.info("OncordBadges: could not download the list (%s)", what(e))
         return False
     badges = got
     try:
         write_atomic(CACHE, json.dumps(got))
-    except Exception:
-        pass
+    except OSError as e:
+        log.warning("OncordBadges: could not save the list (%s)", what(e))
     return True
 
 
 def _loop():
     while True:
-        refresh()
+        try:
+            refresh()
+        except Exception:
+            log.exception("OncordBadges: refreshing the list failed")
         time.sleep(REFRESH)
 
 
@@ -119,7 +122,7 @@ def on_dispatch(event, data):
 
 def on_response(req, data):
     start()
-    m = PROFILE.match(getattr(req, "oncord_path", "") or "")
+    m = PROFILE.match(req.oncord_path)
     if not m or req.method != "GET" or not isinstance(data, dict):
         return False
     uid = m.group(1)
@@ -142,7 +145,7 @@ def save_icon(path, data):
         path.parent.mkdir(parents=True, exist_ok=True)
         part = path.with_name(path.name + ".part")
         part.write_bytes(data)
-        os.replace(part, path)
+        os.replace(part, path)  # a crash never leaves half a picture
     except OSError:
         pass  # downloaded again next time
 
@@ -158,12 +161,12 @@ def icon_bytes(name):
     for kind in KINDS:
         try:
             data = fetch(ICON_URL.format(name) + kind)
-        except Exception:
+        except OSError:
             continue
         if image_type(data):
             save_icon(ICONS / (name + kind), data)
             return data
-    log_line("OncordBadges: could not download an icon")
+    log.info("OncordBadges: could not download an icon")
     return None
 
 

@@ -165,7 +165,7 @@ def test_edit_history():
     times = [int(ml.datetime.fromisoformat(t).timestamp()) for t in (T0, T1, T2)]
     assert f"**1.** <t:{times[0]}:f>\n> one\n**2.** <t:{times[1]}:f>\n> two\n> lines\n**3.** <t:{times[2]}:f>" in text
     assert text.count("x") == 4000 and "3 versions" in text
-    assert "No edit history" in ml.history_text("999")
+    assert "No edit history" in menu("message", N, "history", "9", "999")
 
 
 def test_clear_log():
@@ -179,7 +179,7 @@ def test_clear_log():
     assert set(ml.history) == {"151", "152", "154"} and not shows("user", N, "clear", "7")
     assert "2 messages" in menu("server", N, "clear", "500")
     assert set(ml.history) == {"154"} and not shows("server", N, "clear", "500")
-    assert "1 message." in oncord.plugin_command(N, "clear 30") and not ml.history
+    assert ml.clear(["154"]) == 1 and not ml.history
 
 
 def test_requests_about_deleted_messages():

@@ -2,12 +2,18 @@
 
 from urllib.parse import unquote, urlsplit
 
-from oncord_api import MESSAGE_LINK, Recent, api, define_settings, menu_update, message_menu, messages_in
+from oncord_api import (
+    Recent,
+    api,
+    define_settings,
+    menu_update,
+    message_menu,
+    watch_messages,
+)
 
 NAME = "ImageFilename"
 DESCRIPTION = "Tells you the file names of a message's pictures"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(
@@ -24,8 +30,7 @@ SETTINGS = define_settings(
 
 PICTURE_TYPES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif")
 GIF_SITES = ("tenor.com", "giphy.com", "imgur.com")
-KEEP = 5000
-has_images = Recent(KEEP)
+has_images = Recent(5000)  # message id -> whether there is something to show for it
 
 
 def split(link):
@@ -85,29 +90,12 @@ def names(cid, mid):
     return "\n".join(picture_names(msg)) or "No images with a file name in that message."
 
 
-def on_command(args):
-    m = MESSAGE_LINK.search(args or "")
-    if not m:
-        return "Use: filenames <message link>"
-    return names(*m.groups())
-
-
 def note(msg):
     mid = str(msg["id"])
     has_images[mid] = bool(picture_names(msg))
     menu_update("message", mid)
 
 
-def on_dispatch(event, data):
-    for msg in messages_in(event, data):
-        note(msg)
-    return False
+EVENTS, on_dispatch, on_response = watch_messages(note)
 
-
-def on_response(req, data):
-    for msg in messages_in(data=data, path=getattr(req, "oncord_path", "")):
-        note(msg)
-    return False
-
-
-message_menu(NAME, "names", "Show Picture Names", names, icon="ImageFile", when=lambda mid: has_images.get(mid))
+message_menu(NAME, "names", "Show Picture Names", names, icon="ImageFile", when=has_images.get)

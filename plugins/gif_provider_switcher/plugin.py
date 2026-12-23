@@ -5,21 +5,15 @@ import threading
 import time
 import urllib.parse
 
+from logs import log, what
 from oncord_api import block, define_settings, download, json_body, later
 
 NAME = "GifProviderSwitcher"
 DESCRIPTION = "Fills the GIF picker from Tenor or Giphy with your own API key"
 SETUP = "add your API key in its settings"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
-PROVIDERS = ("tenor", "giphy", "klipy")
-KEY_HELP = {
-    "tenor": "make a Google Cloud project, turn on the Tenor API and create an API key "
-    "(developers.google.com/tenor/guides/quickstart)",
-    "giphy": "create an app at developers.giphy.com/dashboard and copy its API key",
-}
 GIF_COUNT = 100  # picker results for a search
 HOT_COUNT = 50  # results for the trending grid
 TIPS = 5  # search suggestions
@@ -58,7 +52,7 @@ SETTINGS = define_settings(
 
 
 def key_for(provider):
-    return (getattr(SETTINGS.store, provider + "Key", "") or "").strip()
+    return SETTINGS.get(provider + "Key").strip()
 
 
 def fetch(url):  # tests swap this
@@ -230,17 +224,17 @@ READS = ("/gifs/search", "/gifs/trending-gifs", "/gifs/suggest", "/gifs/trending
 
 
 def on_request(req):
-    path = getattr(req, "oncord_path", "") or ""
+    path = req.oncord_path
     if not path.startswith("/gifs/"):
         return None
     provider = SETTINGS.store.provider
-    if provider == "klipy" or provider not in PROVIDERS or not key_for(provider):
+    if provider == "klipy" or not key_for(provider):
         return None
     if req.method == "POST" and path == "/gifs/select":
         body = json_body(req) or {}
         if provider == "tenor" and body.get("id"):
             gid, q = str(body["id"]), str(body.get("q") or "")
-            _run(lambda: _ignore_errors(lambda: tenor_get("registershare", "en-US", id=gid, q=q)))
+            _run(lambda: tell_tenor(gid, q))
         return block(204)
     if req.method != "GET" or path not in READS or skip_until.get(provider, 0) > time.monotonic():
         return None
@@ -249,36 +243,16 @@ def on_request(req):
     def ask():
         try:
             return block(200, answer(provider, path, query))
-        except Exception:
+        except Exception as e:  # whatever it is, the picker must not stall
+            log.warning("GIFs: %s failed (%s), skipped for %d seconds", provider, what(e), BACKOFF)
             skip_until[provider] = time.monotonic() + BACKOFF
             return None
 
     return later(ask)
 
 
-def _ignore_errors(fn):
+def tell_tenor(gif_id, text):
     try:
-        fn()
-    except Exception:
+        tenor_get("registershare", "en-US", id=gif_id, q=text)
+    except (OSError, ValueError):
         pass
-
-
-def status(provider):
-    line = f"GIF provider: **{provider.capitalize()}**"
-    if provider != "klipy" and not key_for(provider):
-        line += (
-            f"\nNo {provider.capitalize()} API key set yet, so the picker still uses Klipy. To get one, {KEY_HELP[provider]}; "
-            f'then paste it into GifProviderSwitcher\'s "{provider.capitalize()} API key" setting.'
-        )
-    return line
-
-
-def on_command(args):
-    choice = args.strip().lower()
-    if choice in PROVIDERS:
-        SETTINGS.set("provider", choice)
-        skip_until.pop(choice, None)
-        return status(choice)
-    if not choice:
-        return status(SETTINGS.store.provider) + "\nSwitch with: gifprovider tenor|giphy|klipy"
-    return None

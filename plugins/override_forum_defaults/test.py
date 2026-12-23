@@ -19,7 +19,7 @@ def test_parity_override_forum_defaults():
     N = "OverrideForumDefaults"
     f = P[N]
     assert f.DESCRIPTION
-    assert f.ENABLED_BY_DEFAULT is False and f.RESTART_NEEDED is False
+    assert f.RESTART_NEEDED is False
     assert f.SETTINGS.get("defaultLayout") == 1 and f.SETTINGS.get("defaultSortOrder") == 0
 
     def chans():

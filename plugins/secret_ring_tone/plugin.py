@@ -7,7 +7,6 @@ NAME = "SecretRingToneEnabler"
 DESCRIPTION = "Rings with Discord's rare secret ringtone on every call"
 LABEL = "Secret Ringtone"
 CATEGORY = "Voice"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = True
 

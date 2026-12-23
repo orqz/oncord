@@ -1,18 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import re
-
 from oncord_api import api, menu_update, open_link, user_menu, who
 
 NAME = "BiggerStreamPreview"
 DESCRIPTION = "Opens a stream's preview picture at full size"
 CATEGORY = "Voice"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 streams = {}  # user id -> stream key ("guild:g:c:u" or "call:c:u")
 names = {}  # user id -> name
-ID = re.compile(r"(\d+)")
 
 
 def note(vs, guild_id=None):
@@ -50,30 +46,15 @@ def on_dispatch(event, data):
     return False
 
 
-def on_command(args):
-    m = ID.search(args or "")
-    if not m:
-        streaming = ", ".join(f"{names.get(u, u)} ({u})" for u in streams) or "nobody I know of"
-        return "Use: streampreview <user id>. Streaming now: " + streaming
-    return preview(m.group(1))
-
-
-def preview(uid):
-    key = streams.get(uid)
+def menu_preview(uid, _gid):
+    name, key = names.get(uid, uid), streams.get(uid)
     if not key:
-        return f"{names.get(uid, uid)} isn't streaming (as far as oncord has seen)."
+        return f"{name} isn't streaming (as far as oncord has seen)."
     status, data = api("GET", f"/streams/{key}/preview")
-    if status != 200 or not isinstance(data, dict) or not data.get("url"):
+    url = data.get("url") if status == 200 and isinstance(data, dict) else None
+    if not url:
         return f"No preview for that stream yet (Discord said {status or 'nothing'})."
-    return f"Stream preview of {names.get(uid, uid)}:\n{data['url']}"
-
-
-def menu_preview(uid, gid):
-    answer = preview(uid)
-    link = answer.rsplit("\n", 1)[-1]
-    if link.startswith("http") and open_link(link):
-        return None
-    return answer
+    return None if open_link(url) else f"Stream preview of {name}:\n{url}"
 
 
 user_menu(NAME, "preview", "Open Stream Picture", menu_preview, when=lambda uid: uid in streams)

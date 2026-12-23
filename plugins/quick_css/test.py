@@ -9,9 +9,6 @@ import time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from parity_common import P, turn_on  # noqa: E402
 
-import oncord  # noqa: E402
-from plugin_commands import plugin_command  # noqa: E402
-
 
 def test_parity_quick_css():
     Q = P["QuickCSS"]
@@ -58,21 +55,14 @@ def test_parity_quick_css():
 }
 .theme-dark { --text-default: rgb(240 240 240); }
 """
-    r = Q.compile_css(css)
-    c = r["colors"]
+    c = Q.compile_css(css)["colors"]
     assert c["background-base-low"] == 0x1E1F22FF and c["chat-background"] == 0x1E1F22FF
     assert c["background-brand"] == 0xFF00AAFF and c["control-primary-background-default"] == 0xFF00AAFF
     assert c["background-surface-high"] == 0x101010FF  # var() fallback
     assert c["text-default"] == 0xF0F0F0FF  # later wins: --text-default after --text-normal
-    assert "text-muted" not in c and r["bad"] == ["text-muted"]
-    assert r["unknown"] == ["accent", "mystery-colour"]
-    assert r["applied"] == [
-        "background-primary",
-        "text-normal",
-        "brand-experiment",
-        "background-floating",
-        "text-default",
-    ]
+    # skipped: --text-muted isn't a colour, --accent and --mystery-colour have nowhere to go
+    applied = ("background-primary", "text-normal", "brand-experiment", "background-floating", "text-default")
+    assert set(c) == {t for name in applied for t in Q.tokens_for(name)}, c
     assert Q.compile_css("")["colors"] == {}
 
     # the file for the native side: token<TAB>rrggbbaa, in palette order
@@ -95,18 +85,24 @@ def test_parity_quick_css():
     Q.sync()  # unchanged: not rewritten (the native side redraws Discord when it changes)
     assert Q.PALETTE.stat().st_mtime_ns == before
 
-    out = oncord.plugin_command("QuickCSS", "status")
-    assert str(Q.CSS) in out and "1 variable applied" in out and "`--background-primary`" in out, out
-    assert "`--nope`" in out
-    assert plugin_command("QuickCSS", "").startswith("**QuickCSS**")
-    tokens = oncord.plugin_command("QuickCSS", "tokens base-low")
-    assert "`background-base-low`" in tokens, tokens
+    # a layer that fails is logged once, and the other colours stay
+    import oncord_api
+
+    errors = []
+    real_log, Q.log = Q.log, type("Log", (), {"exception": lambda *a: errors.append(a)})
+    turn_on("QuickCSS", "ClientTheme")
+    layer = oncord_api.palette_layers["ClientTheme"]
+    oncord_api.palette_layers["ClientTheme"] = lambda: 1 / 0
+    Q.sync()
+    Q.sync()
+    assert len(errors) == 1 and "chat-background\t000000ff\n" in Q.PALETTE.read_text(encoding="utf-8"), errors
+    oncord_api.palette_layers["ClientTheme"] = layer
+    Q.log = real_log
 
     # switched off: the palette is emptied, Phoenix's own colours come back
     turn_on()
     Q.sync()
     assert Q.PALETTE.read_text(encoding="utf-8") == ""
-    assert "is off" in oncord.plugin_command("QuickCSS", "status")
 
     # the page's button, also while it's off: the path, the file made if missing and never overwritten
     kept = Q.CSS.read_bytes()

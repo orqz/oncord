@@ -8,7 +8,6 @@ from oncord_api import SUPPRESS_NOTIFICATIONS, define_settings, id_number, send_
 NAME = "OnePingPerDM"
 DESCRIPTION = "Pings once per DM until you read it"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 
 SETTINGS = define_settings(
     NAME,

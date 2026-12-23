@@ -32,7 +32,7 @@ def use_system_certificates():
         import truststore
 
         truststore.inject_into_ssl()
-    except Exception:
+    except ImportError:
         pass
 
 
@@ -46,7 +46,7 @@ def windows_arm64():
         proc, native = wintypes.USHORT(), wintypes.USHORT()
         if ctypes.windll.kernel32.IsWow64Process2(wintypes.HANDLE(-1), ctypes.byref(proc), ctypes.byref(native)):
             return native.value == 0xAA64
-    except Exception:
+    except (AttributeError, OSError):  # an older Windows
         pass
     arch = os.environ.get("PROCESSOR_ARCHITEW6432") or os.environ.get("PROCESSOR_ARCHITECTURE", "")
     return arch.upper() == "ARM64"
@@ -702,56 +702,84 @@ def run_app():
 
 
 def run_tk():
-    import tkinter as tk
-    from tkinter import font as tkfont
-    from tkinter import messagebox
+    TkWindow().run()
 
-    root = tk.Tk()
-    root.title("oncord installer")
-    root.configure(bg=BG)
-    root.resizable(False, False)
-    base = tkfont.nametofont("TkDefaultFont").actual()["family"]
-    mono = tkfont.nametofont("TkFixedFont").actual()["family"]
-    events = queue.Queue()
-    backend = Backend(
-        log=lambda line: events.put(("log", line)), step=lambda text, pct=None: events.put(("step", text))
-    )
 
-    logo_file = HERE / "assets" / "icon-256.png"
-    head = tk.Frame(root, bg=BG)
-    head.pack(fill="x", padx=24, pady=(22, 10))
-    if logo_file.exists():
-        logo = tk.PhotoImage(file=str(logo_file)).subsample(4)
-        tk.Label(head, image=logo, bg=BG).pack(side="left")
-        root.logo = logo
-        root.iconphoto(True, tk.PhotoImage(file=str(logo_file)))
-    names = tk.Frame(head, bg=BG)
-    names.pack(side="left", padx=14)
-    word = tk.Frame(names, bg=BG)
-    word.pack(anchor="w")
-    for part, colour in ("on", TEXT), ("cord", LINK):
-        tk.Label(word, text=part, fg=colour, bg=BG, font=(base, 24, "bold"), padx=0, bd=0).pack(side="left")
-    tk.Label(names, text="Plugins and themes for Discord Phoenix", fg=MUTED, bg=BG, font=(base, 11)).pack(anchor="w")
+class TkWindow:
 
-    info = tk.Frame(root, bg=BG)
-    info.pack(fill="x", padx=24, pady=6)
-    rows = {}
-    for i, key in enumerate(("Discord", "oncord", "Starting Discord")):
-        tk.Label(info, text=key, fg=MUTED, bg=BG, font=(base, 10)).grid(row=i, column=0, sticky="nw", pady=3)
-        rows[key] = tk.Label(info, text="", fg=TEXT, bg=BG, font=(base, 10), anchor="w", justify="left", wraplength=400)
-        rows[key].grid(row=i, column=1, sticky="nw", padx=14, pady=3)
+    def __init__(self):
+        import tkinter as tk
+        from tkinter import font as tkfont
 
-    buttons = tk.Frame(root, bg=BG)
-    buttons.pack(fill="x", padx=24, pady=(10, 8))
+        self.tk = tk
+        self.root = tk.Tk()
+        self.root.title("oncord installer")
+        self.root.configure(bg=BG)
+        self.root.resizable(False, False)
+        self.base = tkfont.nametofont("TkDefaultFont").actual()["family"]
+        self.mono = tkfont.nametofont("TkFixedFont").actual()["family"]
+        self.events = queue.Queue()
+        self.backend = Backend(
+            log=lambda line: self.events.put(("log", line)),
+            step=lambda text, pct=None: self.events.put(("step", text)),
+        )
+        self.busy = self.getting = False
+        self.draw_head()
+        self.draw_rows()
+        self.draw_buttons()
+        self.draw_log()
 
-    def button(text, primary, action, command=None):
-        b = tk.Button(
-            buttons,
+    def run(self):
+        self.refresh()
+        self.pump()
+        self.root.mainloop()
+
+    def label(self, parent, text, colour, size, **options):
+        return self.tk.Label(parent, text=text, fg=colour, bg=BG, font=(self.base, size), **options)
+
+    def draw_head(self):
+        tk = self.tk
+        head = tk.Frame(self.root, bg=BG)
+        head.pack(fill="x", padx=24, pady=(22, 10))
+        logo_file = HERE / "assets" / "icon-256.png"
+        if logo_file.exists():
+            self.logo = tk.PhotoImage(file=str(logo_file)).subsample(4)  # Tk needs it kept
+            tk.Label(head, image=self.logo, bg=BG).pack(side="left")
+            self.root.iconphoto(True, tk.PhotoImage(file=str(logo_file)))
+        names = tk.Frame(head, bg=BG)
+        names.pack(side="left", padx=14)
+        word = tk.Frame(names, bg=BG)
+        word.pack(anchor="w")
+        for part, colour in ("on", TEXT), ("cord", LINK):
+            tk.Label(word, text=part, fg=colour, bg=BG, font=(self.base, 24, "bold"), padx=0, bd=0).pack(side="left")
+        self.label(names, "Plugins and themes for Discord Phoenix", MUTED, 11).pack(anchor="w")
+
+    def draw_rows(self):
+        info = self.tk.Frame(self.root, bg=BG)
+        info.pack(fill="x", padx=24, pady=6)
+        self.rows = {}
+        for i, key in enumerate(("Discord", "oncord", "Starting Discord")):
+            self.label(info, key, MUTED, 10).grid(row=i, column=0, sticky="nw", pady=3)
+            self.rows[key] = self.label(info, "", TEXT, 10, anchor="w", justify="left", wraplength=400)
+            self.rows[key].grid(row=i, column=1, sticky="nw", padx=14, pady=3)
+
+    def draw_buttons(self):
+        self.buttons = self.tk.Frame(self.root, bg=BG)
+        self.buttons.pack(fill="x", padx=24, pady=(10, 8))
+        self.get_b = self.button("Get Phoenix", self.get_phoenix)
+        self.install_b = self.button("Install oncord", lambda: self.start("Install oncord", self.backend.install))
+        self.repair_b = self.button("Reinstall", lambda: self.start("Reinstall", self.backend.repair))
+        self.refresh_b = self.button("Refresh", self.refresh)
+        self.remove_b = self.button("Uninstall", lambda: self.start("Uninstall", self.backend.uninstall), primary=False)
+
+    def button(self, text, command, primary=True):
+        b = self.tk.Button(
+            self.buttons,
             text=text,
-            command=command or (lambda: start(text, action)),
+            command=command,
             relief="flat",
             bd=0,
-            font=(base, 11, "bold" if primary else "normal"),
+            font=(self.base, 11, "bold" if primary else "normal"),
             padx=18,
             pady=7,
             cursor="hand2",
@@ -765,39 +793,32 @@ def run_tk():
         b.pack(side="left", padx=(0, 10))
         return b
 
-    get_b = button("Get Phoenix", True, None, lambda: get_phoenix())
-    install_b = button("Install oncord", True, backend.install)
-    repair_b = button("Reinstall", True, backend.repair)
-    refresh_b = button("Refresh", True, None, lambda: refresh())
-    remove_b = button("Uninstall", False, backend.uninstall)
+    def draw_log(self):
+        self.log = self.tk.Text(
+            self.root,
+            height=11,
+            width=70,
+            bg=NIGHT,
+            fg=MUTED,
+            insertbackground=TEXT,
+            relief="flat",
+            highlightthickness=0,
+            font=(self.mono, 9),
+            wrap="word",
+            padx=10,
+            pady=8,
+            state="disabled",
+        )
+        warning = (
+            "Only oncord.dev and github.com/orqz/oncord are official.\n"
+            "Client mods break Discord's terms, so use it at your own risk."
+        )
+        self.note = self.label(self.root, warning, MUTED, 9, justify="left")
+        self.note.pack(anchor="w", padx=24, pady=(6, 20))
 
-    log = tk.Text(
-        root,
-        height=11,
-        width=70,
-        bg=NIGHT,
-        fg=MUTED,
-        insertbackground=TEXT,
-        relief="flat",
-        highlightthickness=0,
-        font=(mono, 9),
-        wrap="word",
-        padx=10,
-        pady=8,
-        state="disabled",
-    )
-    warning = (
-        "Only oncord.dev and github.com/orqz/oncord are official.\n"
-        "Client mods break Discord's terms, so use it at your own risk."
-    )
-    note = tk.Label(root, text=warning, fg=MUTED, bg=BG, font=(base, 9), justify="left")
-    note.pack(anchor="w", padx=24, pady=(6, 20))
-
-    busy = [False]
-    getting = [False]
-
-    def refresh():
-        s = backend.state()
+    def refresh(self):
+        s = self.backend.state()
+        rows = self.rows
         why_not = None if s["phoenix"] else phoenix_download.why_not()
         if s["phoenix"]:
             version, path = s["phoenix"]
@@ -813,87 +834,92 @@ def run_tk():
         installed = s["root"] is not None
         offered = not s["phoenix"] and not why_not
         done = installed and s["injected"]
-        get_b["text"] = "Cancel" if getting[0] else "Get Phoenix"
+        busy, getting = self.busy, self.getting
+        self.get_b["text"] = "Cancel" if getting else "Get Phoenix"
         # only the buttons that make sense now, the main one first
         for b, shown, on in (
-            (get_b, offered or getting[0], getting[0] or not busy[0]),
-            (install_b, s["phoenix"] and not getting[0] and not done, not busy[0]),
-            (repair_b, s["phoenix"] and not getting[0] and done, not busy[0]),
-            (refresh_b, why_not, not busy[0]),
-            (remove_b, installed or s["injected"], not busy[0]),
+            (self.get_b, offered or getting, getting or not busy),
+            (self.install_b, s["phoenix"] and not getting and not done, not busy),
+            (self.repair_b, s["phoenix"] and not getting and done, not busy),
+            (self.refresh_b, why_not, not busy),
+            (self.remove_b, installed or s["injected"], not busy),
         ):
             b.pack_forget()
             if shown:
                 b.pack(side="left", padx=(0, 10))
             b["state"] = "normal" if on else "disabled"
 
-    def write(line):
-        if not log.winfo_ismapped():
-            log.pack(fill="both", padx=24, pady=(6, 14), before=note)
-        log["state"] = "normal"
-        log.insert("end", line + "\n")
-        log.see("end")
-        log["state"] = "disabled"
+    def write(self, line):
+        if not self.log.winfo_ismapped():
+            self.log.pack(fill="both", padx=24, pady=(6, 14), before=self.note)
+        self.log["state"] = "normal"
+        self.log.insert("end", line + "\n")
+        self.log.see("end")
+        self.log["state"] = "disabled"
 
-    def start(name, action):
-        busy[0] = True
-        refresh()
-        write(f"--- {name}")
+    def start(self, name, action):
+        self.busy = True
+        self.refresh()
+        self.write(f"--- {name}")
 
         def work():
             try:
                 action()
             except Exception as e:  # shown in the window, never a crash
-                events.put(("log", f"error: {e}"))
-            events.put(("done", None))
+                self.events.put(("log", f"error: {e}"))
+            self.events.put(("done", None))
 
         threading.Thread(target=work, daemon=True).start()
 
-    def get_phoenix(force=False):
-        if getting[0]:
-            backend.cancelled.set()
+    def get_phoenix(self, force=False):
+        from tkinter import messagebox
+
+        if self.getting:
+            self.backend.cancelled.set()
             return
         if not force and phoenix_download.running():
-            if not messagebox.askokcancel("Get Phoenix", "Discord has to close first. Close it now?", parent=root):
+            if not messagebox.askokcancel("Get Phoenix", "Discord has to close first. Close it now?", parent=self.root):
                 return
-        getting[0] = True
+        self.getting = True
 
         def action():
             try:
-                backend.get_phoenix(force, lambda: events.put(("downloaded", None)))
+                self.backend.get_phoenix(force, lambda: self.events.put(("downloaded", None)))
             except phoenix_download.StillOpen:
-                events.put(("still open", None))
+                self.events.put(("still open", None))
             except phoenix_download.Cancelled:
-                events.put(("log", "cancelled: nothing about your Discord changed"))
+                self.events.put(("log", "cancelled: nothing about your Discord changed"))
 
-        start("Get Phoenix", action)
+        self.start("Get Phoenix", action)
 
-    def pump():
+    def pump(self):
+        """Show what the thread reported, ten times a second."""
         while True:
             try:
-                kind, value = events.get_nowait()
+                kind, value = self.events.get_nowait()
             except queue.Empty:
                 break
-            if kind == "log":
-                write(value)
-            elif kind == "step":
-                rows["Discord"]["text"] = value
-            elif kind == "downloaded":
-                getting[0] = False
-                refresh()
-            elif kind == "still open":
-                if messagebox.askyesno(
-                    "Get Phoenix", "Discord didn't close. Force it to close?", icon="warning", parent=root
-                ):
-                    root.after(200, lambda: get_phoenix(force=True))
-            else:
-                busy[0] = getting[0] = False
-                refresh()
-        root.after(100, pump)
+            self.handle(kind, value)
+        self.root.after(100, self.pump)
 
-    refresh()
-    pump()
-    root.mainloop()
+    def handle(self, kind, value):
+        from tkinter import messagebox
+
+        if kind == "log":
+            self.write(value)
+        elif kind == "step":
+            self.rows["Discord"]["text"] = value
+        elif kind == "downloaded":
+            self.getting = False
+            self.refresh()
+        elif kind == "still open":
+            if messagebox.askyesno(
+                "Get Phoenix", "Discord didn't close. Force it to close?", icon="warning", parent=self.root
+            ):
+                self.root.after(200, lambda: self.get_phoenix(force=True))
+        else:
+            self.busy = self.getting = False
+            self.refresh()
 
 
 os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"

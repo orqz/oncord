@@ -14,7 +14,7 @@ def test_parity_muted_servers_activity_badge():
     m = P[N]
     turn_on(N)
     assert m.DESCRIPTION
-    assert m.NATIVE is True and m.RESTART_NEEDED is True and m.ENABLED_BY_DEFAULT is False
+    assert m.NATIVE is True and m.RESTART_NEEDED is True
     for hook in ("on_dispatch", "on_request", "on_response", "on_command"):
         assert not hasattr(m, hook), hook
     ev = {"guild_id": "1", "channel_id": "2", "user_id": "3", "self_mute": False}

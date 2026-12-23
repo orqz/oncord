@@ -9,7 +9,6 @@ NAME = "NewGuildSettings"
 DESCRIPTION = "Sets the notifications of every server you join the way you like"
 LABEL = "New Server Settings"
 CATEGORY = "Servers & Members"
-ENABLED_BY_DEFAULT = False
 
 SETTINGS = define_settings(
     NAME,
@@ -36,13 +35,6 @@ SETTINGS = define_settings(
             "default": True,
         },
         "events": {"type": "bool", "label": "Mute events", "description": "Silences new events", "default": True},
-        "showAllChannels": {
-            "type": "bool",
-            "label": "All channels visible",
-            "description": "Show every channel, not only the ones you pick",
-            "default": True,
-            "hidden": True,
-        },
     },
 )
 
@@ -69,13 +61,13 @@ def settings_body():
 
 def apply(guild_id):
     if not str(guild_id).isdigit():
-        return None
+        return
     status, _ = api("PATCH", f"/users/@me/guilds/{guild_id}/settings", settings_body())
     log_line(f"NewGuildSettings: sent, Discord said {status}")
-    return status
 
 
 def apply_later(guild_id):
+    # clicking Join is your action, so api() lets the PATCH through
     threading.Thread(target=user_action(apply), args=(guild_id,), daemon=True).start()
 
 
@@ -100,15 +92,3 @@ def on_response(req, data):
     g = joined(req, data)
     if g:
         apply_later(g)
-
-
-def on_command(args):
-    parts = args.split()
-    if not parts or parts[0].lower() != "apply":
-        return None
-    if len(parts) != 2 or not parts[1].isdigit():
-        return "Usage: newguildsettings apply <guild id>"
-    status = apply(parts[1])
-    if status and 200 <= status < 300:
-        return f"Server {parts[1]} now has your notification settings."
-    return f"Discord said no ({status}) for server {parts[1]}."

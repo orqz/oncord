@@ -18,7 +18,7 @@ def test_parity_usrbg():
     N = "USRBG"
     u = P[N]
     assert u.DESCRIPTION
-    assert u.ENABLED_BY_DEFAULT is False and u.RESTART_NEEDED is True
+    assert u.RESTART_NEEDED is True
     u.CACHE = pathlib.Path(tempfile.mkdtemp()) / "usrbg.json"
     u._run = lambda fn: fn()
     LIST = {"endpoint": "https://usrbg-cdn.example", "bucket": "usrbg", "prefix": "v2/", "users": {"77": "etag1"}}
@@ -83,7 +83,6 @@ def test_parity_usrbg():
     u.data.update(list=None, at=0.0)
     u.load_cache()
     assert u.image_url("77") == "https://usrbg-cdn.example/usrbg/v2/77?etag1"
-    assert "1 banners" in oncord.plugin_command(N, "")
 
     turn_on()
     assert cdn(f"/banners/77/{u.STAND_IN}.gif") is None

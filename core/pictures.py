@@ -5,6 +5,7 @@ import time
 
 from mitmproxy import http
 
+from logs import log, what
 from oncord_api import later
 from plugin_tools import Recent, download
 
@@ -70,7 +71,8 @@ class Pictures:
     def _load(self, key, load):
         try:
             data = load(key)
-        except Exception:
+        except Exception as error:
+            log.info("a picture wasn't loaded: %s", what(error))
             data = b""
         good = data and len(data) <= LIMIT and image_type(data)
         with self._lock:

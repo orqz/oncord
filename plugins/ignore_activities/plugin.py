@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from oncord_api import config, define_settings, id_list, presence_of, resend_presence, save_config
+from oncord_api import config, define_settings, id_list, presence_of, resend_presence
 
 NAME = "IgnoreActivities"
 DESCRIPTION = "Keeps the games and activities you choose off your profile"
 SETUP = "choose what to hide in its settings"
 CATEGORY = "Privacy"
-ENABLED_BY_DEFAULT = False
 
 WHITELIST, BLACKLIST = 0, 1
-GAME = 0
 CUSTOM_STATUS = 4  # an activity's type
 
 
-def _changed(_value=None):
+def _changed(_value):
     resend_presence()
 
 
@@ -90,17 +88,8 @@ SWITCHES = {  # activity type -> the setting that hides it
 
 def ignored():
     cfg = config(NAME)
-    out = [e for e in cfg.get("ignoredActivities", []) if isinstance(e, dict) and e.get("name")]
-    out += [{"id": None, "name": n, "type": GAME} for n in cfg.get("names", []) if isinstance(n, str)]
-    return out
-
-
-def save_ignored(entries):
-    cfg = config(NAME)
-    cfg.pop("names", None)
-    cfg["ignoredActivities"] = entries
-    save_config(NAME, cfg)
-    resend_presence()
+    entries = [e for e in cfg.get("ignoredActivities", []) if isinstance(e, dict) and e.get("name")]
+    return entries + [{"id": None, "name": n} for n in cfg.get("names", []) if isinstance(n, str)]
 
 
 class Filter:
@@ -135,51 +124,3 @@ def on_send(op, d):
         return False
     p["activities"] = kept
     return True
-
-
-def custom_rpc_id():
-    return str(config("CustomRPC").get("appID") or "").strip()
-
-
-def on_command(args):
-    words = args.split(maxsplit=1)
-    cmd = words[0].lower() if words else ""
-    current = ignored()
-    if cmd == "list":
-        if not current:
-            return "Nothing ignored yet. Add a game: `ignoreactivities add Minecraft`"
-        return "\n".join(
-            "{}. {}".format(
-                i + 1, e["name"] if e.get("id") in (None, e["name"]) else "{} ({})".format(e["name"], e["id"])
-            )
-            for i, e in enumerate(current)
-        )
-    if cmd == "add" and len(words) == 2:
-        what = words[1].strip()
-        by_id = what.isdigit()
-        if any(
-            (e.get("id") == what) if by_id else (e.get("id") is None and e["name"].casefold() == what.casefold())
-            for e in current
-        ):
-            return f"`{what}` is already ignored."
-        save_ignored(current + [{"id": what if by_id else None, "name": what, "type": GAME}])
-        return f"Ignoring `{what}`."
-    if cmd == "remove" and len(words) == 2 and words[1].strip().isdigit():
-        i = int(words[1]) - 1
-        if not 0 <= i < len(current):
-            return f"There's no entry {i + 1}."
-        gone = current.pop(i)
-        save_ignored(current)
-        return "No longer ignoring `{}`.".format(gone["name"])
-    if cmd in ("add", "remove"):
-        return "Use `ignoreactivities add Minecraft` or `ignoreactivities remove 1`."
-    if cmd == "importcustomrpc":
-        app_id = custom_rpc_id()
-        if not app_id:
-            return "CustomRPC has no application ID to add."
-        listed = SETTINGS.store.idsList
-        if app_id in id_list(listed):
-            return "CustomRPC's application ID is on the activity list already."
-        SETTINGS.set("idsList", f"{listed.rstrip(', ')}, {app_id}".lstrip(", "))
-        return f"Added CustomRPC's application ID `{app_id}` to the activity list."
-    return None

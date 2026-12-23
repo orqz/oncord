@@ -75,7 +75,8 @@ class PluginSettings:
         return value
 
     def items(self):
-        return [(k, d, self.get(k)) for k, d in self.defs.items() if not d.get("hidden")]
+        """[(key, definition, current value)] in declaration order."""
+        return [(k, d, self.get(k)) for k, d in self.defs.items()]
 
 
 def define_settings(name, defs):

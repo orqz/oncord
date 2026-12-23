@@ -20,9 +20,6 @@ def test_parity_vc_narrator():
     vn.subprocess.Popen = lambda argv, **kw: ran.append(argv)  # nothing is ever played
     vn.say = lambda text: (said.append(text), real_say(text))[1]
 
-    def cmd(a):
-        return oncord.plugin_command(N, a)
-
     turn_on(N)
     assert vn.DESCRIPTION
     want = {

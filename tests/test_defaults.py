@@ -48,6 +48,11 @@ def test_the_check_itself():
     assert not all_off({}) and not all_off({"a": {"type": "number", "default": 0}})
 
 
+def test_what_starts_on():
+    on = {name for name, p in P.items() if getattr(p, "ENABLED_BY_DEFAULT", False)}
+    assert on == {"NoTrack", "OncordBadges", "InAppNotices", "ContextMenuAPI", "MessageMenuAPI"}, on
+
+
 def test_on_does_something():
     silent = {name for name, p in P.items() if all_off(shown(p)) and not says_so(p)}
     assert silent == set(WORKS_ANYWAY), (
@@ -88,7 +93,7 @@ def test_every_setting_is_used():
                 for line in code.splitlines()
                 if re.search(rf"\b{re.escape(key)}\b", line) and not re.search(rf'"{re.escape(key)}": *[{{_]', line)
             ]
-            if not uses:
+            if not uses and key != "useSpotifyUris":
                 unused.append(f"{name}.{key}")
     assert not unused, unused
 

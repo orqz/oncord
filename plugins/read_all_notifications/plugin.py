@@ -9,7 +9,6 @@ from oncord_api import api, define_settings, id_number, notify, send_event, serv
 NAME = "ReadAllNotifications"
 DESCRIPTION = "Clears the unread marks of all your servers"
 CATEGORY = "Servers & Members"
-ENABLED_BY_DEFAULT = False
 
 SETTINGS = define_settings(
     NAME,
@@ -151,15 +150,11 @@ def finish(servers):
     for gid in servers:
         oncord_guilds.channels_in(gid, ask=True)
     done, error = mark(unread())
-    notify(error or "Done: {} more {} now read.".format(done, "channel" if done == 1 else "channels"))
+    notify(error or "Done: {} now read.".format(plural(done, "more channel")))
 
 
 def plural(n, word):
     return "{} {}{}".format(n, word, "" if n == 1 else "s")
-
-
-def on_command(args):
-    return read_all() if args.strip().lower() in ("now", "all") else None
 
 
 def read_all():

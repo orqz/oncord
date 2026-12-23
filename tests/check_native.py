@@ -100,7 +100,7 @@ def pe_loads(m):
     return out
 
 
-# ---- native plugins: plugins/<plugin>/native.addr.h
+# native plugins: plugins/<plugin>/native.addr.h
 
 
 def _args(text, start):

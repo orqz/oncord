@@ -14,7 +14,7 @@ def test_parity_user_messages_pronouns():
     N = "UserMessagesPronouns"
     u = P[N]
     assert u.DESCRIPTION
-    assert u.ENABLED_BY_DEFAULT is False and u.RESTART_NEEDED is False and u.NATIVE is True
+    assert u.RESTART_NEEDED is False and u.NATIVE is True
     assert u.SETTINGS.get("pronounsFormat") == "LOWERCASE" and u.SETTINGS.get("showSelf") is True
 
     def msg(mid, uid="7", gid="9", member=True, **kw):

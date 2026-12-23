@@ -62,16 +62,18 @@ def test_left_out_elsewhere():
             cards = {row[0] for row in connections_page.hooks["plugins"]()}
             info = {row[0] for row in oncord_native.hooks["plugin_info"]()}
             assert ("NoMiddleClickPaste" in page) is shown and page == cards == info == names, system
-            assert names == {i["NAME"] for i in infos if not i.get("WAITING") and system in i.get("SYSTEMS", (system,))}
+            assert names == {i["NAME"] for i in infos if system in i.get("SYSTEMS", (system,))}
         assert json.loads(oncord.CONFIG.read_text(encoding="utf-8"))["plugins"] == {"NoMiddleClickPaste": True}
     finally:
         plugin_info.THIS_SYSTEM = kept[0]
         plugin_loader.PLUGINS[:] = kept[1]
 
 
-def test_waiting():
+def test_saved_on_stays():
+    """Also for a plugin that isn't loaded here."""
     root = Path(tempfile.mkdtemp())
-    for name, extra in (("ready", ""), ("later", "WAITING = True\n")):
+    elsewhere = next(s for s in plugin_info.SYSTEM_NAMES if s != plugin_info.THIS_SYSTEM)
+    for name, extra in (("ready", ""), ("later", f'SYSTEMS = ("{elsewhere}",)\n')):
         (root / "plugins" / name).mkdir(parents=True)
         (root / "plugins" / name / "plugin.py").write_text(f'NAME = "{name}"\n{extra}', encoding="utf-8")
     saved = {"plugins": {"later": True}, "oncord_chat": True}  # and an option older versions had
@@ -91,8 +93,6 @@ def test_waiting():
     finally:
         plugin_loader.ROOT = kept[0]
         plugin_loader.PLUGINS[:] = kept[1]
-    p = types.SimpleNamespace(NAME="x", WAITING=True, SYSTEMS=("linux",))
-    assert not any(plugin_info.works_here(p, system) for system in plugin_info.SYSTEM_NAMES)
 
 
 def test_docs_follow_it():
@@ -112,6 +112,6 @@ if __name__ == "__main__":
     test_works_here()
     test_every_plugin_names_real_systems()
     test_left_out_elsewhere()
-    test_waiting()
+    test_saved_on_stays()
     test_docs_follow_it()
     print("plugin systems ok")

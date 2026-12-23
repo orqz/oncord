@@ -11,6 +11,7 @@ from pathlib import Path
 import oncord_api
 import paths
 from files import write_atomic
+from logs import log
 
 NAME = "QuickCSS"
 DESCRIPTION = "Recolours Discord from a CSS file as soon as you save it"
@@ -22,11 +23,7 @@ RESTART_NEEDED = False
 DIR = paths.config_dir()
 CSS = DIR / "quickcss.css"
 PALETTE = DIR / "native-palette.txt"
-TOKENS = [
-    t.strip()
-    for t in (Path(__file__).with_name("quick_css_tokens.txt")).read_text(encoding="utf-8").split()
-    if t.strip()
-]
+TOKENS = Path(__file__).with_name("quick_css_tokens.txt").read_text(encoding="utf-8").split()
 TOKEN_SET = set(TOKENS)
 
 ALIASES = {
@@ -363,28 +360,15 @@ def tokens_for(name):
 
 
 def compile_css(css):
+    """{"colors": {token: 0xRRGGBBAA}} of a CSS file. Variables that aren't a colour or a token are skipped."""
     decls = declarations(css)
-    defined = {}
-    for name, value in decls:
-        defined[name] = value
-    colors, applied, unknown, bad = {}, [], [], []
+    defined = dict(decls)
+    colors = {}
     for name, value in decls:
         rgba = parse_color(resolve(value, defined))
-        targets = tokens_for(name)
-        if not targets:
-            if rgba is not None and name not in unknown:
-                unknown.append(name)
-            continue
-        if rgba is None:
-            if name not in bad:
-                bad.append(name)
-            continue
-        for t in targets:
-            colors[t] = rgba
-        if name not in applied:
-            applied.append(name)
-    bad = [n for n in bad if n not in applied]
-    return {"colors": colors, "applied": applied, "unknown": unknown, "bad": bad}
+        if rgba is not None:
+            colors.update(dict.fromkeys(tokens_for(name), rgba))
+    return {"colors": colors}
 
 
 def palette_text(colors):
@@ -393,8 +377,15 @@ def palette_text(colors):
     return "".join(f"{t}\t{colors[t]:08x}\n" for t in sorted(colors, key=lambda t: order.get(t, len(order))))
 
 
-state = {"mtime": None, "result": None, "written": None, "error": None}
+state = {"mtime": None, "colors": {}, "written": None}
 _lock = threading.Lock()
+_logged = set()
+
+
+def log_once(text):
+    if text not in _logged:
+        _logged.add(text)
+        log.exception("QuickCSS: %s", text)
 
 
 def enabled():
@@ -414,45 +405,41 @@ def open_file():
 
 
 def write_palette(text):
-    if state["written"] == text and PALETTE.exists():
-        return False
-    write_atomic(PALETTE, text)
-    state["written"] = text
-    return True
+    if state["written"] != text or not PALETTE.exists():
+        write_atomic(PALETTE, text)
+        state["written"] = text
 
 
 def layer_colors():
+    """{token: rgba} of the other plugins that are on, merged in name order."""
     colors = {}
     for name in sorted(oncord_api.palette_layers):
         if not oncord_api.hooks["plugin_enabled"](name):
             continue
         try:
             layer = oncord_api.palette_layers[name]() or {}
-        except Exception as e:  # one bad layer mustn't stop the others
-            state["error"] = f"{name}: {e}"
+        except Exception:  # one bad layer mustn't stop the others
+            log_once(f"{name}'s colours failed")
             continue
         colors.update({t: rgba for t, rgba in layer.items() if t in TOKEN_SET})
     return colors
 
 
-def sync(on=None):
+def sync():
     with _lock:
-        if on is None:
-            on = enabled()
         colors = layer_colors()
-        if not on:
+        if not enabled():
             state["mtime"] = None
         else:
-            ensure_file()
             try:
+                ensure_file()
                 mtime = CSS.stat().st_mtime_ns
-                if mtime != state["mtime"] or state["result"] is None:
-                    result = compile_css(CSS.read_text(encoding="utf-8", errors="replace"))
-                    state.update(mtime=mtime, result=result, error=None)
-            except OSError as e:
-                state["error"] = str(e)
-            if state["result"] is not None:
-                colors.update(state["result"]["colors"])
+                if mtime != state["mtime"]:
+                    css = CSS.read_text(encoding="utf-8", errors="replace")
+                    state.update(mtime=mtime, colors=compile_css(css)["colors"])
+            except OSError:
+                log_once("quickcss.css could not be read")
+            colors.update(state["colors"])
         write_palette(palette_text(colors))
 
 
@@ -461,54 +448,10 @@ def watch(interval=1.0):
         time.sleep(interval)  # first: the proxy hands plugins its settings once it has loaded them
         try:
             sync()
-        except Exception as e:  # never let the thread die
-            state["error"] = str(e)
+        except Exception:
+            log_once("the colours could not be updated")
 
 
 # not in the tests, which only import the module
 if not os.environ.get("ONCORD_NO_NATIVE_BRIDGE"):
     threading.Thread(target=watch, daemon=True, name="oncord-quickcss").start()
-
-
-def status_text():
-    if not enabled():
-        return f"**QuickCSS** is off. Once it is on, Discord's colours follow `{CSS}` as you save it."
-    sync(True)
-    r = state["result"] or {"colors": {}, "applied": [], "unknown": [], "bad": []}
-    lines = [f"**QuickCSS**: `{CSS}`"]
-    if r["applied"]:
-        lines.append(
-            f"{len(r['applied'])} variable{'' if len(r['applied']) == 1 else 's'} applied "
-            f"({len(r['colors'])} Discord colours): "
-            + ", ".join(f"`--{n}`" for n in r["applied"][:30])
-            + (" ..." if len(r["applied"]) > 30 else "")
-        )
-    else:
-        lines.append("No colours set yet: take the comment marks off a line in the file and save it.")
-    if r["unknown"]:
-        lines.append(
-            "Not Discord colours oncord knows (skipped): "
-            + ", ".join(f"`--{n}`" for n in r["unknown"][:30])
-            + (" ..." if len(r["unknown"]) > 30 else "")
-        )
-    if r["bad"]:
-        lines.append("Not a colour oncord can read (skipped): " + ", ".join(f"`--{n}`" for n in r["bad"][:30]))
-    if state["error"]:
-        lines.append(f"Couldn't read the file: {state['error']}")
-    layers = [n for n in sorted(oncord_api.palette_layers) if oncord_api.hooks["plugin_enabled"](n)]
-    if layers:
-        lines.append("Also applied, under these (QuickCSS wins where both set a colour): " + ", ".join(layers) + ".")
-    return "\n".join(lines)
-
-
-def on_command(args):
-    words = args.split()
-    if words and words[0].lower() in ("tokens", "token", "names"):
-        want = words[1].lower() if len(words) > 1 else ""
-        found = [t for t in TOKENS if want in t]
-        if not found:
-            return f"No Phoenix colour has `{want}` in its name."
-        shown = ", ".join(f"`{t}`" for t in found[:60])
-        more = f" and {len(found) - 60} more (add a word to narrow it down)" if len(found) > 60 else ""
-        return f"{len(found)} Phoenix colour{'' if len(found) == 1 else 's'}: {shown}{more}"
-    return status_text()

@@ -18,7 +18,7 @@ def test_parity_valid_user():
     N = "ValidUser"
     v = P[N]
     assert v.DESCRIPTION
-    assert v.ENABLED_BY_DEFAULT is False and v.RESTART_NEEDED is False
+    assert v.RESTART_NEEDED is False
     A, B, GONE, OLD = "111111111111111111", "222222222222222222", "333333333333333333", "444444444444444444"
     asked = []
     oncord_api.api = FakeApi(

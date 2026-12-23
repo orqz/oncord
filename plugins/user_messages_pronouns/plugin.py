@@ -6,13 +6,21 @@ import threading
 from urllib.parse import parse_qs, urlparse
 
 import chat_rows
-from oncord_api import MESSAGE_LISTS, Recent, define_settings, fits, my_id, send_event, top_messages
+from oncord_api import (
+    MESSAGE_LISTS,
+    Recent,
+    define_settings,
+    fits,
+    is_message,
+    my_id,
+    send_event,
+    top_messages,
+)
 
 NAME = "UserMessagesPronouns"
 DESCRIPTION = "Shows people's pronouns next to their name"
 LABEL = "Pronouns in Chat"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False
 
@@ -49,10 +57,6 @@ lock = threading.Lock()
 
 FILE = chat_rows.ChatFile("pronouns")
 FILE.option("color", COLOR)
-
-
-def is_message(d):
-    return isinstance(d, dict) and isinstance(d.get("author"), dict) and "channel_id" in d and "id" in d
 
 
 def server_of(msg):
@@ -93,7 +97,7 @@ def remember(msg):
 
 def handle(node):
     changed = False
-    for msg in top_messages(node, is_message):
+    for msg in top_messages(node):
         server_of(msg)
         remember(msg)
         changed |= apply(msg)

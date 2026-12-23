@@ -32,20 +32,17 @@ from discord_data import (  # noqa: F401
     CDN,
     EPHEMERAL,
     IS_VOICE_MESSAGE,
-    MESSAGE_LINK,
     MESSAGE_LISTS,
     SUPPRESS_NOTIFICATIONS,
     OpenedChannel,
-    ServerNames,
     created_ms,
     default_avatar,
     fetch_message,
     id_number,
-    ids_by_name,
+    is_message,
     new_id,
     server_name,
     top_messages,
-    user_id_in,
 )
 from discord_users import fetch_profile, find_user, known_user  # noqa: F401
 from host import api_hooks as hooks  # noqa: F401
@@ -81,7 +78,7 @@ PLAYING, STREAMING, LISTENING, WATCHING, CUSTOM, COMPETING = 0, 1, 2, 3, 4, 5
 palette_layers = {}
 
 
-# ---------------------------------------------------------------- requests
+# requests
 
 
 def block(status=204, body=None):
@@ -96,7 +93,7 @@ def json_body(req):
         return None
     try:
         return json.loads(req.content or b"null")
-    except Exception:
+    except ValueError:
         return None
 
 
@@ -133,7 +130,7 @@ def later(work):
     return Later(work)
 
 
-# ---------------------------------------------------------------- events and presence
+# events and presence
 
 
 def send_event(event, data):
@@ -152,7 +149,7 @@ def resend_presence():
     hooks["resend_presence"]()
 
 
-# ---------------------------------------------------------------- telling you something
+# telling you something
 
 
 def notice(title, body=""):
@@ -202,7 +199,7 @@ def open_link(url):
     return bool(hooks["open_link"](url))
 
 
-# ---------------------------------------------------------------- reading what Discord sends
+# reading what Discord sends
 
 
 def my_id():
@@ -293,16 +290,36 @@ def messages_in(event=None, data=None, path=None):
     return found
 
 
+def watch_messages(note):
+
+    def on_dispatch(event, data):
+        for msg in messages_in(event, data):
+            note(msg)
+
+    def on_response(req, data):
+        for msg in messages_in(data=data, path=req.oncord_path):
+            note(msg)
+
+    return ("MESSAGE_CREATE", "MESSAGE_UPDATE"), on_dispatch, on_response
+
+
+def hide_fields(*keys):
+    """Hooks that empty these fields in everything Discord sends: on_dispatch, on_response = hide_fields("clan")"""
+    return lambda event, data: clear_keys(data, keys), lambda req, data: clear_keys(data, keys)
+
+
+def spotify_in(activities):
+    for a in activities or []:
+        if isinstance(a, dict) and a.get("type") == LISTENING:
+            if str((a.get("party") or {}).get("id") or "").startswith("spotify:") or a.get("name") == "Spotify":
+                return a
+    return None
+
+
 def who(user):
     if not isinstance(user, dict):
         return "someone"
     return user.get("global_name") or user.get("username") or user.get("id") or "someone"
-
-
-def message_link(msg):
-    return "https://discord.com/channels/{}/{}/{}".format(
-        msg.get("guild_id") or "@me", msg.get("channel_id"), msg.get("id")
-    )
 
 
 def id_list(text):

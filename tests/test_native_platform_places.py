@@ -107,7 +107,7 @@ if out is None:
 assert out.strip() == "ok", out
 
 assert (
-    hook.index("if (!icons) return r;")
+    hook.index("if (!icons || ")
     < hook.index("DIV_NEW")
     < hook.index("box + 0x40, out")
     < hook.index("push_name_gap(box)")
@@ -245,10 +245,8 @@ static int on = 1, messages = 1;
 static int platforms_on(void) { return on; }
 static int place_on(int p) { return p == PLACE_MESSAGES ? messages : 1; }
 static const char *cr_get(struct cr_table *t, uint64_t m) { (void)t; return m == 1 ? "77" : m == 2 ? "" : m == 3 ? "88" : NULL; }
-static void load_platforms(void) {}
 static struct devices bob = {77, {0x23a55aff, 0, 0xf0b232ff, 0}};
-static const struct devices *devices_for(uint64_t id) { return id == 77 ? &bob : NULL; }
-static int find_icons(void) { return 1; }
+static struct devices devices_for(uint64_t id) { return id == 77 ? bob : (struct devices){0}; }
 static struct cr_table *pic_authors;
 /* a node: its text, its style (a StyleRefinement's bytes), its children in order */
 struct node { char text[64]; uint8_t style[0x280]; struct node *kids[8]; int n; };
@@ -269,7 +267,8 @@ typedef uint8_t *(*cr_style_fn)(void **node);
 static cr_style_fn cr_node_style = style;
 static void *(*cr_node_new)(void) = node_new;
 static char cr_line_token;
-static void *cr_row;
+static void *row;
+static void **cr_row(void) { return &row; }
 static void *cr_text_node(const char *t, uint32_t rgba) { (void)rgba; return mk(t); }
 """
     + "\n".join(ln for ln in cr.splitlines() if ln.startswith(("#define CR_S_", "#define CR_LABEL_GAP")))
@@ -284,7 +283,7 @@ static void *cr_text_node(const char *t, uint32_t rgba) { (void)rgba; return mk(
     + r"""
 static void *text_label(void *line, const char *t) { return cr_after_name(line, mk(t)); }   /* as cr_label does */
 static void show(uint64_t m, int others) {
-    npool = 0; cr_node_add = add; cr_row = NULL;
+    npool = 0; cr_node_add = add; *cr_row() = NULL;
     void *token = &cr_line_token;                           /* what cr_line_extras hands the callbacks */
     struct node *r = pic_label(token, m);                   /* icons (cr_hook_icons): first */
     if (others) r = text_label(text_label(r, "she/her"), "120ms");

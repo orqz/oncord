@@ -12,7 +12,9 @@ sys.path.insert(0, str(ROOT / "core"))
 os.environ["ONCORD_NO_NATIVE_BRIDGE"] = "1"  # no bridge thread, no live files
 import oncord
 
-oncord.DEFAULT_ENABLED = True
+for plugin in oncord.PLUGINS:  # on from the start here
+    if plugin.NAME in ("PlatformIndicators", "QuickCSS", "SilentTyping"):
+        plugin.ENABLED_BY_DEFAULT = True
 from mitmproxy.test import tflow, tutils
 
 import account

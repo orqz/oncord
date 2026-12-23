@@ -16,7 +16,7 @@ import oncord_api  # noqa: E402
 def test_parity_quick_mention():
     N = "QuickMention"
     q = P[N]
-    assert q.DESCRIPTION and q.NATIVE is True and q.RESTART_NEEDED is False and q.ENABLED_BY_DEFAULT is False
+    assert q.DESCRIPTION and q.NATIVE is True and q.RESTART_NEEDED is False
     entries = {(p, a): label for p, a, label, _icon in oncord_api.message_menu_entries()}
     assert entries[(N, "mention")] == "Mention"
     assert q.request_line("123", 9, 1000.7) == "9\t1000\t<@123> \n"

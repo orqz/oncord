@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import chat_rows
-from oncord_api import api, define_settings, guild_names
+from oncord_api import define_settings
 
 NAME = "ServerListIndicators"
 DESCRIPTION = "Shows how many friends are online and how many servers you're in"
 CATEGORY = "Servers & Members"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False
 
@@ -34,7 +33,7 @@ SETTINGS = define_settings(
     },
 )
 
-state = {"ready": False}
+state = {"ready": False}  # READY has come; before that nothing is shown
 friends = set()
 status = {}  # user id -> status
 servers = set()
@@ -80,33 +79,15 @@ def on_dispatch(event, data):
     return False
 
 
-def catch_up():
-    if state["ready"]:
-        return
-    st, rel = api("GET", "/users/@me/relationships")
-    if st == 200 and isinstance(rel, list):
-        friends.update(str(r.get("id")) for r in rel if isinstance(r, dict) and r.get("type") == 1)
-    servers.update(guild_names())
-    state["ready"] = True
-
-
-def counts():
-    mode = SETTINGS.store.mode
-    lines = []
-    if mode & FRIEND:
-        online = sum(1 for f in friends if status.get(f) not in (None, "offline", "invisible"))
-        lines.append(f"{online} online")
-    if mode & SERVER:
-        lines.append(f"{len(servers)} servers")
-    return lines
-
-
 def line():
     """The panel's line (empty until the counts are known)."""
-    return " · ".join(counts()) if state["ready"] else ""
-
-
-def on_command(args):
-    catch_up()
-    _write()
-    return "\n".join(counts())
+    if not state["ready"]:
+        return ""
+    mode = SETTINGS.store.mode
+    counts = []
+    if mode & FRIEND:
+        online = sum(1 for f in friends if status.get(f) not in (None, "offline", "invisible"))
+        counts.append(f"{online} online")
+    if mode & SERVER:
+        counts.append(f"{len(servers)} servers")
+    return " · ".join(counts)

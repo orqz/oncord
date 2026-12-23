@@ -1,29 +1,12 @@
 name: Bug report
-description: oncord misbehaves, a plugin does the wrong thing, or Phoenix crashes with oncord
+description: Something in oncord doesn't work, or Phoenix crashes with it
 labels: [bug]
 body:
-  - type: markdown
-    attributes:
-      value: |
-        Thanks for reporting. Security problems go to SECURITY.md instead, please.
-        Remove tokens, email addresses and message text from anything you paste.
-
   - type: textarea
-    id: summary
+    id: what
     attributes:
-      label: Summary
-      description: What went wrong, and what you expected instead.
-    validations:
-      required: true
-
-  - type: textarea
-    id: reproduce
-    attributes:
-      label: Steps to reproduce
-      placeholder: |
-        1. Switch on ...
-        2. Open a DM and ...
-        3. ...
+      label: What happened?
+      description: And how to make it happen again, if you know. Name the plugin if it goes away when you switch one off.
     validations:
       required: true
 
@@ -42,35 +25,18 @@ body:
       required: true
 
   - type: input
-    id: versions
+    id: version
     attributes:
       label: oncord version and Phoenix build
-      description: Both are on Settings → oncord → Updater (for example "oncord 0.1.6, Phoenix 2.0.101989").
+      description: Both are in Settings → oncord → Updater.
     validations:
       required: true
-
-  - type: dropdown
-    id: native-page
-    attributes:
-      label: Is the oncord section in Settings there?
-      options:
-        - "Yes"
-        - "No"
-        - Not sure
-    validations:
-      required: true
-
-  - type: input
-    id: plugins
-    attributes:
-      label: Plugins involved
-      description: The plugin(s) the problem goes away with when switched off, if you know.
 
   - type: textarea
     id: log
     attributes:
       label: oncord.log
       description: |
-        The last lines of oncord.log, from ~/.local/share/oncord (Linux, macOS) or %USERPROFILE%\.local\share\oncord (Windows).
-        Settings → oncord → Open Logs Folder opens it.
+        The last lines. Settings → oncord → Open Logs Folder opens the folder, or look in .local/share/oncord in your home folder.
+        Take out tokens, email addresses and messages first. For a security problem, see SECURITY.md instead.
       render: text

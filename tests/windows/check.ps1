@@ -34,7 +34,8 @@ $code = & curl.exe -s -k -o NUL -w "%{http_code}" -H "Host: discord.com" "https:
 Write-Host "GET /api/v9/experiments through the proxy: HTTP $code"
 if ($code -ne "200") { Fail "the proxy didn't forward a request to Discord" }
 if (-not (Test-Path "$data\mitmproxy\mitmproxy-ca-cert.pem")) { Fail "the proxy made no CA" }
-$folders = @(Get-ChildItem "$root\plugins\*\plugin.py" | Where-Object { -not (Select-String -Quiet "^WAITING = True" $_) }).Count
+# every plugin came along in the build and loaded, or said it isn't for Windows (SYSTEMS)
+$folders = @(Get-ChildItem "$root\plugins\*\plugin.py").Count
 $log = "$env:USERPROFILE\.local\share\oncord\oncord.log"
 $loaded = @(Select-String -SimpleMatch "plugin loaded:" $log).Count
 $elsewhere = @(Select-String -SimpleMatch "(not on windows)" $log).Count

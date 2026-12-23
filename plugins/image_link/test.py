@@ -11,7 +11,7 @@ def test_parity_image_link():
     N = "ImageLink"
     il = P[N]
     assert il.DESCRIPTION
-    assert il.ENABLED_BY_DEFAULT is False and il.RESTART_NEEDED is False
+    assert il.RESTART_NEEDED is False
     URL = "https://i.imgur.com/cat.png"
 
     def msg(**kw):

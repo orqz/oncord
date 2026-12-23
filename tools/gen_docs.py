@@ -56,10 +56,11 @@ def systems(stem, info):
 
 
 def plugins():
+    """Every plugin the proxy loads: plugins/*/plugin.py with a NAME."""
     out = []
     for path in sorted((ROOT / "plugins").glob("*/plugin.py")):
         info = plugin_info(path)
-        if info.get("NAME") and not info.get("WAITING"):
+        if info.get("NAME"):
             out.append(info)
     return out
 

@@ -70,7 +70,7 @@ class Image:
                 p += 1
         return out
 
-    # ---- cross references
+    # cross references
     def _index(self, kind):
         v, o, n, _ = self.text
         cache = os.path.expanduser(
@@ -150,7 +150,7 @@ class Image:
         b = np.searchsorted(to, target, side="right")
         return sorted(int(x) for x in at[a:b])
 
-    # ---- disassembly
+    # disassembly
     def dis(self, va, count=40, stop_at_ret=False):
         import capstone
 

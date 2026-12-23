@@ -8,16 +8,16 @@ import time
 
 import oncord_api
 from files import write_atomic
+from logs import log, what
 from oncord_api import api, block, data_dir, json_body, my_id, send_event, set_json_body, user_action
 
 NAME = "FavoriteEmojiFirst"
 DESCRIPTION = "Puts your favourite emojis first in the suggestions"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = True
 
 PATH = re.compile(r"^/users/@me/settings-proto/2$")
-FAVORITES, FRECENCY = 5, 6
+FAVORITES, FRECENCY = 5, 6  # favorite_emojis, emoji_frecency; in its FrecencyItems 3 is the frecency, 4 the score
 MASK64 = (1 << 64) - 1
 
 FILE = data_dir() / "emoji-scores.json"
@@ -232,13 +232,11 @@ def lower_favorites(blob):
     return encode(with_entries(top, entries)) if changed else None
 
 
-# ---------------------------------------------------------------- hooks
-
-
 def rewrite(container, key, partial=False):
     try:
         new = raise_favorites(base64.b64decode(container[key]), partial)
-    except Exception:
+    except (OSError, ValueError) as error:
+        log.warning("FavoriteEmojiFirst: Phoenix gets the real scores (%s)", what(error))
         return False
     if new is None:
         return False
@@ -269,7 +267,8 @@ def on_request(req):
         blob = base64.b64decode(body["settings"], validate=True)
         new = lower_favorites(blob)
         top = fields(new or blob)
-    except Exception:
+    except Exception:  # whatever it is: this save could have our scores in it
+        log.exception("FavoriteEmojiFirst: a save that couldn't be checked wasn't sent")
         return block(503)
     if new is not None:
         body["settings"] = base64.b64encode(new).decode()

@@ -5,7 +5,6 @@ from oncord_api import define_settings
 NAME = "MoreQuickReactions"
 DESCRIPTION = "Offers more quick reactions when you point at a message"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = True
 

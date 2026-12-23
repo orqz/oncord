@@ -2,12 +2,11 @@
 
 from urllib.parse import quote
 
-from oncord_api import MESSAGE_LINK, define_settings, fetch_message, message_menu, open_link
+from oncord_api import define_settings, fetch_message, message_menu, open_link
 
 NAME = "ReplaceGoogleSearch"
 DESCRIPTION = "Searches the web with the engine you choose"
 CATEGORY = "Utility"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 DEFAULT_ENGINES = {
@@ -56,63 +55,24 @@ SETTINGS = define_settings(
 )
 
 
-def engines():
-    out = dict(DEFAULT_ENGINES)
-    name, link = SETTINGS.store.customEngineName.strip(), SETTINGS.store.customEngineURL.strip()
-    if name and link:
-        out[name] = link
-    return out
+def engine_address():
+    s = SETTINGS.store
+    if s.replacementEngine == "custom" and s.customEngineName.strip() and s.customEngineURL.strip():
+        return s.customEngineURL.strip()
+    return DEFAULT_ENGINES.get(s.replacementEngine, DEFAULT_ENGINES["Google"])
 
 
 def encode(text):
-    return quote(text.strip(), safe="-_.!~*'()")
-
-
-def message_text(cid, mid):
-    msg, _problem = fetch_message(cid, mid)
-    return (msg or {}).get("content") or None
-
-
-def chosen_engines():
-    all_engines = engines()
-    rep = SETTINGS.store.replacementEngine
-    custom = SETTINGS.store.customEngineName.strip()
-    if rep == "custom" and custom in all_engines:
-        return {custom: all_engines[custom]}
-    rep = rep if rep in DEFAULT_ENGINES else "Google"
-    return {rep: DEFAULT_ENGINES[rep]}
-
-
-def links(chosen, text):
-    q = encode(text)
-    return "\n".join(f"{name}: <{link}{q}>" for name, link in chosen.items())
-
-
-def on_command(args):
-    args = (args or "").strip()
-    all_engines = engines()
-    if not args:
-        return "Use: searchtext [engine] <text or message link>. Engines: " + ", ".join(all_engines)
-    first, _, rest = args.partition(" ")
-    pick = next((e for e in all_engines if e.lower() == first.lower()), None)
-    if pick and rest.strip():
-        chosen, text = {pick: all_engines[pick]}, rest
-    else:
-        chosen, text = chosen_engines(), args
-    m = MESSAGE_LINK.search(text)
-    if m:
-        text = message_text(*m.groups())
-        if not text:
-            return "Couldn't read that message's text."
-    return links(chosen, text)
+    """JavaScript's encodeURIComponent."""
+    return quote(text, safe="-_.!~*'()")
 
 
 def menu_search(cid, mid):
-    text = message_text(cid, mid)
-    if not text or not text.strip():
+    msg, _problem = fetch_message(cid, mid)
+    text = ((msg or {}).get("content") or "").strip()
+    if not text:
         return "Nothing to look up: the message is only pictures or embeds."
-    ((_name, link),) = chosen_engines().items()
-    return None if open_link(link + encode(text)) else "Couldn't open your browser."
+    return None if open_link(engine_address() + encode(text)) else "Couldn't open your browser."
 
 
 message_menu(NAME, "search", "Look Up on the Web", menu_search, icon="MagnifyingGlass")

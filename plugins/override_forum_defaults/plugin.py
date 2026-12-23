@@ -14,7 +14,6 @@ NAME = "OverrideForumDefaults"
 DESCRIPTION = "Opens forum channels with the layout and order you prefer"
 LABEL = "Forum Defaults"
 CATEGORY = "Servers & Members"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 
@@ -57,7 +56,6 @@ lock = threading.RLock()
 lookups = Lookups(lock, per_minute=PER_MINUTE)
 forums = {}  # channel id -> the whole channel as Discord last sent it
 asked = set()  # channels asked for since the proxy started
-_worker = []
 
 
 def load():
@@ -153,10 +151,7 @@ def ask(cid):
             return
         asked.add(cid)
         lookups.add(cid)
-        if _worker:
-            return
-        _worker.append(threading.Thread(target=worker, daemon=True, name="oncord-forumdefaults"))
-    _worker[0].start()
+        lookups.start(look_up, "oncord-forumdefaults", pause=0)
 
 
 def fetch(cid):
@@ -168,11 +163,6 @@ def fetch(cid):
             forums[cid] = dict(c)
         return True
     return None if status in (403, 404) else False
-
-
-def worker():
-    while True:
-        look_up(lookups.next())
 
 
 def look_up(cid):

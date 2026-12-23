@@ -5,7 +5,6 @@ from oncord_api import define_settings
 NAME = "OpenInApp"
 DESCRIPTION = "Opens links to Spotify, Steam, Epic Games, Tidal and Apple Music in their apps"
 CATEGORY = "Utility"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False
 

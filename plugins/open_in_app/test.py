@@ -21,7 +21,7 @@ for osname, tables in p["os"].items():
 
 src = (NATIVE.parent.parent / "plugins" / "open_in_app" / "native.c").read_text(encoding="utf-8")
 py = (ROOT / "plugins" / "open_in_app" / "plugin.py").read_text(encoding="utf-8")
-assert "RESTART_NEEDED = False" in py and "ENABLED_BY_DEFAULT = False" in py
+assert "RESTART_NEEDED = False" in py
 keys = re.findall(r'"(\w+)"', src.split("keys[] = {")[1].split("};")[0])
 assert keys == ["spotify", "steam", "epic", "tidal", "itunes"]
 for k in keys:

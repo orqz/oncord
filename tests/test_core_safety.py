@@ -80,7 +80,7 @@ def test_core_safety():
         f.request.content = b"{}"
         return f
 
-    # ---- headers, host, version
+    # headers, host, version
     A.API_HEADERS.clear()
     assert A.api("GET", "/users/@me") == (0, None) and not calls, "no login seen yet: nothing is sent"
     oncord.request(phoenix_request("/api/v10/channels/1/messages"))
@@ -113,7 +113,7 @@ def test_core_safety():
     A._send = real_send
     print("headers ok")
 
-    # ---- the limiter
+    # the limiter
     clock = fresh()
     with A.user_context():
         for i in range(A.BURST):
@@ -133,7 +133,7 @@ def test_core_safety():
     )
     print("limiter ok")
 
-    # ---- 429, X-RateLimit, errors: never retried
+    # 429, X-RateLimit, errors: never retried
     clock = fresh()
     answers.append((429, {}, {"retry_after": 5, "global": False}))
     with A.user_context():
@@ -169,7 +169,7 @@ def test_core_safety():
         assert st == 429 and body["oncord"] and body["retry_after"] > 500 and len(calls) == n
     print("429 / rate-limit headers / errors ok")
 
-    # ---- 401: stop until Phoenix logs in again
+    # 401: stop until Phoenix logs in again
     fresh()
     answers.append((401, {}, {"message": "401: Unauthorized", "code": 0}))
     with A.user_context():
@@ -181,7 +181,7 @@ def test_core_safety():
         assert A.api("GET", "/users/@me")[0] == 200 and len(calls) == 2
     print("401 ok")
 
-    # ---- automatic requests
+    # automatic requests
     clock = fresh()
     # no automatic writes: sends, edits, reactions, deletes, settings...
     for method, path in [
@@ -250,7 +250,7 @@ def test_core_safety():
     assert A.api("GET", "/users/288888888888888888")[0] == 200, "a minute later: room again"
     print("automatic requests ok")
 
-    # ---- plugins that are off
+    # plugins that are off
     fresh()
     mod = types.ModuleType("oncord_plugin_fake")
     mod.NAME = "FakePlugin"
@@ -268,7 +268,7 @@ def test_core_safety():
     assert real_hook("WhoReacted") and not real_hook("ValidUser")
     print("plugins that are off ok")
 
-    # ---- presence resends
+    # presence resends
     injected = []
     oncord.ctx = types.SimpleNamespace(
         master=types.SimpleNamespace(commands=types.SimpleNamespace(call=lambda *a: injected.append(a)))
@@ -302,7 +302,7 @@ def test_core_safety():
     oncord.PRESENCE_GAP = REAL_PRESENCE_GAP
     print("presence resends ok")
 
-    # ---- ids oncord made up never reach Discord
+    # ids oncord made up never reach Discord
     assert oncord.on_client_message(Msg({"op": 13, "d": {"channel_id": host.OLD_CHAT_ID}})) is A.DROP
     assert oncord.on_client_message(Msg({"op": 13, "d": {"channel_id": "123"}})) is None
 
@@ -323,7 +323,7 @@ def test_core_safety():
     assert f.response is not None and f.response.status_code == 204
     print("made-up ids ok")
 
-    # ---- third parties never get the Discord token
+    # third parties never get the Discord token
     import re
 
     leaks = []
@@ -337,7 +337,7 @@ def test_core_safety():
     assert not leaks, "plugins that could send Discord's login elsewhere: " + ", ".join(leaks)
     print("no token to third parties ok")
 
-    # ---- no plugin calls Discord outside oncord_api
+    # no plugin calls Discord outside oncord_api
     DISCORD_API = re.compile(
         r"(?:discord(?:app)?\.com|discord\.gg)/api\b|\boncord_api\s*\.\s*API_BASE\b|import[^\n]*\bAPI_BASE\b"
     )
@@ -377,9 +377,9 @@ def test_core_safety():
     )
     print("no plugin calls Discord outside oncord_api ok")
 
-    # ---- docs/discord-requests.md matches the code
+    # docs/discord-requests.md matches the code
     doc = (ROOT / "docs" / "discord-requests.md").read_text(encoding="utf-8")
-    CALLS = re.compile(r"(?<![\w.])api\(|oncord_api\.api\(|guild_names\(|uploads\.\w+\(|fetch_message\(|ServerNames\(")
+    CALLS = re.compile(r"(?<![\w.])api\(|oncord_api\.api\(|guild_names\(|fetch_message\(")
     undocumented = []
     for path in sorted((ROOT / "plugins").glob("*/plugin.py")):
         src = path.read_text(encoding="utf-8")

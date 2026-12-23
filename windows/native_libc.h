@@ -32,7 +32,6 @@ char *strchr(const char *s, int c);
 char *strrchr(const char *s, int c);
 size_t strcspn(const char *s, const char *reject);
 char *strdup(const char *s);
-char *strtok(char *s, const char *delim);
 unsigned long long strtoull(const char *s, char **end, int base);
 int atoi(const char *s);
 long long oncord_now_ms(void);   // a clock for timeouts (GetTickCount64)

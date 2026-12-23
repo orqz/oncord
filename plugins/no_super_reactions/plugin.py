@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import math
 import re
 from urllib.parse import parse_qsl, urlencode
 
@@ -9,32 +8,10 @@ from oncord_api import define_settings
 NAME = "NoSuperReactions"
 DESCRIPTION = "Turns the super reactions you add into normal ones"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 
 SETTINGS = define_settings(
     NAME,
     {
-        "superReactByDefault": {
-            "type": "bool",
-            "label": "Super react by default",
-            "description": "The reaction picker opens on burst reactions",
-            "default": True,
-            "hidden": True,
-        },
-        "unlimitedSuperReactionPlaying": {
-            "type": "bool",
-            "label": "Unlimited Super Reaction playing",
-            "description": "Let every burst reaction animate",
-            "default": False,
-            "hidden": True,
-        },
-        "superReactionPlayingLimit": {
-            "type": "number",
-            "label": "Super Reaction playing limit",
-            "description": "How many burst reactions may animate together (0: none)",
-            "default": 20,
-            "hidden": True,
-        },
         "forceNormalReactions": {
             "type": "bool",
             "label": "Force normal reactions",
@@ -45,11 +22,6 @@ SETTINGS = define_settings(
 )
 
 REACT = re.compile(r"^/channels/\d+/messages/\d+/reactions/[^/]+/@me$")
-
-
-def should_play_burst_reaction(playing_count):
-    store = SETTINGS.store
-    return playing_count < (math.inf if store.unlimitedSuperReactionPlaying else store.superReactionPlayingLimit)
 
 
 def on_request(req):

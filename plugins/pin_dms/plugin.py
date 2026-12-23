@@ -24,7 +24,6 @@ NAME = "PinDMs"
 LABEL = "Pin DMs"
 DESCRIPTION = "Sorts DMs into groups with a title, at the top of the DM list"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 NATIVE = True
 EVENTS = ("READY", "CHANNEL_CREATE")

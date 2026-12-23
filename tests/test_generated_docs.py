@@ -35,12 +35,11 @@ assert (
     == "<b>9 plugins</b> <dt>A</dt><dd>Does &lt;x&gt;.</dd>"
 )
 
+# the counts agree with what the proxy loads
 c = G.counts()
 names = [p["NAME"] for p in G.plugins()]
 assert len(names) == len(set(names)) == c["plugins"] and c["proxy"] + c["native"] == c["plugins"]
-assert c["plugins"] == sum(
-    "\nWAITING = True" not in p.read_text(encoding="utf-8") for p in (ROOT / "plugins").glob("*/plugin.py")
-)
+assert c["plugins"] == len(list((ROOT / "plugins").glob("*/plugin.py")))
 
 # the committed files are up to date
 stale = G.stale()

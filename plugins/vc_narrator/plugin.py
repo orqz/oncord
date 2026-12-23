@@ -14,7 +14,6 @@ NAME = "VcNarrator"
 DESCRIPTION = "Reads out who joins, leaves or moves in your voice channel"
 LABEL = "Voice Narrator"
 CATEGORY = "Voice"
-ENABLED_BY_DEFAULT = False
 SPEAKERS = ("spd-say", "espeak-ng", "espeak")
 STAGE = 13
 
@@ -240,9 +239,6 @@ def say(text):
         return False
     subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     return True
-
-
-# ---------------------------------------------------------------- events
 
 
 MOVEMENTS = {(False, True): "join", (True, False): "leave", (True, True): "move"}  # (was in a channel, is in one)

@@ -4,7 +4,7 @@ import colorsys
 import re
 
 import oncord_guilds
-from oncord_api import CDN, role_guild
+from oncord_api import CDN, copy_text, menu_update, role_guild
 
 PROFILE = re.compile(r"^/users/\d+/profile$")
 
@@ -53,9 +53,29 @@ def icon_url(role, fmt="png", size=512):
     return f"{CDN}/role-icons/{role['id']}/{icon}.{fmt}?size={size}"
 
 
-def note_profile(req, data):
+def copy_colour(guild_id, role_id, fmt="hex"):
+    _gid, role = find(guild_id, role_id)
+    if not role:
+        return "Couldn't find that role."
+    found = colours(role)
+    if not found:
+        return f"{role.get('name') or 'That role'} has no colour."
+    text = " ".join(spell(c, fmt) for c in found)
+    return f"Copied {text}" if copy_text(text) else f"Couldn't reach the clipboard; here it is: {text}"
+
+
+# hooks for the plugins that use this module
+EVENTS = ("GUILD_ROLE_CREATE", "GUILD_ROLE_UPDATE")
+
+
+def on_dispatch(event, data):
+    if event in EVENTS and isinstance(data, dict) and isinstance(data.get("role"), dict) and data["role"].get("id"):
+        menu_update("role", data["role"]["id"])
+
+
+def on_response(req, data):
     """Learn from a profile answer for a server that the member's roles belong to it."""
-    if not isinstance(data, dict) or not PROFILE.match(getattr(req, "oncord_path", "") or ""):
+    if not isinstance(data, dict) or not PROFILE.match(req.oncord_path):
         return
     gm = data.get("guild_member") if isinstance(data.get("guild_member"), dict) else {}
     gid = (

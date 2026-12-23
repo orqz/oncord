@@ -121,29 +121,6 @@ char *strdup(const char *s) {
     return d ? memcpy(d, s, n) : NULL;
 }
 
-char *strtok(char *s, const char *delim) {
-    static char *next;
-    if (s) next = s;
-    if (!next) return NULL;
-    char *start = next;
-    if (!*delim) {
-        next = NULL;
-        return *start ? start : NULL;
-    }
-    while (*start && strchr(delim, *start)) start++;
-    if (!*start) {
-        next = NULL;
-        return NULL;
-    }
-    char *end = start;
-    while (*end && !strchr(delim, *end)) end++;
-    if (*end) {
-        *end = 0;
-        next = end + 1;
-    } else next = NULL;
-    return start;
-}
-
 unsigned long long strtoull(const char *s, char **end, int base) {
     while (*s == ' ' || *s == '\t') s++;
     if ((base == 0 || base == 16) && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {

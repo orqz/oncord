@@ -12,7 +12,7 @@ def test_parity_better_gif_alt_text():
     N = "BetterGifAltText"
     g = P[N]
     assert g.DESCRIPTION
-    assert g.ENABLED_BY_DEFAULT is False and g.RESTART_NEEDED is False
+    assert g.RESTART_NEEDED is False
 
     assert g.gif_words("happy-cat_dance.party2024.gif") == "happy cat dance party"
     assert g.gif_words("SPOILER_Don't_Panic.GIF") == "Don't Panic"

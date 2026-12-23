@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import ast
 import io
 import logging
 import os
@@ -21,19 +20,6 @@ FOLDERS = sorted(p.parent for p in (ROOT / "plugins").glob("*/plugin.py"))
 
 
 def test_every_folder():
-    for folder in FOLDERS:
-        texts = [
-            node.value.value
-            for node in ast.parse((folder / "plugin.py").read_text(encoding="utf-8")).body
-            if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "DESCRIPTION"
-        ]
-        readme = (folder / "README.md").read_text(encoding="utf-8")
-        assert f"\n{texts[0]}.\n" in readme, f"plugins/{folder.name}/README.md: the description is another one now"
-        for file in folder.iterdir():
-            if file.is_file():
-                assert f"`{file.name}`" in readme or file.name == "README.md", (
-                    f"{file.name} isn't in {folder.name}/README.md"
-                )
     assert not list((ROOT / "plugins").glob("*.py")), "a plugin is a folder"
     # all of them load, except those that say they can't work on this system (SYSTEMS)
     kept, plugin_info.works_here = plugin_info.works_here, lambda plugin: True

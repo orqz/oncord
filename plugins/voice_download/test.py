@@ -7,16 +7,13 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from parity_common import P, dispatch, menu, shows, turn_on  # noqa: E402
 
-import oncord
 import oncord_api  # noqa: E402
-from plugin_commands import plugin_command  # noqa: E402
 
 
 def test_parity_voice_download():
     N = "VoiceDownload"
     vd = P[N]
     assert vd.DESCRIPTION
-    assert vd.ENABLED_BY_DEFAULT is False
     turn_on(N)
     OGG = "https://cdn.discordapp.com/attachments/11/99/voice-message.ogg?ex=1&is=2&hm=3"
     msgs = {
@@ -50,23 +47,20 @@ def test_parity_voice_download():
 
     oncord_api.api = fake
 
-    def cmd(a):
-        return oncord.plugin_command(N, a)
-
-    out = cmd("https://discord.com/channels/5/11/22")
-    assert asked[-1] == "/channels/11/messages?limit=1&around=22" and out == "Voice message (1:15): " + OGG, out
-    assert cmd("https://discord.com/channels/@me/11/23") == "That message has no voice message."
-    assert cmd("https://discord.com/channels/@me/11/24") == "Couldn't find that message."
-    assert cmd("hello").startswith("Use:")
-    oncord_api.api = lambda *a, **k: (403, None)
-    assert "403" in cmd("https://discord.com/channels/5/11/22")
-    oncord_api.api = fake
-    assert plugin_command("VoiceDownload", "https://discord.com/channels/5/11/22") == out
-
     opened = []
     vd.open_link = lambda url: opened.append(url) or True
-    assert menu("message", N, "download", "11", "22") is None and opened == [OGG]
-    assert menu("message", N, "download", "11", "23") == "That message has no voice message." and len(opened) == 1
+
+    def get(mid):
+        return menu("message", N, "download", "11", mid)
+
+    assert get("22") is None and opened == [OGG] and asked[-1] == "/channels/11/messages?limit=1&around=22"
+    assert get("23") == "That message has no voice message."
+    assert get("24") == "Couldn't find that message."
+    oncord_api.api = lambda *a, **k: (403, None)
+    assert "403" in get("22") and len(opened) == 1
+    oncord_api.api = fake
+    vd.open_link = lambda url: False
+    assert get("22") == "Couldn't open your browser."
     for m in msgs.values():
         dispatch("MESSAGE_CREATE", {"channel_id": "11", "author": {"id": "7"}, "content": "", **m})
     assert shows("message", N, "download", "22") and not shows("message", N, "download", "23")

@@ -140,7 +140,6 @@ def test_switched_off_without_the_scores():
 def test_parity_fav_emoji_first():
     N = "FavoriteEmojiFirst"
     assert fe.DESCRIPTION
-    assert fe.ENABLED_BY_DEFAULT is False
     orig = settings(["111", "fire"], {"thumbsup": item(50, 900, 40), "111": item(2, 10, 3), "smile": item(9, -5, 1)})
 
     turn_on()

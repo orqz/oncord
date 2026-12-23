@@ -7,15 +7,11 @@ import urllib.parse
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from parity_common import P, set_setting, turn_on  # noqa: E402
 
-import oncord  # noqa: E402
-from plugin_commands import plugin_command  # noqa: E402
-
 
 def test_parity_spotify_controls():
     N = "SpotifyControls"
     s = P[N]
     assert s.DESCRIPTION and "player above the account panel" not in s.DESCRIPTION  # not Vencord's description
-    assert s.ENABLED_BY_DEFAULT is False
     assert s.SETTINGS.defs["previousButtonRestartsTrack"]["default"] is True
 
     discord_calls, spotify_calls = [], []
@@ -62,57 +58,53 @@ def test_parity_spotify_controls():
     s.spotify = fake_spotify
     turn_on(N)
 
-    out = plugin_command("SpotifyControls", "")
-    assert (
-        "Lucid Dreams" in out
-        and "https://open.spotify.com/track/TRK" in out
-        and "1:05 / 4:00" in out
-        and "PC at 40%" in out
-    ), out
+    s.press("toggle")
     assert discord_calls == ["/users/@me/connections", "/users/@me/connections/spotify/spuser/access-token"]
-    assert spotify_calls[-1] == ("GET", "https://api.spotify.com/v1/me/player", "T1")
+    assert spotify_calls[0] == ("GET", "https://api.spotify.com/v1/me/player", "T1")
 
     def last():
         m, url, _ = spotify_calls[-1]
         u = urllib.parse.urlparse(url)
         return m, u.path.replace("/v1/me/player", ""), dict(urllib.parse.parse_qsl(u.query))
 
-    assert oncord.plugin_command(N, "pause") == "Paused."
-    assert last() == ("PUT", "/pause", {"device_id": "dev1"})
-    assert oncord.plugin_command(N, "toggle") == "Paused."  # it was playing
-    assert oncord.plugin_command(N, "next") == "Skipped." and last() == ("POST", "/next", {"device_id": "dev1"})
-    assert oncord.plugin_command(N, "prev") == "Restarted the track." and last() == (
-        "PUT",
-        "/seek",
-        {"device_id": "dev1", "position_ms": "0"},
-    )
+    DEV = {"device_id": "dev1"}
+    assert last() == ("PUT", "/pause", DEV)  # it was playing
+    s.press("next")
+    assert last() == ("POST", "/next", DEV)
+    s.press("prev")
+    assert last() == ("PUT", "/seek", {**DEV, "position_ms": "0"})
     set_setting(N, "previousButtonRestartsTrack", False)
-    assert oncord.plugin_command(N, "prev") == "Previous track." and last()[1] == "/previous"
-    assert oncord.plugin_command(N, "shuffle") == "Shuffle on." and last()[2]["state"] == "true"
-    assert oncord.plugin_command(N, "repeat") == "Repeat: context." and last()[2]["state"] == "context"
-    assert oncord.plugin_command(N, "repeat track") == "Repeat: track."
-    assert oncord.plugin_command(N, "volume 150") == "Volume 100%." and last()[2]["volume_percent"] == "100"
-    assert oncord.plugin_command(N, "seek 30") == "Seeked to 0:30." and last()[2]["position_ms"] == "30000"
-    assert "Use: player" in oncord.plugin_command(N, "dance")
+    s.press("prev")
+    assert last() == ("POST", "/previous", DEV)
+    s.press("shuffle")
+    assert last() == ("PUT", "/shuffle", {**DEV, "state": "true"})
+    for now, then in (("off", "context"), ("context", "track"), ("track", "off")):
+        PLAYER["repeat_state"] = now
+        s.press("repeat")
+        assert last() == ("PUT", "/repeat", {**DEV, "state": then})
+    PLAYER["repeat_state"] = "off"
+    PLAYER["is_playing"] = False
+    s.press("toggle")
+    assert last() == ("PUT", "/play", DEV)
+    PLAYER["is_playing"] = True
     assert len([c for c in discord_calls if c.endswith("access-token")]) == 1  # token kept
-
-    set_setting(N, "useSpotifyUris", True)
-    assert "spotify:track:TRK" in oncord.plugin_command(N, "")
 
     # token expired: asked again once
     s.token["value"] = "T1"
     reply["expire"] = True
-    assert oncord.plugin_command(N, "next") == "Skipped."
-    assert spotify_calls[-1][2] == "T2", spotify_calls[-1]
+    s.press("next")
+    assert last()[1] == "/next" and spotify_calls[-1][2] == "T2", spotify_calls[-1]
     reply["expire"] = False
 
     # nothing playing / no Spotify connected
     s.spotify = lambda m, u, b: (204, None)
-    assert oncord.plugin_command(N, "") == "Nothing is playing on Spotify."
+    assert s.player() == {}
     s.token.update(account=None, value=None)
     conns["list"] = []
-    assert "No Spotify account" in oncord.plugin_command(N, "")
-    # ---- the player row's file, read by native.c
+    n = len(spotify_calls)
+    s.press("next")
+    assert s.player() is None and len(spotify_calls) == n
+    # the player row's file, read by native.c
     import re
     import tempfile  # noqa: E402
 
@@ -185,12 +177,21 @@ def test_parity_spotify_controls():
         assert row()["folded"] == want and s.SETTINGS.store.folded is (want == "1"), row()
     assert n == (len(spotify_calls), len(discord_calls))
 
-    # ---- nothing goes to Spotify or Discord unless a button is clicked
+    # nothing goes to Spotify or Discord unless a button is clicked
     s.spotify = fake_spotify
     discord_calls.clear()
     spotify_calls.clear()
-    real_in_thread = s.in_thread
-    s.in_thread = lambda fn, *a: fn(*a)
+
+    class NowThread:
+        """Runs at once, so anything it would send shows."""
+
+        def __init__(self, target, args=(), **kw):
+            self.target, self.args = target, args
+
+        def start(self):
+            self.target(*self.args)
+
+    s.threading.Thread, real_thread = NowThread, s.threading.Thread
     s.token.update(account=None, value=None)
     conns["list"] = [{"type": "spotify", "id": "spuser"}]
     s.on_dispatch("READY", {"sessions": [{"activities": [song]}]})
@@ -215,52 +216,36 @@ def test_parity_spotify_controls():
     # a click on the row ("panel <what>") runs in a thread, then asks Spotify once what's playing
     s.token.update(account="spuser", value="T9", at=__import__("time").monotonic())
     paused_player = dict(PLAYER, is_playing=False)
-    s.state = lambda: (paused_player, None)
+    s.player = lambda: paused_player
     real_sleep, s.time.sleep = s.time.sleep, lambda _t: None
-    assert (
-        "Use: player" in s.on_command("panel dance") and s.on_command("panel") is not None
-    )
-    assert s.on_command("panel toggle") == "On it."
+    s.on_command("panel dance")
+    s.on_command("panel")
+    assert spotify_calls == [], "not a button"
+    marked = []  # clicks count as yours for the request limiter
+    real_user_action, s.user_action = s.user_action, lambda fn: marked.append(fn) or fn
+    s.on_command("panel toggle")
+    assert marked == [s.click]
+    s.user_action = real_user_action
     r = row()
     assert r["playing"] == "0" and r["position"] == "65000" and int(r["hide"]) > 0, r
     assert spotify_calls and spotify_calls[-1][0] == "PUT" and "/play" in spotify_calls[-1][1], spotify_calls
     # a second click while the first is on its way does nothing (no double skip)
     s._busy.acquire()
     n = len(spotify_calls)
-    assert s.panel("next") is None and len(spotify_calls) == n
+    s.on_command("panel next")
+    assert len(spotify_calls) == n
     s._busy.release()
-    s.time.sleep = real_sleep
     # Spotify says nothing is playing: the line goes
-    s.state = lambda: ({}, None)
-    s.panel("next")
+    s.player = dict
+    s.on_command("panel next")
     assert row()["title"] == "", row()
     # Spotify couldn't be asked: the line stays as it was
     s.show(s.from_activity(song))
-    s.state = lambda: (None, "no answer")
-    s.panel("next")
+    s.player = lambda: None
+    s.on_command("panel next")
     assert row()["title"] == "Lucid Dreams"
-
-    marked, ran = [], []
-
-    class NowThread:
-        def __init__(self, target, args=(), **kw):
-            self.target, self.args = target, args
-
-        def start(self):
-            self.target(*self.args)
-
-    had = hasattr(s.oncord_api, "user_action")
-    saved = getattr(s.oncord_api, "user_action", None)
-    s.oncord_api.user_action = lambda fn: (marked.append(fn), fn)[1]
-    s.threading.Thread, real_thread = NowThread, s.threading.Thread
-    real_in_thread(ran.append, "x")
-    assert ran == ["x"] and marked == [ran.append]
-    del s.oncord_api.user_action
-    real_in_thread(ran.append, "y")
-    assert ran == ["x", "y"]
+    s.time.sleep = real_sleep
     s.threading.Thread = real_thread
-    if had:
-        s.oncord_api.user_action = saved
 
     c = (pathlib.Path(__file__).resolve().parents[2] / "plugins" / "spotify_controls" / "native.c").read_text(
         encoding="utf-8"

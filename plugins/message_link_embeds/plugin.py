@@ -7,6 +7,7 @@ import re
 import threading
 import time
 
+from logs import log
 from oncord_api import (
     CDN,
     Lookups,
@@ -23,7 +24,6 @@ from oncord_api import (
 NAME = "MessageLinkEmbeds"
 DESCRIPTION = "Shows the message behind a message link"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 
 SETTINGS = define_settings(
     NAME,
@@ -49,8 +49,6 @@ LINK = re.compile(
     r"(?<![<\w])https?://(?:www\.|ptb\.|canary\.)?discord(?:app)?\.com/channels/"
     r"(@me|[0-9]{17,20})/([0-9]{17,20})/([0-9]{17,20})"
 )
-
-
 MESSAGES = re.compile(r"^/channels/(\d+)/messages$")
 MAX_LINKS = 5
 KEEP = 2000  # linked messages / seen messages remembered
@@ -59,7 +57,7 @@ SPOILER = 1 << 3  # attachment flag
 NAMES_MAX = 3  # files and embeds named for a message without text
 DESC_MAX = 4096
 
-cache = collections.OrderedDict()  # (channel id, message id) -> message, or None (Discord won't show it)
+cache = Recent(KEEP)  # (channel id, message id) -> message, or None (Discord won't show it)
 seen = Recent(KEEP)  # (channel id, message id) -> message seen in a list or event
 waiting = collections.defaultdict(dict)
 channels = {}  # channel id -> {"name", "type", "guild_id", "recipients"}
@@ -267,29 +265,38 @@ def fetch(key):
     return msg
 
 
+def look_up(key, tries):
+    got = fetch(key)
+    if got == "retry":
+        tries[key] += 1
+        with lock:
+            if tries[key] < 3:
+                lookups.add(key)
+            else:
+                waiting.pop(key, None)  # not remembered: asked again next time it's seen
+        return
+    tries.pop(key, None)
+    with lock:
+        cache[key] = got
+        msgs = waiting.pop(key, {})
+        redo = [m for m in msgs.values() if got and apply(m)]
+    for m in redo:
+        send_event("MESSAGE_UPDATE", m)
+
+
 def worker():
     tries = collections.Counter()
+    said = False
     while True:
         key = lookups.next()
-        got = fetch(key)
-        if got == "retry":
-            tries[key] += 1
+        try:
+            look_up(key, tries)
+        except Exception:
+            if not said:  # the next link would only say it again
+                log.exception("MessageLinkEmbeds couldn't preview a message")
+                said = True
             with lock:
-                if tries[key] < 3:
-                    lookups.add(key)
-                else:
-                    waiting.pop(key, None)  # not remembered: asked again next time it's seen
-            time.sleep(GAP)
-            continue
-        tries.pop(key, None)
-        with lock:
-            cache[key] = got
-            while len(cache) > KEEP:
-                cache.popitem(last=False)
-            msgs = waiting.pop(key, {})
-            redo = [m for m in msgs.values() if got and apply(m)]
-        for m in redo:
-            send_event("MESSAGE_UPDATE", m)
+                waiting.pop(key, None)
         time.sleep(GAP)
 
 
@@ -332,15 +339,3 @@ def on_response(req, data):
             changed |= see(msg)
         return changed
     return False
-
-
-def on_command(args):
-    if args.strip().lower() == "clear":
-        with lock:
-            n = len(cache)
-            cache.clear()
-            seen.clear()
-        return f"Forgot {n} fetched linked message{'' if n == 1 else 's'}."
-    if args.strip():
-        return "Use: messagelinkembeds clear (forget the linked messages fetched so far)"
-    return None

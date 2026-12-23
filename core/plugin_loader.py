@@ -11,8 +11,6 @@ from event_filter import EventFilter
 from logs import log, what, where
 from paths import ROOT
 
-DEFAULT_ENABLED = False
-
 _READS_DATA = ("on_dispatch", "on_response", "on_resend")  # their last argument is Discord's data
 _filters = {}  # plugin -> its EventFilter
 
@@ -34,8 +32,7 @@ def load_plugins():
         if not hasattr(mod, "NAME"):
             mod.NAME = name
         if not plugin_info.works_here(mod):
-            why = "no way to use it yet" if getattr(mod, "WAITING", False) else f"not on {plugin_info.THIS_SYSTEM}"
-            log.info("plugin not loaded: %s (%s)", mod.NAME, why)
+            log.info("plugin not loaded: %s (not on %s)", mod.NAME, plugin_info.THIS_SYSTEM)
             continue
         sys.modules[spec.name] = mod  # so other plugins can use its helpers
         plugins.append(mod)
@@ -80,7 +77,7 @@ def _source(source):
 
 
 def is_enabled(plugin, data):
-    return bool(data.get("plugins", {}).get(plugin.NAME, getattr(plugin, "ENABLED_BY_DEFAULT", DEFAULT_ENABLED)))
+    return bool(data.get("plugins", {}).get(plugin.NAME, getattr(plugin, "ENABLED_BY_DEFAULT", False)))
 
 
 def is_on(name):
@@ -99,7 +96,7 @@ class ActivePlugins:
 
     @staticmethod
     def _version(data):
-        return id(data), len(PLUGINS), DEFAULT_ENABLED
+        return id(data), len(PLUGINS)
 
     def fits(self, data):
         return self.made_for == self._version(data)

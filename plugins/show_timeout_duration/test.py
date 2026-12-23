@@ -14,7 +14,7 @@ from parity_common import P, answer, dispatch, turn_on  # noqa: E402
 def test_parity_show_timeout_duration():
     N = "ShowTimeoutDuration"
     s = P[N]
-    assert s.DESCRIPTION and s.NATIVE is True and s.RESTART_NEEDED is False and s.ENABLED_BY_DEFAULT is False
+    assert s.DESCRIPTION and s.NATIVE is True and s.RESTART_NEEDED is False
 
     UTC = datetime.UTC
     now = datetime.datetime(2026, 12, 21, 12, 0, tzinfo=UTC)

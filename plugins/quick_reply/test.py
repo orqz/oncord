@@ -22,7 +22,7 @@ assert "enum { QR_LISTEN = CP_NFN, QR_CANCEL, QR_NFN };" in " ".join(addr_h.spli
 
 src = (NATIVE.parent.parent / "plugins" / "quick_reply" / "native.c").read_text(encoding="utf-8")
 py = (ROOT / "plugins" / "quick_reply" / "plugin.py").read_text(encoding="utf-8")
-assert "RESTART_NEEDED = False" in py and "ENABLED_BY_DEFAULT = False" in py and "SETTINGS" not in py
+assert "RESTART_NEEDED = False" in py and "SETTINGS" not in py
 assert "native_on(QR_NAME)" in src and '"up"' in src and '"down"' in src
 assert "event[CP_KEY_CMD]" in src and "event[CP_KEY_NOT_CMD]" in src  # Cmd on macOS
 assert "RAW(NATIVE_AT(qr_b, QR_CANCEL))" in src and "QR_NFN, CP_NDATA" in src

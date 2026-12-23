@@ -69,8 +69,8 @@ class Model:
 
     def on_response(self, req, data):
         """The messages of a history page, newest first; [] for any other answer."""
-        m = HISTORY.match(getattr(req, "oncord_path", "") or "")
-        if not (m and getattr(req, "method", "") == "GET" and isinstance(data, list)):
+        m = HISTORY.match(req.oncord_path)
+        if not (m and req.method == "GET" and isinstance(data, list)):
             return []
         with lock:
             self.opened.add(m.group(1))

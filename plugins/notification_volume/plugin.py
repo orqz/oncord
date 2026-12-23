@@ -7,7 +7,6 @@ NAME = "NotificationVolume"
 DESCRIPTION = "Sets the volume of Discord's own sounds"
 SETUP = "set the volume in its settings"
 CATEGORY = "Utility"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False
 

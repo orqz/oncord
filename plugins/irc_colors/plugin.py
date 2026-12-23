@@ -8,7 +8,6 @@ from oncord_api import define_settings
 NAME = "IrcColors"
 DESCRIPTION = "Gives everyone in chat a name colour of their own"
 CATEGORY = "Appearance"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False
 
@@ -118,7 +117,7 @@ def xxh64(data, seed=0):
 
 def color(user_id):
     s = SETTINGS.store
-    hue = xxh64(f"{user_id}{s.seed or ''}".encode()) % 360
+    hue = xxh64(f"{user_id}{s.seed}".encode()) % 360
 
     def clamp(v):
         return max(0.0, min(100.0, float(v))) / 100.0
@@ -129,7 +128,7 @@ def color(user_id):
 
 def color_of(m):
     """The colour for a message's author, or None to leave it."""
-    if not m or not m.author:
+    if not m.author:
         return None
     if SETTINGS.store.applyColorOnlyInDms and m.guild:
         return None

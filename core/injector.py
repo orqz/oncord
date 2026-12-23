@@ -38,7 +38,7 @@ def mitm_loop():
         return LOOP
     try:
         return ctx.master.event_loop
-    except Exception:
+    except AttributeError:  # mitmproxy hasn't started yet
         return None
 
 

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""IgnoreActivities: its settings, what each rule hides, and the lists older versions saved."""
 
 import copy
 import pathlib
@@ -16,9 +17,6 @@ def test_parity_ignore_activities():
     pl = P[N]
     resends = []
     oncord_api.hooks["resend_presence"] = lambda: resends.append(1)
-
-    def cmd(a):
-        return oncord.plugin_command(N, a)
 
     GAME = {"name": "Minecraft", "type": 0}
     RPC = {"name": "Hollow Knight", "type": 0, "application_id": "111"}
@@ -90,35 +88,18 @@ def test_parity_ignore_activities():
     set_setting(N, "listMode", 0)
     set_setting(N, "idsList", "")
 
-    assert "Nothing ignored" in cmd("list")
-    n = len(resends)
-    assert "Ignoring" in cmd("add minecraft") and len(resends) == n + 1
-    assert "already" in cmd("add MINECRAFT")
-    assert "Ignoring" in cmd("add 111")
-    assert "already" in cmd("add 111")
+    # lists older versions saved: by name, by application id
+    save = oncord_api.save_config
+    save(N, {"ignoredActivities": [{"id": None, "name": "minecraft", "type": 0}, {"id": "111", "name": "111"}]})
     assert shown() == [STREAM, SONG, WATCH, COMP, CUSTOM]
+    # Whitelist: an id in idsList beats them
     set_setting(N, "idsList", "111")
-    assert RPC in shown()
-    set_setting(N, "idsList", "")
-    assert "1. minecraft" in cmd("list") and "2. 111" in cmd("list")
-    assert "No longer ignoring `minecraft`" in cmd("remove 1")
-    assert "no entry" in cmd("remove 5")
-    assert shown() == [GAME, STREAM, SONG, WATCH, COMP, CUSTOM]
-    cmd("remove 1")
+    assert RPC in shown() and GAME not in shown()
+    # the oldest had only names
+    save(N, {"names": ["Minecraft"]})
+    assert shown() == [a for a in ALL if a != GAME]
+    save(N, {})
     assert shown() == ALL
-
-    oncord_api.save_config(N, {"names": ["Minecraft"]})
-    assert GAME not in shown() and "1. Minecraft" in cmd("list")
-    cmd("remove 1")
-    assert shown() == ALL
-
-    assert cmd("importcustomrpc") == "CustomRPC has no application ID to add."
-    oncord_api.save_config("CustomRPC", {"appID": "999"})
-    assert "`999`" in cmd("importcustomrpc") and s.store.idsList == "999"
-    assert "already" in cmd("importcustomrpc") and s.store.idsList == "999"
-    set_setting(N, "idsList", "5, 6")
-    cmd("importcustomrpc")
-    assert s.store.idsList == "5, 6, 999"
 
     # the Games to hide setting: names, whatever their case
     set_setting(N, "namesList", "Minecraft, hollow knight,")

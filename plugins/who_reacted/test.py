@@ -49,7 +49,6 @@ def test_parity_who_reacted():
         raise AssertionError("nothing written")
 
     turn_on(NAME)
-    assert not P[NAME].ENABLED_BY_DEFAULT
     msg = {
         "id": "5",
         "channel_id": "9",

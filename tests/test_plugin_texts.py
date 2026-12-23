@@ -114,17 +114,15 @@ def test_native_page_gets_them():
 
 
 def test_no_text_names_the_old_chat():
+    """There's no place to type a command, so no plugin may send you to one."""
     wrong = []
-    for folder, path in plugin_files.find_plugins(ROOT / "plugins")[0]:
+    for _name, path in plugin_files.find_plugins(ROOT / "plugins")[0]:
         texts = [path, *path.parent.glob("README.md"), *path.parent.glob("native.*")]
         wrong += [
             f"{t.parent.name}/{t.name}"
             for t in texts
             if re.search(r"oncord (?:DM|chat)|oncord_dm|NEEDS_CHAT", t.read_text(encoding="utf-8"))
         ]
-        waits = re.search(r"^WAITING = True(.*)$", path.read_text(encoding="utf-8"), re.M)
-        if waits and "# " not in waits[1]:
-            wrong.append(f"{folder}: WAITING for what?")
     assert not wrong, "\n" + "\n".join(wrong)
 
 

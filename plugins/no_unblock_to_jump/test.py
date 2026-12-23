@@ -34,7 +34,7 @@ def test_switch():
     src = (NATIVE.parent.parent / "plugins" / "no_unblock_to_jump" / "native.c").read_text(encoding="utf-8")
     assert 'native_on("NoUnblockToJump")' in src and "native_patch_all(b)" in src
     nu = P["NoUnblockToJump"]
-    assert nu.NATIVE is True and nu.RESTART_NEEDED is True and nu.ENABLED_BY_DEFAULT is False and nu.DESCRIPTION
+    assert nu.NATIVE is True and nu.RESTART_NEEDED is True and nu.DESCRIPTION
 
 
 if __name__ == "__main__":

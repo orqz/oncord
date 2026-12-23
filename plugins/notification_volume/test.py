@@ -20,7 +20,7 @@ for osname, tables in p["os"].items():
     assert t["fn"]["NV_PLAY"][1] > 0x40, f"{osname}: the player is checked whole (its arguments)"
 
 nv = P["NotificationVolume"]
-assert nv.NATIVE is True and nv.RESTART_NEEDED is False and nv.ENABLED_BY_DEFAULT is False and nv.DESCRIPTION
+assert nv.NATIVE is True and nv.RESTART_NEEDED is False and nv.DESCRIPTION
 FILE = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "oncord" / "native-notification-volume.txt"
 assert FILE.read_text(encoding="utf-8") == "@volume\t100\n", FILE.read_text(encoding="utf-8")  # written at import
 for typed, want in (("40", 40), ("12.6", 13), ("-3", 0), ("150", 100), ("0", 0)):

@@ -5,7 +5,6 @@ from oncord_api import PLAYING, define_settings, presence_of, resend_presence
 NAME = "AutoDndWhilePlaying"
 DESCRIPTION = "Changes your status while a game runs and puts it back afterwards"
 CATEGORY = "Utility"
-ENABLED_BY_DEFAULT = False
 
 
 def _changed(_value):

@@ -4,16 +4,13 @@ import threading
 import time
 
 import chat_rows
-from oncord_api import OpenedChannel, define_settings, my_id, who
+from oncord_api import OpenedChannel, define_settings, my_id
 
 NAME = "TypingIndicator"
 DESCRIPTION = "Shows dots on the channels where someone is typing"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False
-
-DOTS, AVATARS = 1, 2
 
 
 def _rewrite(_value=None):
@@ -51,20 +48,12 @@ SETTINGS = define_settings(
             "default": False,
             "on_change": _rewrite,
         },
-        "indicatorMode": {
-            "type": "select",
-            "label": "Typing list",
-            "description": "Chooses what the typing command lists, as channel rows always get dots",
-            "default": DOTS | AVATARS,
-            "options": [(DOTS | AVATARS, "Who is typing"), (DOTS, "How many are typing")],
-            "hidden": True,
-        },
     },
 )
 
 TYPING_FOR = 10
 MAX_ENTRIES = 2000
-typing = {}
+typing = {}  # (channel id, user id) -> (until, guild id)
 blocked, ignored = set(), set()
 muted_channels, muted_guilds = set(), set()
 opened = OpenedChannel(typing=True)
@@ -74,11 +63,10 @@ _rows = {"written": None, "timer": None}
 _rows_lock = threading.Lock()
 
 
-def marked(now=None):
+def marked(now):
     """{channel id: how many are typing}, the filters applied."""
-    now = time.time() if now is None else now
     out = {}
-    for (cid, uid), (until, _name, gid) in list(typing.items()):
+    for (cid, uid), (until, gid) in list(typing.items()):
         if until > now and shown(cid, uid, gid):
             out[cid] = out.get(cid, 0) + 1
     return out
@@ -140,11 +128,9 @@ def on_dispatch(event, data):
         uid = str(data.get("user_id") or "")
         if not uid or uid == my_id() or not data.get("channel_id"):
             return False
-        member = data.get("member") or {}
-        name = member.get("nick") or who(member.get("user")) if isinstance(member.get("user"), dict) else uid
         key = (str(data["channel_id"]), uid)
         if key in typing or len(typing) < MAX_ENTRIES:
-            typing[key] = (time.time() + TYPING_FOR, name, data.get("guild_id"))
+            typing[key] = (time.time() + TYPING_FOR, data.get("guild_id"))
             write_rows()
     elif event == "MESSAGE_CREATE":
         if typing.pop((str(data.get("channel_id")), str((data.get("author") or {}).get("id"))), None):
@@ -178,23 +164,3 @@ def shown(cid, uid, gid):
     if uid in ignored and not s.includeIgnoredUsers:
         return False
     return True
-
-
-def on_command(args):
-    now = time.time()
-    for k in [k for k, v in typing.items() if v[0] <= now]:
-        del typing[k]
-    by_channel = {}
-    for (cid, uid), (_until, name, gid) in typing.items():
-        if shown(cid, uid, gid):
-            by_channel.setdefault(cid, []).append(name)
-    if not by_channel:
-        return "No one's typing right now."
-    avatars = SETTINGS.store.indicatorMode & AVATARS
-    lines = []
-    for cid, who_types in by_channel.items():
-        if avatars:
-            lines.append(f"<#{cid}>: " + ", ".join(who_types) + " typing…")
-        else:
-            lines.append(f"<#{cid}>: {len(who_types)} typing…")
-    return "\n".join(lines)

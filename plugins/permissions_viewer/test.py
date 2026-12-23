@@ -7,22 +7,19 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from parity_common import ME, P, dispatch, menu, set_setting, turn_on
 
-import oncord
-
 
 def test_parity_permissions_viewer():
     pv = P["PermissionsViewer"]
     turn_on("PermissionsViewer")
-    assert pv.NAME == "PermissionsViewer" and pv.ENABLED_BY_DEFAULT is False
+    assert pv.NAME == "PermissionsViewer"
     dispatch(
         "READY",
         {
             "user": {"id": ME},
-            "guilds": [{"id": "5", "properties": {"name": "No Matter What"}}, {"id": "6", "name": "Server 2"}],
-            "merged_members": [[{"user_id": ME, "roles": []}], []],
+            "guilds": [{"id": "5", "properties": {"name": "No Matter What"}}],
+            "merged_members": [[{"user_id": ME, "roles": []}]],
         },
     )
-    assert pv.names == {"5": "No Matter What", "6": "Server 2"}
 
     SEND, VIEW, MANAGE_MSG, KICK, ADMIN = 1 << 11, 1 << 10, 1 << 13, 1 << 1, 1 << 3
     GUILD = {
@@ -37,22 +34,6 @@ def test_parity_permissions_viewer():
         ],
     }
     members = {ME: ["r2", "r1"], "77": ["r3"], "1": []}
-    CHANNELS = {
-        "900": {
-            "id": "900",
-            "guild_id": "5",
-            "permission_overwrites": [
-                {"id": "5", "type": 0, "allow": "0", "deny": str(SEND)},
-                {"id": "r2", "type": 0, "allow": "0", "deny": str(MANAGE_MSG)},
-                {"id": "r1", "type": 0, "allow": str(SEND), "deny": "0"},
-            ],
-        },
-        "901": {
-            "id": "901",
-            "guild_id": "5",
-            "permission_overwrites": [{"id": ME, "type": 1, "allow": "0", "deny": str(VIEW)}],
-        },
-    }
     asked = []
 
     def fake(m, path, body=None, timeout=10):
@@ -64,58 +45,37 @@ def test_parity_permissions_viewer():
             )
         if path == "/guilds/5":
             return 200, GUILD
-        if path.startswith("/channels/"):
-            return (200, CHANNELS[parts[-1]]) if parts[-1] in CHANNELS else (404, None)
         return 404, None
 
     pv.api = fake
 
-    out = oncord.plugin_command("PermissionsViewer", "no matter")  # you
-    assert asked[:2] == ["/guilds/5", "/guilds/5/members/" + ME], asked
-    assert "**Roles (3):** Mod, Helper, @everyone" in out, out
-    assert "- Manage Messages (Mod)" in out and "- Kick, Approve, and Reject Members (Mod)" in out
-    assert (
-        "- View Channels (@everyone)" in out
-        and "- Send Messages and Create Posts (Mod)" in out
-        and "Administrator" not in out
-    )
-    assert "**Permissions (4):**" in out, out
-    set_setting("PermissionsViewer", "permissionsSortOrder", "Lowest Role")
-    out = oncord.plugin_command("PermissionsViewer", "No Matter What")
-    assert "- Manage Messages (Helper)" in out and "- Send Messages and Create Posts (@everyone)" in out, out
-    set_setting("PermissionsViewer", "permissionsSortOrder", "0")
-
-    out = oncord.plugin_command("PermissionsViewer", "5 <@77>")
-    assert "<@77>" in out and "Every permission** (Administrator)" in out, out
-    out = oncord.plugin_command("PermissionsViewer", "no matter <@!1>")
-    assert "server owner" in out, out
-    out = oncord.plugin_command("PermissionsViewer", "5 1234")
-    assert "isn't in that server" in out, out
-
-    out = oncord.plugin_command("PermissionsViewer", "no matter <#900>")
-    assert "in <#900>" in out and "Send Messages and Create Posts" in out and "Manage Messages" not in out, out
-    out = oncord.plugin_command("PermissionsViewer", "5 900")
-    assert "in <#900>" in out and "<@" + ME + ">" in out, out
-    out = oncord.plugin_command("PermissionsViewer", "5 channel 901")
-    assert "can't see this channel" in out, out
-    out = oncord.plugin_command("PermissionsViewer", "5 <@77> <#901>")
-    assert "Administrator" in out, out
-
-    assert pv.parse("Server 2")[0] == "Server"
-    asked.clear()
-    oncord.plugin_command("PermissionsViewer", "Server 2")
-    assert asked and asked[0] == "/guilds/6", asked
-    assert "No server" in oncord.plugin_command("PermissionsViewer", "nope")
-    assert oncord.plugin_command("PermissionsViewer", "") is None
-
     got = []
     pv.copy_text = lambda t: got.append(t) or True
-    out = menu("user", "PermissionsViewer", "copy", ME, "5")
+
+    def copy(uid):
+        """What the entry says, and what it copied."""
+        return menu("user", "PermissionsViewer", "copy", uid, "5"), got[-1]
+
+    out, text = copy(ME)
+    assert asked == ["/guilds/5", "/guilds/5/members/" + ME], asked
     assert out.startswith("Copied: ") and out.endswith("has 4 permissions here."), out
-    assert "- Manage Messages (Mod)" in got[-1] and "**" not in got[-1] and "<@" not in got[-1], got
-    assert "has every permission here" in menu("user", "PermissionsViewer", "copy", "77", "5") and "Admin" in got[-1]
+    assert "in No Matter What\n" in text and "**" not in text and "<@" not in text, text
+    assert "Roles (3): Mod, Helper, @everyone" in text and "Permissions (4):" in text, text
+    assert "- Manage Messages (Mod)" in text and "- Kick, Approve, and Reject Members (Mod)" in text
+    assert "- View Channels (@everyone)" in text and "- Send Messages and Create Posts (Mod)" in text
+    assert "Administrator" not in text
+    set_setting("PermissionsViewer", "permissionsSortOrder", "Lowest Role")
+    text = copy(ME)[1]
+    assert "- Manage Messages (Helper)" in text and "- Send Messages and Create Posts (@everyone)" in text, text
+    set_setting("PermissionsViewer", "permissionsSortOrder", "0")
+
+    out, text = copy("77")
+    assert "has every permission here" in out and "Every permission (Administrator)" in text, text
+    assert "Every permission (server owner)" in copy("1")[1]
+
     n = len(got)
     assert menu("user", "PermissionsViewer", "copy", "1234", "5") == "That person isn't in that server."
+    assert menu("user", "PermissionsViewer", "copy", ME, "6") == "Couldn't read the server (404)."
     assert "belong to a server" in menu("user", "PermissionsViewer", "copy", "77") and len(got) == n
     print("PermissionsViewer ok")
 

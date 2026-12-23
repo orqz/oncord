@@ -21,8 +21,12 @@ def test_parity_edit_users():
         r = eu.on_cdn(SimpleNamespace(path=path))
         return r.work() if isinstance(r, oncord_api.Later) else r
 
-    def cmd(a):
-        return oncord.plugin_command(EU, a)
+    def edit(**override):
+        """Only this override, as it is saved."""
+        oncord_api.save_config(EU, {"users": {"9": override}})
+
+    def flags(*names):
+        return sum(eu.FLAGS[name] for name in names)
 
     assert eu.DESCRIPTION
     assert eu.FLAGS["UseDefaultAvatar"] == 128 and eu.FLAGS["PreferServerNicks"] == 1
@@ -37,30 +41,25 @@ def test_parity_edit_users():
             "member": {"roles": [], "nick": nick, "avatar": "gav"},
         }
 
-    assert "Big Bob" in cmd("set <@9> Big Bob")
-    assert "<@9>" in cmd("list") and "Big Bob" in cmd("list")
+    edit(username="Big Bob")
     m = dispatch("MESSAGE_CREATE", msg(nick="Bobby"))
     assert m["author"]["global_name"] == "Big Bob"
     assert m["member"]["nick"] == "Big Bob", "your name beats the server nick"
-    assert "Removed" in cmd("remove 9") and "isn't" in cmd("remove 9")
 
     # names saved by the old version still apply (and are migrated on the next save)
     oncord_api.save_config(EU, {"names": {"9": "Legacy"}})
     assert dispatch("MESSAGE_CREATE", msg())["author"]["global_name"] == "Legacy"
-    cmd("set 9 pronouns he/him")
+    set_setting(EU, "nameList", "9 = Legacy; 8 = Amy")
     cfg = oncord_api.config(EU)
-    assert "names" not in cfg and cfg["users"]["9"] == {"username": "Legacy", "pronouns": "he/him"}, cfg
-    cmd("remove 9")
+    assert "names" not in cfg and cfg["users"] == {"9": {"username": "Legacy"}, "8": {"username": "Amy"}}, cfg
 
     # PreferServerNicks / DisableNicks
-    cmd("set 9 username Big Bob")
-    assert "on" in cmd("set 9 PreferServerNicks on")
+    edit(username="Big Bob", flags=flags("PreferServerNicks"))
     assert dispatch("MESSAGE_CREATE", msg(nick="Bobby"))["member"]["nick"] == "Bobby"
     assert dispatch("MESSAGE_CREATE", msg(nick=None))["member"]["nick"] == "Big Bob"
-    cmd("set 9 PreferServerNicks off")
-    cmd("set 9 DisableNicks on")
+    edit(username="Big Bob", flags=flags("DisableNicks"))
     assert dispatch("MESSAGE_CREATE", msg(nick="Bobby"))["member"]["nick"] == "Big Bob"
-    cmd("clear 9 username")
+    edit(flags=flags("DisableNicks"))
     m = dispatch("MESSAGE_CREATE", msg(nick="Bobby"))
     assert m["member"]["nick"] is None and m["author"]["global_name"] == "Bob", "DisableNicks without a name: no nick"
     # a member from member lists / READY merged_members
@@ -70,14 +69,12 @@ def test_parity_edit_users():
     merged = {"user_id": "9", "roles": [], "nick": "Bobby"}
     dispatch("READY", {"merged_members": [[merged]]})
     assert merged["nick"] is None
-    cmd("remove 9")
 
     # avatar URL: a made-up hash, and our image from the CDN (a local file)
     png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
     f = pathlib.Path(tempfile.mkdtemp()) / "a.png"
     f.write_bytes(png)
-    assert "must be" in cmd("set 9 avatarUrl notaurl")
-    cmd(f"set 9 avatarUrl {f}")
+    edit(avatarUrl=str(f))
     m = dispatch("MESSAGE_CREATE", msg())
     h = m["author"]["avatar"]
     assert len(h) == 32 and m["member"]["avatar"] is None, "server avatar hidden when ours replaces it"
@@ -85,12 +82,11 @@ def test_parity_edit_users():
     assert r.status_code == 200 and r.content == png and r.headers["content-type"] == "image/png"
     assert cdn(f"/avatars/8/{h}.webp") is None
     assert cdn("/avatars/9/" + "0" * 32 + ".png") is None
-    cmd("set 9 KeepServerAvatar on")
+    edit(avatarUrl=str(f), flags=flags("KeepServerAvatar"))
     assert dispatch("MESSAGE_CREATE", msg())["member"]["avatar"] == "gav"
-    cmd("set 9 DisableServerAvatars on")
+    edit(avatarUrl=str(f), flags=flags("KeepServerAvatar", "DisableServerAvatars"))
     assert dispatch("MESSAGE_CREATE", msg())["member"]["avatar"] is None
-    cmd("clear 9 DisableServerAvatars")
-    cmd("set 9 UseDefaultAvatar on")
+    edit(avatarUrl=str(f), flags=flags("KeepServerAvatar", "UseDefaultAvatar"))
     m = dispatch("MESSAGE_CREATE", msg(avatar="real"))
     assert m["author"]["avatar"] is None and m["member"]["avatar"] is None
     # nothing of yours to show: the server's own stays, unless it's hidden
@@ -98,15 +94,13 @@ def test_parity_edit_users():
     assert not eu.server_look_stays({"flags": eu.FLAGS["DisableNicks"] | eu.FLAGS["PreferServerNicks"]}, "nick")
     # gif -> animated hash
     assert eu.image_hash("https://x/y.gif").startswith("a_")
-    cmd("remove 9")
     # web image fetch is mocked
     eu.read_image = lambda url: b"GIF89a" + b"1" * 10
-    cmd("set 9 avatarUrl https://example.invalid/cat.gif")
+    edit(avatarUrl="https://example.invalid/cat.gif")
     h = dispatch("MESSAGE_CREATE", msg())["author"]["avatar"]
     assert h.startswith("a_")
     r = cdn(f"/avatars/9/{h}.gif")
     assert r.headers["content-type"] == "image/gif"
-    cmd("remove 9")
 
     # profile: pronouns, banner colour, banner URL, server banners, effect
     def prof():
@@ -117,11 +111,8 @@ def test_parity_edit_users():
             "guild_member": {"user": {"id": "9", "username": "bob"}, "roles": [], "nick": None, "banner": "gban"},
         }
 
-    cmd("set 9 pronouns she/her")
-    assert "must be" in cmd("set 9 bannerColor red")
-    cmd("set 9 bannerColor #FF8800")
-    cmd(f"set 9 bannerUrl {f}")
-    cmd("set 9 profileEffect 1139323098643333101")
+    profile = {"pronouns": "she/her", "bannerColor": "ff8800"}
+    edit(**profile, bannerUrl=str(f), profileEffect="1139323098643333101")
     p = answer("/api/v9/users/9/profile?guild_id=3", prof())
     up, gp = p["user_profile"], p["guild_member_profile"]
     assert up["pronouns"] == gp["pronouns"] == "she/her"
@@ -131,39 +122,29 @@ def test_parity_edit_users():
     assert gp["banner"] is None and p["guild_member"]["banner"] is None, "our banner replaces the server banner"
     assert up["banner"] == p["user"]["banner"] == eu.image_hash(str(f))
     assert up["profile_effect"]["sku_id"] == "1139323098643333101"
-    cmd('set 9 profileEffect {"skuId": "55"}')
+    edit(**profile, bannerUrl=str(f), profileEffect={"skuId": "55"})
     p2 = answer("/api/v9/users/9/profile?guild_id=3", prof())
     assert p2["user_profile"]["profile_effect"]["id"] == "55"
     r = cdn(f"/banners/9/{up['banner']}.png?size=600")
     assert r.content == png
-    cmd("set 9 KeepServerBanner on")
+    edit(**profile, bannerUrl=str(f), flags=flags("KeepServerBanner"))
     p = answer("/api/v9/users/9/profile?guild_id=3", prof())
     assert p["guild_member_profile"]["banner"] == "gban" and p["user_profile"]["banner"] is None
-    cmd("clear 9 bannerUrl")
-    cmd("clear 9 KeepServerBanner")
-    cmd("set 9 DisableServerBanners on")
+    edit(**profile, flags=flags("DisableServerBanners"))
     p = answer("/api/v9/users/9/profile?guild_id=3", prof())
     assert p["guild_member_profile"]["banner"] is None
-    cmd("remove 9")
 
-    cmd("set 9 tag App")
+    edit(tag="BOT")
     assert dispatch("MESSAGE_CREATE", msg())["author"]["bot"] is True
-    cmd("set 9 tag Hide tag")
+    edit(tag="NONE")
     assert dispatch("MESSAGE_CREATE", msg(bot=True))["author"]["bot"] is False
-    assert "must be" in cmd("set 9 tag nope")
-    cmd("remove 9")
 
-    cmd("set 9 decoration a_abc123")
+    edit(decoration="a_abc123")
     assert dispatch("MESSAGE_CREATE", msg())["author"]["avatar_decoration_data"]["asset"] == "a_abc123"
-    cmd('set 9 nameplate {"skuId": "77", "asset": "nameplates/x/", "label": "X", "palette": "crimson"}')
+    edit(nameplate={"skuId": "77", "asset": "nameplates/x/", "label": "X", "palette": "crimson"})
     n = dispatch("MESSAGE_CREATE", msg())["author"]["collectibles"]["nameplate"]
     assert n["asset"] == "nameplates/x/" and n["sku_id"] == "77" and n["palette"] == "crimson"
-    assert "must be" in cmd("set 9 nameplate {bad")
-    cmd("set 9 usernameColor ff0000")
-    s = cmd("show 9")
-    assert "usernameColor" in s and "decoration" in s and "nameplate" in s
 
-    assert "That's you" in cmd(f"set {ME} username Fake Me") and ME not in (oncord_api.config(EU).get("users") or {})
     eu.save(
         {
             ME: {"username": "Fake Me", "pronouns": "x", "avatarUrl": "https://example.invalid/a.png"},
@@ -186,11 +167,6 @@ def test_parity_edit_users():
     assert body == {"mute": True}, body
     _f, body = send("PATCH", "/api/v9/guilds/3/members/9", {"nick": "Bobby"})
     assert body == {"nick": "Bobby"}, body
-    cmd("remove 9")
-    cmd(f"remove {ME}")
-    assert ME not in oncord_api.config(EU)["users"]
-    assert "Use `editusers" in cmd("set")
-    assert cmd("hello") is None
 
     # the Names setting: the saved names as text; only names change, nothing else is lost
     N = "nameList"

@@ -6,7 +6,6 @@ NAME = "NoReplyMention"
 DESCRIPTION = "Sends your replies without a ping"
 LABEL = "No Reply Ping"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 KEEP = 20000
 
 SETTINGS = define_settings(

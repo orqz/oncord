@@ -14,14 +14,16 @@ import os
 os.environ["ONCORD_NO_NATIVE_BRIDGE"] = "1"  # no bridge thread, no live files
 import oncord
 
-oncord.DEFAULT_ENABLED = True
+for plugin in oncord.PLUGINS:  # on from the start here
+    if plugin.NAME in ("PlatformIndicators", "QuickCSS", "SilentTyping"):
+        plugin.ENABLED_BY_DEFAULT = True
 oncord.CONFIG = Path(tempfile.mkdtemp()) / "settings.json"  # never touch your real settings
 from helpers import presence, wait_for
 from mitmproxy.test import tflow, tutils
 
 import account
 import oncord_api
-from plugin_commands import plugin_command, set_plugin_setting
+from plugin_commands import set_plugin_setting
 
 
 def test_plugins():
@@ -74,7 +76,7 @@ def test_plugins():
 
     MSG = "/api/v9/channels/9/messages"
 
-    # ---- outgoing messages
+    # outgoing messages
     turn_on(
         "ClearURLs",
         "NoReplyMention",
@@ -85,7 +87,7 @@ def test_plugins():
         "AnonymiseFileNames",
         "NoSuperReactions",
     )
-    plugin_command("SilentMessages", "on")
+    set_plugin_setting("SilentMessages", "silent", True)
     _, b = send(
         "POST",
         MSG,
@@ -107,12 +109,12 @@ def test_plugins():
     want = int(datetime.now().astimezone().replace(hour=18, minute=30, second=0, microsecond=0).timestamp())
     assert f"<t:{want}:t>" in b["content"] and ":R>" in b["content"] and "<t:9:05" not in b["content"], b["content"]
     # TextReplace rules
-    assert "Added" in plugin_command("TextReplace", "add brb => be right back")
-    assert "brb" in plugin_command("TextReplace", "list")
+    set_plugin_setting("TextReplace", "replacements", "brb => be right back")
     _, b = send("POST", MSG, {"content": "brb, BRB! abrbc"})
     assert b["content"] == "be right back, BRB! abe right backc", b["content"]
-    assert "Removed" in plugin_command("TextReplace", "remove 1")
-    assert "Use" in plugin_command("TextReplace", "add nothing")
+    set_plugin_setting("TextReplace", "replacements", "nothing")
+    _, b = send("POST", MSG, {"content": "brb"})
+    assert b["content"] == "brb", "a rule without => is skipped"
     assert oncord.is_enabled(P["TextReplace"], oncord.settings())
     # file names: same random name in the upload slot and in the message
     _, b1 = send(
@@ -131,7 +133,7 @@ def test_plugins():
     assert "type=0" in f.request.path, f.request.path
     print("outgoing plugins ok")
 
-    # ---- what you see
+    # what you see
     turn_on(
         "RevealSpoilers",
         "NoAvatarDecorations",
@@ -204,7 +206,7 @@ def test_plugins():
     assert ready["user"]["global_name"] == "Orqz!" and ready["users"][0]["global_name"] == "Bob"
     print("display plugins ok")
 
-    # ---- blocked users
+    # blocked users
     nb = P["NoBlockedMessages"]
     nb.on_dispatch("READY", {"relationships": [{"id": "66", "type": 2}, {"id": "7", "type": 1}]})
     assert nb.on_dispatch("MESSAGE_CREATE", {"author": {"id": "66"}}) is oncord_api.DROP
@@ -215,7 +217,7 @@ def test_plugins():
     assert nb.on_dispatch("MESSAGE_CREATE", {"author": {"id": "66"}}) is not oncord_api.DROP
     print("blocked ok")
 
-    # ---- message logger (Vencord's messageLogger)
+    # message logger (Vencord's messageLogger)
     ml = P["MessageLogger"]
     turn_on("MessageLogger")
     import oncord_guilds
@@ -252,7 +254,7 @@ def test_plugins():
     assert upd2["content"] == "-# secret (edited)\n-# edited (edited)\nagain\nline 2", upd2
     embed = {"id": "100", "channel_id": "9", "content": "again\nline 2", "embeds": []}  # unfurl: same text
     assert ml.on_dispatch("MESSAGE_UPDATE", embed) and embed["content"] == upd2["content"], "history must survive"
-    assert "secret" in ml.on_command("history 100") and "3 versions" in ml.on_command("history 100")
+    assert "secret" in "".join(ml.history_pages("100")) and "3 versions" in "".join(ml.history_pages("100"))
     # deletes: kept, marked, with their edit history; ignoreBots is on by default
     sent.clear()
     assert ml.on_dispatch("MESSAGE_DELETE", {"id": "100", "channel_id": "9"}) is oncord_api.DROP
@@ -262,7 +264,7 @@ def test_plugins():
     # an edit of your own: logged, but not written in the message, whose edit box would post it
     mine = {"id": "101", "channel_id": "9", "content": "my own, again"}
     ml.on_dispatch("MESSAGE_UPDATE", mine)
-    assert mine["content"] == "my own, again" and "my own" in ml.on_command("history 101"), mine
+    assert mine["content"] == "my own, again" and "my own" in "".join(ml.history_pages("101")), mine
     # your own messages are logged too (ignoreSelf is off by default, like Vencord)
     assert ml.on_dispatch("MESSAGE_DELETE", {"id": "101", "channel_id": "9"}) is oncord_api.DROP
     # ephemeral messages are never kept
@@ -296,10 +298,10 @@ def test_plugins():
     assert not ml.on_dispatch("MESSAGE_CREATE", mine) and mine["nonce"] == "99"
     # Clear Message History / Clear Message Log
     sent.clear()
-    assert "1 message" in ml.on_command("clear 9 100")
+    assert ml.clear(["100"]) == 1
     assert sent == [("MESSAGE_DELETE", {"id": "100", "channel_id": "9", "guild_id": "500"})], sent
-    assert "2 messages" in ml.on_command("clear 9")
-    assert "0 messages" in ml.on_command("clear")
+    assert ml.clear(ml.logged(lambda m: m["channel_id"] == "9")) == 2
+    assert ml.clear(ml.logged(lambda m: True)) == 0
 
     # settings, Vencord's names and defaults, changed the way the settings page does
     def ml_set(key, value):
@@ -333,11 +335,13 @@ def test_plugins():
     ml.on_dispatch("MESSAGE_CREATE", {"id": "114", "channel_id": "9", "content": "one", "author": {"id": "7"}})
     u = {"id": "114", "channel_id": "9", "content": "two"}
     ml.on_dispatch("MESSAGE_UPDATE", u)
-    assert u["content"] == "two" and "one" in ml.on_command("history 114"), "logged, shown only in the history"
+    assert u["content"] == "two" and "one" in "".join(ml.history_pages("114")), "logged, shown only in the history"
     ml_set("logEdits", "off")
     u = {"id": "114", "channel_id": "9", "content": "three"}
     ml.on_dispatch("MESSAGE_UPDATE", u)
-    assert u["content"] == "three" and "2 versions" in ml.history_text("114"), "logEdits off: no new version logged"
+    assert u["content"] == "three" and "2 versions" in "".join(ml.history_pages("114")), (
+        "logEdits off: no new version logged"
+    )
     ml_set("logDeletes", "off")
     ml.on_dispatch("MESSAGE_CREATE", {"id": "115", "channel_id": "9", "content": "t", "author": {"id": "7"}})
     assert ml.on_dispatch("MESSAGE_DELETE", {"id": "115", "channel_id": "9"}) is not oncord_api.DROP
@@ -386,7 +390,7 @@ def test_plugins():
         )
     print("message logger ok")
 
-    # ---- notices
+    # notices
     rn = P["RelationshipNotifier"]
     turn_on("RelationshipNotifier")
     rn.on_dispatch(
@@ -415,8 +419,8 @@ def test_plugins():
 
     kn = P["KeywordNotify"]
     turn_on("KeywordNotify")
-    assert "`phoenix`" in plugin_command("KeywordNotify", "add phoenix")
-    assert "phoenix" in plugin_command("KeywordNotify", "list")
+    set_plugin_setting("KeywordNotify", "words", "phoenix")
+    assert kn.keywords() == ["phoenix"]
     notes.clear()
     kn.on_dispatch(
         "MESSAGE_CREATE",
@@ -431,8 +435,7 @@ def test_plugins():
     kn.on_dispatch("MESSAGE_CREATE", {"id": "6", "channel_id": "9", "content": "phoenixes", "author": {"id": "7"}})
     kn.on_dispatch("MESSAGE_CREATE", {"id": "7", "channel_id": "9", "content": "phoenix", "author": {"id": ME}})
     assert notes == ["bob1987 wrote phoenix: Phoenix is fast"], notes  # the channel's name isn't known here
-    assert "none" in plugin_command("KeywordNotify", "remove phoenix")
-    assert oncord.is_enabled(P["KeywordNotify"], oncord.settings()), "a command must not toggle the plugin"
+    assert oncord.is_enabled(P["KeywordNotify"], oncord.settings()), "a setting must not toggle the plugin"
     print("notifiers ok")
 
     def cdn(path):
@@ -445,7 +448,7 @@ def test_plugins():
     assert cdn("/avatars/7/abc.png").response is None, "avatars come from Discord"
     assert cdn("/attachments/9/1/cat.png").response is None
 
-    # ---- presence plugins: they change what Phoenix sends on the gateway
+    # presence plugins: they change what Phoenix sends on the gateway
     class Msg:
         def __init__(self, payload):
             self.content = json.dumps(payload).encode()
@@ -466,20 +469,19 @@ def test_plugins():
     assert phoenix_sends(3, pres()) == pres(), "nothing on: unchanged"
     assert oncord.LAST_PRESENCE == pres()
     turn_on("GameActivityToggle")
-    oncord.plugin_command("GameActivityToggle", "game off")
+    set_plugin_setting("GameActivityToggle", "showCurrentGame", False)
     assert phoenix_sends(3, pres())["activities"] == [SONG, CUSTOM]
     ident = phoenix_sends(2, {"token": "x", "presence": pres()})
     assert ident["presence"]["activities"] == [SONG, CUSTOM] and ident["token"] == "x"
     assert phoenix_sends(1, {"x": 1}) == {"x": 1}  # heartbeats etc. untouched
 
     turn_on("IgnoreActivities")
-    assert "Ignoring" in oncord.plugin_command("IgnoreActivities", "add minecraft")
+    set_plugin_setting("IgnoreActivities", "namesList", "minecraft")
     assert phoenix_sends(3, pres())["activities"] == [SONG, CUSTOM]
     assert phoenix_sends(3, pres(acts=[{"name": "Celeste", "type": 0}]))["activities"] == [
         {"name": "Celeste", "type": 0}
     ]
-    assert "minecraft" in oncord.plugin_command("IgnoreActivities", "list")
-    assert "No longer" in oncord.plugin_command("IgnoreActivities", "remove 1")
+    set_plugin_setting("IgnoreActivities", "namesList", "")
     assert phoenix_sends(3, pres()) == pres()
 
     turn_on("CustomRPC")
@@ -495,11 +497,12 @@ def test_plugins():
         "details": "Path of Pain",
         "flags": 1,
     } and a[1:] == [GAME, SONG, CUSTOM], a
-    oncord.plugin_command("CustomRPC", "timer on")
+    set_plugin_setting("CustomRPC", "timestampMode", 3)
+    set_plugin_setting("CustomRPC", "startTime", 1_700_000_000_000)
     assert "start" in phoenix_sends(3, pres(acts=[]))["activities"][0]["timestamps"]
     set_plugin_setting("CustomRPC", "type", "eating")
     assert phoenix_sends(3, pres(acts=[]))["activities"][0]["type"] == 2, "refused"
-    oncord.plugin_command("CustomRPC", "clear")
+    set_plugin_setting("CustomRPC", "enablePresence", False)
     assert phoenix_sends(3, pres(acts=[])) == pres(acts=[])
 
     turn_on("AutoDndWhilePlaying")
@@ -508,23 +511,23 @@ def test_plugins():
     assert phoenix_sends(3, pres("idle"))["status"] == "dnd"  # Vencord: any status but invisible
 
     turn_on("CustomIdle")
-    oncord.plugin_command("CustomIdle", "never")
+    set_plugin_setting("CustomIdle", "idleTimeout", 0)
     phoenix_sends(3, pres("dnd"))
     away = phoenix_sends(3, pres("idle", afk=True, since=123))
     assert away["status"] == "dnd" and away["afk"] is False and away["since"] == 0, away
     assert phoenix_sends(3, pres("idle"))["status"] == "idle", "picking Idle yourself still works"
-    assert "30 minutes" in oncord.plugin_command("CustomIdle", "30")
+    set_plugin_setting("CustomIdle", "idleTimeout", 30)
     P["CustomIdle"]._allow_idle = True
     assert phoenix_sends(3, pres("idle", afk=True, since=1))["status"] == "idle", "delay over"
     assert phoenix_sends(3, pres("online"))["status"] == "online" and not P["CustomIdle"]._allow_idle
     if P["CustomIdle"]._timer:
         P["CustomIdle"]._timer.cancel()
-    oncord.plugin_command("CustomIdle", "never")
+    set_plugin_setting("CustomIdle", "idleTimeout", 0)
     turn_on()
     oncord.resend_presence()  # no gateway open: does nothing, doesn't crash
     print("presence plugins ok")
 
-    # ---- second batch
+    # second batch
     def gw(event, data):
         oncord_guilds.on_dispatch(event, data)
         for pl in oncord.active_plugins():
@@ -544,7 +547,7 @@ def test_plugins():
     assert m["author"]["public_flags"] == 64
 
     turn_on("EditUsers")
-    assert "Big Bob" in oncord.plugin_command("EditUsers", "set <@9> Big Bob")
+    set_plugin_setting("EditUsers", "nameList", "9 = Big Bob")
     m = gw(
         "MESSAGE_CREATE",
         {
@@ -553,12 +556,11 @@ def test_plugins():
         },
     )
     assert m["author"]["global_name"] == "Big Bob" and m["member"]["nick"] == "Big Bob", m
-    assert "<@9>" in oncord.plugin_command("EditUsers", "list")
-    assert "Removed" in oncord.plugin_command("EditUsers", "remove 9")
+    set_plugin_setting("EditUsers", "nameList", "")
+    assert not P["EditUsers"].users()
 
     turn_on("FakeProfileThemes")
-    ft = P["FakeProfileThemes"]
-    hidden = ft.encode("[#ff0000,#00ff00]")
+    hidden = " " + "".join(chr(0xE0000 + ord(c)) for c in "[#ff0000,#00ff00]")
     prof = answer(
         "/api/v9/users/9/profile",
         {
@@ -567,7 +569,6 @@ def test_plugins():
         },
     )
     assert prof["user_profile"]["theme_colors"] == [0xFF0000, 0x00FF00], prof
-    assert hidden in oncord.plugin_command("FakeProfileThemes", "make #FF0000 #00ff00")
 
     turn_on("VcNarrator")
     vn = P["VcNarrator"]
@@ -632,15 +633,16 @@ def test_plugins():
     )
     ra.SETTINGS.set("includeDMs", True)
     assert sorted(c for c, _ in ra.unread()) == ["c1", "d1"]
-    assert "2 channels" in oncord.plugin_command("ReadAllNotifications", "now")
+    assert "2 channels" in ra.read_all()
     assert calls[0][1] == "/read-states/ack-bulk" and len(calls[0][2]["read_states"]) == 2
     assert sum(1 for e, _ in sent if e == "MESSAGE_ACK") == 2
-    assert oncord.plugin_command("ReadAllNotifications", "now") == "Nothing unread."
+    assert ra.read_all() == "Nothing unread."
 
     turn_on("FriendInvites")
     fi = P["FriendInvites"]
     fi.api = lambda m, p, b=None: (200, {"code": "abc", "uses": 0, "max_uses": 5, "expires_at": "2026-12-25T00"})
-    assert "discord.gg/abc" in oncord.plugin_command("FriendInvites", "create")
+    fi.copy_text = lambda text: False
+    assert "discord.gg/abc" in fi.menu_make(ME, "0")
 
     turn_on("Decor")
     dc = P["Decor"]

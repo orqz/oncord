@@ -7,7 +7,6 @@ from oncord_api import SEND_MESSAGE, SUPPRESS_NOTIFICATIONS, define_settings, js
 NAME = "SilentMessages"
 DESCRIPTION = "Sends your messages without a notification"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 SETUP = "turn on Send silently in its settings"
 
 NEW_POST = re.compile(r"^/channels/(\d+)/threads$")  # in a forum, with its first message inside
@@ -40,29 +39,6 @@ SETTINGS = define_settings(
 state = {"channel": None}
 
 
-def set_toggle(on):
-    SETTINGS.set("silent", on)
-
-
-def status():
-    if SETTINGS.store.silent:
-        return "🔕 Next message goes out silently (@silent, no pings)."
-    return "🔔 Messages ping as usual."
-
-
-def on_command(args):
-    word = args.strip().lower()
-    if word in ("on", "enable", "true", "yes"):
-        set_toggle(True)
-    elif word in ("off", "disable", "false", "no"):
-        set_toggle(False)
-    elif word == "toggle":
-        set_toggle(not SETTINGS.store.silent)
-    elif word not in ("status", "state"):
-        return "Use `silentmessages on`, `silentmessages off`, `silentmessages toggle` or `silentmessages status`."
-    return status()
-
-
 def on_request(req):
     post = NEW_POST.match(req.oncord_path)
     m = post or SEND_MESSAGE.match(req.oncord_path)
@@ -77,10 +53,10 @@ def on_request(req):
         if state["channel"] is None:
             state["channel"] = channel
         elif state["channel"] != channel:  # another channel: off again
-            set_toggle(False)
+            SETTINGS.set("silent", False)
             return
     if SETTINGS.store.autoDisable:
-        set_toggle(False)
+        SETTINGS.set("silent", False)
     if isinstance(message, dict) and not (message.get("flags") or 0) & SUPPRESS_NOTIFICATIONS:
         message["flags"] = (message.get("flags") or 0) | SUPPRESS_NOTIFICATIONS
         set_json_body(req, body)

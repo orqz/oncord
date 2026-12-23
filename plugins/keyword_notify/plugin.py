@@ -9,9 +9,7 @@ NAME = "KeywordNotify"
 DESCRIPTION = "Tells you when someone writes one of your keywords"
 SETUP = "add your keywords in its settings"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
-
 
 SETTINGS = define_settings(
     NAME,
@@ -27,17 +25,18 @@ SETTINGS = define_settings(
 
 
 def keywords():
-    old = config(NAME).get("keywords")
-    if isinstance(old, list):
-        save_words([k for k in old if isinstance(k, str)] + SETTINGS.store.words.split(","))
-    return [w.strip() for w in SETTINGS.store.words.split(",") if w.strip()]
-
-
-def save_words(words):
     cfg = config(NAME)
-    cfg.pop("keywords", None)
-    cfg["words"] = ", ".join(dict.fromkeys(w.strip() for w in words if w.strip()))
-    save_config(NAME, cfg)
+    old = cfg.get("keywords")
+    if isinstance(old, list):
+        del cfg["keywords"]
+        words = [k.strip() for k in old if isinstance(k, str)] + split(SETTINGS.store.words)
+        cfg["words"] = ", ".join(dict.fromkeys(filter(None, words)))
+        save_config(NAME, cfg)
+    return split(SETTINGS.store.words)
+
+
+def split(text):
+    return [w.strip() for w in text.split(",") if w.strip()]
 
 
 def place(msg):
@@ -63,22 +62,3 @@ def on_dispatch(event, data):
             text = text[:300] + "…"
         notify("{} wrote {}{}: {}".format(who(author), ", ".join(found), place(data), text))
     return False
-
-
-def on_command(args):
-    words = args.split(maxsplit=1)
-    cmd = words[0].lower()
-    current = keywords()
-    if cmd == "list":
-        return "Keywords: " + (", ".join(f"`{k}`" for k in current) if current else "none yet")
-    if cmd in ("add", "remove") and len(words) == 2:
-        k = words[1].strip()
-        if cmd == "add" and k.lower() not in (c.lower() for c in current):
-            current.append(k)
-        if cmd == "remove":
-            current = [c for c in current if c.lower() != k.lower()]
-        save_words(current)
-        return "Keywords: " + (", ".join(f"`{k}`" for k in current) or "none")
-    if cmd in ("add", "remove"):
-        return "Use `keywordnotify add <word>` or `keywordnotify remove <word>`."
-    return None

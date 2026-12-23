@@ -9,7 +9,6 @@ import time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from parity_common import P, set_setting, turn_on  # noqa: E402
 
-import oncord  # noqa: E402
 import oncord_api
 
 
@@ -18,13 +17,13 @@ def test_parity_client_theme():
     tmp = pathlib.Path(tempfile.mkdtemp())  # never your real ~/.config/oncord
     Q.DIR, Q.CSS, Q.PALETTE = tmp, tmp / "quickcss.css", tmp / "native-palette.txt"
 
-    assert C.RESTART_NEEDED is False and C.ENABLED_BY_DEFAULT is False
+    assert C.RESTART_NEEDED is False
     assert oncord_api.palette_layers["ClientTheme"] is C.colors
     for t in C.STEPS:
         assert t in Q.TOKEN_SET, t
 
     assert C.parse_base("313338") == C.parse_base("#313338") and C.parse_base("#abc") == C.parse_base("aabbcc")
-    for bad in ("", "red", "#12345", "zzzzzz", None):
+    for bad in ("", "red", "#12345", "zzzzzz"):
         assert C.parse_base(bad) is None and C.palette_for(bad) == {}
     p = C.palette_for("313338")
     assert p["chat-background"] == 0x313338FF == p["background-base-low"]  # the base is the chat
@@ -73,17 +72,12 @@ def test_parity_client_theme():
     assert (
         lines["background-base-lowest"] == f"{C.palette_for('3a2550')['background-base-lowest']:08x}"
     )  # ClientTheme's
-    assert "ClientTheme" in oncord.plugin_command("QuickCSS", "status")
 
     # a new base colour shows on the next sync (no restart, no file edit)
     set_setting("ClientTheme", "color", "102030")
     Q.sync()
     lines = dict(line.split("\t") for line in Q.PALETTE.read_text(encoding="utf-8").splitlines())
     assert lines["background-base-lowest"] == f"{C.palette_for('102030')['background-base-lowest']:08x}"
-
-    assert "isn't a colour" in oncord.plugin_command("ClientTheme", "nope")
-    out = oncord.plugin_command("ClientTheme", "#223344")
-    assert "#223344" in out and C.SETTINGS.get("color") == "223344", out
 
     # ClientTheme off, QuickCSS on: only QuickCSS's colours
     turn_on("QuickCSS")

@@ -9,7 +9,6 @@ from oncord_api import (
     define_settings,
     json_body,
     local_message,
-    save_config,
     send_event,
     set_json_body,
     typed_command,
@@ -19,12 +18,10 @@ NAME = "CustomCommands"
 DESCRIPTION = "Sends a saved message when you type a dot and its name"
 SETUP = "write your messages in its settings"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 BLANK = re.compile(r"\{\{([^{}=]+)(?:=(.*?))?\}\}")  # {{name}} or {{name=default}}
 NAME_RE = re.compile(r"^[\w-]{1,32}$")
-
 
 SETTINGS = define_settings(
     NAME,
@@ -51,12 +48,6 @@ def written_tags():
 def tags():
     t = config(NAME).get("tagsList")
     return dict(t) if isinstance(t, dict) else {}
-
-
-def save_tags(t):
-    cfg = config(NAME)
-    cfg["tagsList"] = t
-    save_config(NAME, cfg)
 
 
 def blank_parts(m):
@@ -112,7 +103,7 @@ def find_tag(name):
 
 
 def on_request(req):
-    m = SEND_MESSAGE.match(getattr(req, "oncord_path", "") or "")
+    m = SEND_MESSAGE.match(req.oncord_path)
     if req.method != "POST" or not m:
         return None
     body = json_body(req)
@@ -132,42 +123,3 @@ def on_request(req):
     body["content"] = text
     set_json_body(req, body)
     return None
-
-
-def preview(message, width=60):
-    line = message.replace("\\n", " ")
-    return line if len(line) <= width else line[: width - 1].rstrip() + "…"
-
-
-def on_command(args):
-    a = args.strip()
-    word, _, rest = a.partition(" ")
-    word = word.lower()
-    if word in ("", "list"):
-        lines = [f"`.{t['name']}` sends: {preview(t['message'])}" for t in tags().values()]
-        return "\n".join(lines) or "No tags saved so far. Make the first with `tags create <name> <message>`."
-    if word == "create":
-        name, _, message = rest.strip().partition(" ")
-        if not name or not message.strip():
-            return (
-                "Use: tags create <name> <message>. In the message, {{who}} is filled in from "
-                '`.<name> who=...`, {{who=you}} falls back to "you" when left out, and \\n is a line break.'
-            )
-        if not NAME_RE.match(name):
-            return "A tag name is up to 32 letters, digits, - or _."
-        if "ephemeral" in blanks(message):
-            return "**ephemeral** can't be an argument name, oncord uses that word itself."
-        t = tags()
-        t[name] = {"name": name, "message": message.strip()}
-        save_tags(t)
-        return f"Saved. `.{name}` now sends that message."
-    if word == "delete":
-        name = rest.strip()
-        t = tags()
-        key = name if name in t else next((k for k in t if k.lower() == name.lower()), None)
-        if not key:
-            return f"There's no tag called **{name}**."
-        del t[key]
-        save_tags(t)
-        return f"Tag **{key}** is gone."
-    return "Use: tags create <name> <message> · tags list · tags delete <name>"

@@ -13,13 +13,8 @@ EPHEMERAL = 1 << 6  # "Only you can see this"
 SUPPRESS_NOTIFICATIONS = 1 << 12  # sent with @silent
 IS_VOICE_MESSAGE = 1 << 13
 
-MESSAGE_LINK = re.compile(
-    r"\bhttps?://(?:www\.|ptb\.|canary\.)?discord(?:app)?\.com/channels/(?:@me|[0-9]+)/([0-9]+)/([0-9]+)"
-)
 MESSAGE_LISTS = re.compile(r"^/channels/(\d+)/messages(?:/pins|/search)?$|^/guilds/\d+/messages/search$")
 APART_LISTS = re.compile(r"^/channels/\d+/messages/(?:pins|search)$|^/guilds/\d+/messages/search$")
-
-_MENTION_OR_ID = re.compile(r"^(?:<@!?(\d+)>|(\d+))$")
 
 
 def created_ms(snowflake):
@@ -39,11 +34,6 @@ def id_number(value):
         return 0
 
 
-def user_id_in(text):
-    m = _MENTION_OR_ID.match(text)
-    return (m.group(1) or m.group(2)) if m else None
-
-
 def fetch_message(channel_id, message_id):
     """Ask Discord for one message: (message, None) or (None, what went wrong)."""
     status, data = discord_api.api("GET", f"/channels/{channel_id}/messages?limit=1&around={message_id}")
@@ -55,7 +45,13 @@ def fetch_message(channel_id, message_id):
     return None, "Couldn't find that message."
 
 
-def top_messages(node, is_message):
+def is_message(d):
+    return (
+        isinstance(d, dict) and "id" in d and "channel_id" in d and "content" in d and isinstance(d.get("author"), dict)
+    )
+
+
+def top_messages(node, is_message=is_message):
     if isinstance(node, dict):
         if is_message(node):
             return [node]
@@ -82,7 +78,7 @@ class OpenedChannel:
 
     def note(self, req):
         """True if this request means another channel was opened."""
-        m = self._path.match(getattr(req, "oncord_path", ""))
+        m = self._path.match(req.oncord_path)
         if not m or m.group(1) == self.id:
             return False
         self.id = m.group(1)
@@ -100,37 +96,3 @@ def default_avatar(user_id, discriminator=None):
 def server_name(guild):
     """The name in a READY guild, GUILD_CREATE or GUILD_UPDATE, or None."""
     return (guild.get("properties") or {}).get("name") or guild.get("name")
-
-
-def ids_by_name(names, text):
-    low = text.lower()
-    exact = [i for i, name in names.items() if (name or "").lower() == low]
-    return exact or [i for i, name in names.items() if low and low in (name or "").lower()]
-
-
-class ServerNames(dict):
-
-    EVENTS = ("READY", "GUILD_CREATE", "GUILD_UPDATE", "GUILD_DELETE")
-
-    def on_dispatch(self, event, data):
-        if not isinstance(data, dict):
-            return False
-        if event == "READY":
-            for g in data.get("guilds") or []:
-                if isinstance(g, dict) and g.get("id"):
-                    self[g["id"]] = server_name(g) or g["id"]
-        elif event in ("GUILD_CREATE", "GUILD_UPDATE") and data.get("id"):
-            self[data["id"]] = server_name(data) or self.get(data["id"]) or data["id"]
-        elif event == "GUILD_DELETE":
-            self.pop(data.get("id"), None)
-        return False
-
-    def find(self, text):
-        text = text.strip()
-        if text.isdigit():
-            return [text]
-        self.update(discord_api.guild_names())
-        return ids_by_name(self, text)
-
-    def not_one(self, found):
-        return "Which one? " + ", ".join(self[g] for g in found[:10]) if found else "No server called that."

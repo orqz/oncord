@@ -4,16 +4,11 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
+from datetime import UTC, datetime, timedelta  # noqa: E402
+
 from helpers import FakeApi  # noqa: E402
 
-from parity_common import ME, P, dispatch, set_setting, turn_on  # noqa: E402
-
-import oncord  # noqa: E402
-
-calls = []
-
-
-from datetime import UTC, datetime, timedelta  # noqa: E402
+from parity_common import ME, P, dispatch, menu, set_setting, turn_on  # noqa: E402
 
 
 def test_parity_show_hidden_things():
@@ -46,15 +41,16 @@ def test_parity_show_hidden_things():
         {"guild_id": "1", "user": {"id": "7", "username": "old"}, "communication_disabled_until": past},
     )
     dispatch("GUILD_UPDATE", {"id": "2", "name": "Dos", "features": ["INVITES_DISABLED"]})
-    out = oncord.plugin_command(N, "timeouts")
-    assert "quiet (5) in Uno" in out and "Loud (6)" in out and "(7)" not in out, out
+    out = menu("server", N, "hidden", "1")
+    assert "**Uno**" in out and "Invites paused until" in out and "DMs paused" not in out, out
+    assert "quiet (5) timed out until" in out and "Loud (6)" in out and "(7)" not in out, out
     dispatch(
         "GUILD_MEMBER_UPDATE",
         {"guild_id": "1", "user": {"id": "5", "username": "quiet"}, "communication_disabled_until": None},
     )
-    assert "(5)" not in oncord.plugin_command(N, "timeouts")
-    out = oncord.plugin_command(N, "servers")
-    assert "Uno: invites paused until" in out and "Dos: invites paused" in out, out
+    assert "(5)" not in menu("server", N, "hidden", "1")
+    out = menu("server", N, "hidden", "2")
+    assert "**Dos**" in out and "Invites paused" in out, out
     pl.api = FakeApi(
         {
             ("GET", "/guilds/1/members/6"): (
@@ -68,14 +64,17 @@ def test_parity_show_hidden_things():
                     "flags": 1,
                 },
             )
-        },
-        calls,
+        }
     )
-    out = oncord.plugin_command(N, "member Uno 6")
+    out = menu("user", N, "modview", "6", "1")
     assert "Timed out until" in out and "Rejoined" in out and "<@&8>" in out, out
     set_setting(N, "showModView", False)
-    assert "Use" in oncord.plugin_command(N, "member Uno 6")
-    assert "Timeouts" in oncord.plugin_command(N, "")
+    assert "turn on Member details" in menu("user", N, "modview", "6", "1")
+    set_setting(N, "showInvitesPaused", False)
+    out = menu("server", N, "hidden", "1")
+    assert "Loud (6)" in out and "Invites" not in out, out
+    set_setting(N, "showTimeouts", False)
+    assert menu("server", N, "hidden", "1") == "Nothing hidden seen in Uno."
     print("ShowHiddenThings ok")
 
 
@@ -97,23 +96,15 @@ def test_servers_ready_leaves_out():
     )
     pl.api = FakeApi(
         {
-            ("GET", "/users/@me/guilds"): (
-                200,
-                [
-                    {"id": "31", "name": "Tres", "features": ["INVITES_DISABLED"]},
-                    {"id": "32", "name": "Cuatro", "features": []},
-                ],
-            ),
             ("GET", "/guilds/31"): (200, {"id": "31", "name": "Tres", "features": ["INVITES_DISABLED"]}),
+            ("GET", "/guilds/32"): (200, {"id": "32", "name": "Cuatro", "features": []}),
         },
         asked,
     )
-    pl.menu_server("31")
-    pl.menu_server("31")
-    assert pl.servers["31"]["feature"] is True and len(asked) == 1, asked
     for _ in range(2):
-        out = oncord.plugin_command(N, "servers")
-        assert "Tres: invites paused" in out and "Cuatro" not in out, out
+        out = menu("server", N, "hidden", "31")
+        assert "**Tres**" in out and "Invites paused" in out, out
+        assert menu("server", N, "hidden", "32") == "Nothing hidden seen in Cuatro."
     assert len(asked) == 2, asked
 
 

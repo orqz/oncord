@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import chat_rows
-from oncord_api import CDN, messages_in
+from oncord_api import CDN, default_avatar, messages_in
 
 NAME = "MentionAvatars"
 DESCRIPTION = "Shows the person's avatar next to every mention of them"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False
-
 
 FILE = chat_rows.ChatFile("mention-avatars")
 
@@ -29,7 +27,7 @@ def avatar_url(user, guild_member=None):
     h = user.get("avatar")
     if h:
         return f"{CDN}/avatars/{uid}/{h}.webp?size=64"
-    return f"{CDN}/embed/avatars/{(int(uid) >> 22) % 6}.png"
+    return default_avatar(uid)
 
 
 def users_in(data, depth=0):
@@ -90,6 +88,6 @@ def on_dispatch(event, data):
 
 def on_response(req, data):
     changed = note_users(data)
-    if any([note(m) for m in messages_in(data=data, path=getattr(req, "oncord_path", ""))]) or changed:
+    if any([note(m) for m in messages_in(data=data, path=req.oncord_path)]) or changed:
         FILE.write()
     return False

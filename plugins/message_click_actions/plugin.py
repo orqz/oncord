@@ -5,7 +5,6 @@ from oncord_api import define_settings
 NAME = "MessageClickActions"
 DESCRIPTION = "Starts an edit or a reply when you double click a message"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False
 

@@ -16,9 +16,6 @@ import oncord_api
 def test_parity_custom_idle():
     idle = P["CustomIdle"]
 
-    def cmd(a):
-        return oncord.plugin_command("CustomIdle", a)
-
     class Msg:
         def __init__(self, payload):
             self.content = json.dumps(payload).encode()
@@ -66,11 +63,8 @@ def test_parity_custom_idle():
     assert back["status"] == "idle" and back["since"] == 123 and back["afk"] is True, back
     assert phoenix_sends(3, pres("dnd"))["status"] == "idle"
     assert len(notes) == 1 and notes[0].startswith("You're back") and "Stay idle" in notes[0]
-    assert "online again" in cmd("back")
-    assert phoenix_sends(3, pres("dnd"))["status"] == "dnd"
-    assert "not being kept idle" in cmd("back")
-    phoenix_sends(3, pres("idle", **AWAY))
-    assert phoenix_sends(3, pres("dnd"))["status"] == "idle" and idle._held
+    # turning the setting off ends it
+    assert idle._held
     set_setting("CustomIdle", "remainInIdle", False)
     assert not idle._held and phoenix_sends(3, pres("dnd"))["status"] == "dnd"
     set_setting("CustomIdle", "remainInIdle", True)
@@ -91,7 +85,7 @@ def test_parity_custom_idle():
     set_setting("CustomIdle", "remainInIdle", True)
 
     # idleTimeout 30: hidden for 20 more minutes after Phoenix's 10
-    assert "30 minutes" in cmd("30") and idle.SETTINGS.store.idleTimeout == 30
+    set_setting("CustomIdle", "idleTimeout", 30)
     phoenix_sends(3, pres("dnd"))
     away = phoenix_sends(3, pres("idle", **AWAY))
     assert away["status"] == "dnd" and away["afk"] is False and away["since"] == 0, away
@@ -101,19 +95,20 @@ def test_parity_custom_idle():
     started[0].fn()
     assert phoenix_sends(3, pres("idle", **AWAY))["status"] == "idle"
     assert phoenix_sends(3, pres("dnd"))["status"] == "idle", "remainInIdle"
-    cmd("back")
+    idle.exit_idle()
     # coming back early cancels the timer
     phoenix_sends(3, pres("idle", **AWAY))
     t = started[-1]
     assert phoenix_sends(3, pres("dnd"))["status"] == "dnd" and t.cancelled
     assert phoenix_sends(3, pres("idle"))["status"] == "idle"
 
-    assert "won't go idle" in cmd("never") and idle.SETTINGS.store.idleTimeout == 0
+    # 0: never idle on your own
+    set_setting("CustomIdle", "idleTimeout", 0)
     phoenix_sends(3, pres("online"))
     assert phoenix_sends(3, pres("idle", **AWAY))["status"] == "online"
     set_setting("CustomIdle", "idleTimeout", 5)  # shorter than Phoenix: idle at Phoenix's time
     assert phoenix_sends(3, pres("idle", **AWAY))["status"] == "idle"
-    cmd("back")
+    idle._reset()
 
     # the old `minutes` config is migrated
     oncord_api.save_config("CustomIdle", {"minutes": 0})

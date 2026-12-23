@@ -6,8 +6,6 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from parity_common import P, send, set_setting, turn_on
 
-from plugin_commands import plugin_command  # noqa: E402
-
 
 def test_parity_silent_messages():
     sm = P["SilentMessages"]
@@ -28,8 +26,7 @@ def test_parity_silent_messages():
     # Vencord's button: off again after one message, or in another channel
     set_setting("SilentMessages", "autoDisable", True)
     set_setting("SilentMessages", "persistState", False)
-    assert "silently" in plugin_command("SilentMessages", "on")
-    assert sm.SETTINGS.store.silent
+    set_setting("SilentMessages", "silent", True)
     _, b = send("POST", A, {"content": "shh"})
     assert silent(b) and b["content"] == "shh"
     _, b = send("POST", A, {"content": "loud"})
@@ -39,26 +36,16 @@ def test_parity_silent_messages():
 
     # autoDisable off: stays on in the same channel
     set_setting("SilentMessages", "autoDisable", False)
-    plugin_command("SilentMessages", "on")
+    set_setting("SilentMessages", "silent", True)
     assert silent(send("POST", A, {"content": "1"})[1]) and silent(send("POST", A, {"content": "2"})[1])
     # persistState off: another channel resets it
     _, b = send("POST", B, {"content": "elsewhere"})
     assert not silent(b) and not sm.SETTINGS.store.silent
     # persistState on: follows you
     set_setting("SilentMessages", "persistState", True)
-    plugin_command("SilentMessages", "on")
+    set_setting("SilentMessages", "silent", True)
     assert silent(send("POST", A, {"content": "1"})[1]) and silent(send("POST", B, {"content": "2"})[1])
-    assert "as usual" in plugin_command("SilentMessages", "off")
-    assert not silent(send("POST", A, {"content": "3"})[1])
-    assert "silently" in plugin_command("SilentMessages", "toggle") and sm.SETTINGS.store.silent
-    assert "silently" in plugin_command("SilentMessages", "status")
-    plugin_command("SilentMessages", "off")
-    assert "Use" in plugin_command("SilentMessages", "blah")
-    import oncord
-
-    assert oncord.is_enabled(sm, oncord.settings()), "commands must not toggle the plugin"
     # flag already set is kept
-    plugin_command("SilentMessages", "on")
     assert send("POST", A, {"content": "x", "flags": 4096 | 4})[1]["flags"] == 4096 | 4
     print("SilentMessages parity ok")
 

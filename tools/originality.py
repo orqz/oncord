@@ -36,7 +36,7 @@ def hg(text):
     return h(text, GRAM_BYTES)
 
 
-# ---- normalising
+# normalising
 
 WORD = re.compile(r"[a-z0-9]+")
 
@@ -91,7 +91,7 @@ def norm_num(text):
     return repr(float(v)).rstrip("0").rstrip(".")
 
 
-# ---- reference side
+# reference side
 
 STR_LIT = re.compile(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'|`((?:[^`\\]|\\.)*)`', re.S)
 # a JS regex literal: after a token that can't end an expression
@@ -280,7 +280,7 @@ class Index:
         return None
 
 
-# ---- oncord side
+# oncord side
 
 RE_FUNCS = {"compile", "search", "match", "fullmatch", "sub", "subn", "split", "findall", "finditer"}
 
@@ -370,7 +370,7 @@ def scan(index, files=None):
     return findings
 
 
-# ---- comments and documents (shingles)
+# comments and documents (shingles)
 
 SHINGLE = 8  # words per shingle
 SHINGLE_RUN = 3  # consecutive shared shingles for a finding (3 -> 10 words)

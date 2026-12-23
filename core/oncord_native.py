@@ -39,7 +39,7 @@ NOTICES = DIR / "native-notices.txt"
 MENU_FILE = "native-message-menu.txt"  # beside STATE (menu_path())
 WHEN_FILE = "native-menu-when.txt"  # also beside STATE
 WHEN_DELAY = 0.5  # seconds; a burst of updates writes once
-NOTICES_ACTIVE = DIR / "native-notices-active"
+NOTICES_ACTIVE = DIR / "native-notices-active"  # plugins/in_app_notices/native.c writes Phoenix's pid here
 NOTICES_MAX = 64 * 1024  # past this the file starts again
 NOTICE_CHARS = 300  # longer texts are cut
 

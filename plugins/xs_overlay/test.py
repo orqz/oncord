@@ -15,16 +15,13 @@ from helpers import PATH, FakeApi, wait_until  # noqa: E402
 
 from parity_common import ME, P, dispatch, set_setting, turn_on
 
-import oncord
 import oncord_api
-from plugin_commands import plugin_command  # noqa: E402
 
 
 def test_parity_xs_overlay():
     NAME = "XSOverlay"
     xo = P[NAME]
     assert xo.DESCRIPTION
-    assert xo.ENABLED_BY_DEFAULT is False
     turn_on(NAME)
 
     # the fake XSOverlay
@@ -293,16 +290,9 @@ def test_parity_xs_overlay():
     assert u["content"] == "over udp" and u["messageType"] == 1 and u["type"] == 1 and u["title"] == "bea"
     set_setting(NAME, "preferUDP", False)
 
-    assert plugin_command("XSOverlay", "test").startswith("Test notification sent to XSOverlay (WebSocket")
-    assert ws_next(before + 3)["content"] == "oncord test: if you can read this in VR, it works."
-    set_setting(NAME, "preferUDP", True)
-    assert "UDP, port" in plugin_command("XSOverlay", "test")
-    assert udp_next()["title"] == "Hello from oncord!"
-    set_setting(NAME, "preferUDP", False)
-
     # XSOverlay not running: nothing sent, no avatar downloaded
     set_setting(NAME, "webSocketPort", 1)  # nothing listens there
-    assert "Couldn't reach XSOverlay's WebSocket on port 1" in plugin_command("XSOverlay", "test")
+    assert not xo.reachable()
     fetched = []
     xo.avatar_b64 = lambda user: fetched.append(user) or "x"
     before = len(ws_got)
@@ -310,7 +300,6 @@ def test_parity_xs_overlay():
     dispatch("MESSAGE_CREATE", msg(18, "100", "still nobody"))
     none_sent(before, 1)
     assert fetched == [] and xo.jobs.empty()
-    assert "`test`" in oncord.plugin_command(NAME, "what")
 
     # a queue that isn't emptied keeps the newest, and a broken notification is logged without its text
     kept, xo.jobs = xo.jobs, queue.Queue(maxsize=3)

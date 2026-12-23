@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import role_info
-from oncord_api import copy_text, define_settings, menu_update, role_menu
+from oncord_api import define_settings, role_menu
 
 NAME = "BetterRoleDot"
 DESCRIPTION = "Adds copying a role's colour as hex, RGB or HSL to the role menu"
 CATEGORY = "Servers & Members"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(
@@ -24,27 +23,12 @@ SETTINGS = define_settings(
 
 
 def copy_colour(guild_id, role_id):
-    _gid, role = role_info.find(guild_id, role_id)
-    if not role:
-        return "Couldn't find that role."
-    found = role_info.colours(role)
-    if not found:
-        return f"{role.get('name') or 'That role'} has no colour."
-    text = " ".join(role_info.spell(c, SETTINGS.store.format) for c in found)
-    return f"Copied {text}" if copy_text(text) else f"Couldn't reach the clipboard; here it is: {text}"
+    return role_info.copy_colour(guild_id, role_id, SETTINGS.store.format)
 
 
-def on_dispatch(event, data):
-    if event in ("GUILD_ROLE_CREATE", "GUILD_ROLE_UPDATE") and isinstance(data, dict):
-        rid = (data.get("role") or {}).get("id") if isinstance(data.get("role"), dict) else None
-        if rid:
-            menu_update("role", rid)
-    return False
-
-
-def on_response(req, data):
-    role_info.note_profile(req, data)
-    return False
+EVENTS = role_info.EVENTS
+on_dispatch = role_info.on_dispatch
+on_response = role_info.on_response
 
 
 def _coloured(role_id):

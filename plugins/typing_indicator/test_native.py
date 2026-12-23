@@ -24,11 +24,7 @@ m = p["os"]["mac"]["2.0.101989"]  # macOS arm64: x8 stubs, and redraw.h's own ti
 assert set(m["fn"]) == {"TI_RENDER", "TI_BUILD", "TI_LABEL", "TI_NOTIFY"} and set(m["data"]) == {"TI_NAME_SITE"}, m
 
 ti = P["TypingIndicator"]
-opts = dict(ti.SETTINGS.defs["indicatorMode"]["options"])
-assert set(opts) == {ti.DOTS | ti.AVATARS, ti.DOTS} and not any(
-    "face" in v.lower() or "avatar" in v.lower() for v in opts.values()
-)
-assert ti.NATIVE is True and ti.RESTART_NEEDED is False and ti.ENABLED_BY_DEFAULT is False
+assert ti.NATIVE is True and ti.RESTART_NEEDED is False
 FILE = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "oncord" / "native-typing-indicator.txt"
 
 

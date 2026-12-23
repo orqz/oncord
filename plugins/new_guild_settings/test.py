@@ -8,8 +8,6 @@ import threading
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from parity_common import ME, P, answer, dispatch, set_setting, turn_on
 
-import oncord
-
 
 def test_parity_new_guild_settings():
     ng = P["NewGuildSettings"]
@@ -31,7 +29,6 @@ def test_parity_new_guild_settings():
         "role": ("bool", True, "Silences pings to your roles"),
         "highlights": ("bool", True, "Turns highlights off"),
         "events": ("bool", True, "Silences new events"),
-        "showAllChannels": ("bool", True, "Show every channel, not only the ones you pick"),
     }
     assert list(d) == list(want)
     for k, (t, default, desc) in want.items():
@@ -116,14 +113,6 @@ def test_parity_new_guild_settings():
 
     # @me / null ignored
     assert ng.apply("@me") is None and ng.apply("null") is None and ng.apply(None) is None and calls == []
-
-    out = oncord.plugin_command("NewGuildSettings", "apply 555")
-    assert "555" in out and "now has your notification settings" in out, out
-    assert calls == [("PATCH", S, ALL_ON)], calls
-    assert "Usage" in oncord.plugin_command("NewGuildSettings", "apply nope")
-    works, ng.api = ng.api, lambda *a: (403, None)
-    assert "no (403)" in oncord.plugin_command("NewGuildSettings", "apply 555")
-    ng.api = works
 
     # off: nothing
     turn_on()

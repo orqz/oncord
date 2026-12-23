@@ -3,6 +3,5 @@
 NAME = "QuickReply"
 DESCRIPTION = "Starts replies and edits from the keyboard with Ctrl and the arrow keys"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False

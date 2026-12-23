@@ -32,5 +32,5 @@ for osname, tables in p["os"].items():
 src = (NATIVE.parent.parent / "plugins" / "no_pending_count" / "native.c").read_text(encoding="utf-8")
 assert 'native_on("NoPendingCount")' in src and "native_patch_all(b)" in src
 np = P["NoPendingCount"]
-assert np.NATIVE is True and np.RESTART_NEEDED is True and np.ENABLED_BY_DEFAULT is False and np.DESCRIPTION
+assert np.NATIVE is True and np.RESTART_NEEDED is True and np.DESCRIPTION
 print("NoPendingCount native ok")

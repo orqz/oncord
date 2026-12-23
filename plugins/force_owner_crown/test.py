@@ -14,7 +14,7 @@ from native_c import NATIVE, defines, function, run  # noqa: E402
 from parity_common import ME, P, answer, dispatch, turn_on  # noqa: E402
 
 fc = P["ForceOwnerCrown"]
-assert fc.NATIVE is True and fc.RESTART_NEEDED is False and fc.ENABLED_BY_DEFAULT is False and fc.DESCRIPTION
+assert fc.NATIVE is True and fc.RESTART_NEEDED is False and fc.DESCRIPTION
 turn_on("ForceOwnerCrown")
 FILE = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "oncord" / "native-owner-crown.txt"
 
@@ -92,7 +92,7 @@ gateway(
     },
 )
 assert owners() == {"10": "20"}, owners()
-assert sorted(fc.unknown()) == ["30", "31", "32", "33", "34"]
+assert sorted(g for g in fc.oncord_guilds.guild_ids() if g not in fc.FILE.lines) == ["30", "31", "32", "33", "34"]
 assert sorted(fc.Q["due"]) == ["30", "31", "32", "33", "34"], fc.Q
 assert run_until(1005.9) == [] and asked == [], "nothing in the first WAIT seconds"
 gateway("GUILD_MEMBER_LIST_UPDATE", {"guild_id": "34", "id": "everyone", "ops": [], "groups": []})

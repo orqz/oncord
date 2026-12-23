@@ -24,7 +24,7 @@ assert all(len(b) == 16 for b in mac["start"].values())  # arm64: four whole ins
 pane = (NATIVE / "chat_pane.h").read_text(encoding="utf-8")
 src = (NATIVE.parent.parent / "plugins" / "message_click_actions" / "native.c").read_text(encoding="utf-8")
 py = (ROOT / "plugins" / "message_click_actions" / "plugin.py").read_text(encoding="utf-8")
-assert "RESTART_NEEDED = False" in py and "ENABLED_BY_DEFAULT = False" in py
+assert "RESTART_NEEDED = False" in py
 for key, default in (("enableDoubleClickToEdit", "1"), ("enableDoubleClickToReply", "1"), ("requireModifier", "0")):
     assert f'"{key}"' in py and f'"{key}", {default})' in src, key
 assert "native_on(MCA_NAME)" in src and "delete" not in src.split("#include")[1].lower()

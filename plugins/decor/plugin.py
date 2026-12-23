@@ -8,13 +8,13 @@ import time
 import urllib.parse
 
 from files import write_atomic
+from logs import log
 from oncord_api import OpenedChannel, Recent, cache_dir, download, messages_in, my_id, users_in
 from pictures import Pictures
 
 NAME = "Decor"
 DESCRIPTION = "Shows the avatar decorations people chose at Decor"
 CATEGORY = "Profiles"
-ENABLED_BY_DEFAULT = False
 
 API = "https://decor.fieryflames.dev/api/users?ids="
 CDN_URL = "https://ugc.decor.fieryflames.dev/"
@@ -145,6 +145,7 @@ def _ask_once():
         try:
             got = json.loads(download(API + urllib.parse.quote(json.dumps(ids)), limit=MAX_ANSWER))
         except Exception:
+            log.exception("Decor: a lookup failed, asking again in %d seconds", PAUSE)
             _paused_until = time.time() + PAUSE
             break
         with _lock:

@@ -38,8 +38,6 @@ THIS_SYSTEM = {"win32": "windows", "darwin": "mac"}.get(sys.platform, "linux")
 
 
 def works_here(plugin, system=None):
-    if getattr(plugin, "WAITING", False):
-        return False
     return (system or THIS_SYSTEM) in getattr(plugin, "SYSTEMS", SYSTEM_NAMES)
 
 

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""TextReplace: the Rules setting, and rules stored by older versions."""
 
 import pathlib
 import sys
@@ -6,16 +7,12 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from parity_common import P, send, set_setting, turn_on  # noqa: E402
 
-import oncord  # noqa: E402
-import oncord_api
+import oncord_api  # noqa: E402
 
 
 def test_parity_text_replace():
     N = "TextReplace"
     tr = P[N]
-
-    def cmd(a):
-        return oncord.plugin_command(N, a)
 
     MSG = "/api/v9/channels/9/messages"
 
@@ -32,15 +29,14 @@ def test_parity_text_replace():
     turn_on(N)
     assert tr.DESCRIPTION
 
-    cfg = tr.load()
-    assert [len(cfg["stringRules"]), len(cfg["regexRules"])] == [1, 1] and cfg["stringRules"][0]["find"] == ""
-    assert set(cfg["stringRules"][0]) == {"name", "find", "replace", "onlyIfIncludes", "id"}
     assert sent_text("  hi  ") == "hi"  # always trimmed
 
-    oncord_api.save_config(N, {"rules": [["brb", "be right back"], ["", "x"]]})
-    cfg = tr.load()
-    assert "rules" not in oncord_api.config(N)
-    assert [(r["find"], r["replace"]) for r in cfg["stringRules"]] == [("brb", "be right back")], cfg
+    # rules from before stringRules, alone and after those
+    oncord_api.save_config(N, {"rules": [["brb", "be right back"], ["", "x"], "junk"]})
+    assert sent_text("brb") == "be right back"
+    oncord_api.save_config(N, {"rules": [["b", "c"]], "stringRules": [{"find": "a", "replace": "b"}, None]})
+    assert sent_text("a") == "c"
+    oncord_api.save_config(N, {"rules": [["brb", "be right back"]]})
 
     # string rules: case-sensitive, replace-all, substring
     assert sent_text("brb, BRB! abrbc") == "be right back, BRB! abe right backc"
@@ -107,29 +103,6 @@ def test_parity_text_replace():
     assert sent_text("brb", MSG + "/77", "PATCH") == "brb"
     assert sent_text("brb", "/api/v9/channels/1102784112584040479/messages") == "brb"
     assert sent_text("brb") == "be right back"
-
-    rules()
-    assert "No TextReplace rules" in cmd("list")
-    assert "Added" in cmd("add brb => be right back")
-    assert len(tr.load()["stringRules"]) == 1
-    assert "Added regex" in cmd(r"addregex /\bu\b/gi => you")
-    assert "doesn't work" in cmd("addregex /(/ => x")
-    assert "Added" in cmd("add ` u ` => ` you `")
-    lst = cmd("list")
-    assert "1. `brb` → `be right back`" in lst and "3. regex `/\\bu\\b/gi` → `you`" in lst, lst
-    assert "2. ` u ` → ` you `" in lst, lst
-    cfg = tr.load()
-    assert cfg["stringRules"][1]["find"] == " u " and cfg["regexRules"][0]["find"] == r"/\bu\b/gi"
-    assert "**short**" in cmd("name 1 short") and tr.load()["stringRules"][0]["name"] == "short"
-    assert "only if it includes `ok`" in cmd("onlyif 3 ok")
-    assert cmd("test brb U ok") == "`be right back you ok`"
-    assert cmd("test brb U") == "`be right back U`"
-    assert "Removed `brb`" in cmd("remove 1")
-    assert "There's no rule 9" in cmd("remove 9")
-    assert "Use" in cmd("add nothing") and "Use" in cmd("remove x")
-    assert oncord.is_enabled(tr, oncord.settings())
-    assert "Removed" in cmd("remove 2") and "Removed" in cmd("remove 1")
-    assert tr.load()["stringRules"][0]["find"] == "" and tr.load()["regexRules"][0]["find"] == ""
 
     # the Rules setting: string rules on one line, before the stored ones
     rules([("way", "road")])

@@ -9,6 +9,7 @@ import uuid
 from contextlib import contextmanager
 
 import oncord_api
+from logs import log
 from oncord_api import (
     COMPETING,
     LISTENING,
@@ -27,7 +28,6 @@ DESCRIPTION = "Shows an activity of your own making on your profile"
 SETUP = "give the activity a name in its settings"
 LABEL = "Custom Activity"
 CATEGORY = "Profiles"
-ENABLED_BY_DEFAULT = False
 
 NONE, NOW, TIME, CUSTOM = 0, 1, 2, 3  # timestampMode, as saved in profiles
 TYPE_OPTIONS = [
@@ -43,7 +43,6 @@ TIMESTAMP_OPTIONS = [
     (TIME, "Your local clock time (keeps counting past a day)"),
     (CUSTOM, "Custom"),
 ]
-TIMESTAMP_WORDS = {"none": NONE, "now": NOW, "time": TIME, "custom": CUSTOM}
 
 
 def _max(n, required=False):
@@ -148,9 +147,6 @@ PROFILE_DEFS = {
     "startTime": _n("Timer start", "The start of a custom timer, as a Unix time in milliseconds"),
     "endTime": _n("Timer end", "The end of a custom timer, as a Unix time in milliseconds"),
 }
-ACTIVITY_KEYS = [k for k in PROFILE_DEFS if k != "label"]
-ALIASES = {"name": "appName", "url": "streamLink"}
-
 
 _LEGACY = ("name", "type", "details", "state", "url", "timer", "since")
 
@@ -172,14 +168,8 @@ def _cfg():
             p["timestampMode"], p["startTime"] = CUSTOM, int(old["since"])
         p["label"] = p.get("appName") or "Default"
         cfg["profiles"] = [p] if p.get("appName") else []
-        _save(cfg)
+        save_config(NAME, cfg)
     return cfg
-
-
-def _save(cfg):
-    sel = selected_profile(cfg)
-    cfg["appID"] = (sel or {}).get("appID", "")
-    save_config(NAME, cfg)
 
 
 def selected_profile(cfg=None):
@@ -203,7 +193,7 @@ def _editing():
     if not cfg.get("profiles"):
         cfg["profiles"] = []
     yield cfg
-    _save(cfg)
+    save_config(NAME, cfg)
     changed()
 
 
@@ -219,26 +209,18 @@ def select_profile(pid):
         cfg["selectedProfileId"] = pid
 
 
-def add_profile(label="New profile"):
+def add_profile():
     pid = str(uuid.uuid4())
     with _editing() as cfg:
-        _add(cfg, pid, label)
+        _add(cfg, pid, "New profile")
     return pid
 
 
-def edit_profile(changes):
+def edit_profile(key, value):
+    """Set a field of the selected profile, making one if there is none."""
     with _editing() as cfg:
-        profile = selected_profile(cfg) or _add(cfg, "default", changes.get("appName") or "Default")
-        profile.update(changes)
-        for key in [k for k, v in changes.items() if v is None]:
-            del profile[key]
-
-
-def delete_profile(pid):
-    with _editing() as cfg:
-        cfg["profiles"] = [p for p in cfg["profiles"] if p.get("id") != pid]
-        left = selected_profile(cfg)
-        cfg["selectedProfileId"] = left["id"] if left else None
+        profile = selected_profile(cfg) or _add(cfg, "default", value if key == "appName" else "Default")
+        profile[key] = value
 
 
 class RpcSettings(PluginSettings):
@@ -268,12 +250,6 @@ class RpcSettings(PluginSettings):
         d = self.defs[key]
         if key == "selectedProfileId":
             self._refresh()
-        if key == "timestampMode" and str(value).strip().lower() in TIMESTAMP_WORDS:
-            return TIMESTAMP_WORDS[str(value).strip().lower()]
-        if key == "type" and str(value).strip().lower() not in [str(v) for v, _l in TYPE_OPTIONS] + [
-            line.lower() for _v, line in TYPE_OPTIONS
-        ]:
-            raise ValueError("one of: " + ", ".join(line.lower() for _v, line in TYPE_OPTIONS))
         if d["type"] == "number" and str(value).strip() == "":
             value = 0
         value = super().parse(key, value)
@@ -293,7 +269,7 @@ class RpcSettings(PluginSettings):
             return value
         if key in PROFILE_DEFS:
             value = self.parse(key, value)
-            edit_profile({key: value})
+            edit_profile(key, value)
             return value
         return super().set(key, value)
 
@@ -357,6 +333,7 @@ def asset(app_id, key):
             try:
                 found = _fetch_asset(app_id, key)
             except Exception:
+                log.exception("CustomRPC: couldn't look up a picture")
                 found = None
             if found:
                 _assets[k] = found
@@ -370,8 +347,6 @@ def asset(app_id, key):
         _run(work)
     return _assets.get(k)
 
-
-# ---------------------------------------------------------------- the activity
 
 _since = None  # ms, when the session started or the activity was last edited: a timer from "now" counts from it
 
@@ -418,9 +393,9 @@ def _buttons(p):
     return [(p[text], p[link]) for text, link in BUTTONS if p.get(text) and p.get(link)]
 
 
-def activity(profile=None):
+def activity():
     """The activity Discord gets, or None if there is nothing to show."""
-    p = selected_profile() if profile is None else profile
+    p = selected_profile()
     if not p or not p.get("appName"):
         return None
     app_id = p.get("appID") or "0"
@@ -462,108 +437,3 @@ def on_send(op, d):
     ]
     acts.insert(0, a)
     return True
-
-
-def describe(profile=None):
-    p = profile if profile is not None else selected_profile()
-    a = activity(p) if p else None
-    if a is None:
-        return "No custom activity yet. Start with `customrpc set appName <game>`."
-    kind = dict(TYPE_OPTIONS).get(a["type"], "Playing")
-    lines = ["Profile **{}**".format(p.get("label") or "Unnamed profile"), "{} **{}**".format(kind, a["name"])]
-    lines += [a[k] for k in ("details", "state") if k in a]
-    if "url" in a:
-        lines.append(a["url"])
-    if "party" in a:
-        lines.append("party {} of {}".format(*a["party"]["size"]))
-    if "assets" in a:
-        lines.append("with images")
-    if "buttons" in a:
-        lines.append("buttons: " + ", ".join(a["buttons"]))
-    if "timestamps" in a:
-        lines.append("with a timer")
-    if not SETTINGS.store.enablePresence:
-        lines.append("(hidden: `customrpc set enablePresence on` to show it)")
-    return "\n".join(lines)
-
-
-def list_profiles():
-    cfg = _cfg()
-    profiles = cfg.get("profiles") or []
-    if not profiles:
-        return "No profiles yet. Start with `customrpc set appName <game>` or `customrpc profile add <name>`."
-    sel = selected_profile(cfg)
-    return (
-        "\n".join(
-            "{}{}. {}".format("> " if p is sel else "", i, p.get("label") or "Unnamed profile")
-            for i, p in enumerate(profiles, 1)
-        )
-        + "\nSelect one with `customrpc profile <number>`."
-    )
-
-
-def find_profile(word):
-    profiles = _cfg().get("profiles") or []
-    if word.isdigit() and 1 <= int(word) <= len(profiles):
-        return profiles[int(word) - 1]
-    return next((p for p in profiles if (p.get("label") or "").lower() == word.lower()), None)
-
-
-def profile_command(rest):
-    words = rest.split(maxsplit=1)
-    sub = words[0].lower() if words else ""
-    arg = words[1].strip() if len(words) > 1 else ""
-    if not sub:
-        return list_profiles()
-    if sub == "add":
-        add_profile(arg or "New profile")
-        return "Profile **{}** added and selected. Fill it in with `customrpc set appName <game>`.".format(
-            arg or "New profile"
-        )
-    if sub == "rename" and arg and selected_profile():
-        edit_profile({"label": arg})
-        return f"Profile renamed to **{arg}**."
-    if sub == "delete":
-        p = find_profile(arg) if arg else selected_profile()
-        if p is None:
-            return "No such profile. " + list_profiles()
-        delete_profile(p["id"])
-        return "Profile **{}** deleted.".format(p.get("label") or "Unnamed profile")
-    p = find_profile(rest.strip())
-    if p is None:
-        return "No such profile. " + list_profiles()
-    select_profile(p["id"])
-    return describe()
-
-
-def on_command(args):
-    words = args.split(maxsplit=1)
-    cmd = words[0].lower() if words else ""
-    rest = words[1].strip() if len(words) > 1 else ""
-    if cmd == "show":
-        return describe()
-    if cmd == "profiles":
-        return list_profiles()
-    if cmd == "profile":
-        return profile_command(rest)
-    if cmd == "clear":
-        if selected_profile():
-            edit_profile(dict.fromkeys(ACTIVITY_KEYS))
-        return "Custom activity removed."
-    if cmd == "unset" and rest:
-        word = ALIASES.get(rest.lower(), rest)
-        key = next((k for k in ACTIVITY_KEYS if k.lower() == word.lower()), None)
-        if key is None:
-            return "No field `{}`. Fields: {}".format(rest, ", ".join(ACTIVITY_KEYS))
-        if selected_profile():
-            edit_profile({key: None})
-        return describe()
-    if cmd == "timer" and rest.lower() in ("on", "off"):
-        if rest.lower() == "on":
-            edit_profile({"timestampMode": CUSTOM, "startTime": int(time.time() * 1000), "endTime": None})
-        else:
-            edit_profile({"timestampMode": NONE})
-        return describe()
-    if cmd in ("unset", "timer"):
-        return "Use `customrpc unset <field>`, `customrpc timer on|off`."
-    return None

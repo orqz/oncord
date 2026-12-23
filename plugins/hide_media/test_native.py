@@ -11,9 +11,7 @@ import check_native  # noqa: E402
 from helpers import message  # noqa: E402
 from native_c import NATIVE  # noqa: E402
 
-from parity_common import P, dispatch, turn_on  # noqa: E402
-
-import oncord  # noqa: E402
+from parity_common import P, dispatch, menu, turn_on  # noqa: E402
 
 p = check_native.native_plugins()["hide_media"]
 ml = check_native.native_plugins()["message_latency"]
@@ -41,11 +39,11 @@ turn_on("HideMedia")
 dispatch("READY", {"user": {"id": "1"}})
 assert FILE.read_text(encoding="utf-8") == f"@color\t{h.COLOR}\n"
 for mid in ("300", "301"):
-    dispatch("MESSAGE_CREATE", message(mid, "200", "look", "7", "a", attachments=[{"id": "1"}]))
-    assert oncord.plugin_command("HideMedia", f"https://discord.com/channels/100/200/{mid}") == "Media hidden."
+    dispatch("MESSAGE_CREATE", message(mid, "200", "look", "7", "a", attachments=[{"id": "1"}], guild_id="100"))
+    assert menu("message", "HideMedia", "toggle", "200", mid) is None
 assert FILE.read_text(encoding="utf-8").splitlines() == [f"@color\t{h.COLOR}", "300\tmedia hidden", "301\tmedia hidden"]
-assert oncord.plugin_command("HideMedia", "https://discord.com/channels/100/200/300") == "Media shown."
+assert menu("message", "HideMedia", "toggle", "200", "300") is None
 assert FILE.read_text(encoding="utf-8").splitlines() == [f"@color\t{h.COLOR}", "301\tmedia hidden"]
-oncord.plugin_command("HideMedia", "clear")
+assert menu("message", "HideMedia", "toggle", "200", "301") is None
 assert FILE.read_text(encoding="utf-8") == f"@color\t{h.COLOR}\n"
 print("HideMedia ok")

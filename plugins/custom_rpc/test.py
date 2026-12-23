@@ -17,9 +17,6 @@ import oncord_api
 def test_parity_custom_rpc():
     R = P["CustomRPC"]
 
-    def cmd(a):
-        return oncord.plugin_command("CustomRPC", a)
-
     class Msg:
         def __init__(self, payload):
             self.content = json.dumps(payload).encode()
@@ -31,9 +28,6 @@ def test_parity_custom_rpc():
 
     def pres(acts=()):
         return presence(activities=acts)
-
-    def empty_id():
-        return next(p["id"] for p in oncord_api.config("CustomRPC")["profiles"] if "appName" not in p)
 
     def mine():
         acts = phoenix_sends(3, pres())["activities"]
@@ -75,14 +69,12 @@ def test_parity_custom_rpc():
 
     turn_on("CustomRPC")
     assert mine() is None, "no profile yet"
-    assert "No custom activity" in cmd("show")
 
     # only a name
     set_setting("CustomRPC", "appName", "Hollow Knight")
     assert mine() == {"application_id": "0", "name": "Hollow Knight", "type": 0, "flags": 1}
     cfg = oncord_api.config("CustomRPC")
     assert len(cfg["profiles"]) == 1 and cfg["profiles"][0]["label"] == "Hollow Knight"
-    assert cfg["appID"] == ""
 
     # every field
     for k, v in [
@@ -104,7 +96,6 @@ def test_parity_custom_rpc():
         ("imageSmallTooltip", "small"),
     ]:
         set_setting("CustomRPC", k, v)
-    assert oncord_api.config("CustomRPC")["appID"] == "1234567890123456789", "kept in sync for IgnoreActivities"
     a = mine()
     assert a == {
         "application_id": "1234567890123456789",
@@ -192,9 +183,9 @@ def test_parity_custom_rpc():
         ("appName", ""),
     ]:
         assert refused(k, v), (k, v)
-    assert "listening" in refused("type", "eating")
+    assert refused("type", "eating")
 
-    R.SETTINGS.set("timestampMode", "now")
+    set_setting("CustomRPC", "timestampMode", 1)
     assert abs(mine()["timestamps"]["start"] - time.time() * 1000) < 5000
     t1 = mine()["timestamps"]["start"]
     assert mine()["timestamps"]["start"] == t1, "stable between sends"
@@ -209,13 +200,9 @@ def test_parity_custom_rpc():
     assert mine()["timestamps"] == {"start": 1000, "end": 9000}
     set_setting("CustomRPC", "timestampMode", "none")
     assert "timestamps" not in mine()
-    cmd("timer on")
-    assert "start" in mine()["timestamps"]
-    cmd("timer off")
-    assert "timestamps" not in mine()
 
     set_setting("CustomRPC", "enablePresence", False)
-    assert mine() is None and "hidden" in cmd("show")
+    assert mine() is None
     set_setting("CustomRPC", "enablePresence", True)
     assert mine()["name"] == "Hollow Knight"
 
@@ -226,40 +213,27 @@ def test_parity_custom_rpc():
     # identify (op 2) too
     assert phoenix_sends(2, {"token": "x", "presence": pres()})["presence"]["activities"][0]["name"] == "Hollow Knight"
 
-    assert "Profile **Celeste** added" in cmd("profile add Celeste")
+    set_setting("CustomRPC", "selectedProfileId", "add")
     assert mine() is None, "new profile is empty and selected"
+    set_setting("CustomRPC", "label", "Celeste")
     set_setting("CustomRPC", "appName", "Celeste")
-    assert mine()["name"] == "Celeste" and oncord_api.config("CustomRPC")["appID"] == ""
-    listing = cmd("profiles")
-    assert "1. Hollow Knight" in listing and "> 2. Celeste" in listing, listing
-    assert "Hollow Knight" in cmd("profile 1") and mine()["name"] == "Hollow Knight"
-    assert oncord_api.config("CustomRPC")["appID"] == "1234567890123456789"
-    cmd("profile celeste")
     assert mine()["name"] == "Celeste"
-    assert "renamed" in cmd("profile rename Madeline")
     assert ("add", "Add profile") in s.items()[1][1]["options"]
     ids = {line: v for v, line in s.defs["selectedProfileId"]["options"]}
+    assert list(ids) == ["Hollow Knight", "Celeste", "Add profile"], ids
     set_setting("CustomRPC", "selectedProfileId", ids["Hollow Knight"])
     assert mine()["name"] == "Hollow Knight"
+    set_setting("CustomRPC", "selectedProfileId", "Celeste")
+    set_setting("CustomRPC", "label", "Madeline")
     set_setting("CustomRPC", "selectedProfileId", "Madeline")
     assert mine()["name"] == "Celeste"
     set_setting("CustomRPC", "selectedProfileId", "add")
     assert mine() is None and len(oncord_api.config("CustomRPC")["profiles"]) == 3
     R.select_profile("gone")
     assert mine()["name"] == "Hollow Knight", "an unknown id: the first profile"
-    set_setting("CustomRPC", "selectedProfileId", empty_id())
-    assert "deleted" in cmd("profile delete")
-    assert mine()["name"] == "Hollow Knight", "falls back to the first profile"
-    assert "deleted" in cmd("profile delete 2")
-    assert len(oncord_api.config("CustomRPC")["profiles"]) == 1
-    assert "No such profile" in cmd("profile 9")
 
-    cmd("unset details")
+    set_setting("CustomRPC", "details", "")
     assert "details" not in mine()
-    cmd("unset url")
-    assert "streamLink" not in R.selected_profile()
-    assert "No field" in cmd("unset bogus")
-    assert "removed" in cmd("clear") and mine() is None
 
     # the old one-activity config moves into a profile
     oncord_api.save_config(

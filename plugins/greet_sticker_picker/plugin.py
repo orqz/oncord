@@ -6,7 +6,6 @@ NAME = "GreetStickerPicker"
 DESCRIPTION = "Sends the welcome sticker you chose instead of a random one"
 SETUP = "pick a sticker in its settings"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 STICKERS = [
@@ -46,12 +45,12 @@ SETTINGS = define_settings(
 
 
 def multi_choices():
-    names = [p.strip().lower() for p in (SETTINGS.store.multiGreetChoices or "").split(",")]
+    names = [p.strip().lower() for p in SETTINGS.store.multiGreetChoices.split(",")]
     return [IDS[n] for n in names if n in IDS][:3]
 
 
 def channel_of(req):
-    parts = (getattr(req, "oncord_path", "") or "").strip("/").split("/")
+    parts = req.oncord_path.strip("/").split("/")
     if (
         req.method == "POST"
         and len(parts) == 3
@@ -91,32 +90,3 @@ def on_request(req):
         body["sticker_ids"] = stickers
         set_json_body(req, body)
     return None
-
-
-def status():
-    s = SETTINGS.store
-    multi = [n for n in (p.strip().lower() for p in (s.multiGreetChoices or "").split(",")) if n in IDS][:3]
-    return "Greet sticker: **{}** · Multi-Greet: {}".format(
-        s.sticker, ", ".join(multi) if s.unholyMultiGreetEnabled and multi else "off"
-    )
-
-
-def on_command(args):
-    a = args.strip().lower().split()
-    if not a:
-        return status() + "\nUse: greet <{}|client> · greet multi <names,...>|off".format("|".join(IDS))
-    if a[0] in IDS or a[0] == "client":
-        SETTINGS.set("sticker", a[0])
-        return status()
-    if a[0] == "multi" and len(a) > 1:
-        if a[1] == "off":
-            SETTINGS.set("unholyMultiGreetEnabled", False)
-            return status()
-        names = [n for n in " ".join(a[1:]).replace(" ", ",").split(",") if n]
-        bad = [n for n in names if n not in IDS]
-        if bad or not names or len(names) > 3:
-            return "Pick 1 to 3 of: " + ", ".join(IDS)
-        SETTINGS.set("multiGreetChoices", ",".join(names))
-        SETTINGS.set("unholyMultiGreetEnabled", True)
-        return status()
-    return on_command("")

@@ -1,32 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import pathlib
-import re
 import shutil
 import struct
 import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-import native_c
-
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
 import check_native
-
-
-def function(src, name):
-    """The text of `static ... name(...) {...}` in src (braces matched)."""
-    m = re.search(r"^static [^\n;]*\b" + re.escape(name) + r"\(", src, re.M)
-    assert m, name
-    i, depth = src.index("{", m.end()), 0
-    for j in range(i, len(src)):
-        depth += {"{": 1, "}": -1}.get(src[j], 0)
-        if depth == 0:
-            return src[m.start() : j + 1]
-    raise AssertionError(name)
-
+import native_c
+from native_c import function
 
 p = check_native.native_plugins()["more_quick_reactions"]
 assert p["name"] == "MoreQuickReactions"

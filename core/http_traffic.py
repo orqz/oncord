@@ -11,6 +11,7 @@ from mitmproxy import http
 import connections_page
 import discord_users
 import gateway
+import hidden_channels
 import host
 import local_only
 import oncord_api
@@ -64,10 +65,16 @@ def request(flow):
 
 def _keep_home(req):
     try:
-        return local_only.keep_home(req)
+        res = local_only.keep_home(req)
     except Exception:
         log.exception("could not check %s %s for oncord's own ids, so it was not sent", req.method, where(req.path))
         return local_only.answer(req.method, getattr(req, "oncord_path", ""))
+    if res is not None:
+        return res
+    try:
+        return hidden_channels.keep_home(req)
+    except Exception:
+        return hidden_channels.refuse(req)
 
 
 def _send_to_asked_host(flow):
@@ -205,7 +212,7 @@ def _response_plugins(flow):
         return
     try:
         data = res.json()
-    except Exception:
+    except (TypeError, ValueError):
         return
     changed, works = False, []
     for p in plugins:

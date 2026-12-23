@@ -7,7 +7,6 @@ from oncord_api import my_id
 NAME = "NoProfileThemes"
 DESCRIPTION = "Hides the colours and effects of other people's profiles"
 CATEGORY = "Profiles"
-ENABLED_BY_DEFAULT = False
 
 PROFILE = re.compile(r"^/users/(\d+)/profile$")
 KEYS = ("theme_colors", "profile_effect", "popout_animation_particle_type", "emoji")

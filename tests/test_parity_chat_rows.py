@@ -15,7 +15,7 @@ from parity_common import P, answer, dispatch, set_setting, turn_on
 def test_parity_chat_rows():
     irc, rt = P["IrcColors"], P["ReplyTimestamp"]
     for m in (irc, rt):
-        assert m.NATIVE is True and m.RESTART_NEEDED is False and m.ENABLED_BY_DEFAULT is False
+        assert m.NATIVE is True and m.RESTART_NEEDED is False
     assert irc.DESCRIPTION
     assert rt.DESCRIPTION
     assert irc.chat_rows is rt.chat_rows, "one shared model"

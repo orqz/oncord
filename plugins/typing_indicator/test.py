@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""TypingIndicator: who types where, and the filters. No network."""
 
 import pathlib
 import sys
@@ -6,8 +7,6 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from parity_common import ME, P, dispatch, send, set_setting, turn_on  # noqa: E402
-
-import oncord  # noqa: E402
 
 
 def test_parity_typing_indicator():
@@ -41,22 +40,22 @@ def test_parity_typing_indicator():
     ts("20", "66", name="Blocked")
     ts("30", "3", name="Mute")  # muted channel
     ts("40", "4", gid="9", name="MutedServer")
-    assert oncord.plugin_command(N, "") == "<#10>: Ann, Ben typing…"
-    set_setting(N, "indicatorMode", "1")
-    assert oncord.plugin_command(N, "") == "<#10>: 2 typing…"
+
+    def marked():
+        return pl.marked(time.time())
+
+    assert marked() == {"10": 2}
     set_setting(N, "includeBlockedUsers", True)
     set_setting(N, "includeMutedChannels", True)
-    set_setting(N, "indicatorMode", "3")
-    out = oncord.plugin_command(N, "")
-    assert "<#20>: Blocked" in out and "<#30>: Mute" in out and "<#40>: MutedServer" in out, out
+    assert marked() == {"10": 2, "20": 1, "30": 1, "40": 1}
     dispatch("MESSAGE_CREATE", {"id": "5", "channel_id": "10", "author": {"id": "1"}})
-    assert "<#10>: Ben typing…" in oncord.plugin_command(N, "")
+    assert marked()["10"] == 1
     send("GET", "/api/v9/channels/10/messages?limit=50")
     set_setting(N, "includeCurrentChannel", False)
-    assert "<#10>" not in oncord.plugin_command(N, "")
+    assert "10" not in marked()
     for k in list(pl.typing):
         pl.typing[k] = (time.time() - 1,) + pl.typing[k][1:]
-    assert oncord.plugin_command(N, "") == "No one's typing right now."
+    assert marked() == {}
     print("TypingIndicator ok")
 
 

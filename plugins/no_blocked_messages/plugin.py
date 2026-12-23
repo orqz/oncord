@@ -5,19 +5,11 @@ from oncord_api import DROP, define_settings
 NAME = "NoBlockedMessages"
 DESCRIPTION = "Removes every trace of blocked people's messages"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
-BLOCKED = 2
+BLOCKED = 2  # relationship type
 
 SETTINGS = define_settings(
     NAME,
     {
-        "ignoreMessages": {
-            "type": "bool",
-            "label": "Ignore messages",
-            "description": "Drop new messages from blocked people (and ignored ones, if the next switch is on)",
-            "default": False,
-            "hidden": True,
-        },
         "applyToIgnoredUsers": {
             "type": "bool",
             "label": "Ignored users too",

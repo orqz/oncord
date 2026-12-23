@@ -5,13 +5,14 @@ from oncord_api import walk
 NAME = "NoHangStatus"
 DESCRIPTION = "Hides the hang status that people set in voice channels"
 CATEGORY = "Voice"
-ENABLED_BY_DEFAULT = False
+
+HANG = 6
 
 
 def trim(d):
     acts = d.get("activities")
-    if isinstance(acts, list) and any(isinstance(a, dict) and a.get("type") == 6 for a in acts):
-        d["activities"] = [a for a in acts if not (isinstance(a, dict) and a.get("type") == 6)]
+    if isinstance(acts, list) and any(isinstance(a, dict) and a.get("type") == HANG for a in acts):
+        d["activities"] = [a for a in acts if not (isinstance(a, dict) and a.get("type") == HANG)]
         return True
     return False
 

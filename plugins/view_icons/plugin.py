@@ -10,7 +10,6 @@ from oncord_api import (
     fetch_message,
     fetch_profile,
     guild_names,
-    ids_by_name,
     known_user,
     menu_update,
     message_menu,
@@ -23,7 +22,6 @@ from oncord_api import (
 NAME = "ViewIcons"
 DESCRIPTION = "Opens avatars, banners and icons at full size"
 CATEGORY = "Profiles"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(
@@ -46,11 +44,9 @@ SETTINGS = define_settings(
     },
 )
 
-ID = re.compile(r"(\d+)")
 users = {}  # user id -> {"avatar", "banner", "decoration", "name", "discriminator"}
 member_avatars = {}
 guilds = {}  # guild id -> {"icon", "banner", "name"}
-groups = {}
 KEEP = 20000
 
 
@@ -107,8 +103,6 @@ def scan(node, gid=None):
             note_user(d)
         if isinstance(d.get("user"), dict) and ("nick" in d or "joined_at" in d):
             note_member(d.get("guild_id") or gid, d)
-        if d.get("type") == 3 and "recipients" in d and d.get("id"):
-            groups[str(d["id"])] = {"icon": d.get("icon"), "name": d.get("name")}
         return False
 
     walk(node, fn)
@@ -131,7 +125,7 @@ def on_dispatch(event, data):
 
 
 def on_response(req, data):
-    path = getattr(req, "oncord_path", "")
+    path = req.oncord_path
     if path == "/users/@me/guilds" and isinstance(data, list):
         for g in data:
             if isinstance(g, dict):
@@ -165,13 +159,8 @@ def profile(data):
 
 
 def user_icons(uid):
-    if uid not in users or "avatar" not in users[uid]:
-        status, data = fetch_profile(uid)
-        if status == 200 and isinstance(data, dict):
-            profile(data)
-        elif known_user(uid):
-            note_user(known_user(uid))
-    rec = users.get(uid)
+    """Links to every picture of theirs that oncord knows."""
+    rec = know_user(uid)
     if not rec:
         return f"Don't know user {uid}."
     lines = [
@@ -194,58 +183,6 @@ def user_icons(uid):
             f"Avatar decoration: {CDN}/avatar-decoration-presets/{rec['decoration']}.png?size=4096&passthrough=true"
         )
     return "\n".join(lines)
-
-
-def find_guild(text):
-    if text.isdigit():
-        return text
-    names = {**{g: r.get("name") for g, r in guilds.items()}, **guild_names()}
-    hits = ids_by_name(names, text)
-    return hits[0] if len(hits) == 1 else None
-
-
-def server_icons(text):
-    gid = find_guild(text)
-    if not gid:
-        return "No (single) server called that."
-    rec = guilds.get(gid)
-    if not rec or "icon" not in rec:
-        status, data = api("GET", f"/guilds/{gid}")
-        if status == 200 and isinstance(data, dict):
-            note_guild(data)
-        rec = guilds.get(gid)
-    if not rec:
-        return f"Couldn't read server {gid}."
-    lines = [f"**{rec.get('name') or gid}**"]
-    lines.append("Icon: " + (url(f"icons/{gid}", rec.get("icon")) or "none"))
-    if rec.get("banner"):
-        lines.append("Banner: " + url(f"banners/{gid}", rec["banner"]))
-    return "\n".join(lines)
-
-
-def group_icon(cid):
-    rec = groups.get(cid)
-    if rec is None:
-        status, data = api("GET", f"/channels/{cid}")
-        if status == 200 and isinstance(data, dict):
-            rec = groups[cid] = {"icon": data.get("icon"), "name": data.get("name")}
-    if not rec:
-        return f"Don't know group {cid}."
-    return f"**{rec.get('name') or cid}**\nIcon: " + (url(f"channel-icons/{cid}", rec.get("icon")) or "none")
-
-
-def on_command(args):
-    a = (args or "").split(None, 1)
-    if len(a) == 2:
-        kind, rest = a[0].lower(), a[1].strip()
-        m = ID.search(rest)
-        if kind == "user" and m:
-            return user_icons(m.group(1))
-        if kind in ("server", "guild"):
-            return server_icons(rest)
-        if kind == "group" and m:
-            return group_icon(m.group(1))
-    return "Use: icons user <id> · icons server <id or name> · icons group <channel id>"
 
 
 def menu_avatar(cid, mid):

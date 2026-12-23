@@ -6,16 +6,14 @@ import sys
 import urllib.parse
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from parity_common import P, send, turn_on  # noqa: E402
-
-import oncord  # noqa: E402
+from parity_common import P, send, set_setting, turn_on  # noqa: E402
 
 
 def test_parity_gif_provider_switcher():
     N = "GifProviderSwitcher"
     g = P[N]
     assert "own API key" in g.DESCRIPTION
-    assert g.ENABLED_BY_DEFAULT is False and g.SETTINGS.defs["provider"]["default"] == "tenor"
+    assert g.SETTINGS.defs["provider"]["default"] == "tenor"
     assert g.SETTINGS.defs["tenorKey"]["default"] == "" and g.SETTINGS.defs["giphyKey"]["default"] == ""
     assert not hasattr(g, "TENOR_KEY") and not hasattr(g, "GIPHY_KEY")  # oncord ships no keys
 
@@ -72,11 +70,11 @@ def test_parity_gif_provider_switcher():
     f, _ = send("GET", "/api/v9/gifs/search?q=cat&media_format=webm&locale=en-US")
     assert f.response is None and not calls
 
+    # on, but no key yet: Discord answers
     turn_on(N)
     f, _ = send("GET", "/api/v9/gifs/search?q=cat&media_format=webm&locale=pt-BR")
     assert f.response is None and not calls
-    msg = oncord.plugin_command(N, "")
-    assert "No Tenor API key" in msg and "developers.google.com/tenor" in msg
+    assert "developers.google.com/tenor" in g.SETTINGS.defs["tenorKey"]["description"]
 
     g.SETTINGS.set("tenorKey", "my-tenor-key")
     f, _ = send("GET", "/api/v9/gifs/search?q=cat&media_format=webm&locale=pt-BR")
@@ -109,8 +107,8 @@ def test_parity_gif_provider_switcher():
     f, _ = send("POST", "/api/v9/gifs/select", {"id": "t1", "q": "cat"})
     assert f.response.status_code == 204 and "/registershare" in calls[-1]
 
-    msg = oncord.plugin_command(N, "giphy")
-    assert "Giphy" in msg and "developers.giphy.com" in msg
+    set_setting(N, "provider", "giphy")
+    assert "developers.giphy.com" in g.SETTINGS.defs["giphyKey"]["description"]
     n = len(calls)
     f, _ = send("GET", "/api/v9/gifs/search?q=dog")
     assert f.response is None and len(calls) == n
@@ -146,7 +144,7 @@ def test_parity_gif_provider_switcher():
     fail["on"] = False
 
     # klipy: untouched
-    oncord.plugin_command(N, "klipy")
+    set_setting(N, "provider", "klipy")
     f, _ = send("GET", "/api/v9/gifs/search?q=x")
     assert f.response is None
     f, _ = send("GET", "/api/v9/users/@me")

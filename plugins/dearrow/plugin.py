@@ -6,13 +6,13 @@ import re
 import threading
 import time
 
-from oncord_api import Lookups, define_settings, download, send_event
+from logs import log
+from oncord_api import Lookups, Recent, define_settings, download, send_event
 
 NAME = "Dearrow"
 DESCRIPTION = "Replaces clickbait YouTube titles and thumbnails with DeArrow's"
 LABEL = "DeArrow"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 
 SETTINGS = define_settings(
     NAME,
@@ -40,7 +40,7 @@ MESSAGES = re.compile(r"^/channels/\d+/messages$")
 KEEP = 2000
 PAUSE = 120  # seconds without asking after DeArrow fails
 
-answers = collections.OrderedDict()  # video id -> (title or None, thumbnail url or None)
+answers = Recent(KEEP)  # video id -> (title or None, thumbnail url or None)
 waiting = collections.defaultdict(dict)
 lock = threading.Lock()
 lookups = Lookups(lock)
@@ -78,7 +78,7 @@ def lookup(vid):
 
 def apply(msg):
     """Change the YouTube embeds we have answers for. True if any changed. Call with lock held."""
-    mode = str(SETTINGS.store.replaceElements)
+    mode = SETTINGS.store.replaceElements
     changed = False
     for e in msg.get("embeds") or []:
         vid = video_of(e)
@@ -116,14 +116,13 @@ def worker():
         try:
             answer = lookup(vid)
         except Exception:
+            log.exception("DeArrow: a lookup failed, asking again in %d seconds", PAUSE)
             paused_until[0] = time.time() + PAUSE
             with lock:
                 waiting.pop(vid, None)
             continue
         with lock:
             answers[vid] = answer
-            while len(answers) > KEEP:
-                answers.popitem(last=False)
             msgs = waiting.pop(vid, {})
             redo = [m for m in msgs.values() if apply(m)]
         for m in redo:

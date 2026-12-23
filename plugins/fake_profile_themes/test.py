@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""FakeProfileThemes: reading the hidden colours. No network."""
 
 import pathlib
 import sys
@@ -23,16 +24,16 @@ def test_parity_fake_profile_themes():
     def hide(text):
         return " " + "".join(chr(0xE0000 + ord(c)) for c in text)
 
-    assert ft.hide_colours(0xFF0000, 0xFF) == hide("[#ff0000,#0000ff]")
-    assert ft.decode("bio" + ft.hide_colours(0xFF0000, 0xFF)) == [0xFF0000, 0xFF]
+    # a leading space, 3y3 characters, padded to 6 digits: what other clients write
+    assert ft.decode("bio" + hide("[#ff0000,#0000ff]")) == [0xFF0000, 0xFF]
     # decode takes 1-6 hex digits
-    assert ft.decode("bio" + ft.encode("[#f,#00ff00]")) == [0xF, 0x00FF00]
-    assert ft.decode("bio" + ft.encode("[#1234567,#0]")) is None
+    assert ft.decode("bio" + hide("[#f,#00ff00]")) == [0xF, 0x00FF00]
+    assert ft.decode("bio" + hide("[#1234567,#0]")) is None
     assert ft.decode("plain bio") is None and ft.decode("[#ff0000,#0000ff]") is None
 
     turn_on("FakeProfileThemes")
     assert ft.SETTINGS.store.nitroFirst is True
-    hidden = ft.hide_colours(0x123456, 0x654321)
+    hidden = hide("[#123456,#654321]")
 
     def prof(theme):
         return answer(
@@ -60,10 +61,6 @@ def test_parity_fake_profile_themes():
     assert answer(f"/api/v9/users/{ME}/profile", own)["user_profile"]["theme_colors"] is None
     assert answer("/api/v9/users/@me/profile", own, "PATCH")["user_profile"]["theme_colors"] is None
 
-    out = oncord.plugin_command("FakeProfileThemes", "make #FF0000 #f")
-    assert "→" + ft.hide_colours(0xFF0000, 0xF) + "←" in out, out
-    assert "Use `fakeprofilethemes make" in oncord.plugin_command("FakeProfileThemes", "make #ff0000")
-    assert "Use `fakeprofilethemes make" in oncord.plugin_command("FakeProfileThemes", "make #1234567 #0")
     assert ("FakeProfileThemes", "nitroFirst") in [r[:2] for r in oncord.plugin_setting_rows()]
     turn_on()
     print("FakeProfileThemes parity ok")

@@ -10,7 +10,6 @@ from oncord_api import SEND_MESSAGE, define_settings, json_body, set_json_body
 NAME = "AnonymiseFileNames"
 DESCRIPTION = "Gives the files you upload random names"
 CATEGORY = "Privacy"
-ENABLED_BY_DEFAULT = False
 
 RANDOM, CONSISTENT, TIMESTAMP = 0, 1, 2
 CHARS = string.ascii_lowercase + string.digits
@@ -55,23 +54,20 @@ _names = {}  # original name -> new name, so the slot and the message agree
 
 
 def random_stem():
-    try:
-        length = int(SETTINGS.store.randomisedLength)
-    except (TypeError, ValueError):
-        length = SETTINGS.defs["randomisedLength"]["default"]
-    return "".join(secrets.choice(CHARS) for _ in range(min(max(length, 1), MAX_LENGTH)))
+    length = min(max(int(SETTINGS.store.randomisedLength), 1), MAX_LENGTH)
+    return "".join(secrets.choice(CHARS) for _ in range(length))
 
 
 STEMS = {
     RANDOM: random_stem,
-    CONSISTENT: lambda: str(SETTINGS.store.consistent),
+    CONSISTENT: lambda: SETTINGS.store.consistent,
     TIMESTAMP: lambda: str(time.time_ns() // 1_000_000),
 }
 
 
 def new_name(name):
     kept = EXTENSION.search(name)
-    return STEMS.get(SETTINGS.store.method, random_stem)() + (kept[0] if kept else "")
+    return STEMS[SETTINGS.store.method]() + (kept[0] if kept else "")
 
 
 def anon(name):

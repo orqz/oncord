@@ -105,7 +105,7 @@ def test_guild_view():
     assert G.roles("3")["33"]["name"] == "mods" and G.channel("100")["recipients"]
     print("partial READY ok")
 
-    # ---- the pieces that follow
+    # the pieces that follow
     gateway(
         "READY_SUPPLEMENTAL",
         {
@@ -202,7 +202,7 @@ def test_guild_view():
     assert G.channel("4")["id"] == "4"
     print("gateway pieces ok")
 
-    # ---- asking Discord (ask=True only)
+    # asking Discord (ask=True only)
     answers = {
         "/api/v9/guilds/1": (
             200,

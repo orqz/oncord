@@ -16,13 +16,7 @@ ALLOW = {
     ("message_logger.py", "Clear Message Log"): "a menu entry's name, kept so people find it",
     ("backup.py", "Software\\Microsoft\\Windows"): "a registry key of Windows",
 }
-ALLOW_DOCS = {
-    (
-        "docs/vencord-parity.md",
-        "edit reply forward thread pin delete",
-    ): "the entries of Discord's message menu, in Discord's order",
-    ("docs/vencord-parity.md", "muted suppress everyone suppress roles"): "Discord's guild notification setting fields",
-}
+ALLOW_DOCS = {}
 
 
 def test_text_regex_and_table_detector():

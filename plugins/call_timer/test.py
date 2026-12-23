@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""CallTimer: when you joined, the file for native.c, and the two time formats in C. No network, no Discord."""
 
 import pathlib
 import re
 import sys
 import tempfile
+from types import SimpleNamespace
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from parity_common import ME, P, set_setting, turn_on  # noqa: E402
@@ -13,18 +15,12 @@ def test_parity_call_timer():
     N = "CallTimer"
     ct = P[N]
     assert ct.DESCRIPTION and "vcs" not in ct.DESCRIPTION
-    assert ct.NATIVE is True and ct.RESTART_NEEDED is False and ct.ENABLED_BY_DEFAULT is False
+    assert ct.NATIVE is True and ct.RESTART_NEEDED is False
     assert ct.SETTINGS.defs["format"]["default"] == "stopwatch"
     ct.FILE.path = pathlib.Path(tempfile.mkdtemp()) / "native-call-timer.txt"  # not the real one
 
     def opts():
         return dict(re.findall(r"^@(\w+)\t(.*)$", ct.FILE.path.read_text(encoding="utf-8"), re.M))
-
-    fd = ct.format_duration
-    assert fd(0) == "00:00" and fd(65_000) == "01:05" and fd(3_725_000) == "01:02:05"
-    assert fd(2 * 86_400_000 + 5_000) == "2d 00:00:05"
-    assert fd(0, True) == "0s" and fd(65_000, True) == "1m 5s" and fd(3_725_000, True) == "1h 2m 5s"
-    assert fd(86_400_000 + 60_000, True) == "1d 0h 1m 0s"
 
     turn_on(N)
     ct.on_dispatch("READY", {"session_id": "S1"})
@@ -39,14 +35,15 @@ def test_parity_call_timer():
     since = o["since"]
     ct.on_dispatch("VOICE_STATE_UPDATE", {"user_id": ME, "channel_id": "100", "session_id": "S1", "self_mute": True})
     assert opts()["since"] == since, "muting doesn't restart the timer"
-    assert ct.on_command("").startswith("In voice for 00:0"), ct.on_command("")
-    ct.joined("200", now_ms=1_000)
+    ct.time = SimpleNamespace(time=lambda: 1.0)
+    ct.on_dispatch("VOICE_STATE_UPDATE", {"user_id": ME, "channel_id": "200", "session_id": "S1"})
     assert opts()["since"] == "1000", "moving to another channel starts again (Vencord: deps [channelId])"
     set_setting(N, "format", "human")
     assert opts()["format"] == "human", "the setting reaches the native side at once"
     ct.on_dispatch("VOICE_STATE_UPDATE", {"user_id": ME, "channel_id": None, "session_id": "S1"})
-    assert opts()["since"] == "" and "not in a voice call" in ct.on_command("")
+    assert opts()["since"] == ""
 
+    # the formats of Vencord's formatDuration (src/utils/text.ts)
     c = (pathlib.Path(__file__).resolve().parents[2] / "plugins" / "call_timer" / "native.c").read_text(
         encoding="utf-8"
     )

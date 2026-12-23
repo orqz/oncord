@@ -29,7 +29,7 @@ class BadBackup(ValueError):
     """The message is shown to the user."""
 
 
-# ---------------------------------------------------------------- what stays on this PC
+# what stays on this PC
 
 # (plugin, setting) -> what it is
 LEFT_OUT = {
@@ -112,7 +112,7 @@ SHAPES = {
 }
 
 
-# ---------------------------------------------------------------- saving
+# saving
 
 
 def _text(path):
@@ -204,7 +204,7 @@ def export_settings():
     return _write_new(_downloads(), f"oncord-backup-{_today()}", text)
 
 
-# ---------------------------------------------------------------- the system's open-file window
+# the system's open-file window
 
 PICK_TIMEOUT = 10 * 60  # seconds, then the window closes
 _picking = threading.Lock()
@@ -302,7 +302,7 @@ def pick_file():
         _picking.release()
 
 
-# ---------------------------------------------------------------- loading
+# loading
 
 
 def _number(text):

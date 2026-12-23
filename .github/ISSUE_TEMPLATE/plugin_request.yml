@@ -1,38 +1,21 @@
 name: Plugin idea
-description: Suggest a new plugin, or ask for a feature of another client on Phoenix
+description: Suggest a new plugin, or a feature of another client
 labels: [plugin request]
 body:
   - type: textarea
     id: idea
     attributes:
       label: What should the plugin do?
-      description: Describe what you'd see or be able to do in Discord with it switched on.
+      description: If another client has it, name the client and the plugin.
     validations:
       required: true
-
-  - type: input
-    id: elsewhere
-    attributes:
-      label: Exists elsewhere?
-      description: If another client mod has this, name it and the plugin, so we know what people expect.
-
-  - type: dropdown
-    id: data-or-ui
-    attributes:
-      label: Does it change data or the interface?
-      description: A guess is fine. Data changes (messages, profiles, presence) can usually be proxy plugins; drawing changes need native code.
-      options:
-        - Data
-        - Interface
-        - Both
-        - Not sure
 
   - type: checkboxes
     id: rules
     attributes:
       label: Before you send it
       options:
-        - label: I checked docs/plugins.md and open issues, and it isn't there yet
+        - label: It isn't in docs/plugins.md or an open issue yet
           required: true
-        - label: It fits the plugin rules in CONTRIBUTING.md (no self-bot behaviour, no paid-feature bypasses)
+        - label: It fits the plugin rules in CONTRIBUTING.md (nothing that acts like a bot or gets round a paid feature)
           required: true

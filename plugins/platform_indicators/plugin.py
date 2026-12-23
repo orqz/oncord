@@ -41,13 +41,6 @@ SETTINGS = define_settings(
             "default": True,
             "on_change": _changed,
         },
-        "colorMobileIndicator": {
-            "type": "bool",
-            "label": "Color mobile indicator",
-            "description": "Tint the phone icon with the person's status colour",
-            "default": True,
-            "hidden": True,
-        },
     },
 )
 
@@ -86,6 +79,8 @@ PLAIN_STYLE = {"font_id": 11, "effect_id": 1, "colors": []}
 
 
 def walk(node, uid=None):
+    """Read presences and give plain users PLAIN_STYLE; True if that changed anything.
+    uid: whose presence it is when it doesn't say, as in {"member": {"user": ..., "presence": {...}}}."""
     changed = False
     if isinstance(node, dict):
         uid = _id_of(node) or uid
@@ -172,14 +167,10 @@ def _flush():
 AUTHORS = chat_rows.ChatFile("platform-authors")  # message id -> author id, for chat names
 
 
-def is_message(d):
-    return isinstance(d, dict) and isinstance(d.get("author"), dict) and "channel_id" in d and "id" in d
-
-
 def note_authors(node):
     """Note who wrote each message (none for bots, oncord's own included)."""
     changed = False
-    for msg in top_messages(node, is_message):
+    for msg in top_messages(node):
         author = msg["author"]
         uid = str(author.get("id") or "")
         changed |= AUTHORS.set(msg["id"], None if author.get("bot") or not uid or uid in bots else uid)

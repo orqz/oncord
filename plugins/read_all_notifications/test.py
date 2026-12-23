@@ -7,8 +7,6 @@ from helpers import PATH, FakeApi  # noqa: E402
 
 from parity_common import ME, P, dispatch, menu, notes, sent, set_setting, turn_on
 
-import oncord
-
 
 def test_parity_read_all_notifications():
     NAME = "ReadAllNotifications"
@@ -54,14 +52,14 @@ def test_parity_read_all_notifications():
     dispatch("THREAD_UPDATE", {"id": "t3", "type": 11, "guild_id": "g", "thread_metadata": {"archived": True}})
     assert sorted(c for c, _ in pl.unread()) == ["c1", "t1", "v1"]
     dispatch("MESSAGE_ACK", {"channel_id": "v1", "message_id": "8"})
-    assert "2 channels" in oncord.plugin_command(NAME, "now")
+    assert "2 channels" in pl.read_all()
     assert calls[0][1] == "/read-states/ack-bulk" and len(calls[0][2]["read_states"]) == 2
     assert {r["channel_id"]: r["message_id"] for r in calls[0][2]["read_states"]} == {"c1": "20", "t1": "40"}
     assert sum(1 for e, _ in sent if e == "MESSAGE_ACK") == 2
-    assert oncord.plugin_command(NAME, "now") == "Nothing unread."
+    assert pl.read_all() == "Nothing unread."
     # DMs only with the oncord extra
     set_setting(NAME, "includeDMs", True)
-    assert "1 channel" in oncord.plugin_command(NAME, "now")
+    assert "1 channel" in pl.read_all()
     assert calls[-1][2]["read_states"][0]["channel_id"] == "d1"
     dispatch("GUILD_DELETE", {"id": "g"})
     dispatch("MESSAGE_CREATE", {"id": "70", "channel_id": "c1", "guild_id": "g", "author": {"id": "77"}})
@@ -109,7 +107,7 @@ def test_parity_read_all_notifications():
     assert pl.unseen_servers() == ["p"]
     calls.clear()
     notes.clear()
-    r = oncord.plugin_command(NAME, "now")
+    r = pl.read_all()
     assert r.startswith("Done: 1 channel now read.") and "1 server oncord hasn't seen whole" in r, r
     end = time.time() + 3
     while not notes and time.time() < end:

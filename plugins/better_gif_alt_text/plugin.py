@@ -8,7 +8,6 @@ from oncord_api import MESSAGE_LISTS, walk
 NAME = "BetterGifAltText"
 DESCRIPTION = "Describes GIFs by their name or tags instead of the word GIF"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 MAX_TEXT = 120  # a screen reader reads all of it
@@ -26,7 +25,7 @@ def altify(att):
     if not isinstance(att, dict) or att.get("description"):
         return False
     ctype = att.get("content_type")
-    if ctype != "image/gif" and not (not ctype and str(att.get("filename", "")).lower().endswith(".gif")):
+    if ctype != "image/gif" and not (not ctype and str(att.get("filename") or "").lower().endswith(".gif")):
         return False
     words = gif_words(str(att.get("filename") or ""))
     att["description"] = f"GIF: {words}" if words else "GIF"

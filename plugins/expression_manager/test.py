@@ -1,18 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""ExpressionManager: the menu entry that clones a message's emojis. No network."""
 
 import pathlib
 import sys
-import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from helpers import FakeApi  # noqa: E402
 
-from parity_common import P, set_setting, turn_on  # noqa: E402
-
-import oncord  # noqa: E402
-
-calls = []
-
+from parity_common import P, dispatch, menu, shows, turn_on  # noqa: E402
 
 import oncord_api  # noqa: E402
 
@@ -22,38 +17,43 @@ def test_parity_expression_manager():
     pl = P[N]
     assert pl.DESCRIPTION
     turn_on(N)
-    oncord_api._guild_names.update(at=time.monotonic() + 10**6, names={"7": "My Server", "8": "Other Server"})
-    fetched = []
+    fetched, calls = [], []
     pl.download = lambda url, **k: fetched.append(url) or b"PNG"
     msg = {"id": "2", "content": "<:a1:101> and <a:a2:102>", "reactions": [{"emoji": {"id": "101", "name": "a1"}}]}
+    have = []
     oncord_api.api = pl.api = FakeApi(
         {
             ("POST", "/guilds/7/emojis"): (201, {"id": "900", "name": "new"}),
             ("GET", "/channels/1/messages?limit=1&around=2"): (200, [msg]),
-            ("PATCH", "/guilds/7/emojis/900"): (200, {"id": "900", "name": "renamed"}),
-            ("DELETE", "/guilds/7/emojis/900"): (204, None),
+            ("GET", "/channels/1"): (200, {"id": "1", "guild_id": "7"}),
+            ("GET", "/channels/5"): (200, {"id": "5", "type": 1}),
+            ("GET", "/guilds/7/emojis"): lambda *_: (200, [{"id": i} for i in have]),
         },
         calls,
     )
-    out = oncord.plugin_command(N, "clone <:blob:555> my server cool-name")
-    assert "Cloned blob" in out, out
-    m, p, body = calls[-1]
-    assert (
-        (m, p) == ("POST", "/guilds/7/emojis")
-        and body["name"] == "cool_name"
-        and body["image"] == "data:image/png;base64,UE5H"
-    )
-    assert fetched[-1].startswith("https://cdn.discordapp.com/emojis/555.png")
-    out = oncord.plugin_command(N, "clone https://discord.com/channels/@me/1/2 7")
-    assert out.count("Cloned") == 2 and fetched[-1].startswith("https://cdn.discordapp.com/emojis/102.gif"), out
-    assert calls[-1][2]["image"].startswith("data:image/gif;base64,") and calls[-1][2]["name"] == "a2"
-    assert "Which one" in oncord.plugin_command(N, "clone <:b:5> server")
-    assert oncord.plugin_command(N, "rename My Server 900 renamed!") == "Renamed to renamed."
-    assert calls[-1][2] == {"name": "renamed_"}
-    assert oncord.plugin_command(N, "delete 7 900") == "Deleted."
-    set_setting(N, "editAndDelete", False)
-    assert "switched off" in oncord.plugin_command(N, "delete 7 900")
-    assert "Use" in oncord.plugin_command(N, "")
+    out = menu("message", N, "clone", "1", "2")
+    assert out == "Cloned a1 as <:new:900>\nCloned a2 as <a:new:900>", out
+    first, second = (body for method, path, body in calls if (method, path) == ("POST", "/guilds/7/emojis"))
+    assert first == {"name": "a1", "image": "data:image/png;base64,UE5H"}
+    assert second["name"] == "a2" and second["image"].startswith("data:image/gif;base64,")
+    assert fetched[0].startswith("https://cdn.discordapp.com/emojis/101.png")
+    assert fetched[1].startswith("https://cdn.discordapp.com/emojis/102.gif")
+    assert pl.clean_name("renamed!") == "renamed_" and pl.clean_name("x") == "x_"
+
+    # only those the server doesn't have
+    have[:] = ["101"]
+    assert menu("message", N, "clone", "1", "2") == "Cloned a2 as <a:new:900>"
+    have[:] = ["101", "102"]
+    assert "No custom emoji there" in menu("message", N, "clone", "1", "2")
+    assert menu("message", N, "clone", "5", "2") == "That message isn't in a server."
+    assert menu("message", N, "clone", "1", "3") == "Couldn't read that message."
+
+    # and the entry shows for those
+    seen = {"id": "2", "channel_id": "1", "guild_id": "7", "author": {"id": "9"}, "content": "<:a1:101>"}
+    dispatch("MESSAGE_CREATE", seen)
+    assert shows("message", N, "clone", "2")
+    dispatch("GUILD_EMOJIS_UPDATE", {"guild_id": "7", "emojis": [{"id": "101"}]})
+    assert not shows("message", N, "clone", "2")
     print("ExpressionManager ok")
 
 

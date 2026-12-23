@@ -78,7 +78,7 @@ src = (NATIVE.parent.parent / "plugins" / "secret_ring_tone" / "native.c").read_
 assert 'native_on("SecretRingToneEnabler")' in src and "native_patch_all(b)" in src
 
 sr = P["SecretRingToneEnabler"]
-assert sr.NATIVE is True and sr.RESTART_NEEDED is True and sr.ENABLED_BY_DEFAULT is False and sr.DESCRIPTION
+assert sr.NATIVE is True and sr.RESTART_NEEDED is True and sr.DESCRIPTION
 FILE = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "oncord" / "native-secret-ring-tone.txt"
 assert FILE.read_text(encoding="utf-8") == "@onlySnow\t0\n"
 sr.SETTINGS.set("onlySnow", "on")

@@ -5,6 +5,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -90,20 +91,41 @@ static inline long long oc_getline(char **line, size_t *cap, FILE *f) {
 """
 
 
-def run(code, *args, stdin=None):
-    if not CC:
+SANITIZERS = {
+    "address": ("-fsanitize=address,undefined", "-fno-sanitize-recover=all"),
+    "thread": ("-fsanitize=thread",),
+}
+
+
+def run(code, *args, stdin=None, sanitizer=None):
+    if not CC or (sanitizer and not has_sanitizer(sanitizer)):
         return None
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         c, exe = pathlib.Path(d) / "t.c", pathlib.Path(d) / "t"
         c.write_text(COMPAT + code)
-        subprocess.run([CC, "-std=gnu11", "-Wall", "-Wno-unused-function", "-o", str(exe), str(c)], check=True)
+        flags = ["-O1", "-g", *SANITIZERS[sanitizer]] if sanitizer else []
+        subprocess.run([CC, "-std=gnu11", "-Wall", "-Wno-unused-function", *flags, "-o", str(exe), str(c)], check=True)
         # the programs print UTF-8 ("•••"); Windows would read their output in its ANSI code page
-        return subprocess.run(
+        done = subprocess.run(
             [str(exe), *map(str, args)],
             input=stdin,
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
-            check=True,
-        ).stdout
+            timeout=120,
+        )
+        assert done.returncode == 0, f"exit {done.returncode}\n{done.stdout[-2000:]}\n{done.stderr[-4000:]}"
+        return done.stdout
+
+
+def has_sanitizer(name):
+    """Whether programs built with it run here (Linux only: elsewhere they need more than the compiler)."""
+    if sys.platform != "linux":
+        return False
+    with tempfile.TemporaryDirectory() as d:
+        exe = str(pathlib.Path(d) / "t")
+        built = subprocess.run(
+            [CC, *SANITIZERS[name], "-xc", "-", "-o", exe], input=b"int main(void) { return 0; }", capture_output=True
+        )
+        return not built.returncode and not subprocess.run([exe], capture_output=True).returncode

@@ -9,14 +9,14 @@ import urllib.parse
 import urllib.request
 
 import oncord_api
-from oncord_api import CUSTOM, LISTENING, PLAYING, define_settings, presence_of, resend_presence
+from logs import log
+from oncord_api import CUSTOM, LISTENING, PLAYING, api, define_settings, presence_of, resend_presence
 
 NAME = "MusicRichPresence"
 DESCRIPTION = "Shows the music you scrobble as your activity"
 SETUP = "fill in your application ID, username and API key in its settings"
 LABEL = "Music Activity"
 CATEGORY = "Profiles"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 # the file name of Last.fm's grey star, its picture for tracks without artwork
@@ -24,10 +24,7 @@ LASTFM_NO_ART = "2a96cbd8b46e442fc41c2b86b821562f"
 INTERVAL = 16  # seconds, like the two below
 TIMEOUT = 10
 CACHE_TTL = 15 * 60
-
-
-def lastfm_name_ok(user):
-    return 2 <= len(user) <= 15 and all(c.isalnum() or c in "_-" for c in user)
+FAILURES = (OSError, ValueError)  # no answer, or not the JSON it should be
 
 
 YT_HOSTS = {
@@ -190,31 +187,21 @@ SETTINGS = define_settings(
     },
 )
 
-state = {"activity": None, "why": "not asked yet", "thread": None, "others": []}
+state = {"activity": None, "thread": None, "others": []}
 _assets = {}
 _cache = {}  # key -> (time, value): cover art and MusicBrainz lookups
 _told = {"why": None}  # the reason last shown, so it's said once
 lock = threading.Lock()
 
 
-def fetch(url, headers=None, raw=False):
-    r = urllib.request.Request(url, headers=headers or {"user-agent": "oncord (MusicRichPresence)"})
-    with urllib.request.urlopen(r, timeout=TIMEOUT) as res:
-        data = res.read()
-        return data.decode("utf-8", "replace") if raw else json.loads(data)
-
-
-def api(method, path, body=None):
-    return oncord_api.api(method, path, body)
-
-
-def sleep(s):
-    time.sleep(s)
+def fetch(url):  # tests swap this
+    req = urllib.request.Request(url, headers={"user-agent": "oncord (MusicRichPresence)"})
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as res:
+        return json.loads(res.read())
 
 
 def enabled():
-    plugins = (oncord_api.hooks["settings"]() or {}).get("plugins") or {}
-    return bool(plugins.get(NAME, ENABLED_BY_DEFAULT))
+    return bool(oncord_api.hooks["settings"]().get("plugins", {}).get(NAME))
 
 
 def cached(key, fn):
@@ -250,13 +237,13 @@ def lastfm_track():
         data = fetch("https://ws.audioscrobbler.com/2.0/?" + q)
     except urllib.error.HTTPError as e:
         try:
-            body = json.loads(e.read() or b"{}")
-        except Exception:
+            body = json.loads(e.read())
+        except FAILURES:
             body = {}
         if e.code == 403 and body.get("error") in (10, 26):  # invalid / suspended key
             raise KeyRefused(body.get("message") or "invalid API key") from e
         return None
-    except Exception:
+    except FAILURES:
         return None
     if data.get("error") in (10, 26):
         raise KeyRefused(data.get("message") or "invalid API key")
@@ -308,7 +295,7 @@ def cover_art(release, group, origin):
             )
             if url:
                 return url
-        except Exception:
+        except (*FAILURES, LookupError, TypeError):  # mostly a 404: no cover there
             continue
     return youtube_thumb(origin)
 
@@ -336,7 +323,7 @@ def lb_urls(info, track, artist, release_name):
 
         try:
             meta = cached("mb:" + query, lookup)
-        except Exception:
+        except FAILURES:
             meta = None
         if not meta:
             continue
@@ -362,7 +349,7 @@ def listenbrainz_track():
     s = SETTINGS.store
     try:
         data = fetch(lb_api(f"/1/user/{urllib.parse.quote(s.username)}/playing-now"))
-    except Exception:
+    except FAILURES:
         return None
     listens = (data.get("payload") or {}).get("listens") or []
     d = listens[0] if listens else None
@@ -382,7 +369,7 @@ def listenbrainz_track():
 
 # the activity
 def app_id():
-    return (SETTINGS.store.applicationId or "").strip()
+    return SETTINGS.store.applicationId.strip()
 
 
 def asset(key):
@@ -433,7 +420,7 @@ def status_name(t):
     # a format with a part this track doesn't have would read " - Song"
     if template and all(words[w] for w in re.findall(r"\w+", template)):
         return fill(template)
-    return fill(s.statusName or "").strip() or SETTINGS.defs["statusName"]["default"]
+    return fill(s.statusName).strip() or SETTINGS.defs["statusName"]["default"]
 
 
 def artwork(t, service, title):
@@ -473,7 +460,7 @@ def build_activity(t):
         "name": status_name(t),
         "details": t.get("name"),
         "state": t.get("artist"),
-        "status_display_type": MEMBER_LIST.get(s.statusDisplayType, MEMBER_LIST["artist"]),
+        "status_display_type": MEMBER_LIST[s.statusDisplayType],
         "assets": artwork(t, service, title),
     }
     if s.clickableLinks:
@@ -492,7 +479,7 @@ def missing():
         return "Discord application ID in its settings should be the number Discord shows as Application ID"
     if not s.username:
         return "no Username in its settings yet"
-    if s.scrobblerBackend == "lastfm" and not (s.apiKey or "").strip():
+    if s.scrobblerBackend == "lastfm" and not s.apiKey.strip():
         return "no Last.fm API key in its settings yet, which also say how to get one"
     if s.scrobblerBackend == "listenbrainz-compatible" and not (s.instanceAPIBaseUrl and s.instanceBaseURL):
         return "Own server and Own server's API in its settings both need an address"
@@ -515,14 +502,7 @@ def poll_once():
         except KeyRefused as e:
             why = f"Last.fm refused the API key ({e})"
     tell(why)
-    if why:
-        state["why"] = why
-        return None
-    if not t:
-        state["why"] = "nothing playing on your scrobbler"
-        return None
-    state["why"] = ""
-    return build_activity(t)
+    return build_activity(t) if not why and t else None
 
 
 def tick():
@@ -535,13 +515,17 @@ def tick():
 
 
 def loop():
+    said = False
     try:
         while enabled():
             try:
                 tick()
+                said = False
             except Exception:
-                pass
-            sleep(INTERVAL)
+                if not said:  # once, not every INTERVAL
+                    log.exception("MusicRichPresence couldn't update the activity")
+                    said = True
+            time.sleep(INTERVAL)
     finally:
         state["thread"] = None
         state["activity"] = None
@@ -569,19 +553,17 @@ def hidden(own):
 
 def on_dispatch(event, data):
     ensure_thread()
-    mine = app_id()
-    if event == "SESSIONS_REPLACE" and isinstance(data, list):
-        state["others"] = [
-            a
-            for s in data
-            if isinstance(s, dict)
-            for a in s.get("activities") or []
-            if isinstance(a, dict) and a.get("application_id") != mine
-        ]
+    if event == "SESSIONS_REPLACE":
+        sessions = data
     elif event == "READY" and isinstance(data, dict):
+        sessions = data.get("sessions") or []
+    else:
+        return False
+    if isinstance(sessions, list):
+        mine = app_id()
         state["others"] = [
             a
-            for s in data.get("sessions") or []
+            for s in sessions
             if isinstance(s, dict)
             for a in s.get("activities") or []
             if isinstance(a, dict) and a.get("application_id") != mine
@@ -609,11 +591,3 @@ def on_send(op, d):
         return had
     acts.append(dict(a))
     return True
-
-
-def on_command(args):
-    ensure_thread()
-    a = state["activity"]
-    if a:
-        return 'Showing: **{}** by {} (as "{}")'.format(a.get("details"), a.get("state"), a.get("name"))
-    return "Nothing shown: " + (state["why"] or "nothing playing") + "."

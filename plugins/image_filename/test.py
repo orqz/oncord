@@ -7,9 +7,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from helpers import FakeApi  # noqa: E402
 
-from parity_common import P, set_setting, turn_on  # noqa: E402
-
-import oncord  # noqa: E402
+from parity_common import P, menu, set_setting, turn_on  # noqa: E402
 
 
 def test_parity_image_filename():
@@ -53,12 +51,12 @@ def test_parity_image_filename():
         ],
     }
     pl.api = FakeApi({("GET", "/channels/1/messages?limit=1&around=2"): (200, [msg])}, calls)
-    out = oncord.plugin_command(N, "https://discord.com/channels/@me/1/2")
+    out = menu("message", N, "names", "1", "2")
     assert out.split("\n") == ["dog.jpg", "pic.webp", "https://tenor.com/view/x"], out
     set_setting(N, "showFullUrl", True)
-    out = oncord.plugin_command(N, "https://discord.com/channels/@me/1/2")
+    out = menu("message", N, "names", "1", "2")
     assert out.split("\n")[0] == "https://cdn.discordapp.com/attachments/1/2/dog.jpg"
-    assert "Use" in oncord.plugin_command(N, "")
+    assert menu("message", N, "names", "1", "3") == "Couldn't read that message (404)."
     print("ImageFilename ok")
 
 

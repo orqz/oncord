@@ -3,7 +3,6 @@
 import re
 
 from oncord_api import (
-    MESSAGE_LINK,
     Recent,
     copy_text,
     define_settings,
@@ -17,7 +16,6 @@ NAME = "CopyEmojiMarkdown"
 DESCRIPTION = "Copies the text codes of a message's custom emojis"
 LABEL = "Copy Emoji Codes"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(
@@ -60,23 +58,6 @@ def emojis_of(msg):
     return list(dict.fromkeys(out))
 
 
-def on_command(args):
-    args = args or ""
-    m = MESSAGE_LINK.search(args)
-    if m:
-        msg, _problem = fetch_message(m.group(1), m.group(2))
-        if not msg:
-            return "Couldn't read that message."
-        found = emojis_of(msg)
-        if not found:
-            return "That message has no custom emojis."
-    else:
-        found = list(dict.fromkeys(markdown(n, i, a) for a, n, i in EMOJI.findall(args)))
-        if not found:
-            return "Use: emojimd <message link> (or paste an emoji)"
-    return "\n".join(f"`{e}`" if e.startswith("<") else e for e in found)
-
-
 def menu_copy(cid, mid):
     msg, _problem = fetch_message(cid, mid)
     if not msg:
@@ -113,7 +94,7 @@ def on_dispatch(event, data):
 
 
 def on_response(req, data):
-    for msg in messages_in(data=data, path=getattr(req, "oncord_path", "")):
+    for msg in messages_in(data=data, path=req.oncord_path):
         note(msg)
     return False
 

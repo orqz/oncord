@@ -8,7 +8,6 @@ from oncord_api import json_body, outgoing_message, set_json_body
 NAME = "Unindent"
 DESCRIPTION = "Removes needless indentation from code blocks"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 
 FENCE = "```"
 LANGUAGE = re.compile(r"[\w.+#-]*")  # what Discord takes as a language when it is alone on the first line
@@ -65,7 +64,7 @@ def on_request(req):
 
 
 def on_response(req, data):
-    if req.method != "GET" or not MESSAGES.match(getattr(req, "oncord_path", "") or ""):
+    if req.method != "GET" or not MESSAGES.match(req.oncord_path):
         return False
     if isinstance(data, list):
         return any([fix_message(m) for m in data])

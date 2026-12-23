@@ -67,7 +67,7 @@ def _new_backup(path):
     return backup
 
 
-# ---------------------------------------------------------------- Linux
+# Linux
 
 
 def _xdg_data():
@@ -195,7 +195,7 @@ def _status_linux():
     return "injected", [str(p) for p in files]
 
 
-# ---------------------------------------------------------------- Windows
+# Windows
 
 
 class PowerShellLinks:
@@ -386,7 +386,7 @@ def _uninject_windows(links=None):
     return notes
 
 
-# ---------------------------------------------------------------- macOS
+# macOS
 
 
 class DefaultsDock:
@@ -471,7 +471,7 @@ def _uninject_mac(dock=None):
     return notes or ["Dock: oncord's icon was removed meanwhile, nothing to put back"]
 
 
-# ---------------------------------------------------------------- every system
+# every system
 
 
 def _chosen():
@@ -510,7 +510,7 @@ def refresh():
     if enabled():
         try:
             inject()
-        except Exception:
+        except Exception:  # Discord should still open; the next start tries again
             pass
 
 

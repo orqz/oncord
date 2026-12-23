@@ -24,7 +24,6 @@ def test_parity_platform_indicators():
     )
     assert d["badges"]["description"] == "Adds the icons to profiles"
     assert d["messages"]["description"] == "Adds the icons to names in chat"
-    assert d["colorMobileIndicator"]["description"] == "Tint the phone icon with the person's status colour"
     assert all(pi.SETTINGS.get(k) is True for k in d) and all(v["type"] == "bool" and v["label"] for v in d.values())
 
     # READY: you, a friend, a bot; your sessions give your own icons
@@ -96,14 +95,15 @@ def test_parity_platform_indicators():
         "MESSAGE_CREATE", {"id": "900", "channel_id": "50", "author": {"id": "7", "username": "bob"}, "content": "hi"}
     )
     dispatch(
-        "MESSAGE_CREATE", {"id": "901", "channel_id": "50", "author": {"id": "8", "username": "robo", "bot": True}}
+        "MESSAGE_CREATE",
+        {"id": "901", "channel_id": "50", "author": {"id": "8", "username": "robo", "bot": True}, "content": ""},
     )
     assert pi.AUTHORS.path.read_text(encoding="utf-8").splitlines() == ["900\t7"]
 
     class Req:
         method, oncord_path = "GET", "/channels/50/messages"
 
-    pi.on_response(Req, [{"id": "902", "channel_id": "50", "author": {"id": ME, "username": "me"}}])
+    pi.on_response(Req, [{"id": "902", "channel_id": "50", "author": {"id": ME, "username": "me"}, "content": ""}])
     assert pi.AUTHORS.path.read_text(encoding="utf-8").splitlines() == ["900\t7", f"902\t{ME}"]
 
     # a bot learned later (member list) loses its icons
@@ -138,8 +138,6 @@ def test_parity_platform_indicators():
     # the native side gets each place's switch, to draw the icons only there
     rows = {r[1]: r[3] for r in oncord.plugin_setting_rows() if r[0] == PI}
     assert rows == {"list": False, "badges": False, "messages": True}, rows
-    set_setting(PI, "colorMobileIndicator", False)
-    assert pi.SETTINGS.store.colorMobileIndicator is False
 
     # the file format is unchanged: "id<TAB>device:status ..." with only the four known devices
     for line in pi.FILE.read_text(encoding="utf-8").splitlines():

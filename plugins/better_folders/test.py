@@ -12,7 +12,7 @@ def test_parity_better_folders():
     bf = P[N]
     turn_on(N)
     assert bf.DESCRIPTION
-    assert bf.NATIVE is True and bf.RESTART_NEEDED is False and bf.ENABLED_BY_DEFAULT is False
+    assert bf.NATIVE is True and bf.RESTART_NEEDED is False
     assert list(bf.SETTINGS.defs) == ["closeOthers"]
     d = bf.SETTINGS.defs["closeOthers"]
     assert d["type"] == "bool" and d["default"] is True

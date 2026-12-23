@@ -8,7 +8,6 @@ from oncord_api import define_settings, my_id
 NAME = "CallTimer"
 DESCRIPTION = "Shows how long you've been in the current call"
 CATEGORY = "Voice"
-ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = False
 
@@ -37,33 +36,10 @@ SETTINGS = define_settings(
 )
 
 
-def format_duration(ms, human=False):
-    days, rest = divmod(int(ms), 86_400_000)
-    hours, rest = divmod(rest, 3_600_000)
-    minutes, rest = divmod(rest, 60_000)
-    seconds = rest // 1000
-    day = f"{days}d " if days else ""
-    if human:
-        if days or hours:
-            return f"{day}{hours}h {minutes}m {seconds}s"
-        return f"{minutes}m {seconds}s" if minutes else f"{seconds}s"
-    if days or hours:
-        return f"{day}{hours:02d}:{minutes:02d}:{seconds:02d}"
-    return f"{minutes:02d}:{seconds:02d}"
-
-
-def joined(channel, now_ms=None):
-    if not channel:
-        changed = state["channel"] is not None
-        state.update(channel=None, since=None)
-    elif channel != state["channel"]:
-        changed = True
-        state.update(channel=channel, since=int(now_ms if now_ms is not None else time.time() * 1000))
-    else:
-        changed = False
-    if changed:
+def joined(channel):
+    if channel != state["channel"]:
+        state.update(channel=channel, since=int(time.time() * 1000) if channel else None)
         _write()
-    return changed
 
 
 def on_dispatch(event, data):
@@ -81,10 +57,3 @@ def on_dispatch(event, data):
         ):
             joined(data.get("channel_id"))
     return False
-
-
-def on_command(args):
-    if not state["since"]:
-        return "You're not in a voice call (as far as oncord has seen)."
-    ms = int(time.time() * 1000) - state["since"]
-    return "In voice for " + format_duration(max(0, ms), SETTINGS.store.format == "human")

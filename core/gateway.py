@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlparse
 import account
 import connections_page
 import discord_users
+import hidden_channels
 import injector
 import local_only
 import notices
@@ -86,7 +87,7 @@ def _on_server_message(flow, stream, msg):
         return
     try:
         payload = json.loads(text)
-    except Exception:
+    except ValueError:
         payload = None
     if isinstance(payload, dict) and payload.get("op") == 0:
         if payload.get("s") is not None:
@@ -110,6 +111,10 @@ def _dispatch(event, d):
         discord_users.on_dispatch(event, d)
     except Exception:
         log.exception("could not note the people in %s", event)
+    try:
+        hidden_channels.on_dispatch(event, d)
+    except Exception:
+        log.exception("could not read %s for hidden channels", event)
     if event == "READY":
         changed = _on_ready(d)
     for p in plugin_loader.active().for_event(event):
@@ -156,7 +161,11 @@ def on_client_message(msg):
     allowed, changed = local_only.may_send(payload)
     if not allowed:
         return oncord_api.DROP  # about something oncord made up
-    if changed:
+    allowed, cut = hidden_channels.may_send(payload)
+    if not allowed:
+        log.info("a hidden channel, not sent: op %s", payload.get("op"))
+        return oncord_api.DROP
+    if changed or cut:
         msg.content = injector.compact(payload)
     if not isinstance(payload.get("d"), dict):
         return None
@@ -176,5 +185,5 @@ def on_client_message(msg):
 def _log_client_message(msg):
     try:
         log.info("GW client->discord op=%s", json.loads(msg.content).get("op"))
-    except Exception:
+    except (AttributeError, ValueError):
         log.info("GW client->discord (%d bytes, not json)", len(msg.content))

@@ -14,7 +14,7 @@ import oncord_api
 N = "MusicRichPresence"
 m = P[N]
 assert m.DESCRIPTION
-assert m.ENABLED_BY_DEFAULT is False and m.RESTART_NEEDED is False
+assert m.RESTART_NEEDED is False
 assert (
     m.SETTINGS.defs["statusDisplayType"]["default"] == "artist"
     and m.SETTINGS.defs["statusName"]["default"] == "some music"
@@ -44,7 +44,7 @@ NOW = {
 answers = {}
 
 
-def fake_fetch(url, headers=None, raw=False):
+def fake_fetch(url):
     fetched.append(url)
     host = urllib.parse.urlparse(url).netloc
     return answers[host](url) if callable(answers.get(host)) else answers[host]
@@ -78,7 +78,6 @@ answers["ws.audioscrobbler.com"] = NOW
 m.tick()
 m.tick()
 assert m.state["activity"] is None and fetched == [] and resent == []
-assert "application ID" in oncord.plugin_command(N, "")
 assert len(notes) == 1 and "application ID" in notes[0], notes
 pres = {"status": "online", "activities": [{"type": 4, "name": "Custom Status"}]}
 assert oncord.apply_send(3, pres) is False and len(pres["activities"]) == 1  # nothing added, nothing broken
@@ -88,11 +87,11 @@ assert len(notes) == 2 and "Application ID" in notes[1]
 set_setting(N, "applicationId", APP)
 # no username, then no Last.fm key: idle, each said once
 m.tick()
-assert m.state["activity"] is None and "Username" in oncord.plugin_command(N, "") and "Username" in notes[-1]
+assert m.state["activity"] is None and "Username" in notes[-1]
 set_setting(N, "username", "orqz")
 m.tick()
 m.tick()
-assert fetched == [] and "API key" in oncord.plugin_command(N, "") and "API key" in notes[-1] and len(notes) == 4
+assert fetched == [] and "API key" in notes[-1] and len(notes) == 4
 assert not any("`" in n or "applicationId" in n for n in notes), "settings go by the names on their page"
 
 set_setting(N, "apiKey", "k123")
@@ -203,7 +202,7 @@ answers["ws.audioscrobbler.com"] = refused
 n = len(notes)
 m.tick()
 m.tick()
-assert m.state["activity"] is None and "refused" in oncord.plugin_command(N, "") and len(notes) == n + 1
+assert m.state["activity"] is None and "refused" in notes[-1] and len(notes) == n + 1
 
 
 # a network error is just "nothing playing", not a setup problem
@@ -213,7 +212,7 @@ def down(url):
 
 answers["ws.audioscrobbler.com"] = down
 m.tick()
-assert m.state["activity"] is None and "nothing playing" in oncord.plugin_command(N, "") and len(notes) == n + 1
+assert m.state["activity"] is None and len(notes) == n + 1
 
 # Last.fm's no-artwork star isn't used as a cover
 answers["ws.audioscrobbler.com"] = NOW
@@ -272,5 +271,5 @@ assert a["assets"]["large_image"].startswith("mp:external/")  # the YouTube thum
 # nothing playing / missing art with placeholder
 answers["api.listenbrainz.org"] = {"payload": {"listens": []}}
 m.tick()
-assert m.state["activity"] is None and "nothing playing" in oncord.plugin_command(N, "")
+assert m.state["activity"] is None
 print("MusicRichPresence ok")

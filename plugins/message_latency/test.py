@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""MessageLatency: which messages are late, the header labels. No network; files in a temp folder."""
 
 import pathlib
 import sys
@@ -11,14 +12,11 @@ from helpers import message  # noqa: E402
 
 from parity_common import ME, P, dispatch, set_setting, turn_on  # noqa: E402
 
-import oncord  # noqa: E402
-
 
 def test_parity_message_latency():
     N = "MessageLatency"
     ml = P[N]
     assert ml.DESCRIPTION
-    assert ml.ENABLED_BY_DEFAULT is False
     assert ml.NATIVE is True and ml.RESTART_NEEDED is False
     EPOCH = 1420070400000
 
@@ -52,23 +50,20 @@ def test_parity_message_latency():
     assert ml.timing(msg(5000, nonce="abc")) is None
     assert ml.timing(msg(5000, nonce="12345")) is None  # a number, but no id
     assert ml.timing(msg(5000, author={"id": "7", "bot": True})) is None
-    assert ml.tooltip(ml.timing(msg(-4000))) == "Sender's clock runs 4 seconds fast."
+    assert ml.label(ml.timing(msg(-4000))) == "· clock 4 seconds fast"
     old = msg(-ml.OLD_ANDROID_FAST + 500)
-    assert ml.tooltip(ml.timing(old)) == "Probably sent from the old Android app."
+    assert ml.timing(old) == (0, True) and ml.label(ml.timing(old)) == "· old Android app"
     late = msg(-ml.OLD_ANDROID_FAST + 5000)
-    assert ml.tooltip(ml.timing(late)) == "Reached Discord 5 seconds late. Probably sent from the old Android app."
+    assert ml.timing(late) == (5000, True) and ml.label(ml.timing(late)) == "· 5 seconds late"
     set_setting(N, "detectDiscordKotlin", False)
-    assert ml.timing(old) is None and ml.tooltip(ml.timing(late)) == "Reached Discord 5 seconds late."
+    assert ml.timing(old) is None and ml.timing(late) == (5000, False)
     set_setting(N, "detectDiscordKotlin", True)
     set_setting(N, "ignoreSelf", True)
     assert ml.timing(msg(5000, author={"id": ME, "username": "me"})) is None
     set_setting(N, "ignoreSelf", False)
 
-    assert "Nothing late so far" in oncord.plugin_command(N, "")
     m = dispatch("MESSAGE_CREATE", msg(3000))
     assert m["content"] == "hi"  # markSlow off
-    out = oncord.plugin_command(N, "")
-    assert "bob: Reached Discord 3 seconds late." in out and "channels/6/5/" in out
 
     set_setting(N, "markSlow", True)
     assert dispatch("MESSAGE_CREATE", msg(3000))["content"] == "hi\n-# took 3 seconds to send"
@@ -76,7 +71,6 @@ def test_parity_message_latency():
     assert dispatch("MESSAGE_CREATE", msg(6 * 60000))["content"] == "hi"  # too long to be true
     assert dispatch("MESSAGE_CREATE", msg(3000, author={"id": ME, "username": "me"}))["content"] == "hi"  # yours
     assert dispatch("MESSAGE_UPDATE", msg(3000))["content"] == "hi"  # only new messages
-    assert oncord.plugin_command(N, "clear").startswith("Cleared")
 
     def labels():
         p = XDG / "oncord" / "native-message-latency.txt"

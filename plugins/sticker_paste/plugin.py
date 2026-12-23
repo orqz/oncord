@@ -5,7 +5,6 @@ from oncord_api import SEND_MESSAGE, block, json_body, local_message, send_event
 NAME = "StickerPaste"
 DESCRIPTION = "Puts the sticker you pick in the chat bar instead of sending it"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 RESTART_NEEDED = False
 
 MAX_STICKERS = 3
@@ -23,7 +22,7 @@ def sticker_only(body):
 
 
 def on_request(req):
-    m = SEND_MESSAGE.match(getattr(req, "oncord_path", "") or "")
+    m = SEND_MESSAGE.match(req.oncord_path)
     if req.method != "POST" or not m or getattr(req, "oncord_greet", False):
         return None
     cid = m.group(1)
@@ -42,16 +41,4 @@ def on_request(req):
                 stickers.append(s)
         body["sticker_ids"] = stickers[:MAX_STICKERS]
         set_json_body(req, body)
-    return None
-
-
-def on_command(args):
-    if args.strip().lower() == "clear":
-        n = len(held)
-        held.clear()
-        return "Dropped the held stickers ({} channel{}).".format(n, "" if n == 1 else "s")
-    if not args.strip():
-        if not held:
-            return "No stickers held."
-        return "\n".join("<#{}>: {} sticker{}".format(c, len(s), "" if len(s) == 1 else "s") for c, s in held.items())
     return None

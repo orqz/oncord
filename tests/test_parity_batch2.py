@@ -8,9 +8,6 @@ import time
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from parity_common import ME, P, dispatch, send, sent, set_setting, turn_on
 
-import oncord
-import oncord_api
-
 # OnePingPerDM
 
 
@@ -86,64 +83,7 @@ def test_parity_batch2():
     assert m["flags"] == 0
     print("OnePingPerDM ok")
 
-    vr = P["ViewRaw"]
-    turn_on("ViewRaw")
-    asked = []
-
-    def fake(m, path, body=None, timeout=10):
-        asked.append((m, path, body))
-        if "/messages?" in path:
-            return 200, [{"id": "22", "content": "hello", "author": {"id": "1", "email": "x@y"}}]
-        if path.startswith("/guilds/5/roles"):
-            return 200, [{"id": "7", "name": "mod"}]
-        return 200, {"id": "5", "name": "srv", "phone": "123"}
-
-    oncord_api.api = vr.api = fake
-    out = oncord.plugin_command("ViewRaw", "https://discord.com/channels/5/11/22")
-    assert (
-        asked[-1][1] == "/channels/11/messages?limit=1&around=22"
-        and "hello" in out
-        and "x@y" not in out
-        and out.count("```") == 4
-    ), out
-    out = oncord.plugin_command("ViewRaw", "guild 5")
-    assert '"srv"' in out and "123" not in out
-    out = oncord.plugin_command("ViewRaw", "role 5 7")
-    assert '"mod"' in out
-    print("ViewRaw ok")
-
-    for name in ("ServerInfo", "PauseInvitesForever"):
-        turn_on(name)
-        dispatch(
-            "READY",
-            {
-                "user": {"id": ME},
-                "guilds": [{"id": "5", "properties": {"name": "No Matter What"}}, {"id": "6", "name": "Other"}],
-            },
-        )
-    si = P["ServerInfo"]
-    turn_on("ServerInfo")
-    si.api = lambda m, path, body=None, timeout=10: (
-        200,
-        {
-            "id": "5",
-            "name": "No Matter What",
-            "owner_id": "1",
-            "approximate_member_count": 9,
-            "approximate_presence_count": 3,
-            "verification_level": 1,
-            "features": ["COMMUNITY"],
-            "roles": [{}, {}],
-        },
-    )
-    out = oncord.plugin_command("ServerInfo", "no matter")
-    assert (
-        "**No Matter What**" in out
-        and "<@1>" in out
-        and "9 (3 online)" in out
-        and "email needed" in out
-        and "Community" in out
-    ), out
+    # PauseInvitesForever
     pi = P["PauseInvitesForever"]
     turn_on("PauseInvitesForever")
     state = {"features": ["COMMUNITY"]}
@@ -157,15 +97,11 @@ def test_parity_batch2():
         return 200, {"id": "5", "name": "No Matter What", "features": list(state["features"])}
 
     pi.api = gp
-    assert "open" in oncord.plugin_command("PauseInvitesForever", "No Matter What status")
-    assert "paused" in oncord.plugin_command("PauseInvitesForever", "5")
+    assert "paused" in pi.change("5", True)
     assert patches[-1] == {"features": ["COMMUNITY", "INVITES_DISABLED"]}
-    assert "already" in oncord.plugin_command("PauseInvitesForever", "5 pause")
-    assert "open again" in oncord.plugin_command("PauseInvitesForever", "no matter resume") and state["features"] == [
-        "COMMUNITY"
-    ]
-    assert "No server" in oncord.plugin_command("PauseInvitesForever", "nope")
-    print("ServerInfo, PauseInvitesForever ok")
+    assert "already" in pi.change("5", True)
+    assert "open again" in pi.change("5", False) and state["features"] == ["COMMUNITY"]
+    print("PauseInvitesForever ok")
 
     # Dearrow
     da = P["Dearrow"]

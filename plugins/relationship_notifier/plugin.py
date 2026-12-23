@@ -5,23 +5,16 @@ import threading
 import time
 
 import oncord_guilds
+from logs import log, what
 from oncord_api import config, define_settings, find_user, guild_names, my_id, notify, save_config, server_name
 
 NAME = "RelationshipNotifier"
 DESCRIPTION = "Tells you when you lose a friend, group or server"
 CATEGORY = "Servers & Members"
-ENABLED_BY_DEFAULT = False
 
 SETTINGS = define_settings(
     NAME,
     {
-        "notices": {
-            "type": "bool",
-            "label": "Notices",
-            "description": "Also put a banner at the top of the window, so you can't miss it",
-            "default": False,
-            "hidden": True,
-        },
         "offlineRemovals": {
             "type": "bool",
             "label": "While Discord was closed",
@@ -120,10 +113,6 @@ def seed():
             guilds[gid] = oncord_guilds.guild_name(gid) or gid
 
 
-def tell(text):
-    notify(text)
-
-
 def on_request(req):
     if req.method in ("DELETE", "POST"):
         for r in SELF:
@@ -140,25 +129,21 @@ def _account():
     return me[0] or my_id()
 
 
-def snapshot():
-    return {"guilds": dict(guilds), "groups": dict(groups), "friends": dict(friends), "requests": dict(requests)}
-
-
 def save():
     uid = _account()
     if not uid:
         return
     cfg = config(NAME)
     known = cfg.get("known") if isinstance(cfg.get("known"), dict) else {}
-    snap = snapshot()
+    snap = {"guilds": dict(guilds), "groups": dict(groups), "friends": dict(friends), "requests": dict(requests)}
     if known.get(uid) == snap:
         return
     known[uid] = snap
     cfg["known"] = known
     try:
         save_config(NAME, cfg)
-    except OSError:
-        pass
+    except OSError as e:
+        log.warning("RelationshipNotifier: could not save the lists (%s)", what(e))
 
 
 def saved():
@@ -213,7 +198,7 @@ def on_ready(data):
 
     if old and SETTINGS.store.offlineRemovals:
         for text in lost_since(old):
-            tell(text)
+            notify(text)
     save()
 
 
@@ -240,32 +225,23 @@ def lost_since(old):
 def removed_relationship(uid, rtype):
     if by_me(uid):
         return
-    if rtype == FRIEND and not SETTINGS.store.friends:
-        return
-    if rtype == INCOMING and not SETTINGS.store.friendRequestCancels:
-        return
-    if rtype not in (FRIEND, INCOMING):
-        return
-
-    def go(name):
-        if not name:
-            return
-        if rtype == FRIEND:
-            tell(f"{name} unfriended you.")
-        else:
-            tell(f"{name} took back their friend request.")
-
-    name = names.get(uid)
-    if name:
-        go(name)
+    if rtype == FRIEND and SETTINGS.store.friends:
+        text = "{} unfriended you."
+    elif rtype == INCOMING and SETTINGS.store.friendRequestCancels:
+        text = "{} took back their friend request."
     else:
-        def fetch():
-            user, _status, _ = find_user(uid)
-            if user:
-                learn(user)
-                go(names.get(uid))
+        return
 
-        threading.Thread(target=fetch, daemon=True).start()
+    def ask_name():
+        user, _status, _ = find_user(uid)
+        learn(user)
+        if uid in names:
+            notify(text.format(names[uid]))
+
+    if uid in names:
+        notify(text.format(names[uid]))
+    else:
+        threading.Thread(target=ask_name, daemon=True, name="oncord-relationshipnotifier").start()
 
 
 def on_dispatch(event, data):
@@ -307,7 +283,7 @@ def on_dispatch(event, data):
         mine_too = by_me(gid)
         save()
         if name and not mine_too and SETTINGS.store.servers:
-            tell(f"You're out of the server {name} (kicked, banned or it was deleted).")
+            notify(f"You're out of the server {name} (kicked, banned or it was deleted).")
     elif event in ("CHANNEL_CREATE", "CHANNEL_UPDATE") and data.get("type") == 3 and data.get("id"):
         groups[str(data["id"])] = group_name(data)
         save()
@@ -317,5 +293,5 @@ def on_dispatch(event, data):
         mine_too = by_me(cid)
         save()
         if name is not None and not mine_too and SETTINGS.store.groups:
-            tell(f"Someone took you out of the group DM {name}.")
+            notify(f"Someone took you out of the group DM {name}.")
     return False

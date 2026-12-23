@@ -5,7 +5,6 @@ from oncord_api import walk
 NAME = "ILoveSpam"
 DESCRIPTION = "Shows messages that Discord hides as likely spam"
 CATEGORY = "Chat"
-ENABLED_BY_DEFAULT = False
 SPAMMER = 1 << 20
 
 

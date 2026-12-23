@@ -113,7 +113,7 @@ def windows_arm64():
         proc, native = wintypes.USHORT(), wintypes.USHORT()
         if k32.IsWow64Process2(wintypes.HANDLE(-1), ctypes.byref(proc), ctypes.byref(native)):
             return native.value == 0xAA64
-    except Exception:
+    except (AttributeError, OSError):  # an older Windows
         pass
     arch = os.environ.get("PROCESSOR_ARCHITEW6432") or os.environ.get("PROCESSOR_ARCHITECTURE", "")
     return arch.upper() == "ARM64"
@@ -205,11 +205,11 @@ def _set(**kw):
     status.update(kw)
     try:
         hooks["changed"]()
-    except Exception:
-        pass
+    except Exception as e:
+        _log("couldn't redraw the Updater page: %s", e)
 
 
-# ---------------------------------------------------------- Linux and macOS
+# Linux and macOS
 
 
 @contextlib.contextmanager
@@ -305,7 +305,7 @@ def apply_linux(url, version, sha256=None):
             shutil.rmtree(work, ignore_errors=True)
 
 
-# ---------------------------------------------------------------- Windows
+# Windows
 
 
 def apply_windows(url, version, sha256=None):

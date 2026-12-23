@@ -8,13 +8,13 @@ import time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from parity_common import ME, P, dispatch, notes, turn_on
 
-import oncord
+import oncord_api
 
 
 def test_parity_better_sessions():
     bs = P["BetterSessions"]
     turn_on("BetterSessions")
-    assert bs.DESCRIPTION and bs.ENABLED_BY_DEFAULT is False
+    assert bs.DESCRIPTION
 
     sessions = [
         {
@@ -34,47 +34,20 @@ def test_parity_better_sessions():
         asked.append((method, path, body))
         if method == "GET" and path == "/auth/sessions":
             return 200, {"user_sessions": [dict(s) for s in sessions]}
-        if method == "POST" and path == "/auth/sessions/logout":
-            if body["session_id_hashes"] == ["MFA000000000"]:
-                return 401, {"message": "Two factor is required for this operation", "code": 60003}
-            sessions[:] = [s for s in sessions if s["id_hash"] not in body["session_id_hashes"]]
-            return 204, None
         return 404, None
 
     bs.api = fake
 
-    def cmd(a):
-        return oncord.plugin_command("BetterSessions", a)
+    def known():
+        return oncord_api.config("BetterSessions").get("known")
 
+    # the first check, at READY, only learns what's there
     dispatch("READY", {"user": {"id": ME}, "auth_session_id_hash": "XyZ987654321"})
     for _ in range(100):
-        if bs.store()[2] is not None:
+        if known() is not None:
             break
         time.sleep(0.02)
-    assert sorted(bs.store()[2]) == ["AbCdEfGh1234", "XyZ987654321"] and not notes
-
-    out = cmd("list")
-    assert "`AbCdEfGh`" in out and "Windows · Discord Client" in out and "Athens, Greece" in out, out
-    assert (
-        "<t:1797760800:R>" in out and out.index("XyZ98765") < out.index("AbCdEfGh") and "this one" in out.split("\n")[1]
-    ), out
-
-    assert "**Gaming PC***" in cmd("rename AbC Gaming PC")
-    assert "Gaming PC*" in cmd("list") and bs.store()[1] == {"AbCdEfGh1234": "Gaming PC"}
-    assert "Windows · Discord Client" in cmd("rename abcd")
-    assert bs.store()[1] == {}
-
-    assert "using now" in cmd("logout XyZ") and not [a for a in asked if a[0] == "POST"]
-    assert "No session" in cmd("logout nope")
-    sessions.append({"id_hash": "AbXX00000000", "approx_last_used_time": None, "client_info": {}})
-    assert "matches 2" in cmd("logout Ab")
-    out = cmd("logout AbC")
-    assert (
-        asked[-1] == ("POST", "/auth/sessions/logout", {"session_id_hashes": ["AbCdEfGh1234"]}) and "Logged out" in out
-    ), out
-    assert all(s["id_hash"] != "AbCdEfGh1234" for s in sessions)
-    sessions.append({"id_hash": "MFA000000000", "client_info": {"os": "Linux"}})
-    assert "2FA" in cmd("logout MFA")
+    assert known() == ["AbCdEfGh1234", "XyZ987654321"] and not notes
 
     # a new session is told about on the next check
     sessions.append(
@@ -89,10 +62,9 @@ def test_parity_better_sessions():
     k = len(notes)
     bs.check()
     assert len(notes) == k  # once
-
-    assert cmd("") == cmd("list") and "Sessions" in cmd("")
-    assert "Use:" in cmd("dance") and "Use:" in cmd("logout")
-    assert bs.when({"approx_last_used_time": "bad"}) == "some time ago"
+    sessions.pop()
+    bs.check()
+    assert known() == ["AbCdEfGh1234", "XyZ987654321"], "a session that is gone is forgotten"
 
     # READY again (a reconnect) within MIN_INTERVAL minutes: no new GET /auth/sessions
     def gets():
