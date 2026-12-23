@@ -5,6 +5,7 @@ from oncord_api import api, copy_text, message_menu
 NAME = "JumpToTop"
 DESCRIPTION = "Copies a link to the first message of a channel"
 CATEGORY = "Chat"
+HOW = "Right-click any message there, then oncord"
 RESTART_NEEDED = False
 
 guild_of = {}  # channel id -> server id

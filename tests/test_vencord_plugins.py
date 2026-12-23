@@ -17,7 +17,6 @@ OWN = {
     "KeywordNotify",
     "NoAvatarDecorations",
     "NoDisplayNameStyles",
-    "NoHangStatus",
     "NoNameplates",
     "NoServerTags",
     "NoTypingIndicators",

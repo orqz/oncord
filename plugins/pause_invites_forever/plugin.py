@@ -6,6 +6,7 @@ from oncord_api import Ask, api, ask_menu, server_menu
 NAME = "PauseInvitesForever"
 DESCRIPTION = "Pauses a server's invites until you turn them back on, after asking you"
 CATEGORY = "Servers & Members"
+HOW = "Right-click a server, then oncord"
 RESTART_NEEDED = False
 
 FEATURE = "INVITES_DISABLED"

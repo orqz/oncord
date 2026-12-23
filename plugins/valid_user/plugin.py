@@ -21,6 +21,7 @@ from oncord_api import (
 NAME = "ValidUser"
 DESCRIPTION = "Shows real names in unknown mentions, sometimes only after you click them"
 CATEGORY = "Chat"
+HOW = None  # it also shows by itself
 RESTART_NEEDED = False
 
 MENTION = re.compile(r"<@!?(\d{15,21})>")

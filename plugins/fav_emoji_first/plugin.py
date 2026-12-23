@@ -7,6 +7,7 @@ import threading
 import time
 
 import oncord_api
+import paths
 from files import write_atomic
 from logs import log, what
 from oncord_api import api, block, data_dir, json_body, my_id, send_event, set_json_body, user_action
@@ -14,13 +15,15 @@ from oncord_api import api, block, data_dir, json_body, my_id, send_event, set_j
 NAME = "FavoriteEmojiFirst"
 DESCRIPTION = "Puts your favourite emojis first in the suggestions"
 CATEGORY = "Chat"
-RESTART_NEEDED = True
+NATIVE = True
 
 PATH = re.compile(r"^/users/@me/settings-proto/2$")
 FAVORITES, FRECENCY = 5, 6  # favorite_emojis, emoji_frecency; in its FrecencyItems 3 is the frecency, 4 the score
 MASK64 = (1 << 64) - 1
 
 FILE = data_dir() / "emoji-scores.json"
+FAVS_FILE = data_dir() / "favourite-emojis.json"
+NATIVE_FILE = paths.config_dir() / "native-fav-emojis.txt"
 lock = threading.RLock()
 
 
@@ -36,11 +39,19 @@ def _number(value):
     return None if value is None else int(value)
 
 
+def load_favs():
+    try:
+        kept = json.loads(FAVS_FILE.read_text(encoding="utf-8"))
+        return {str(who): [str(key) for key in keys] for who, keys in kept.items()}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
+
+
+favs_of = load_favs()  # account id -> its favourites: an id, or a name
+
 # account id -> {emoji key: [its own frecency, its own score (None: it has none), the frecency we gave, the
 # score]}
 raised = load()
-favs_of = {}
-scores_of = {}
 
 
 def save():
@@ -173,37 +184,33 @@ def with_entries(top, entries):
     return out
 
 
-def raise_favorites(blob, partial=False):
+def write_native(me):
+    keys = [key.split("::")[0] for key in favs_of.get(me, [])]  # without a skin tone
+    write_atomic(NATIVE_FILE, "".join(key + "\n" for key in keys if key and "\n" not in key))
+
+
+def learn(blob, whole):
+    """Take the favourites out of settings Phoenix gets or saves. whole: what isn't in them is empty."""
     me = my_id()
     top = fields(blob)
-    seen = {num for num, _wt, _v in top}
-    if me is None or (partial and not seen & {FAVORITES, FRECENCY}):
-        return None
-    if FAVORITES in seen or not partial:
-        favs_of[me] = list(dict.fromkeys(favorites(top)))
-    if FRECENCY in seen or not partial:
-        scores_of[me] = own_scores(top)
-    if me not in favs_of or me not in scores_of:
-        return None
-    favs = favs_of[me]
-    entries = emoji_entries([(FRECENCY, 2, scores_of[me])])
-    others = [item for key, item in entries.items() if key not in favs]
-    top_f, top_s = (max([get_int(item, num) or 0 for item in others] + [0]) for num in (3, 4))
-    ours = {}
-    for i, key in enumerate(favs):
-        item = entries.get(key, [])
-        want_f, want_s = top_f + len(favs) - i, top_s + len(favs) - i
-        ours[key] = [get_int(item, 3), get_int(item, 4), want_f, want_s]
-        entries[key] = set_int(set_int(item, 3, want_f), 4, want_s)
+    if me is None or not (whole or any(num == FAVORITES for num, _wt, _v in top)):
+        return
+    favs = list(dict.fromkeys(favorites(top)))
     with lock:
-        before = raised.get(me, {})
-        kept = {**before, **ours}
-        if kept != before:
-            write_atomic(FILE, json.dumps({**raised, me: kept}))
-            raised[me] = kept
-    if not favs and FRECENCY in seen:
-        return None
-    return encode(with_entries(top, entries))
+        if favs_of.get(me) != favs:
+            favs_of[me] = favs
+            write_atomic(FAVS_FILE, json.dumps(favs_of))
+            write_native(me)
+
+
+def learn_from(settings, whole=True):
+    try:
+        blob = base64.b64decode(settings)
+        learn(blob, whole)
+        if whole and raised.pop(my_id(), None):
+            save()  # Phoenix has the account's own scores now
+    except (OSError, ValueError, TypeError) as error:
+        log.warning("FavoriteEmojiFirst: these favourites couldn't be read (%s)", what(error))
 
 
 def own_scores(top):
@@ -235,65 +242,62 @@ def lower_favorites(blob):
     return encode(with_entries(top, entries)) if changed else None
 
 
-def rewrite(container, key, partial=False):
-    try:
-        new = raise_favorites(base64.b64decode(container[key]), partial)
-    except (OSError, ValueError) as error:
-        log.warning("FavoriteEmojiFirst: Phoenix gets the real scores (%s)", what(error))
-        return False
-    if new is None:
-        return False
-    container[key] = base64.b64encode(new).decode()
-    return True
-
-
 def on_response(req, data):
     if req.method == "GET" and PATH.match(req.oncord_path) and isinstance(data, dict) and data.get("settings"):
-        return rewrite(data, "settings")
+        learn_from(data["settings"])
     return False
 
 
 def on_dispatch(event, data):
-    if event != "USER_SETTINGS_PROTO_UPDATE" or not isinstance(data, dict):
+    if not isinstance(data, dict):
         return False
-    s = data.get("settings")
-    if isinstance(s, dict) and s.get("type") == 2 and s.get("proto"):
-        return rewrite(s, "proto", bool(data.get("partial")))
+    if event == "READY":  # maybe another account
+        with lock:
+            write_native(str((data.get("user") or {}).get("id")))
+    elif event == "USER_SETTINGS_PROTO_UPDATE":
+        s = data.get("settings")
+        if isinstance(s, dict) and s.get("type") == 2 and s.get("proto"):
+            learn_from(s["proto"], not data.get("partial"))
     return False
 
 
 def on_request(req):
-    if req.method != "PATCH" or not PATH.match(req.oncord_path) or not raised:
+    if req.method != "PATCH" or not PATH.match(req.oncord_path):
+        return None
+    if not raised:
+        body = json_body(req)
+        if isinstance(body, dict) and body.get("settings"):
+            learn_from(body["settings"], False)
         return None
     try:
         body = json_body(req)
         blob = base64.b64decode(body["settings"], validate=True)
         new = lower_favorites(blob)
-        top = fields(new or blob)
+        learn(new or blob, False)
     except Exception:  # whatever it is: this save could have our scores in it
         log.exception("FavoriteEmojiFirst: a save that couldn't be checked wasn't sent")
         return block(503)
     if new is not None:
         body["settings"] = base64.b64encode(new).decode()
         set_json_body(req, body)
-    if any(num == FRECENCY for num, _wt, _v in top):
-        scores_of[account()] = own_scores(top)
     return None
+
+
+def ask():
+    """The account's settings from Discord, or None."""
+    status, data = api("GET", "/users/@me/settings-proto/2")
+    return data.get("settings") if status == 200 and isinstance(data, dict) else None
 
 
 def give_back(me):
     """Give Phoenix the account's own emoji scores. False if they aren't known."""
-    scores = scores_of.get(me)
-    if scores is None:
-        status, data = api("GET", "/users/@me/settings-proto/2")
-        if status != 200:
-            return False
-        scores = own_scores(fields(base64.b64decode(data["settings"])))
-    proto = base64.b64encode(encode([(FRECENCY, 2, scores)])).decode()
+    settings = ask()
+    if settings is None:
+        return False
+    proto = base64.b64encode(encode([(FRECENCY, 2, own_scores(fields(base64.b64decode(settings))))])).decode()
     send_event("USER_SETTINGS_PROTO_UPDATE", {"partial": True, "settings": {"type": 2, "proto": proto}})
     with lock:
-        for known in (raised, scores_of, favs_of):
-            known.pop(me, None)
+        raised.pop(me, None)
         save()
     return True
 
@@ -305,11 +309,18 @@ def give_back_later(me):
         time.sleep(30)
 
 
+def first_look():
+    settings = ask()
+    if settings:
+        learn(base64.b64decode(settings), True)
+
+
 def on_switch(on):
     me = account()
-    if on or me not in raised:
-        return
-    if me in scores_of and oncord_api.hooks["connected"]():
-        give_back(me)
+    if on and me and me not in favs_of:
+        work, args = first_look, ()  # Phoenix may have asked already, and doesn't again before a restart
+    elif not on and me in raised:
+        work, args = give_back_later, (me,)
     else:
-        threading.Thread(target=user_action(give_back_later), args=(me,), daemon=True, name="oncord-emoji").start()
+        return
+    threading.Thread(target=user_action(work), args=args, daemon=True, name="oncord-emoji").start()

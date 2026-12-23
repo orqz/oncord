@@ -6,6 +6,7 @@ from oncord_api import user_menu
 NAME = "MutualGroupDMs"
 DESCRIPTION = "Lists the group chats you share with someone"
 CATEGORY = "Profiles"
+HOW = "Right-click a person, then oncord"
 
 GROUP_DM = 3
 groups = {}  # channel id -> {"name": str or None, "recipients": [user ids]}

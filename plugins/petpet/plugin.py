@@ -12,6 +12,7 @@ from oncord_api import CDN, data_dir, default_avatar, download, find_user, notif
 NAME = "petpet"
 DESCRIPTION = "Makes a GIF of a hand petting someone's avatar"
 CATEGORY = "Chat"
+HOW = "Right-click a person, then oncord"
 RESTART_NEEDED = False
 
 FRAMES = 10

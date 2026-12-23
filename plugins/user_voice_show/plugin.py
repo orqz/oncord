@@ -6,6 +6,7 @@ from oncord_api import known_user, user_menu, users_in
 NAME = "UserVoiceShow"
 DESCRIPTION = "Tells you which voice channel someone is in"
 CATEGORY = "Voice"
+HOW = "Right-click a person, then oncord"
 
 users = {}  # user id -> {"username", "global_name"}
 

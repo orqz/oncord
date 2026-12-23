@@ -8,6 +8,7 @@ from oncord_api import api, created_ms, define_settings, guild_names, server_men
 NAME = "ShowHiddenThings"
 DESCRIPTION = "Shows details that Discord keeps for moderators"
 CATEGORY = "Servers & Members"
+HOW = "Right-click a person or a server, then oncord"
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(

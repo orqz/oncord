@@ -8,6 +8,7 @@ from oncord_api import MESSAGE_LISTS, walk
 NAME = "BetterGifAltText"
 DESCRIPTION = "Describes GIFs by their name or tags instead of the word GIF"
 CATEGORY = "Chat"
+HOW = "Screen readers read it out, nothing changes on screen"
 RESTART_NEEDED = False
 
 MAX_TEXT = 120  # a screen reader reads all of it

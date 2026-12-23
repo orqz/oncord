@@ -20,6 +20,7 @@ from oncord_api import (
 NAME = "ExpressionManager"
 DESCRIPTION = "Copies the custom emojis of a message into its server, after asking you"
 CATEGORY = "Servers & Members"
+HOW = "Right-click the message, then oncord"
 RESTART_NEEDED = False
 
 EMOJI = re.compile(r"<(a?):(\w+)(?:~\d+)?:(\d+)>")

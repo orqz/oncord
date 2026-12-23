@@ -6,6 +6,7 @@ NAME = "CopyUserURLs"
 DESCRIPTION = "Copies the link to someone's profile"
 LABEL = "Copy Profile Links"
 CATEGORY = "Profiles"
+HOW = "Right-click a person, then oncord"
 RESTART_NEEDED = False
 
 

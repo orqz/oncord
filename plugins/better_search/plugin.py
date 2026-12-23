@@ -5,6 +5,7 @@ import re
 NAME = "BetterSearch"
 DESCRIPTION = "Adds hidden search filters, such as repliedToUserId and mentionEveryone"
 CATEGORY = "Chat"
+HOW = "Type them into Discord's search"
 RESTART_NEEDED = False
 
 SEARCH = re.compile(r"^/(?:guilds|channels)/\d+/messages/search$")

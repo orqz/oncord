@@ -23,6 +23,7 @@ from oncord_api import (
 NAME = "ViewIcons"
 DESCRIPTION = "Opens avatars, banners and icons at full size"
 CATEGORY = "Profiles"
+HOW = "Right-click a person, server or message, then oncord"
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(

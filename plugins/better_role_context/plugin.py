@@ -6,6 +6,7 @@ from oncord_api import define_settings, open_link, role_menu
 NAME = "BetterRoleContext"
 DESCRIPTION = "Adds copying a role's colour and opening its icon to the role menu"
 CATEGORY = "Servers & Members"
+HOW = "Right-click a role in a profile, then oncord"
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(

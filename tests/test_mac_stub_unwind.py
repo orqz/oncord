@@ -27,6 +27,7 @@ FILES = [
     "plugins/mention_avatars/native.c",
     "plugins/message_logger/native.c",
     "plugins/pin_dms/native.c",
+    "plugins/fav_emoji_first/native.c",
     "macos/native_mac.c",
 ]
 if not shutil.which("clang") or not shutil.which("llvm-dwarfdump"):

@@ -5,6 +5,7 @@ from oncord_api import api, known_user, user_menu, who
 NAME = "ShowConnections"
 DESCRIPTION = "Shows the accounts someone linked to their profile"
 CATEGORY = "Profiles"
+HOW = "Right-click a person, then oncord"
 RESTART_NEEDED = False
 
 SHOW = 8  # what fits in a notice

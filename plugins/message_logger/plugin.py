@@ -32,6 +32,7 @@ from oncord_api import (
 NAME = "MessageLogger"
 DESCRIPTION = "Keeps deleted messages and the earlier text of edited ones"
 CATEGORY = "Chat"
+HOW = None  # it also shows by itself
 NATIVE = True
 PARTLY_NATIVE = True
 KEEP = 5000

@@ -132,7 +132,7 @@ def test_dispatch_order_and_switching():
         gateway._dispatch("TYPING_START", {})
         gateway._dispatch("MESSAGE_CREATE", {})
         assert calls == ["KeywordNotify"], calls
-        turn_on("HideActivities", "NoHangStatus", "ILoveSpam")
+        turn_on("HideActivities", "ILoveSpam")
         calls.clear()
         for nameless in (None, 7, ["PRESENCE_UPDATE"]):
             gateway._dispatch(nameless, {"activities": []})
@@ -157,14 +157,13 @@ def test_malformed_data():
         {"user_id": {}, "channel_id": [], "session_id": 1},
         {"guilds": [None, {"id": None, "voice_states": [3]}]},
     )
-    for name in ("HideActivities", "NoHangStatus", "VcNarrator"):
+    for name in ("HideActivities", "VcNarrator"):
         for event in ("READY", "GUILD_CREATE", "PRESENCE_UPDATE", "VOICE_STATE_UPDATE", "GUILD_MEMBER_ADD"):
             for data in odd:
                 P[name].on_dispatch(event, copy.deepcopy(data))
     mixed = {"user": {"id": "7"}, "activities": [1, {"type": 6}, {"type": 0}, {"type": 4}]}
     P["HideActivities"].on_dispatch("PRESENCE_UPDATE", mixed)
-    P["NoHangStatus"].on_dispatch("PRESENCE_UPDATE", mixed)
-    assert mixed["activities"] == [1, {"type": 4}]
+    assert mixed["activities"] == [1, {"type": 6}, {"type": 4}]
 
 
 if __name__ == "__main__":

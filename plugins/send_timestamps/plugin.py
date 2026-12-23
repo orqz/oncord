@@ -8,6 +8,7 @@ from oncord_api import define_settings, json_body, outgoing_message, set_json_bo
 NAME = "SendTimestamps"
 DESCRIPTION = "Turns times you write into timestamps for everyone's time zone"
 CATEGORY = "Chat"
+HOW = "Write 18:30 between two backticks"
 
 SETTINGS = define_settings(
     NAME,

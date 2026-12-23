@@ -66,6 +66,22 @@ def test_every_plugin():
     assert not wrong, "\n" + "\n".join(wrong)
 
 
+def test_where_to_find_it():
+    """A plugin that is only in a menu, a key or a text to type says so with HOW."""
+    wrong = []
+    menu = re.compile(r"^(?:ask|user|server|role|group|message)_menu\(", re.M)
+    for name, plugin in P.items():
+        how = getattr(plugin, "HOW", "")
+        if how and (not re.fullmatch(r"[A-Z][^\n.()\[\]*;]{10,60}[a-z]", how) or how in plugin.DESCRIPTION):
+            wrong.append(f"{name}: HOW {how!r} has to be one short sentence without a dot")
+        if how:
+            assert plugin_info.page_description(plugin).startswith(f"{plugin.DESCRIPTION}. {how}"), name
+        source = Path(plugin.__file__).read_text(encoding="utf-8")
+        if how == "" and not hasattr(plugin, "SETUP") and menu.search(source):
+            wrong.append(f"{name}: has menu entries, so HOW says where, or is None if it also shows by itself")
+    assert not wrong, "\n" + "\n".join(wrong)
+
+
 def test_every_setting():
     wrong = []
     for name, plugin in P.items():
@@ -132,6 +148,7 @@ def test_no_text_names_the_old_chat():
 if __name__ == "__main__":
     test_names()
     test_every_plugin()
+    test_where_to_find_it()
     test_every_setting()
     test_the_rules()
     test_native_page_gets_them()

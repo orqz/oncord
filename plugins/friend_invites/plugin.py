@@ -5,8 +5,9 @@ from datetime import datetime
 from oncord_api import api, copy_text, my_id, user_menu
 
 NAME = "FriendInvites"
-DESCRIPTION = "Makes and cancels friend invite links from your own right-click menu"
+DESCRIPTION = "Makes and cancels links that add you as a friend"
 CATEGORY = "Servers & Members"
+HOW = "Right-click yourself in a member list, then oncord"
 RESTART_NEEDED = False
 
 

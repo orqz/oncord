@@ -20,6 +20,7 @@ from oncord_api import (
 NAME = "HideMedia"
 DESCRIPTION = "Hides the pictures, files and embeds of any message you choose"
 CATEGORY = "Chat"
+HOW = "Right-click the message, then oncord"
 NATIVE = True
 PARTLY_NATIVE = True
 RESTART_NEEDED = False

@@ -24,6 +24,7 @@ NAME = "PinDMs"
 LABEL = "Pin DMs"
 DESCRIPTION = "Sorts DMs into groups with a title, at the top of the DM list"
 CATEGORY = "Chat"
+HOW = "Right-click a DM or group chat, then oncord"
 RESTART_NEEDED = False
 NATIVE = True
 EVENTS = ("READY", "CHANNEL_CREATE")

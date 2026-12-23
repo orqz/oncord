@@ -5,6 +5,7 @@ from oncord_api import Recent, api, menu_update, message_menu, watch_messages
 NAME = "UnsuppressEmbeds"
 DESCRIPTION = "Hides the link previews of a message, or brings them back"
 CATEGORY = "Chat"
+HOW = "Right-click the message, then oncord"
 RESTART_NEEDED = False
 
 EMBED_SUPPRESSED = 1 << 2

@@ -16,6 +16,7 @@ NAME = "CopyEmojiMarkdown"
 DESCRIPTION = "Copies the text codes of a message's custom emojis"
 LABEL = "Copy Emoji Codes"
 CATEGORY = "Chat"
+HOW = "Right-click the message, then oncord"
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(

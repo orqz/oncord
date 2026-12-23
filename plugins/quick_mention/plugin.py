@@ -8,8 +8,9 @@ from files import write_atomic
 from oncord_api import message_menu, notify
 
 NAME = "QuickMention"
-DESCRIPTION = "Starts a mention of a message's author from the message's menu"
+DESCRIPTION = "Starts a mention of a message's author"
 CATEGORY = "Chat"
+HOW = "Right-click a message, then oncord"
 NATIVE = True
 RESTART_NEEDED = False
 

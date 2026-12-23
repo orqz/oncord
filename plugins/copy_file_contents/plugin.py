@@ -14,6 +14,7 @@ from oncord_api import (
 NAME = "CopyFileContents"
 DESCRIPTION = "Copies the text of files attached to messages loaded since you switched it on"
 CATEGORY = "Utility"
+HOW = "Right-click the message, then oncord"
 RESTART_NEEDED = False
 
 MAX_BYTES = 256 * 1024  # per file

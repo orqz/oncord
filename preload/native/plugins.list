@@ -15,6 +15,7 @@
 #include "../../plugins/disable_call_idle/native.c"
 #include "../../plugins/dont_round_my_timestamps/native.c"
 #include "../../plugins/fake_nitro/native.c"
+#include "../../plugins/fav_emoji_first/native.c"
 #include "../../plugins/force_owner_crown/native.c"
 #include "../../plugins/full_search_context/native.c"
 #include "../../plugins/gif_paste/native.c"

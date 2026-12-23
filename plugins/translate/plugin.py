@@ -8,6 +8,7 @@ from oncord_api import copy_text, define_settings, download, fetch_message, mess
 NAME = "Translate"
 DESCRIPTION = "Translates a message into your language with Google Translate"
 CATEGORY = "Chat"
+HOW = "Right-click a message, then oncord"
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(

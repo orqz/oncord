@@ -14,6 +14,7 @@ from oncord_api import (
 NAME = "ImageFilename"
 DESCRIPTION = "Tells you the file names of a message's pictures"
 CATEGORY = "Chat"
+HOW = "Right-click the message, then oncord"
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(

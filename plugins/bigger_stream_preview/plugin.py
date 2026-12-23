@@ -5,6 +5,7 @@ from oncord_api import api, menu_update, open_link, user_menu, who
 NAME = "BiggerStreamPreview"
 DESCRIPTION = "Opens a stream's preview picture at full size"
 CATEGORY = "Voice"
+HOW = "Right-click someone who is streaming, then oncord"
 RESTART_NEEDED = False
 
 streams = {}  # user id -> stream key ("guild:g:c:u" or "call:c:u")

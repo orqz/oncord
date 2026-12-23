@@ -8,6 +8,7 @@ NAME = "ViewRaw"
 DESCRIPTION = "Copies the raw data of messages, people, servers and roles"
 LABEL = "Copy Raw Data"
 CATEGORY = "Developer"
+HOW = "Right-click one of them, then oncord"
 RESTART_NEEDED = False
 
 SENSITIVE = (

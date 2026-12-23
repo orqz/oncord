@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""FavoriteEmojiFirst: the favourites reach native.c, and scores it once raised never reach the account. No network."""
 
 import base64
 import pathlib
@@ -43,20 +44,87 @@ def ranks(b64):
     return {k: (fe.get_int(v, 3), fe.get_int(v, 4), fe.get_int(v, 1)) for k, v in fe.emoji_entries(top).items()}
 
 
-def fresh(fe):
-    for known in (fe.raised, fe.favs_of, fe.scores_of):
-        known.clear()
-    fe.FILE.unlink(missing_ok=True)
+def fresh():
+    fe.raised.clear()
+    fe.favs_of.clear()
+    for file in (fe.FILE, fe.FAVS_FILE, fe.NATIVE_FILE):
+        file.unlink(missing_ok=True)
 
 
-def restart():
-    fresh_file = fe.FILE.read_text(encoding="utf-8")
-    fresh(fe)
-    fe.FILE.write_text(fresh_file, encoding="utf-8")
-    fe.raised.update(fe.load())
+def told():
+    """What native.c reads."""
+    return fe.NATIVE_FILE.read_text(encoding="utf-8").split() if fe.NATIVE_FILE.exists() else None
 
 
 ORIG = settings(["111", "fire"], {"thumbsup": item(50, 900, 40), "111": item(2, 10, 3), "smile": item(9, -5, 1)})
+
+
+def update(proto, partial, kind=2):
+    data = {"settings": {"type": kind, "proto": proto}, "partial": partial}
+    dispatch("USER_SETTINGS_PROTO_UPDATE", data)
+    assert data["settings"]["proto"] == proto  # Phoenix gets everything as it is
+
+
+def only(proto, *nums):
+    return base64.b64encode(enc([f for f in fields(base64.b64decode(proto)) if f[0] in nums])).decode()
+
+
+def test_favourites_reach_the_native_half():
+    turn_on()
+    fresh()
+    assert answer(PATH, {"settings": ORIG})["settings"] == ORIG and told() is None  # off
+    turn_on(fe.NAME)
+    assert answer(PATH, {"settings": ORIG})["settings"] == ORIG and told() == ["111", "fire"]
+    assert fe.load_favs() == {ME: ["111", "fire"]}  # there after a restart
+    update(settings(["fire", "thumbsup::skin-tone-2"], {}), partial=True)
+    assert told() == ["fire", "thumbsup"]
+    update(only(ORIG, 1, 6), partial=True)  # nothing about favourites in it
+    update(ORIG, partial=False, kind=1)
+    assert told() == ["fire", "thumbsup"]
+    _, body = send("PATCH", PATH, {"settings": only(ORIG, 5)})  # one added in Phoenix
+    assert body["settings"] == only(ORIG, 5) and told() == ["111", "fire"]
+    update(settings([], {}), partial=False)
+    assert told() == []
+    for broken in ("!!notbase64", base64.b64encode(b"\x0f\xff").decode(), 5):
+        assert answer(PATH, {"settings": broken})["settings"] == broken
+        assert told() == []
+
+
+def test_another_account():
+    turn_on(fe.NAME)
+    fresh()
+    answer(PATH, {"settings": ORIG})
+    fe.on_dispatch("READY", {"user": {"id": "77"}})
+    assert told() == []
+    fe.on_dispatch("READY", {"user": {"id": ME}})
+    assert told() == ["111", "fire"]
+
+
+def test_switched_on_under_a_running_phoenix():
+    """Phoenix asked before, so Discord is asked, once."""
+    turn_on()
+    fresh()
+    asked = fe.api = FakeApi({("GET", "/users/@me/settings-proto/2"): (200, {"settings": ORIG})})
+    plugin_switch.set_plugin(fe.NAME, True)
+    wait_until(lambda: told() == ["111", "fire"])
+    before = len(asked.calls)
+    plugin_switch.set_plugin(fe.NAME, False)
+    plugin_switch.set_plugin(fe.NAME, True)
+    assert len(asked.calls) == before == 1
+
+
+# what an oncord that raised the scores left behind
+OLD = {"111": [10, 3, 902, 42], "fire": [None, None, 901, 41]}
+OURS = settings(
+    ["111", "fire"],
+    {"thumbsup": item(50, 900, 40), "111": item(2, 902, 42), "smile": item(9, -5, 1), "fire": item(None, 901, 41)},
+)
+
+
+def old_scores():
+    fresh()
+    fe.raised[ME] = dict(OLD)
+    fe.save()
 
 
 def saved(proto):
@@ -65,145 +133,49 @@ def saved(proto):
     return None if f.response else body["settings"]
 
 
-def test_after_a_restart():
+def test_old_scores_stay_out_of_the_account():
     turn_on(fe.NAME)
-    fresh(fe)
-    ours = answer(PATH, {"settings": ORIG})["settings"]
-    assert ranks(ours) != ranks(ORIG)
-    restart()
-    assert ranks(saved(ours)) == ranks(ORIG)
+    old_scores()
+    assert ranks(saved(OURS)) == ranks(ORIG) and told() == ["111", "fire"]
+    # used in between: the use is saved, but no score counted on from ours
+    entries = {"thumbsup": item(50, 900, 40), "111": item(3, 950, 50), "fire": item(1, 977, 97)}
+    assert ranks(saved(settings(["111", "fire"], entries))) == {
+        "thumbsup": (900, 40, 50),
+        "111": (10, 3, 3),
+        "fire": (None, None, 1),
+    }
+    assert saved("!!") is None and saved(base64.b64encode(b"\x0f\xff").decode()) is None  # can't be checked
     account.me["id"] = "0"  # no READY yet
     try:
-        assert ranks(saved(ours)) == ranks(ORIG)  # only one account in the file
+        assert ranks(saved(OURS)) == ranks(ORIG)  # only one account in the file
         fe.raised["other"] = {}
-        assert saved(ours) is None  # whose is it?
-        assert answer(PATH, {"settings": ORIG})["settings"] == ORIG
+        assert saved(OURS) is None  # whose is it?
     finally:
         account.me["id"] = ME
-    del fe.raised["other"]
-    account.me["id"] = "77"
-    try:
-        assert saved(ORIG) == ORIG
-    finally:
-        account.me["id"] = ME
-
-
-def test_what_cant_be_checked_stays_here():
-    turn_on(fe.NAME)
-    fresh(fe)
-    assert saved("!!") == "!!"
-    ours = answer(PATH, {"settings": ORIG})["settings"]
-    assert saved("!!") is None and saved(base64.b64encode(b"\x0f\xff").decode()) is None
-    assert saved(ours) is not None
-    fresh(fe)
-    kept, fe.write_atomic = fe.write_atomic, lambda *_: 1 / 0
-    try:
-        assert answer(PATH, {"settings": ORIG})["settings"] == ORIG and not fe.raised
-    finally:
-        fe.write_atomic = kept
-
-
-def part(proto, *nums):
-    some = enc([f for f in fields(base64.b64decode(proto)) if f[0] in nums])
-    data = {"settings": {"type": 2, "proto": base64.b64encode(some).decode()}, "partial": True}
-    dispatch("USER_SETTINGS_PROTO_UPDATE", data)
-    return data["settings"]["proto"]
-
-
-def test_partial_updates():
-    turn_on(fe.NAME)
-    fresh(fe)
-    only_favs = base64.b64encode(enc([f for f in fields(base64.b64decode(ORIG)) if f[0] == 5])).decode()
-    assert part(ORIG, 5) == only_favs, "the scores aren't known: a part with only ours would replace them all"
-    ours = answer(PATH, {"settings": ORIG})["settings"]
-    assert part(ORIG, 1) == base64.b64encode(enc(fields(base64.b64decode(ORIG))[:1])).decode()
-    assert ranks(part(ORIG, 6)) == ranks(ours)
-    fewer = settings(["fire"], {})
-    r = ranks(part(fewer, 5))
-    assert r["111"] == (10, 3, 2) and r["fire"][:2] == (901, 41) and r["thumbsup"] == (900, 40, 50), r
-    entries = {"111": item(3, 12, 4), "fire": item(None, 901, 41)}
-    assert ranks(saved(settings(["fire"], entries))) == {"111": (12, 4, 3)}
-
-
-def test_switched_off_without_the_scores():
-    turn_on(fe.NAME)
-    fresh(fe)
+    # Phoenix has the real ones: nothing to put back any more
     answer(PATH, {"settings": ORIG})
-    restart()
+    assert ME not in fe.raised and ME not in fe.load() and saved(ORIG) == ORIG
+
+
+def test_switched_off_with_old_scores():
+    turn_on(fe.NAME)
+    old_scores()
     fe.api = FakeApi({("GET", "/users/@me/settings-proto/2"): (200, {"settings": ORIG})})
     sent.clear()
     plugin_switch.set_plugin(fe.NAME, False)
     wait_until(lambda: sent and fe.load() == {})
-    assert ranks(sent[0][1]["settings"]["proto"]) == ranks(ORIG)
-
-
-def test_parity_fav_emoji_first():
-    N = "FavoriteEmojiFirst"
-    assert fe.DESCRIPTION
-    orig = settings(["111", "fire"], {"thumbsup": item(50, 900, 40), "111": item(2, 10, 3), "smile": item(9, -5, 1)})
-
-    turn_on()
-    assert answer(PATH, {"settings": orig})["settings"] == orig
-
-    turn_on(N)
-    fresh(fe)
-    got = answer(PATH, {"settings": orig})["settings"]
-    r = ranks(got)
-    assert r["111"][:2] == (902, 42) and r["fire"][:2] == (901, 41), r
-    assert r["thumbsup"] == (900, 40, 50) and r["smile"] == (-5, 1, 9)
-    assert r["111"][2] == 2 and r["fire"][2] is None
-    top = fields(base64.b64decode(got))
-    assert top[0] == (1, 2, enc([(1, 2, b"keep me")]))
-    assert fe.favorites(top) == ["111", "fire"]
-
-    upd = {"settings": {"type": 2, "proto": orig}, "partial": False}
-    dispatch("USER_SETTINGS_PROTO_UPDATE", upd)
-    assert ranks(upd["settings"]["proto"])["111"][:2] == (902, 42)
-    assert fe.raised[ME] == {"111": [10, 3, 902, 42], "fire": [None, None, 901, 41]}
-    other = {"settings": {"type": 1, "proto": orig}}
-    dispatch("USER_SETTINGS_PROTO_UPDATE", other)
-    assert other["settings"]["proto"] == orig
-
-    _, body = send("PATCH", PATH, {"settings": got})
-    assert ranks(body["settings"]) == ranks(orig), ranks(body["settings"])
-
-    top = fields(base64.b64decode(got))
-    entries = fe.emoji_entries(top)
-    entries["fire"] = item(1, 977, 97)
-    entries["111"] = item(3, 950, 50)
-    entries["smile"] = item(10, 6, 2)
-    saved = base64.b64encode(enc(fe.with_entries(top, entries))).decode()
-    _, body = send("PATCH", PATH, {"settings": saved})
-    r = ranks(body["settings"])
-    assert r == {"thumbsup": (900, 40, 50), "111": (10, 3, 3), "smile": (6, 2, 10), "fire": (None, None, 1)}, r
-
-    fresh(fe)
-    answer(PATH, {"settings": orig})
-    sent.clear()
-    plugin_switch.set_plugin(N, False)
     ((event, back),) = sent
     assert event == "USER_SETTINGS_PROTO_UPDATE" and back["partial"] is True and back["settings"]["type"] == 2
-    assert ranks(back["settings"]["proto"]) == ranks(orig)
+    assert ranks(back["settings"]["proto"]) == ranks(ORIG)
     assert [n for n, _w, _v in fields(base64.b64decode(back["settings"]["proto"]))] == [6]
-    plugin_switch.set_plugin(N, False)
-    assert len(sent) == 1
-    turn_on(N)
 
-    fresh(fe)
-    none = settings([], {"a": item(1, 1, 1)})
-    assert answer(PATH, {"settings": none})["settings"] == none
-    assert answer(PATH, {"settings": "!!notbase64"})["settings"] == "!!notbase64"
-    assert (
-        answer(PATH, {"settings": base64.b64encode(b"\x0f\xff").decode()})["settings"]
-        == base64.b64encode(b"\x0f\xff").decode()
-    )
+
+def test_protobuf():
     assert fe.signed(fields(enc([(3, 0, -5)]))[0][2]) == -5
-    print("FavoriteEmojiFirst ok")
 
 
 if __name__ == "__main__":
-    test_parity_fav_emoji_first()
-    test_after_a_restart()
-    test_what_cant_be_checked_stays_here()
-    test_partial_updates()
-    test_switched_off_without_the_scores()
+    for name, test in list(globals().items()):
+        if name.startswith("test_"):
+            test()
+    print("FavoriteEmojiFirst ok")

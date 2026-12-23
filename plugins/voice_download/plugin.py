@@ -16,6 +16,7 @@ from oncord_api import (
 NAME = "VoiceDownload"
 DESCRIPTION = "Downloads voice messages as audio files"
 CATEGORY = "Voice"
+HOW = "Right-click the message, then oncord"
 RESTART_NEEDED = False
 
 is_voice = Recent(5000)  # message id -> whether it is a voice message

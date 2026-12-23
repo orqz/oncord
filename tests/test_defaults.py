@@ -71,7 +71,7 @@ def test_setup_texts():
         if text is None:
             continue
         assert re.fullmatch(r"[a-z][^\n()\[\]*`;:]{5,68}[a-zA-Z]", text), f"{name}: SETUP {text!r}"
-        assert plugin_info.page_description(p).startswith(f"{p.DESCRIPTION}. To start, {text}"), name
+        assert plugin_info.page_description(p).endswith(f". To start, {text}"), name
         assert "its settings" not in text or shown(p), f"{name} has no settings to go to"
     two = SimpleNamespace(NAME="Two", DESCRIPTION="Shows two", SETUP="pick one")
     assert plugin_info.page_description(two) == "Shows two. To start, pick one"

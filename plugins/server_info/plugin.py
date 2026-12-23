@@ -7,6 +7,7 @@ from oncord_api import api, created_ms, known_user, server_menu, who
 NAME = "ServerInfo"
 DESCRIPTION = "Shows the owner, age, members and boosts of a server"
 CATEGORY = "Servers & Members"
+HOW = "Right-click the server, then oncord"
 RESTART_NEEDED = False
 
 

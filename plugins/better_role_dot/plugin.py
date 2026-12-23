@@ -6,6 +6,7 @@ from oncord_api import define_settings, role_menu
 NAME = "BetterRoleDot"
 DESCRIPTION = "Adds copying a role's colour as hex, RGB or HSL to the role menu"
 CATEGORY = "Servers & Members"
+HOW = "Right-click a role in a profile, then oncord"
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(

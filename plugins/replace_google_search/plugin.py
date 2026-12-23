@@ -7,6 +7,7 @@ from oncord_api import define_settings, fetch_message, message_menu, open_link
 NAME = "ReplaceGoogleSearch"
 DESCRIPTION = "Searches the web with the engine you choose"
 CATEGORY = "Utility"
+HOW = "Right-click a message, then oncord"
 RESTART_NEEDED = False
 
 # a saved setting holds one of these names: don't rename or remove any

@@ -98,7 +98,7 @@ def table(category):
             notes.append("on by default")
         if p.get("SETUP"):
             notes.append("first " + p["SETUP"])
-        what = p["DESCRIPTION"] + (f". {p['DOCS_NOTE']}" if p.get("DOCS_NOTE") else "")  # DOCS_NOTE: docs only
+        what = ". ".join(p[k] for k in ("DESCRIPTION", "HOW", "DOCS_NOTE") if p.get(k))  # DOCS_NOTE: docs only
         out.append(f"| **{p['NAME']}** | {what} | {links.get(p['NAME'], '')} | {', '.join(notes)} |")
     return "\n".join(out) + "\n"
 

@@ -5,6 +5,7 @@ from oncord_api import api, server_menu
 NAME = "MemberCount"
 DESCRIPTION = "Counts a server's members, in total and online"
 CATEGORY = "Servers & Members"
+HOW = "Right-click a server, then oncord"
 RESTART_NEEDED = False
 
 

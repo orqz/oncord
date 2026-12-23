@@ -5,6 +5,7 @@ from oncord_api import api, copy_text, define_settings, known_user, user_menu, w
 NAME = "PermissionsViewer"
 DESCRIPTION = "Copies a list of someone's permissions and the roles that give them"
 CATEGORY = "Servers & Members"
+HOW = "Right-click a person in a server, then oncord"
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(

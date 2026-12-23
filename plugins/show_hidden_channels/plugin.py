@@ -7,6 +7,7 @@ from oncord_api import notify, server_menu
 NAME = "ShowHiddenChannels"
 DESCRIPTION = "Lists the channels you can't open, and who can if Discord says so"
 CATEGORY = "Servers & Members"
+HOW = None  # it also shows by itself
 ENABLED_BY_DEFAULT = False
 NATIVE = True
 SYSTEMS = ("linux", "windows")  # native.addr.h has no macOS addresses yet

@@ -9,6 +9,7 @@ from oncord_api import Ask, api, ask_menu, define_settings, id_number, json_body
 NAME = "ReadAllNotifications"
 DESCRIPTION = "Marks what is unread in all your servers as read, after asking you"
 CATEGORY = "Servers & Members"
+HOW = "Right-click any server, then oncord"
 
 SETTINGS = define_settings(
     NAME,

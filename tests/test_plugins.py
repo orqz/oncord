@@ -142,7 +142,6 @@ def test_plugins():
         "NoServerTags",
         "NoProfileThemes",
         "HideActivities",
-        "NoHangStatus",
         "NoTypingIndicators",
         "ShowMeYourName",
     )
@@ -194,7 +193,7 @@ def test_plugins():
     }
     for p in oncord.active_plugins():
         oncord._call(p, "on_dispatch", "PRESENCE_UPDATE", pres)
-    assert [x["type"] for x in pres["activities"]] == [4], pres
+    assert [x["type"] for x in pres["activities"]] == [4, 6], pres
     assert P["NoTypingIndicators"].on_dispatch("TYPING_START", {}) is oncord_api.DROP
     member = {"nick": "Bobby", "user": dict(other)}
     P["ShowMeYourName"].on_dispatch("GUILD_MEMBER_UPDATE", member)

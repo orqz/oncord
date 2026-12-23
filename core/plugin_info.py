@@ -48,7 +48,11 @@ def works_here(plugin, system=None):
 
 
 def page_description(plugin):
+    """The description on the oncord page, with where to find what it adds (HOW) and what it needs first
+    (SETUP)."""
     text = getattr(plugin, "DESCRIPTION", "")
+    if getattr(plugin, "HOW", None):
+        text += f". {plugin.HOW}"
     if getattr(plugin, "SETUP", None):
         text += f". To start, {plugin.SETUP}"
     return text

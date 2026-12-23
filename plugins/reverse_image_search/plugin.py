@@ -16,6 +16,7 @@ from oncord_api import (
 NAME = "ReverseImageSearch"
 DESCRIPTION = "Searches the web for a picture in a message"
 CATEGORY = "Utility"
+HOW = "Right-click the message, then oncord"
 RESTART_NEEDED = False
 
 # a saved setting holds one of these names: don't rename or remove any
