@@ -8,7 +8,7 @@ from oncord_api import define_settings, open_link, role_menu
 NAME = "BetterRoleContext"
 DESCRIPTION = "Adds copying a role's colour and opening its icon to the role menu"
 CATEGORY = "Servers & Members"
-HOW = "Right-click a role in a profile, then oncord"
+HOW = "Right-click a role in a profile"
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(
@@ -61,6 +61,7 @@ role_menu(
     when=_has(lambda r: bool(role_info.colours(r))),
     shown_unknown=True,
     unless="BetterRoleDot",
+    top=True,
 )
 role_menu(
     NAME,
@@ -70,4 +71,5 @@ role_menu(
     icon="Image",
     when=_has(lambda r: bool(r.get("icon") or r.get("unicode_emoji"))),
     shown_unknown=True,
+    top=True,
 )

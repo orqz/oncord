@@ -115,6 +115,7 @@ All from `oncord_api`. Look here first:
 | `MessageCopies(lock)` | messages to send to Phoenix again later, kept up to date |
 | `download(url)` | a file from another service |
 | `message_menu`, `user_menu`, `server_menu`, `role_menu`, `group_menu` | an entry in a right-click menu: `message_menu(NAME, "copy", "Copy It", on_click)` |
+| `picture_menu`, `emoji_menu`, `text_menu` | the same for what was right-clicked in a message; the handler gets it as its third argument |
 | `message_button` | a button over a message: `message_button(NAME, "copy", "Copy It", on_click, icon="Copy")`. `when=`, `needs_send=`, `own_label=` with `button_name()`: see `core/menus.py` |
 | `message_note(NAME, message, text, foot)` | a text under a message; False if this Phoenix can't show it |
 | `message_hover` | runs when the mouse rests on a message, for lookups nobody should wait for |

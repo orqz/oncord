@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Copies the custom emojis of a message into its server.
-It asks first, with the emojis' names and the server's, and only a yes adds them."""
+"""Copies a custom emoji into a server you choose, from its menu. The entry under oncord copies all of a message's emojis into its server.
+It asks first, with the emojis' names and the server's, and only a yes adds them. The servers to choose from are those
+oncord knows you may add emojis to: READY leaves out the roles of a server that didn't change."""
 
 import base64
 import re
@@ -17,16 +18,29 @@ from oncord_api import (
     fetch_message,
     menu_update,
     messages_in,
+    remove_entries,
 )
 
 NAME = "ExpressionManager"
-DESCRIPTION = "Copies the custom emojis of a message into its server, after asking you"
+DESCRIPTION = "Copies custom emojis into your servers, after asking you"
 CATEGORY = "Servers & Members"
-HOW = "Right-click the message, then oncord"
+HOW = "Right-click the emoji itself in chat"
 RESTART_NEEDED = False
 
 EMOJI = re.compile(r"<(a?):(\w+)(?:~\d+)?:(\d+)>")
 MAX_CLONES = 10
+MAX_SERVERS = 15  # in the submenu
+ADD_EMOJIS = 1 << 30 | 1 << 43  # Manage Expressions, Create Expressions
+SUBMENU = "Clone This Emoji"
+SERVER_EVENTS = (
+    "READY",
+    "READY_SUPPLEMENTAL",
+    "GUILD_CREATE",
+    "GUILD_UPDATE",
+    "GUILD_DELETE",
+    "GUILD_ROLE_UPDATE",
+    "GUILD_MEMBER_UPDATE",
+)
 NAMES_MAX = 120  # characters of names in the question: a notice cuts long texts, and it has to show them all
 KEEP = 5000
 message_emojis = Recent(KEEP)  # message id -> (server id or None, {custom emoji id})
@@ -66,6 +80,9 @@ def clone(emoji, gid):
     )
 
 
+NOTHING_NEW = "No custom emoji there that this server doesn't have."
+
+
 def fitting(emojis):
     """The first emojis whose names fit in the question, at least one."""
     chosen = emojis[:MAX_CLONES]
@@ -80,16 +97,21 @@ def ask_clone(cid, mid):
     gid = ch.get("guild_id") if status == 200 and isinstance(ch, dict) else None
     if not gid:
         return "That message isn't in a server."
+    return ask_into(gid, cid, mid)
+
+
+def ask_into(gid, cid, mid, only=None):
+    """only: the id of the one emoji to copy."""
     msg, _problem = fetch_message(cid, mid)
     if not msg:
         return "Couldn't read that message."
-    emojis = emojis_of(msg)
+    emojis = [e for e in emojis_of(msg) if only in (None, str(e[1]))]
     status, have = api("GET", f"/guilds/{gid}/emojis")
     if status == 200 and isinstance(have, list):
         ids = {str(e.get("id")) for e in have if isinstance(e, dict)}
         emojis = [e for e in emojis if str(e[1]) not in ids]
     if not emojis:
-        return "No custom emoji there that this server doesn't have."
+        return f"{oncord_guilds.guild_name(gid) or 'This server'} has that emoji already." if only else NOTHING_NEW
     chosen, server = fitting(emojis), oncord_guilds.guild_name(gid, ask=True) or "this server"
     names, left = ", ".join(e[0] for e in chosen), len(emojis) - len(chosen)
     return Ask(
@@ -113,6 +135,7 @@ def note_message(msg):
         ids |= old[1]  # an edit carries no reactions
     message_emojis[mid] = (str(gid) if gid else None, ids)
     menu_update("message", mid)
+    menu_update("emoji", mid)
 
 
 def note_server(gid, emojis):
@@ -152,6 +175,8 @@ def on_dispatch(event, data):
         for g in data.get("guilds") or []:
             if isinstance(g, dict) and "emojis" in g:
                 note_server(g.get("id"), g["emojis"])
+    if event in SERVER_EVENTS:
+        offer_servers()
     return False
 
 
@@ -165,4 +190,37 @@ def on_response(req, data):
     return False
 
 
+def ask_here(cid, mid, emoji):
+    gid = (oncord_guilds.channel(cid, ask=True) or {}).get("guild_id")
+    return ask_into(gid, cid, mid, emoji) if gid else "That message isn't in a server."
+
+
+def in_server(mid):
+    got = message_emojis.get(mid)
+    return None if got is None else bool(got[0])
+
+
+offered = []  # the ids of the servers in the submenu
+
+
+def offer_servers():
+    """An entry for each server you may add emojis to."""
+    ids = [g for g in oncord_guilds.guild_ids() if oncord_guilds.may(g, ADD_EMOJIS) and oncord_guilds.guild_name(g)]
+    ids = sorted(ids, key=lambda g: oncord_guilds.guild_name(g).lower())[:MAX_SERVERS]
+    names = [(g, oncord_guilds.guild_name(g)) for g in ids]
+    if names == offered:
+        return
+    offered[:] = names
+    remove_entries("emoji", NAME)
+    ask_menu("emoji", NAME, "here", "Into This Server", ask_here, icon="ReactionPlus", when=in_server, submenu=SUBMENU)
+    for gid, name in names:
+        ask_menu("emoji", NAME, gid, f"Into {name}", asker(gid), icon="ReactionPlus", submenu=SUBMENU)
+    menu_update("emoji", *list(message_emojis))
+
+
+def asker(gid):
+    return lambda cid, mid, emoji: ask_into(gid, cid, mid, emoji)
+
+
+ask_menu("emoji", NAME, "here", "Into This Server", ask_here, icon="ReactionPlus", when=in_server, submenu=SUBMENU)
 ask_menu("message", NAME, "clone", "Clone Emojis Into This Server", ask_clone, icon="ReactionPlus", when=can_clone)

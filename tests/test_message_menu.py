@@ -229,7 +229,7 @@ assert re.search(r'fprintf\(f, "\?%s\\t%s\\t%llu\\t%llu\\n"', h), "click line fo
 assert re.search(r'fprintf\(f, "\?%s\\t%s\\t%llu\\t%llu\\t%s\\n"', h), "user/server click line format changed"
 assert '"native-message-menu.txt"' in h and oncord_native.MENU_FILE == "native-message-menu.txt"
 assert "native_on(gate)" in h and "native_on(e->plugin)" in h and "native_on(d->plugin)" in h
-kinds = re.search(r"ME_KIND\[ME_KINDS\] = \{(.*?)\}", h).group(1)
+kinds = re.search(r"ME_KIND\[ME_KINDS\] = \{(.*?)\}", h, re.S).group(1)
 assert tuple(re.findall(r'"(\w+)"', kinds)) == oncord_api.MENUS
 assert "ME_MESSAGE, MM_NAME" in c
 addr = (ROOT / "plugins" / "message_menu_api" / "native.addr.h").read_text(encoding="utf-8")

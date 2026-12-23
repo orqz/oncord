@@ -9,6 +9,7 @@ from native_c import function, run
 
 ROOT = Path(__file__).resolve().parent.parent
 src = (ROOT / "preload" / "native" / "menu_entries.h").read_text(encoding="utf-8")
+src = src.replace("__attribute__((unused)) ", "")
 sizes = "\n".join(re.findall(r"^#define ME_(?:TAG_SEPARATOR|ROW_MAX|ITEM) .*", src, re.M))
 
 CODE = (
@@ -17,7 +18,7 @@ CODE = (
     + "\nstruct me_vec { size_t cap; uint8_t *ptr; size_t len; };\n"
     + function(src, "me_push")
     + "\n"
-    + function(src, "me_raise")
+    + "\n".join(function(src, f) for f in ("me_line_at", "me_move", "me_raise", "me_raise_search"))
     + r"""
 #define SERVER_ROW 0x4b0
 static size_t row_size;
@@ -32,13 +33,13 @@ static void put(struct me_vec *v, char c) {   // '|' a line, anything else a row
     *(uint64_t *)row = c == '|' ? ME_TAG_SEPARATOR : 2;
     me_push(v, row, row_size, grow);
 }
-static void check(const char *menu, const char *want) {
+static void check_by(void (*raise)(struct me_vec *, size_t, size_t), const char *menu, const char *want) {
     struct me_vec v = {0, NULL, 0};
     for (const char *c = menu; *c; c++) put(&v, *c);
     size_t before = v.len;
     put(&v, '|');
     put(&v, 'O');
-    me_raise(&v, before, row_size);
+    raise(&v, before, row_size);
     assert(v.len == strlen(want));
     for (size_t i = 0; i < v.len; i++) {
         const uint8_t *row = v.ptr + i * row_size;
@@ -47,6 +48,7 @@ static void check(const char *menu, const char *want) {
     }
     free(v.ptr);
 }
+static void check(const char *menu, const char *want) { check_by(me_raise, menu, want); }
 int main(void) {
     for (int i = 0; i < 2; i++) {
         row_size = i ? SERVER_ROW : ME_ITEM;
@@ -56,6 +58,8 @@ int main(void) {
         check("abc", "abc|O");       // one group: at the end
         check("|a|b", "|a|O|b");     // a line on top isn't a group's end
         check("ab|", "ab|O|");
+        check_by(me_raise_search, "c|g|ab", "c|g|O|ab");   // below "Search with Google"
+        check_by(me_raise_search, "c|gh|ab", "c|gh|ab|O"); // not the menu it knows: at the end
     }
     struct me_vec v = {0, NULL, 0};   // only one of the two rows fitted
     put(&v, 'a'), put(&v, '|'), put(&v, 'b'), put(&v, '|');

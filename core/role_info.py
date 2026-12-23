@@ -73,12 +73,18 @@ def copy_colour(guild_id, role_id, fmt="hex"):
 
 
 # hooks for the plugins that use this module
-EVENTS = ("GUILD_ROLE_CREATE", "GUILD_ROLE_UPDATE")
+EVENTS = ("READY", "GUILD_CREATE", "GUILD_ROLE_CREATE", "GUILD_ROLE_UPDATE")
 
 
 def on_dispatch(event, data):
-    if event in EVENTS and isinstance(data, dict) and isinstance(data.get("role"), dict) and data["role"].get("id"):
-        menu_update("role", data["role"]["id"])
+    if event not in EVENTS or not isinstance(data, dict):
+        return
+    if event == "READY":
+        servers = data.get("guilds") or []
+    else:
+        servers = [data if event == "GUILD_CREATE" else {"roles": [data.get("role")]}]
+    roles = [r for g in servers if isinstance(g, dict) for r in g.get("roles") or []]
+    menu_update("role", *(r["id"] for r in roles if isinstance(r, dict) and r.get("id")))
 
 
 def on_response(req, data):

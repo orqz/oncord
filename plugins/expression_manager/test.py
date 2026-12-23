@@ -7,7 +7,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from helpers import FakeApi  # noqa: E402
 
-from parity_common import P, dispatch, menu, shows, turn_on  # noqa: E402
+from parity_common import ME, P, dispatch, menu, shows, turn_on  # noqa: E402
 
 import oncord_api  # noqa: E402
 
@@ -71,6 +71,18 @@ def test_parity_expression_manager():
     assert shows("message", N, "clone", "2")
     dispatch("GUILD_EMOJIS_UPDATE", {"guild_id": "7", "emojis": [{"id": "101"}]})
     assert not shows("message", N, "clone", "2")
+
+    # on one emoji: into its server, or into one where you may add emojis
+    have[:] = []
+    assert menu("emoji", N, "here", "1", "2", target="102").startswith("Add a2 to Home?")
+    assert menu("emoji", N, "here-yes", "1", "2", target="102") == "Cloned a2 as <a:new:900>"
+    have[:] = ["101"]
+    assert menu("emoji", N, "here", "1", "2", target="101") == "Home has that emoji already."
+    assert "isn't in a server" in menu("emoji", N, "here", "5", "2", target="101")
+    own = {"id": "8", "name": "Mine", "owner_id": ME, "roles": []}
+    dispatch("READY", {"user": {"id": ME}, "guilds": [{"id": "7", "name": "Home"}, own]})
+    rows = [e[2] for e in oncord_api.menu_entries() if e[0] == N and e[4] == "emoji" and not e[1].endswith("-yes")]
+    assert rows == ["Into This Server", "Into Mine"], rows
     print("ExpressionManager ok")
 
 

@@ -47,6 +47,21 @@ def test_parity_replace_google_search():
     pl.open_link = lambda url: False
     message["content"] = "x"
     assert menu("message", N, "search", "1", "2") == "Couldn't open your browser."
+
+    # marked text; Google is Discord's own entry
+    pl.open_link = lambda url: opened.append(url) or True
+
+    def label():
+        return next((e[2] for e in oncord_api.menu_entries() if e[0] == N and e[4] == "text"), None)
+
+    set_setting(N, "replacementEngine", "Bing")
+    assert label() == "Search with Bing"
+    assert menu("text", N, "marked", "1", "2", target=" two\nwords ") is None
+    assert opened[-1] == "https://www.bing.com/search?q=two%0Awords"
+    set_setting(N, "replacementEngine", "custom")
+    assert label() == "Search with Mine"
+    set_setting(N, "replacementEngine", "Google")
+    assert label() is None
     print("ReplaceGoogleSearch ok")
 
 

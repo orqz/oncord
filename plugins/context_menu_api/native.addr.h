@@ -45,9 +45,14 @@
 //           "EDIT_GDM", "INSTANT_INVITES", "LEAVE_GROUP_DM" and "COPY_ID_CHANNEL". No code calls it
 //           directly: it's at +0x38 of a table of nine functions its crate registers.
 
+// CM_VIEWER  Phoenix's picture viewer, optional (preload/native/viewer.h says what it takes). The one function that
+//            loads both "user_profile_avatar" and "user_profile_widget_clip"; both functions whole.
+// CM_VIEWER_MAP  makes the map its wrapper for a message's pictures gives it (the wrapper sets the target's first word
+//            to 0x8000000000000002)
+
 enum { CM_USER, CM_ROWS, CM_PROPS, CM_WITH_ID, CM_WITH_ICON, CM_GROW, CM_CORE, CM_SUBNEW,
        CM_SROWS, CM_SNEW, CM_SGROW, CM_SELECT, CM_SBUILD, CM_SSUB, CM_NFN,
-       CM_RMENU = CM_NFN, CM_RPROFILE, CM_RDEPLOY, CM_GMENU };
+       CM_RMENU = CM_NFN, CM_RPROFILE, CM_RDEPLOY, CM_GMENU, CM_VIEWER, CM_VIEWER_MAP };
 enum { CMD_USER_SITE, CMD_DM_SITE, CMD_SERVER_SITE, CMD_SUBMENU_FLAG, CMD_STAY_FLAG, CMD_NDATA,
        CMD_SERVER_SITE2 = CMD_NDATA, CMD_RPROFILE_SITE };
 
@@ -73,6 +78,8 @@ static const struct native_build CM_BUILDS[] = {
         [CM_RPROFILE]  = {0xbb994d3,  0x40,  0x0671cb794d9f4ce0},
         [CM_RDEPLOY]   = {0xbafe4c2,  0x40,  0x6c6856b913ecb9c1},
         [CM_GMENU]     = {0xce00c86,  0x40,  0xcd3bca29dd8b7899},
+        [CM_VIEWER]    = {0xf8a6098,  0x55d, 0xe557a5eb3e837604},
+        [CM_VIEWER_MAP] = {0xf8b82b7,  0x92,  0x24993ed6dbe18004},
      },
      .start = {
         [CM_USER]   = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0xd8, 0x02, 0x00, 0x00),   // push rbp; push r15; push r14; push r13; push r12; push rbx; sub rsp, 0x2d8
@@ -115,6 +122,8 @@ static const struct native_build CM_BUILDS[] = {
         [CM_RPROFILE]  = {0x13b1ee0,  0x40,  0xcd0ac31f53d0588c},
         [CM_RDEPLOY]   = {0x136f4f6,  0x40,  0x26d204f86e08e042},
         [CM_GMENU]     = {0x2b8c900,  0x40,  0x704fcdc49c249592},
+        [CM_VIEWER]    = {0x54f033c,  0x5ac, 0xf2eb70cfb70f5682},
+        [CM_VIEWER_MAP] = {0x549b0f6,  0x86,  0x1ead553afce58796},
      },
      .start = {
         [CM_USER]   = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0x08, 0x03, 0x00, 0x00),   // push rbp; push r15; push r14; push r13; push r12; push rsi; push rdi; push rbx; sub rsp, 0x308
@@ -158,6 +167,8 @@ static const struct native_build CM_BUILDS[] = {
         [CM_RPROFILE]  = {0x100e572c0, 0x40,  0xc1b6e7b58f7ac9b6},
         [CM_RDEPLOY]   = {0x100e24670, 0x40,  0xea18353cc74faa74},
         [CM_GMENU]     = {0x101f65aec, 0x40,  0x8d83b980e20e1b1c},
+        [CM_VIEWER]    = {0x1049da968, 0x49c, 0xc664281bc69bc86d},
+        [CM_VIEWER_MAP] = {0x104a358ac, 0x84,  0x50d61d4292dd51ce},
      },
      .start = {
         [CM_USER]   = START(A64(0xa9ba6ffc), A64(0xa90167fa), A64(0xa9025ff8), A64(0xa90357f6)),   // stp x28, x27, [sp, #-0x60]!; stp x26, x25 / x24, x23 / x22, x21

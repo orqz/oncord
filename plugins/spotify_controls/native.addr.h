@@ -4,6 +4,12 @@
 enum {
     SC_NFN = PANEL_NFN,
     SC_NODE_STYLE = PANEL_WAIT + 1,   // node -> &mut StyleRefinement, as in oneko.addr.h
+    SC_TEXT_NEW,                      // for boxes.h, as in in_app_notices/native.addr.h
+    SC_TEXT_INTO_ANY,
+    SC_STYLE_DEBUG,
+    SC_NODE_DATA,                     // &node -> its data, what SC_NODE_STYLE calls first
+    SC_NODE_RARE,                     // that data -> &mut its rare fields, made if it has none
+    SC_IS_OVER,                       // (a hitbox's id, window) -> is the pointer on it
 };
 enum { SC_NDATA };
 
@@ -28,6 +34,12 @@ static const struct native_build SC_BUILDS[] = {
         [PANEL_BUTTON_RENDER] = {0x14f2ff60, 0x40, 0x4beda793358eba92},
         [PANEL_WAIT]          = {0x189ef94a, 0x40, 0x7f5fe6232d446847},
         [SC_NODE_STYLE]       = {0xb1079c2, 0x7a, 0x0cbba21df3cd5971},
+        [SC_TEXT_NEW]         = {0x152490c0, 0x180, 0x55590f5f35e99e17},
+        [SC_TEXT_INTO_ANY]    = {0x1571af90, 0x40, 0x087550e31632ce8c},
+        [SC_STYLE_DEBUG]      = {0x167487b0, 0xab0, 0xa264eeeee4e02ccc},
+        [SC_NODE_DATA]        = {0x15068460, 0x40, 0x33afc03823e16081},
+        [SC_NODE_RARE]        = {0x14dab5d0, 0x40, 0xde1602eca8817402},
+        [SC_IS_OVER]          = {0x166b1a90, 0x40, 0xd34c5ec2bf8393e8},
      },
      .start = {
         [PANEL_RENDER] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x00, 0x10, 0x00, 0x00),   // push rbp; push r15; push r14; push r13; push r12; push rbx; sub rsp, 0x1000
@@ -54,6 +66,12 @@ static const struct native_build SC_BUILDS[] = {
         [PANEL_BUTTON_CLICK]  = {0x785cab5, 0x40, 0xde14383258e2182f},
         [PANEL_BUTTON_RENDER] = {0xaed2b60, 0x40, 0x966eeb61e2212060},
         [SC_NODE_STYLE]       = {0x7947d3f, 0x7d, 0x3ae37d0a47d64b44},
+        [SC_TEXT_NEW]         = {0xb0ee790, 0x159, 0xef9df3ffb8fcd472},
+        [SC_TEXT_INTO_ANY]    = {0xb4b53a0, 0x40, 0x9aae3d5c6560257d},
+        [SC_STYLE_DEBUG]      = {0xcfefa00, 0xb69, 0xe6d2a37fdbc22747},
+        [SC_NODE_DATA]        = {0xafbaa30, 0x40, 0x6a435449877aef0d},
+        [SC_NODE_RARE]        = {0xae2d9a0, 0x40, 0x7d005ac9156639bb},
+        [SC_IS_OVER]          = {0xb92d100, 0x40, 0x87ed6db97624f657},
      },
      .start = {
         [PANEL_RENDER] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0xb8, 0x58, 0x1f, 0x00, 0x00),   // push rbp; push r15; push r14; push r13; push r12; push rsi; push rdi; push rbx; mov eax, 0x1f58
@@ -79,6 +97,12 @@ static const struct native_build SC_BUILDS[] = {
         [PANEL_BUTTON_CLICK]  = {0x105e1e7a0, 0x40, 0x821c4b155b93a458},
         [PANEL_BUTTON_RENDER] = {0x109c994c0, 0x40, 0xe5da6c322012ba1a},
         [SC_NODE_STYLE]       = {0x105e987a0, 0x9c, 0x8de5ce92f50e181c},
+        [SC_TEXT_NEW]         = {0x109fafbf8, 0x134, 0x544e16941d994b9b},
+        [SC_TEXT_INTO_ANY]    = {0x10a2536a4, 0x40, 0x3788fdf466798796},
+        [SC_STYLE_DEBUG]      = {0x10aa3e2fc, 0xa20, 0x775777af65181cea},
+        [SC_NODE_DATA]        = {0x109d01204, 0x40, 0x14510e49a4391367},
+        [SC_NODE_RARE]        = {0x109c4594c, 0x40, 0xd6c5853129e155e2},
+        [SC_IS_OVER]          = {0x10a9edc3c, 0x40, 0x209a5d65c397bf9a},
      },
      .start = {
         [PANEL_RENDER] = START(A64(0xa9ba6ffc), A64(0xa90167fa), A64(0xa9025ff8), A64(0xa90357f6)),   // stp x28, x27, [sp, #-0x60]!; stp x26, x25, [sp, #0x10]; stp x24, x23, [sp, #0x20]; stp x22, x21, [sp, #0x30]

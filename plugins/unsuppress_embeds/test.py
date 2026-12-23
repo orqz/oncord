@@ -48,7 +48,13 @@ def test_parity_unsuppress_embeds():
     assert "Couldn't find" in toggle("99")
     for m in msgs.values():
         dispatch("MESSAGE_CREATE", {"channel_id": "11", "content": "x", **m})
-    assert [m for m in msgs if shows("message", "UnsuppressEmbeds", "toggle", m)] == ["23", "24"]
+    # in the menu itself where Discord lets you, else under oncord
+    assert [m for m in msgs if shows("message", "UnsuppressEmbeds", "own", m)] == ["23"]
+    assert [m for m in msgs if shows("message", "UnsuppressEmbeds", "toggle", m)] == ["24"]
+    dispatch("READY", {"user": {"id": ME}, "guilds": []})
+    dispatch("GUILD_CREATE", {"id": "5", "owner_id": ME, "channels": [{"id": "12", "type": 0}], "roles": []})
+    dispatch("MESSAGE_CREATE", {**msgs["24"], "id": "26", "channel_id": "12", "content": "x"})
+    assert shows("message", "UnsuppressEmbeds", "own", "26"), "your server"
     print("UnsuppressEmbeds ok")
 
 

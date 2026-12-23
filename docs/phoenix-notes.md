@@ -116,10 +116,20 @@ On macOS, `ONCORD_NATIVE_SELFTEST=1` also sends one switch click through the rea
 
 - Messages, people, roles and group chats use one type, `MenuItem` (0x220 bytes). oncord makes its rows with Phoenix's own
   constructors and puts them in one "oncord" submenu.
+- A few entries stand in the menu itself, right above the "oncord" row: those Vencord has there too (`top=True`). Entries
+  about a picture or an emoji come last, below Phoenix's own for it, and those about marked text below "Search with Google".
+- A row's click handler gets `(&mut Menu, &mut Window, &mut Context<Menu>)`. The context's first word is the `App`.
+- Phoenix's picture viewer takes a list of addresses and has no direct way for bytes, so the proxy answers an address of ours.
+- The menu on a stream in a call is built elsewhere (`StreamContextMenu`) and has no oncord entries.
 - The server menu's rows are another type (0x4b0 bytes) with a text id. The menu asks a function for each row's click
   handler, and oncord answers for its own ids.
 - A role's menu in a profile doesn't say which server it's in, so the proxy works it out from the roles it has seen.
 - A group chat's menu is only reached through a table of functions, so it has no direct callers to search for.
+
+## Role dots
+
+One function draws the dot of a role, for the small profile and the full one. It has no click handler. BetterRoleDot puts the
+finished dot in a box of the same size that has one. The dot's colour is all it gets: for a gradient that is the first.
 
 ## Colours (QuickCSS)
 

@@ -51,9 +51,9 @@ def _set_plugin_setting(name, key, value):
             return
 
 
-def menu_click(plugin, action, a, b, menu="message"):
+def menu_click(plugin, action, a, b, menu="message", target=""):
     """Run the handler of a plugin's menu entry ("?" lines in core/oncord_native.py)."""
     if not plugin_loader.is_on(plugin):
         return
     log.info("%s menu: %s %s", menu, plugin, action)
-    menus.menu_click(menu, plugin, action, a, b)
+    menus.menu_click(menu, plugin, action, a, b, target=target)

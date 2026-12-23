@@ -423,6 +423,30 @@ static int cr_hook_icons(const struct native_build *b, int i_name, int i_line, i
     return cr_hook_line(b, i_name, i_line, i_line2, cr_icon_cbs, &cr_nicon, f);
 }
 
+// Phoenix's icon at `path` ("icons/Screen.svg") in rgba, about the name's text height, for
+// cr_after_name. Needs NODE_NEW, SVG_NEW_STR and SVG_CHILD (fits()).
+#define CR_ICON_PX 16.0f
+#define CR_SVG_COLOUR 0x8        // Svg: u32 1 when it has a colour, then the colour (0xRRGGBBAA)
+#define CR_S_ALIGN_SELF 0x27a    // StyleRefinement: u8, 4 centre
+static void *cr_icon(const char *path, uint32_t rgba) {
+    _Alignas(16) uint8_t svg[0x80];
+    memset(svg, 0, sizeof svg);
+    size_t n = strlen(path);
+#if NATIVE_MAC   // out in x8, the size in s0 (oncord_sret moves only x registers)
+    ((void *(*)(void *, const void *, const char *, size_t, float))oncord_sret)(svg, RAW(at(SVG_NEW_STR)), path, n,
+        CR_ICON_PX);
+#else
+    ((svg_new_fn)at(SVG_NEW_STR))(svg, path, n, CR_ICON_PX);
+#endif
+    *(uint32_t *)(svg + CR_SVG_COLOUR) = 1;
+    *(uint32_t *)(svg + CR_SVG_COLOUR + 4) = rgba;
+    void *node = ((svg_child_fn)at(SVG_CHILD))(((node0_fn)at(NODE_NEW))(), svg);
+    uint8_t *s = node && cr_node_style ? cr_node_style(&node) : NULL;
+    // The labels' row is as tall as the name's line
+    if (s) s[CR_S_ALIGN_SELF] = 4;
+    return node;
+}
+
 // A label plugin's text for a message, after the name, in its "@color" option (none: the name's)
 static void *cr_label(void *line, uint64_t message, struct cr_table *t) {
     const char *text = cr_get(t, message);

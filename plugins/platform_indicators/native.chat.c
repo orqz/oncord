@@ -79,31 +79,7 @@ static const struct native_build PIC_BUILDS[] = {
     {0},
 };
 
-#define PIC_ICON_PX 16.0f   // about the name's text height
-#define PIC_SVG_COLOUR 0x8  // Svg: u32 1 when it has a colour, then the colour (0xRRGGBBAA)
-// An icon centres itself on the labels' row, which is as tall as the name's line
-#define PIC_S_ALIGN_SELF 0x27a   // StyleRefinement: u8, 4 centre
-
 static struct cr_table *pic_authors;
-
-// An svg of Phoenix's icon `name` in rgba, at the start of a node of its own.
-static void *pic_icon(const char *path, uint32_t rgba) {
-    _Alignas(16) uint8_t svg[0x80];
-    memset(svg, 0, sizeof svg);
-    size_t n = strlen(path);
-#if NATIVE_MAC   // out in x8, the size in s0 (oncord_sret moves only x registers)
-    ((void *(*)(void *, const void *, const char *, size_t, float))oncord_sret)(svg, RAW(at(SVG_NEW_STR)), path, n,
-        PIC_ICON_PX);
-#else
-    ((svg_new_fn)at(SVG_NEW_STR))(svg, path, n, PIC_ICON_PX);
-#endif
-    *(uint32_t *)(svg + PIC_SVG_COLOUR) = 1;
-    *(uint32_t *)(svg + PIC_SVG_COLOUR + 4) = rgba;
-    void *node = ((svg_child_fn)at(SVG_CHILD))(((node0_fn)at(NODE_NEW))(), svg);
-    uint8_t *s = node && cr_node_style ? cr_node_style(&node) : NULL;
-    if (s) *(s + PIC_S_ALIGN_SELF) = 4;   // centre
-    return node;
-}
 
 static void *pic_label(void *line, uint64_t message) {
     if (!platforms_on() || !place_on(PLACE_MESSAGES)) return line;
@@ -113,7 +89,7 @@ static void *pic_label(void *line, uint64_t message) {
     static const char *const PATH[NDEVICES] = {"icons/Screen.svg", "icons/MobilePhone.svg", "icons/GlobeEarth.svg",
         "icons/GameController.svg"};
     for (int k = 0; k < NDEVICES; k++)
-        if (d.rgba[k]) line = cr_after_name(line, pic_icon(PATH[k], d.rgba[k]));
+        if (d.rgba[k]) line = cr_after_name(line, cr_icon(PATH[k], d.rgba[k]));
     return line;
 }
 

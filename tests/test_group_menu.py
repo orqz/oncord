@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 
 import check_native
-from native_c import FILES, run
+from native_c import MENU, run
 
 from parity_common import ROOT, turn_on
 
@@ -25,33 +25,10 @@ for system in ("linux", "windows", "mac"):
     assert "CM_GMENU" in build["fn"] and "CM_GMENU" in build["start"], system
 
 src = (ROOT / "plugins" / "context_menu_api" / "native.c").read_text(encoding="utf-8")
-entries_h = (ROOT / "preload" / "native" / "menu_entries.h").read_text(encoding="utf-8")
 assert "if (b->fn[CM_GMENU].addr)" in src, "a table without it: no group chat menu, the others stay"
 
 CODE = (
-    "#include <stdint.h>\n#include <string.h>\n#include <assert.h>\n"
-    + FILES
-    + r"""
-#define NATIVE_MAC 0
-#define LOG(...) do {} while (0)
-#define CALL_OUT(f, out, ...) (f)((out), __VA_ARGS__)
-#define CM_HOOK static __attribute__((used))
-#define CM_NAME "ContextMenuAPI"
-#define RUST_ALLOC 0
-typedef uint8_t buf[0x800] __attribute__((aligned(16)));
-typedef void *(*alloc_fn)(size_t size, size_t align);
-static void *rust_alloc(size_t size, size_t align) { (void)align; return malloc(size); }
-#define at(what) rust_alloc
-static const char *folder, *off = "";
-static char requests_path[600];
-static void cr_path(char *out, size_t n, const char *file) { snprintf(out, n, "%s/%s", folder, file); }
-static const char *kept(const char *s) { return strcpy(malloc(strlen(s) + 1), s); }
-static int native_on(const char *name) { return strcmp(name, off) != 0; }
-static void *icon_list(void) { return NULL; }
-static uint16_t icon_named(const char *name, uint16_t none) { (void)name; return none; }
-static void text(uint8_t *out, const char *s) { memcpy(out, &s, sizeof s); }
-"""
-    + entries_h.replace('#include "chat_rows.h"', "").replace("icon_list()[0]", "1")
+    MENU
     + r"""
 static struct me_item_fns cm_fns;
 """
@@ -61,21 +38,6 @@ static struct me_item_fns cm_fns;
         )
     ]
     + r"""
-// Phoenix's: props hold the label, a row keeps its id at the end of its props
-static void *props(void *out, const void *label, uint32_t a, uint32_t b) {
-    (void)a, (void)b;
-    memset(out, 0, ME_PROPS_SIZE);
-    return memcpy(out, label, 8);
-}
-static void *with_id(void *out, const void *item, const char *id, size_t len) {
-    (void)id, (void)len;
-    return memcpy(out, item, ME_ITEM);
-}
-static void grow(void *vec) {
-    struct me_vec *v = vec;
-    v->cap = v->cap * 2 + 4;
-    v->ptr = realloc(v->len ? v->ptr : NULL, v->cap * ME_ITEM);
-}
 static int nothing;
 static uint64_t asked;
 static void *builder(void *out, uint64_t channel, void *cx) {

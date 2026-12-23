@@ -152,6 +152,7 @@ def test_parity_spotify_controls():
         "party": {"id": "spotify:" + ME},
         "details": "Lucid Dreams",
         "state": "Juice WRLD; Someone",
+        "sync_id": "TRK",
         "timestamps": {"start": 1_000_000, "end": 1_240_000},
         "assets": {"large_image": "spotify:ab12", "large_text": "GBGR"},
     }
@@ -164,6 +165,9 @@ def test_parity_spotify_controls():
         "start": 1_000_000,
         "position": 65_000,
         "duration": 240_000,
+        "links": True,
+        "artists": "Juice WRLD\x1fSomeone",
+        "pages": {"title": "track/TRK"},
     }
     # a cover only ever comes from Spotify's picture server
     for odd in ("mp:external/x", "spotify:../x", "spotify:", "https://example.com/x.png", None):
@@ -190,7 +194,14 @@ def test_parity_spotify_controls():
         "hide": "",
         "shuffle": False,
         "repeat": "off",
+        "links": True,
+        "artists": "Juice WRLD",
+        "pages": {"title": "track/TRK", "album": "album/ALB", "artists": ["artist/ART"]},
     }
+    # a file from the computer has no page
+    local = dict(PLAYER, item={"id": None, "name": "x", "artists": [{"name": "y"}]})
+    for own in (s.from_player(local), s.from_activity(dict(song, sync_id=None))):
+        assert own["links"] is False and own["artists"] == "" and own["pages"] == {}, own
     assert s.from_player({}) is None and s.from_player({"item": {}}) is None
 
     # an activity doesn't say if shuffle is on, so what a click told us stays
@@ -274,6 +285,63 @@ def test_parity_spotify_controls():
     s.on_command("panel next")
     assert row()["title"] == "Lucid Dreams"
     s.time.sleep = real_sleep
+
+    # a drag in the bar: one request, and the new place shows before Spotify answers
+    spotify_calls.clear()
+    discord_calls.clear()
+    seen = []
+
+    def answer(status):
+        def spotify(method, url, bearer):
+            seen.append(int(row()["start"]))
+            return fake_spotify(method, url, bearer) if status == 204 else (status, None)
+
+        return spotify
+
+    s.show(s.from_activity(song))
+    s.spotify = answer(204)
+    before = s.now_ms()
+    s.on_command("panel seek 120000")
+    assert before - 120_000 <= seen[0] <= s.now_ms() - 120_000 and int(row()["start"]) == seen[0], (seen, row())
+    assert last() == ("PUT", "/seek", {"position_ms": "120000"}) and len(spotify_calls) == 1, spotify_calls
+    s.on_command("panel seek 999999999")  # not past the end
+    assert last()[2] == {"position_ms": "240000"}
+    s.show(s.from_activity(song))
+    s.spotify = answer(404)  # no device plays: back to where it was
+    s.on_command("panel seek 120000")
+    assert row()["start"] == "1000000", row()
+    s.on_command("panel seek")
+    s.on_command("panel ")
+    assert len(seen) == 3 and not discord_calls
+
+    # the names: the song's page needs no request, its album's and artists' one for all of them
+    opened = []
+    s.open_path = opened.append
+    tracks = []
+
+    def track(method, url, bearer):
+        tracks.append((method, url))
+        return 200, dict(PLAYER["item"], artists=[{"id": "ART"}, {"id": "ART2"}])
+
+    s.spotify = track
+    s.on_command("panel open title")
+    assert opened == ["https://open.spotify.com/track/TRK"] and not tracks
+    for what in ("album", "artist 0", "artist 1", "artist 7", "nothing"):
+        s.on_command("panel open " + what)
+    assert opened[1:] == ["https://open.spotify.com/" + p for p in ("album/ALB", "artist/ART", "artist/ART2")], opened
+    assert tracks == [("GET", "https://api.spotify.com/v1/tracks/TRK")], tracks
+    s.show(s.from_player(PLAYER))  # after a click we know them
+    set_setting(N, "openInApp", True)
+    s.on_command("panel open artist 0")
+    assert opened[-1] == "spotify:artist:ART" and len(tracks) == 1
+    s.show(s.from_activity(dict(song, sync_id=None)))
+    n = len(opened)
+    s.on_command("panel open title")
+    assert len(opened) == n
+    s.spotify = lambda m, u, b: (0, None)
+    s.show(s.from_activity(dict(song, sync_id="TRK2")))
+    s.on_command("panel open album")  # no answer: nothing opens
+    assert len(opened) == n
     s.threading.Thread = real_thread
 
     c = (pathlib.Path(__file__).resolve().parents[2] / "plugins" / "spotify_controls" / "native.c").read_text(
@@ -281,7 +349,8 @@ def test_parity_spotify_controls():
     )
     for word in ("prev", "toggle", "next", "shuffle", "repeat", "fold"):
         assert f'"panel {word}"' in c, word
-    assert "sc_click" in c and c.count("panel_request(") == 1, "the native side asks only from its click callback"
+    asks = re.findall(r"^static \w+ (\w+)\([^;]*?\) \{\n(?:(?!^\}).*\n)*?.*panel_request\(", c, re.M)
+    assert asks == ["sc_click", "sc_link_heard", "sc_bar_heard"], ("the native side asks only after a click", asks)
     print("SpotifyControls ok")
 
 

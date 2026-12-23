@@ -2,18 +2,21 @@
 """Shows what Discord keeps from non-moderators, in notices.
 
 Timeouts are communication_disabled_until in any member object; paused invites are a server's incidents_data and its
-INVITES_DISABLED feature. Nothing is changed on the way.
+INVITES_DISABLED feature. Nothing is changed on the way. native.c marks who is timed out next to their name in chat.
 """
 
 import time
 from datetime import datetime
 
+import chat_rows
 from oncord_api import api, created_ms, define_settings, guild_names, server_menu, user_menu, walk, who
 
 NAME = "ShowHiddenThings"
 DESCRIPTION = "Shows details that Discord keeps for moderators"
 CATEGORY = "Servers & Members"
-HOW = "Right-click a person or a server, then oncord"
+HOW = None
+NATIVE = True
+PARTLY_NATIVE = True
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(
@@ -24,6 +27,7 @@ SETTINGS = define_settings(
             "label": "Timeouts",
             "description": "Marks members who are timed out",
             "default": True,
+            "on_change": lambda _value: mark_chat(),
         },
         "showInvitesPaused": {
             "type": "bool",
@@ -93,6 +97,9 @@ def scan(node, gid=None):
     walk(node, fn)
 
 
+CHAT_EVENTS = chat_rows.MESSAGES + ("GUILD_MEMBER_UPDATE", "GUILD_MEMBERS_CHUNK", "GUILD_MEMBER_LIST_UPDATE")
+
+
 def on_dispatch(event, data):
     if not isinstance(data, dict):
         return False
@@ -110,6 +117,34 @@ def on_dispatch(event, data):
             note_member(data.get("guild_id"), dict(m, user=data["author"]))
     elif event in ("GUILD_MEMBER_ADD", "GUILD_MEMBER_UPDATE", "GUILD_MEMBERS_CHUNK", "GUILD_MEMBER_LIST_UPDATE"):
         scan(data, data.get("guild_id"))
+    chat_rows.MODEL.on_dispatch(event, data)
+    if event in CHAT_EVENTS:
+        mark_chat()
+    return False
+
+
+CHAT = chat_rows.ChatFile("hidden-chat")  # message id -> when its author's timeout ends
+
+
+def mark_chat(_value=None):
+    """native.chat.c's file, for the messages on screen and before Phoenix draws them."""
+    now, changed = time.time(), False
+    show = SETTINGS.store.showTimeouts
+    with chat_rows.lock:
+        for m in chat_rows.MODEL.messages.values():
+            until = timeouts.get((m.guild, m.author), (0,))[0] if show else 0
+            changed |= CHAT.set(m.id, int(until) if until > now else None)
+    if changed:
+        CHAT.write()
+
+
+def on_response(req, data):
+    if chat_rows.MODEL.on_response(req, data):
+        for msg in data:
+            if isinstance(msg.get("member"), dict) and isinstance(msg.get("author"), dict):
+                m = chat_rows.MODEL.get(msg.get("id"))
+                note_member(m and m.guild, dict(msg["member"], user=msg["author"]))
+        mark_chat()
     return False
 
 

@@ -6,7 +6,7 @@ import sys
 import threading
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from parity_common import ME, P, answer, dispatch, notes, set_setting, turn_on
+from parity_common import ME, P, answer, dispatch, menu, notes, set_setting, turn_on
 
 
 def test_parity_new_guild_settings():
@@ -117,6 +117,13 @@ def test_parity_new_guild_settings():
     ng.log_line = lines.append
     ng.apply("555")
     assert len(lines) == 1 and "555" not in lines[0], lines
+    calls.clear()
+
+    # a server you're in: asks first
+    asked = menu("server", "NewGuildSettings", "apply", "556")
+    assert "mute it, silence @everyone, roles, events?" in asked and calls == [], asked
+    assert menu("server", "NewGuildSettings", "apply-yes", "556").startswith("Muted ")
+    assert calls == [("PATCH", "/users/@me/guilds/556/settings", ALL_ON)], calls
     calls.clear()
 
     # @me / null ignored

@@ -7,7 +7,7 @@ NAME = "CopyUserURLs"
 DESCRIPTION = "Copies the link to someone's profile"
 LABEL = "Copy Profile Links"
 CATEGORY = "Profiles"
-HOW = "Right-click a person, then oncord"
+HOW = "Right-click a person"
 RESTART_NEEDED = False
 
 
@@ -16,4 +16,4 @@ def menu_copy(uid, _gid):
     return f"Copied {link}" if copy_text(link) else f"Couldn't reach the clipboard; here it is: {link}"
 
 
-user_menu(NAME, "copy", "Copy Profile Link", menu_copy)
+user_menu(NAME, "copy", "Copy Profile Link", menu_copy, top=True)

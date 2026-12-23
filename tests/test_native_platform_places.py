@@ -281,9 +281,9 @@ static void *cr_text_node(const char *t, uint32_t rgba) { (void)rgba; return mk(
     + "\n"
     + "\n".join(function(cr, f) for f in ("cr_put", "cr_after_name"))
     + "\n"
-    + defines(chat, "PIC_ICON_PX", "PIC_SVG_COLOUR", "PIC_S_ALIGN_SELF")
+    + defines(cr, "CR_ICON_PX", "CR_SVG_COLOUR")
     + "\n"
-    + function(chat, "pic_icon")
+    + function(cr, "cr_icon")
     + "\n"
     + function(chat, "pic_label")
     + r"""
@@ -304,7 +304,7 @@ static void show(uint64_t m, int others) {
         printf("%s%s%s", i ? " " : "", strcmp(k->text, "\xe2\x80\x8b") ? k->text : "ZWSP",
                stag == 1 && shrink == 0 ? "" : "(shrinks)");
         if (mtag == 0 && mr != 0) printf("<%g", mr);
-        if (k->style[PIC_S_ALIGN_SELF] == 4) printf("|centre");
+        if (k->style[CR_S_ALIGN_SELF] == 4) printf("|centre");
     }
     printf("] row %d/%d/%d gap %u:%g\n", r->style[CR_S_DISPLAY], r->style[CR_S_DIRECTION], r->style[CR_S_WRAP], tag, gap);
 }

@@ -6,24 +6,32 @@
 The handler runs in a thread and counts as a user action, so it may write to Discord. Text it returns is shown.
 when=predicate(id) says whether an entry shows; None: not known yet, so hidden unless shown_unknown=True. It isn't asked
 when the menu opens (that has to be instant): call menu_update(menu, *ids) whenever an answer may have changed.
+
+Entries go under "oncord". top=True puts one in Discord's menu itself: only where Vencord has it there too. picture_menu(),
+emoji_menu() and text_menu() are for what was right-clicked in a message, and always stand there.
 """
 
 import re
 import threading
 import time
 
-from discord_api import user_action
+from discord_api import user_action, user_context
 from host import api_hooks, log_line, notify
 from logs import what
 
-MENUS = ("message", "user", "server", "role", "group", "button", "hover")  # the last two: messages, but not menus
-_menu = {}  # (menu, plugin, action) -> {"label", "icon", "handler", "when", "unknown", "unless"}
+TARGETS = ("picture", "emoji", "text")  # in a message's menu, about the thing in it that was right-clicked
+ON_BAR = ("button", "hover")  # on a message too, but not menus
+MENUS = ("message", *TARGETS, "user", "server", "role", "group", *ON_BAR)
+_menu = {}  # (menu, plugin, action) -> {"label", "icon", "handler", "when", "unknown", "unless", "last", "place", "needs"}
 _answers = {}  # (menu, plugin, action) -> {id: True/False}, newest last
 MENU_KEEP = 5000  # answers kept per entry
 ASK_FOR = 30.0  # seconds a question of ask_menu() stays open
 _asked = {}  # (menu, plugin, action) -> (id, the Ask, time.monotonic() it ends); one question per entry
 _PLACES = {
     "message": "message",
+    "picture": "picture",
+    "emoji": "emoji",
+    "text": "marked text",
     "user": "person",
     "server": "server",
     "role": "role",
@@ -35,8 +43,23 @@ _menu_lock = threading.Lock()
 _MENU_WORD = re.compile(r"^[A-Za-z0-9_.-]{1,40}$")
 
 
+def _clean_label(label):
+    return " ".join(str(label).split())[:60]
+
+
 def _add_entry(
-    menu, plugin, action, label, handler, icon, when=None, shown_unknown=False, unless=None, last=False, needs=""
+    menu,
+    plugin,
+    action,
+    label,
+    handler,
+    icon,
+    when=None,
+    shown_unknown=False,
+    unless=None,
+    last=False,
+    place="",
+    needs="",
 ):
     if (
         not _MENU_WORD.match(str(plugin))
@@ -44,7 +67,8 @@ def _add_entry(
         or (unless is not None and not _MENU_WORD.match(str(unless)))
     ):
         raise ValueError(f"{menu}_menu: bad plugin/action name {plugin!r} {action!r}")
-    label = " ".join(str(label).split())[:60]
+    if not callable(label):
+        label = _clean_label(label)
     icon = " ".join(str(icon or "").split())[:40]
     if not label or not callable(handler) or (when is not None and not callable(when)):
         raise ValueError(f"{menu}_menu: an entry needs a label and a handler (and when, if given, a function)")
@@ -58,19 +82,25 @@ def _add_entry(
             "unknown": bool(shown_unknown),
             "unless": str(unless or ""),
             "last": last,
+            "place": place,
             "needs": needs,
         }
         _answers.pop(key, None)
     api_hooks["menu_changed"]()
 
 
-def message_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=False):
+def _place(top, below=""):
+    return "top" if top else f"by/{below}" if below else ""
+
+
+def message_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=False, top=False):
     """Add an entry to every message's menu. A click calls handler(channel_id, message_id).
 
     action tells a plugin's entries apart (letters, digits, _ . -, at most 40); registering it again replaces the entry.
+    label can be a function without arguments, asked whenever a setting changes; "" leaves the entry out.
     icon is a Phoenix icon name; an unknown one shows none. when(message_id), shown_unknown: see the module.
     """
-    _add_entry("message", plugin, action, label, handler, icon, when, shown_unknown)
+    _add_entry("message", plugin, action, label, handler, icon, when, shown_unknown, place=_place(top))
 
 
 def message_button(
@@ -91,27 +121,94 @@ def message_hover(plugin, action, handler, when):
     _add_entry("hover", plugin, action, "hover", handler, "", when)
 
 
-def user_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=False):
-    """The same for a person's menu: handler(user_id, guild_id), when(user_id). guild_id is None in a DM."""
-    _add_entry("user", plugin, action, label, handler, icon, when, shown_unknown)
+def _submenu(name):
+    name = " ".join(str(name or "").split())[:40]
+    return f"top/{name}" if name else "top"
 
 
-def server_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=False):
-    """The same for a server's menu: handler(guild_id), when(guild_id). This menu draws no icons."""
-    _add_entry("server", plugin, action, label, handler, icon, when, shown_unknown)
+def _target_entry(menu, plugin, action, label, handler, icon, when, shown_unknown, submenu, needs=""):
+    place = _submenu(submenu)
+    _add_entry(menu, plugin, action, label, handler, icon, when, shown_unknown, place=place, needs=needs)
 
 
-def role_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=False, unless=None):
+def picture_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=False, submenu=""):
+    """Add an entry for a picture or video in a message, below Discord's Copy Image. A click calls handler(channel_id,
+    message_id, address of the file). submenu: entries with the same one share a row that opens to them; its icon is the
+    first one's. when(message_id)."""
+    _target_entry("picture", plugin, action, label, handler, icon, when, shown_unknown, submenu)
+
+
+def emoji_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=False, submenu="", custom=False):
+    """The same for an emoji in a message's text: handler(channel_id, message_id, emoji), the id of a server's own emoji
+    or the character. custom: only for a server's own."""
+    needs = "custom" if custom else ""
+    _target_entry("emoji", plugin, action, label, handler, icon, when, shown_unknown, submenu, needs)
+
+
+def text_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=False, submenu=""):
+    """The same for marked text, below Discord's Search with Google: handler(channel_id, message_id, text)."""
+    _target_entry("text", plugin, action, label, handler, icon, when, shown_unknown, submenu)
+
+
+def user_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=False, top=False, picture=None):
+    """The same for a person's menu: handler(user_id, guild_id), when(user_id). guild_id is None in a DM.
+
+    picture: for an entry that shows one. A click then opens Discord's own viewer, and picture(user_id, guild_id) returns
+    the file's bytes, or a text to show. handler is for where that viewer can't be opened."""
+    needs = "picture" if picture else ""
+    _add_entry("user", plugin, action, label, handler, icon, when, shown_unknown, place=_place(top), needs=needs)
+    if picture:
+        _pictures[str(plugin), str(action)] = picture
+
+
+_pictures = {}  # (plugin, action) of a person's entry -> picture()
+_PICTURE_PATH = re.compile(r"/oncord/user/([\w.-]+)/([\w.-]+)/(\d+)/(\d+)/\d+\.png")
+
+
+def menu_picture(path):
+    """(plugin, what loads the picture) for this address of ours (preload/native/menu_entries.h), or None."""
+    asked = _PICTURE_PATH.fullmatch(path.split("?")[0])
+    if not asked:
+        return None
+    plugin, action, uid, gid = asked.groups()
+
+    def load():
+        got = None
+        if ("user", plugin, action) in _menu and (plugin, action) in _pictures:
+            with user_context():
+                got = _pictures[plugin, action](uid, gid if gid != "0" else None)
+        if isinstance(got, bytes):
+            return got
+        if got:
+            notify(str(got))
+        return None
+
+    return plugin, load
+
+
+def server_menu(
+    plugin, action, label, handler, icon="", when=None, shown_unknown=False, top=False, manage=False, below=""
+):
+    """The same for a server's menu: handler(guild_id), when(guild_id). This menu draws no icons. manage: only where
+    Discord offers you Server Settings. below: the id of a row of Discord's; where the menu has that, the entry goes
+    below it instead of under "oncord"."""
+    needs = "manage" if manage else ""
+    _add_entry(
+        "server", plugin, action, label, handler, icon, when, shown_unknown, place=_place(top, below), needs=needs
+    )
+
+
+def role_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=False, unless=None, top=False):
     """The same for a role's menu: handler(guild_id, role_id), when(role_id). A profile doesn't say which
     server a role is in: guild_id then comes from the roles oncord has seen, or is None.
     unless: NAME of another plugin that offers the same; the entry hides while that one is on.
     """
-    _add_entry("role", plugin, action, label, handler, icon, when, shown_unknown, unless)
+    _add_entry("role", plugin, action, label, handler, icon, when, shown_unknown, unless, place=_place(top))
 
 
-def group_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=False):
+def group_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=False, top=False):
     """The same for a group chat's menu: handler(channel_id), when(channel_id)."""
-    _add_entry("group", plugin, action, label, handler, icon, when, shown_unknown)
+    _add_entry("group", plugin, action, label, handler, icon, when, shown_unknown, place=_place(top))
 
 
 class Ask:
@@ -122,20 +219,46 @@ class Ask:
         self.text, self.yes, self.do = text, yes, do
 
 
-def ask_menu(menu, plugin, action, label, question, icon="", when=None, shown_unknown=False):
+def ask_menu(
+    menu,
+    plugin,
+    action,
+    label,
+    question,
+    icon="",
+    when=None,
+    shown_unknown=False,
+    top=False,
+    manage=False,
+    below="",
+    submenu="",
+):
     """An entry that asks first. question(*ids) returns an Ask, or a text when there is nothing to ask. It
-    may read from Discord, but only do() may change anything."""
+    may read from Discord, but only do() may change anything. In an emoji's menu it's for a server's own only. submenu: as
+    in picture_menu(); the "Yes" stands outside it."""
     key = (menu, str(plugin), str(action))
+    place = _submenu(submenu) if menu in TARGETS else _place(top, below)
+    needs = "custom" if menu == "emoji" else "manage" if manage else ""
 
     def item_of(ids):
-        return str(ids[1] if menu in ("message", "role") else ids[0])
+        return str(ids[1] if menu in ("message", "role", *TARGETS) else ids[0])
 
     def is_open(item):
         got = _asked.get(key)
         return got is not None and got[0] == item and time.monotonic() < got[2]
 
     def add_yes(text):
-        _add_entry(menu, plugin, f"{action}-yes", text, yes, icon, is_open, last=True)
+        _add_entry(
+            menu,
+            plugin,
+            f"{action}-yes",
+            text,
+            yes,
+            icon,
+            is_open,
+            last=True,
+            place=place.partition("/")[0] if submenu else place,
+        )
 
     def ask(*ids):
         got = question(*ids)
@@ -161,7 +284,7 @@ def ask_menu(menu, plugin, action, label, question, icon="", when=None, shown_un
             return "Nothing was changed, as that question is over. Start again from the menu."
         return asked[1].do()
 
-    _add_entry(menu, plugin, action, label, ask, icon, when, shown_unknown)
+    _add_entry(menu, plugin, action, label, ask, icon, when, shown_unknown, place=place, needs=needs)
     add_yes("Yes")
 
 
@@ -182,23 +305,30 @@ def role_guild(role_id):
 
 
 def menu_entries():
-    """[(plugin, action, label, icon, menu, when, unless[, needs])], the "Yes" entries of ask_menu() last so they
+    """[(plugin, action, label, icon, menu, when, unless[, needs, place])], the "Yes" entries of ask_menu() last so they
     never push another one down. when: "" (always shown), "hide" (unless its answer is True) or "show"
-    (unless it is False)."""
+    (unless it is False). needs: "manage", for a server's entry that shows only where Phoenix offers
+    Server Settings, "picture" for one that opens a picture, or "custom", for an emoji's that isn't for built-in ones. place: "top", "top/<submenu>" or "by/<row's id>"."""
     with _menu_lock:
-        return [
+        entries = sorted(_menu.items(), key=lambda entry: entry[1]["last"])
+    out = []
+    for (m, p, a), e in entries:
+        label = _clean_label(e["label"]()) if callable(e["label"]) else e["label"]
+        if not label:
+            continue
+        out.append(
             (
                 p,
                 a,
-                e["label"],
+                label,
                 e["icon"],
                 m,
                 "" if e["when"] is None else "show" if e["unknown"] else "hide",
                 e["unless"],
-                *([e["needs"]] if e["needs"] else []),
+                *([e["needs"], e["place"]] if e["needs"] or e["place"] else []),
             )
-            for (m, p, a), e in sorted(_menu.items(), key=lambda entry: entry[1]["last"])
-        ]
+        )
+    return out
 
 
 def menu_update(menu, *ids):
@@ -251,12 +381,12 @@ def message_menu_entries():
     return [e[:4] for e in menu_entries() if e[4] == "message"]
 
 
-def menu_click(menu, plugin, action, a, b, wait=False):
+def menu_click(menu, plugin, action, a, b, wait=False, target=""):
     """Run a clicked entry's handler in a thread, as a user action, for the "?" lines core/oncord_native.py
     reads.
 
     a, b: channel and message id, user and server id, server id and "0", role and server id, or channel id and "0".
-    Server "0": none, or Phoenix didn't say. Returns the thread (wait=True joins it), or None if nothing ran.
+    Server "0": none, or Phoenix didn't say. target: the picture's address, the emoji or the marked text. Returns the thread (wait=True joins it), or None if nothing ran.
     """
     with _menu_lock:
         entry = _menu.get((str(menu), str(plugin), str(action)))
@@ -271,6 +401,10 @@ def menu_click(menu, plugin, action, a, b, wait=False):
         if b == "0":
             return None
         args = (a, b)
+    elif menu in TARGETS:
+        if b == "0" or not target:
+            return None
+        args = (a, b, target)
     elif menu == "user":
         args = (a, b if b != "0" else None)
     elif menu == "role":

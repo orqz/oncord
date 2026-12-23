@@ -47,8 +47,8 @@ assert entries[("BetterRoleDot", "copy", "role")] == ("Copy Role Colour", "show"
 oncord_native.hooks["menu_entries"] = oncord_api.menu_entries
 oncord_native.write_menu()
 menu_text = oncord_native.menu_path().read_text(encoding="utf-8")
-assert "BetterRoleDot\tcopy\tCopy Role Colour\tCopy\trole\tshow\n" in menu_text
-assert "BetterRoleContext\tcolour\tCopy Role Colour\tCopy\trole\tshow\tBetterRoleDot\n" in menu_text
+assert "BetterRoleDot\tcopy\tCopy Role Colour\tCopy\trole\tshow\t\t\ttop\n" in menu_text
+assert "BetterRoleContext\tcolour\tCopy Role Colour\tCopy\trole\tshow\tBetterRoleDot\t\ttop\n" in menu_text
 try:
     oncord_api.role_menu("TestPlugin", "x", "X", lambda g, r: None, unless="not a name")
     raise AssertionError("accepted a bad unless")
@@ -141,6 +141,14 @@ oncord_api.api = real_api
 assert P["BetterRoleDot"]._coloured("74") is False and P["BetterRoleDot"]._coloured("70") is True
 assert P["BetterRoleDot"]._coloured("12345") is None
 
+# READY brings the roles of a server too: an icon that isn't there is known before the menu opens
+asked = []
+kept, role_info.menu_update = role_info.menu_update, lambda menu, *ids: asked.append((menu, *ids))
+role_info.on_dispatch("READY", {"guilds": [{"id": "5", "roles": [{"id": "75"}, {"id": "76"}]}, None]})
+role_info.on_dispatch("GUILD_CREATE", {"id": "6", "roles": [{"id": "77"}]})
+role_info.menu_update = kept
+assert asked == [("role", "75", "76"), ("role", "77")], asked
+
 # the native half
 p = check_native.native_plugins()["context_menu_api"]
 for osname in ("linux", "windows"):
@@ -151,7 +159,7 @@ for osname in ("linux", "windows"):
 c = (ROOT / "plugins" / "context_menu_api" / "native.c").read_text(encoding="utf-8")
 h = (ROOT / "preload" / "native" / "menu_entries.h").read_text(encoding="utf-8")
 addr = (ROOT / "plugins" / "context_menu_api" / "native.addr.h").read_text(encoding="utf-8")
-assert '"message", "user", "server", "role"' in h and "ME_ROLE" in h
+assert '"user", "server", "role"' in h and "ME_ROLE" in h
 assert "CM_RMENU = CM_NFN" in addr, "the role entries are extras: an OS's table may leave them out"
 assert "me_add_menu_items(v, &cm_fns, ME_ROLE, CM_NAME, role, guild)" in c
 assert re.search(r"if \(!b->fn\[CM_RMENU\]\.addr", c), "no role entries in a table: no role hooks"

@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Searches the web for a message's text with the engine you choose.
-In the message's menu, because Phoenix's menu for selected text can't be changed."""
+"""Searches the web for marked text with the engine you choose.
+Its entry is below Discord's "Search with Google", which stays. The one under oncord takes the whole message."""
 
 from urllib.parse import quote
 
-from oncord_api import define_settings, fetch_message, message_menu, open_link
+from oncord_api import define_settings, fetch_message, message_menu, open_link, text_menu
 
 NAME = "ReplaceGoogleSearch"
 DESCRIPTION = "Searches the web with the engine you choose"
 CATEGORY = "Utility"
-HOW = "Right-click a message, then oncord"
+HOW = "Mark text in a message, then right-click it"
 RESTART_NEEDED = False
 
 # a saved setting holds one of these names: don't rename or remove any
@@ -67,6 +67,14 @@ def engine_address():
     return DEFAULT_ENGINES.get(s.replacementEngine, DEFAULT_ENGINES["Google"])
 
 
+def engine_name():
+    """ "" for Google: Discord's own entry does that."""
+    s = SETTINGS.store
+    if s.replacementEngine == "custom":
+        return s.customEngineName.strip() if s.customEngineURL.strip() else ""
+    return "" if s.replacementEngine == "Google" else s.replacementEngine
+
+
 def encode(text):
     """JavaScript's encodeURIComponent."""
     return quote(text, safe="-_.!~*'()")
@@ -80,4 +88,15 @@ def menu_search(cid, mid):
     return None if open_link(engine_address() + encode(text)) else "Couldn't open your browser."
 
 
+def menu_marked(_cid, _mid, text):
+    return None if open_link(engine_address() + encode(text.strip())) else "Couldn't open your browser."
+
+
+text_menu(
+    NAME,
+    "marked",
+    lambda: f"Search with {engine_name()}" if engine_name() else "",
+    menu_marked,
+    icon="MagnifyingGlass",
+)
 message_menu(NAME, "search", "Look Up on the Web", menu_search, icon="MagnifyingGlass")

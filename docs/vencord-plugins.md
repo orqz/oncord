@@ -8,9 +8,9 @@ Most oncord plugins are ports of [Vencord](https://github.com/Vendicated/Vencord
 - native: changes what Phoenix draws, so it needs oncord's native part.
 - built in: Phoenix already does it. Not needed: Phoenix doesn't have the problem.
 
+right-click menus: under oncord ▸, or in the menu itself for some that Vencord has there. The entries need the native part
+too, also for a data plugin. Settings have Vencord's names, and its defaults unless this page says otherwise.
 Phoenix has no place for a plugin's own windows and most of its buttons, so those are settings here, or entries in
-right-click menus under oncord ▸. The entries need the native part too, also for a data plugin. Settings have Vencord's names, and
-its defaults unless this page says otherwise.
 
 | Vencord | oncord | How | Here |
 |---|---|---|---|
@@ -26,11 +26,11 @@ its defaults unless this page says otherwise.
 | [betterGifAltText](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterGifAltText) | BetterGifAltText | data | GIFs sent as files; those from the picker have no text to change. |
 | [betterGifPicker](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterGifPicker) | BetterGifPicker | native | The same. |
 | [betterRoleContext](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterRoleContext) | BetterRoleContext | native | Copy Role Colour and Open Role Icon. Editing a role is Phoenix's own entry. |
-| [betterRoleDot](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterRoleDot) | BetterRoleDot | native | In the role's menu; clicking the dot does nothing. |
+| [betterRoleDot](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterRoleDot) | BetterRoleDot | native | Click the dot, or use the role's menu. A click copies the first colour of a gradient, the menu all. |
 | [betterSearch](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterSearch) | BetterSearch | data | No suggestions while you type a filter. |
 | [betterSessions](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterSessions) | BetterSessions | data | Tells you about new logins; no names on the Devices page. |
 | [betterUploadButton](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterUploadButton) | BetterUploadButton | native | Shift+click opens the menu, instead of a right click. |
-| [biggerStreamPreview](https://github.com/Vendicated/Vencord/tree/main/src/plugins/biggerStreamPreview) | BiggerStreamPreview | data | Opens in the browser. |
+| [biggerStreamPreview](https://github.com/Vendicated/Vencord/tree/main/src/plugins/biggerStreamPreview) | BiggerStreamPreview | data | From the person's menu, in Discord's viewer. Not in the menu of the stream itself. |
 | [blurNsfw](https://github.com/Vendicated/Vencord/tree/main/src/plugins/blurNsfw) | BlurNSFW | data | Pictures become spoilers, opened with a click. Embeds aren't covered. |
 | [callTimer](https://github.com/Vendicated/Vencord/tree/main/src/plugins/callTimer) | CallTimer | native | Above your account. |
 | [characterCounter](https://github.com/Vendicated/Vencord/tree/main/src/plugins/characterCounter) | CharacterCounter | native | Phoenix's own counter, always shown. |
@@ -39,7 +39,7 @@ its defaults unless this page says otherwise.
 | [colorSighted](https://github.com/Vendicated/Vencord/tree/main/src/plugins/colorSighted) | ColorSighted | native | The phone shape stays. |
 | [ContextMenuAPI](https://github.com/Vendicated/Vencord/blob/main/src/plugins/_api/contextMenu.ts) | ContextMenuAPI | native | The menus of people, servers, roles and group chats. |
 | [ContextMenuAPI](https://github.com/Vendicated/Vencord/blob/main/src/plugins/_api/contextMenu.ts) | MessageMenuAPI | native | The menu of a message. |
-| [copyEmojiMarkdown](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyEmojiMarkdown) | CopyEmojiMarkdown | data | For a whole message, from its menu; an emoji has no menu of its own. |
+| [copyEmojiMarkdown](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyEmojiMarkdown) | CopyEmojiMarkdown | data | In an emoji's menu in chat. A reaction has none: there from the message's menu, for all of them. |
 | [copyFileContents](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyFileContents) | CopyFileContents | data | The button is over the message, not on the file. |
 | [copyUserURLs](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyUserURLs) | CopyUserURLs | data | The same. |
 | [customCommands](https://github.com/Vendicated/Vencord/tree/main/src/plugins/customCommands) | CustomCommands | data | Written in the settings and sent with a dot; no suggestions while you type. |
@@ -50,7 +50,7 @@ its defaults unless this page says otherwise.
 | [disableCallIdle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/disableCallIdle) | DisableCallIdle | native | The same. |
 | [dontRoundMyTimestamps](https://github.com/Vendicated/Vencord/tree/main/src/plugins/dontRoundMyTimestamps) | DontRoundMyTimestamps | native | The same. |
 | [editUsers](https://github.com/Vendicated/Vencord/tree/main/src/plugins/editUsers) | EditUsers | data | Names only, as text in its settings; pictures and colours saved before still show. |
-| [expressionManager](https://github.com/Vendicated/Vencord/tree/main/src/plugins/expressionManager) | ExpressionManager | data | Emojis from a message's menu, after a question. No sticker upload. |
+| [expressionManager](https://github.com/Vendicated/Vencord/tree/main/src/plugins/expressionManager) | ExpressionManager | data | In an emoji's menu, after a question. Not for stickers or reactions. |
 | [fakeNitro](https://github.com/Vendicated/Vencord/tree/main/src/plugins/fakeNitro) | FakeNitro | native | Emojis and stickers only, as links to their pictures. The rest of it is left out. |
 | [fakeProfileThemes](https://github.com/Vendicated/Vencord/tree/main/src/plugins/fakeProfileThemes) | FakeProfileThemes | data | Shows other people's; it can't make the text for your own. |
 | [favEmojiFirst](https://github.com/Vendicated/Vencord/tree/main/src/plugins/favEmojiFirst) | FavoriteEmojiFirst | native | The same. |
@@ -83,7 +83,7 @@ its defaults unless this page says otherwise.
 | [musicRichPresence](https://github.com/Vendicated/Vencord/tree/main/src/plugins/musicRichPresence) | MusicRichPresence | data | Last.fm and ListenBrainz, with your own keys where they are needed. |
 | [mutedServersActivityBadge](https://github.com/Vendicated/Vencord/tree/main/src/plugins/mutedServersActivityBadge) | MutedServersActivityBadge | native | The same. |
 | [mutualGroupDMs](https://github.com/Vendicated/Vencord/tree/main/src/plugins/mutualGroupDMs) | MutualGroupDMs | data | From the person's menu instead of a profile tab. |
-| [newGuildSettings](https://github.com/Vendicated/Vencord/tree/main/src/plugins/newGuildSettings) | NewGuildSettings | data | No entry in the server's menu. |
+| [newGuildSettings](https://github.com/Vendicated/Vencord/tree/main/src/plugins/newGuildSettings) | NewGuildSettings | data | The entry in a server's menu asks first. |
 | [noBlockedMessages](https://github.com/Vendicated/Vencord/tree/main/src/plugins/noBlockedMessages) | NoBlockedMessages | data | Always removes the messages themselves. |
 | [noMaskedUrlPaste](https://github.com/Vendicated/Vencord/tree/main/src/plugins/noMaskedUrlPaste) | NoMaskedUrlPaste | native | The same. |
 | [noMiddleClickPaste](https://github.com/Vendicated/Vencord/tree/main/src/plugins/noMiddleClickPaste) | NoMiddleClickPaste | native | Linux only: Windows and macOS don't paste on a middle click. |
@@ -100,7 +100,7 @@ its defaults unless this page says otherwise.
 | [onePingPerDM](https://github.com/Vendicated/Vencord/tree/main/src/plugins/onePingPerDM) | OnePingPerDM | data | The same. |
 | [openInApp](https://github.com/Vendicated/Vencord/tree/main/src/plugins/openInApp) | OpenInApp | native | The same. |
 | [overrideForumDefaults](https://github.com/Vendicated/Vencord/tree/main/src/plugins/overrideForumDefaults) | OverrideForumDefaults | data | The same. |
-| [pauseInvitesForever](https://github.com/Vendicated/Vencord/tree/main/src/plugins/pauseInvitesForever) | PauseInvitesForever | data | From the server's menu, after a question. |
+| [pauseInvitesForever](https://github.com/Vendicated/Vencord/tree/main/src/plugins/pauseInvitesForever) | PauseInvitesForever | data | In the server's menu below Security Actions, after a question. |
 | permissionFreeWill | — | not needed | Phoenix never blocks the change this plugin allows. |
 | [permissionsViewer](https://github.com/Vendicated/Vencord/tree/main/src/plugins/permissionsViewer) | PermissionsViewer | data | Copies the list, from a person's menu. |
 | [petpet](https://github.com/Vendicated/Vencord/tree/main/src/plugins/petpet) | petpet | data | From a person's menu. oncord's own drawing of the hand. |
@@ -113,10 +113,10 @@ its defaults unless this page says otherwise.
 | [quickReply](https://github.com/Vendicated/Vencord/tree/main/src/plugins/quickReply) | QuickReply | native | The same. |
 | [readAllNotificationsButton](https://github.com/Vendicated/Vencord/tree/main/src/plugins/readAllNotificationsButton) | ReadAllNotifications | data | From a server's menu instead of a button, after a question. |
 | [relationshipNotifier](https://github.com/Vendicated/Vencord/tree/main/src/plugins/relationshipNotifier) | RelationshipNotifier | data | The same. |
-| [replaceGoogleSearch](https://github.com/Vendicated/Vencord/tree/main/src/plugins/replaceGoogleSearch) | ReplaceGoogleSearch | data | Searches for a whole message, from its menu; not for selected text. |
+| [replaceGoogleSearch](https://github.com/Vendicated/Vencord/tree/main/src/plugins/replaceGoogleSearch) | ReplaceGoogleSearch | data | For marked text, below "Search with Google" instead of in its place. From the message's menu for all of its text. |
 | [replyTimestamp](https://github.com/Vendicated/Vencord/tree/main/src/plugins/replyTimestamp) | ReplyTimestamp | native | The same. |
 | [revealAllSpoilers](https://github.com/Vendicated/Vencord/tree/main/src/plugins/revealAllSpoilers) | RevealSpoilers | data | Opens every spoiler; Vencord opens those you Ctrl+click. |
-| [reverseImageSearch](https://github.com/Vendicated/Vencord/tree/main/src/plugins/reverseImageSearch) | ReverseImageSearch | data | From the message's menu, with the engine you set. |
+| [reverseImageSearch](https://github.com/Vendicated/Vencord/tree/main/src/plugins/reverseImageSearch) | ReverseImageSearch | data | In a picture's menu, an entry for each engine. |
 | reviewDB | — | not in oncord | Needs a part of the profile. |
 | [roleColorEverywhere](https://github.com/Vendicated/Vencord/tree/main/src/plugins/roleColorEverywhere) | RoleColorEverywhere | native | Mentions in chat; not voice users or member list headings. |
 | [secretRingTone](https://github.com/Vendicated/Vencord/tree/main/src/plugins/secretRingTone) | SecretRingToneEnabler | native | The same. |
@@ -127,7 +127,7 @@ its defaults unless this page says otherwise.
 | showAllMessageButtons | — | built in | Phoenix shows every button without Shift, as far as its code tells. |
 | [showConnections](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showConnections) | ShowConnections | data | From the person's menu, in a notice. |
 | [showHiddenChannels](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showHiddenChannels) | ShowHiddenChannels | native | Linux and Windows so far. Discord keeps most names and roles to itself: those channels show as "No Access". Opening one shows a notice, not a page. |
-| [showHiddenThings](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showHiddenThings) | ShowHiddenThings | data | From menus; no marks in the member list. |
+| [showHiddenThings](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showHiddenThings) | ShowHiddenThings | native | Timeouts are marked next to names in chat; the rest is in menus. No marks in the member list. |
 | [showMeYourName](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showMeYourName) | ShowMeYourName | data | The username isn't greyed. |
 | [showTimeoutDuration](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showTimeoutDuration) | ShowTimeoutDuration | native | The time it ends, not a countdown. |
 | [silentMessageToggle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/silentMessageToggle) | SilentMessages | native | The same. |
@@ -143,7 +143,7 @@ its defaults unless this page says otherwise.
 | [typingTweaks](https://github.com/Vendicated/Vencord/tree/main/src/plugins/typingTweaks) | TypingTweaks | native | The wording; no avatars or colours. |
 | [unindent](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unindent) | Unindent | data | The same. |
 | [unlockedAvatarZoom](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unlockedAvatarZoom) | UnlockedAvatarZoom | native | Up to 4x. |
-| [unsuppressEmbeds](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unsuppressEmbeds) | UnsuppressEmbeds | data | From the message's menu. |
+| [unsuppressEmbeds](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unsuppressEmbeds) | UnsuppressEmbeds | data | In the message's menu; under oncord on someone else's message unless you can manage the server's messages. |
 | [userMessagesPronouns](https://github.com/Vendicated/Vencord/tree/main/src/plugins/userMessagesPronouns) | UserMessagesPronouns | native | After the name. |
 | [userVoiceShow](https://github.com/Vendicated/Vencord/tree/main/src/plugins/userVoiceShow) | UserVoiceShow | data | From the person's menu, in a notice. |
 | [usrbg](https://github.com/Vendicated/Vencord/tree/main/src/plugins/usrbg) | USRBG | data | The same. |

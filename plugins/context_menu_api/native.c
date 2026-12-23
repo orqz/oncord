@@ -19,6 +19,7 @@
 #define CM_SSEPARATOR 4           // its first word for a separator
 #define CM_ID_PREFIX "oncord-"    // our server rows' ids: "oncord-<slot>"
 #define CM_GROUP_ID "oncord-menu" // the "oncord" row's
+#define CM_ROW_ID 0x1a0           // a row's id (CM_SNEW writes it)
 #define CM_SUBMENU_AT 0x4a4       // a row's submenu flag (draws the arrow, opens CM_SSUB's rows)
 #define CM_STAY_AT 0x49f          // the other byte Phoenix's submenu rows set
 
@@ -93,21 +94,55 @@ static int cm_server_row(uint8_t *row, const struct me_entry *e, const void *ctx
     return 1;
 }
 
-// Only when at least one entry shows for this server.
+// The place of the row with this id, or v->len. A short id is inline: a length byte, then the text.
+static size_t cm_find_row(const struct me_vec *v, const char *id) {
+    size_t n = strlen(id);
+    for (size_t i = 0; i < v->len && n < 24; i++) {
+        const uint8_t *row = v->ptr + i * CM_SITEM;
+        if (*(const uint64_t *)row != CM_SSEPARATOR && row[CM_ROW_ID] == n && !memcmp(row + CM_ROW_ID + 1, id, n))
+            return i;
+    }
+    return v->len;
+}
+
+// Entries that go below one of Phoenix's rows, where the menu has it; else they're under "oncord".
+static void cm_add_beside(struct me_vec *v, void (*grow)(void *)) {
+    me_reload();
+    me_when_reload();
+    for (size_t i = 0; i < me_n; i++) {
+        struct me_entry *e = &me_list[i];
+        if (e->kind != ME_SERVER || !e->by) continue;
+        size_t at = cm_find_row(v, e->by), before = v->len;
+        e->top = at < before ? 2 : 0;
+        static uint8_t row[CM_SITEM] __attribute__((aligned(16)));   // UI thread only
+        if (!e->top || !me_applies(e, cm_sguild) || !cm_server_row(row, e, NULL)) continue;
+        me_push(v, row, CM_SITEM, grow);
+        me_move(v, before, at + 1, CM_SITEM);
+    }
+}
+
+// Only when at least one entry shows for this server. No groups here.
 static void cm_add_server_rows(struct me_vec *v) {
-    if (!v || !v->len || !cm_sguild || !native_on(CM_NAME) || !me_count(ME_SERVER, cm_sguild)) return;
-    static uint8_t row[CM_SITEM] __attribute__((aligned(16)));   // UI thread only
+    if (!v || !v->len || !cm_sguild || !native_on(CM_NAME)) return;
     void (*grow)(void *) = (void (*)(void *))NATIVE_AT(cm_b, CM_SGROW);
+    me_manage = cm_find_row(v, "guild-settings") < v->len;
+    cm_add_beside(v, grow);
+    size_t under = me_count(ME_SERVER, cm_sguild, 0);
+    if (!under && !me_count(ME_SERVER, cm_sguild, 1)) return;
+    static uint8_t row[CM_SITEM] __attribute__((aligned(16)));   // UI thread only
     size_t before = v->len;
     memset(row, 0, sizeof row);
     *(uint64_t *)row = CM_SSEPARATOR;
     me_push(v, row, CM_SITEM, grow);
-    buf label;
-    text(label, ME_GROUP_LABEL);
-    CALL_OUT((cm_snew_fn)NATIVE_AT(cm_b, CM_SNEW), row, CM_GROUP_ID, sizeof CM_GROUP_ID - 1, label);
-    row[CM_SUBMENU_AT] = 1;   // as Phoenix's "Mute Server" row: an arrow, and a submenu
-    row[CM_STAY_AT] = 1;
-    me_push(v, row, CM_SITEM, grow);
+    me_rows(v, ME_SERVER, cm_sguild, 0, 1, NULL, CM_SITEM, grow, cm_server_row, NULL);
+    if (under) {
+        buf label;
+        text(label, ME_GROUP_LABEL);
+        CALL_OUT((cm_snew_fn)NATIVE_AT(cm_b, CM_SNEW), row, CM_GROUP_ID, sizeof CM_GROUP_ID - 1, label);
+        row[CM_SUBMENU_AT] = 1;   // as Phoenix's "Mute Server" row: an arrow, and a submenu
+        row[CM_STAY_AT] = 1;
+        me_push(v, row, CM_SITEM, grow);
+    }
     me_raise(v, before, CM_SITEM);
 }
 
@@ -125,7 +160,7 @@ CM_HOOK void *cm_ssub(void *out, void *self, void *x, const char *id, size_t len
         struct me_vec *v = out;
         *v = (struct me_vec){0, ME_VEC_EMPTY, 0};
         if (native_on(CM_NAME) && cm_last_sguild)
-            me_rows(v, ME_SERVER, cm_last_sguild, 0, CM_SITEM, (void (*)(void *))NATIVE_AT(cm_b, CM_SGROW),
+            me_rows(v, ME_SERVER, cm_last_sguild, 0, 0, NULL, CM_SITEM, (void (*)(void *))NATIVE_AT(cm_b, CM_SGROW),
                 cm_server_row, NULL);
         return out;
     }
@@ -343,6 +378,11 @@ static void cm_install(const struct native_build *b) {
     else LOG(CM_NAME ": hooked the server menu\n");
 
     cm_install_roles(b);
+
+    if (b->fn[CM_VIEWER].addr && b->fn[CM_VIEWER_MAP].addr) {
+        me_viewer = (viewer_open_fn)NATIVE_AT(b, CM_VIEWER);
+        me_viewer_map = (viewer_map_fn)NATIVE_AT(b, CM_VIEWER_MAP);
+    }
 
     if (b->fn[CM_GMENU].addr) {
         cm_orig_gmenu = (cm_gmenu_fn)native_hook(b, CM_GMENU, CM_D(gmenu));

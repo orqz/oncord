@@ -23,11 +23,18 @@
 //               builder Rc<dyn Fn() -> Vec<MenuItem>> at +0x08 (vtable +0x10), 2 at +0x18, the
 //               props at +0x30
 
+// MM_SOURCE     source(out, &item): the file that "Save Image" saves, its address first as pointer and
+//               length (0: none). A jump table on the item's kind, +0x10. MM_BUILD calls its one caller
+//               with the input's +0xa8.
+
+// Further in Input: +0x10 the marked text (Option<String>), +0x60 the emoji, +0xa8 the picture. From what
+// MM_BUILD tests before "SEARCH_WITH_GOOGLE", the favourite row and "copy-image", the same on all three.
+
 // A click handler's vtable is a dyn Fn's: drop, size, align, call_once, call_mut, call (+0x28):
 // call(&data, event, window, app). arm64: every constructor returns through x8, and MM_BUILD takes
 // out in x8.
 
-enum { MM_BUILD, MM_PROPS, MM_WITH_ID, MM_WITH_ICON, MM_GROW, MM_CORE, MM_FLATTEN, MM_SUBNEW, MM_NFN };
+enum { MM_BUILD, MM_PROPS, MM_WITH_ID, MM_WITH_ICON, MM_GROW, MM_CORE, MM_FLATTEN, MM_SUBNEW, MM_SOURCE, MM_NFN };
 enum { MM_NDATA };
 
 static const struct native_build MM_BUILDS[] = {
@@ -42,6 +49,7 @@ static const struct native_build MM_BUILDS[] = {
         [MM_CORE]      = {0xe731fed,  0x8f,  0x2885f936bae9ac46},   // whole
         [MM_FLATTEN]   = {0x11bfc37a, 0x1c9, 0x6a759749b311a4f3},   // whole
         [MM_SUBNEW]    = {0xe730700,  0x91,  0x4adc1c9314e227b8},   // whole
+        [MM_SOURCE]    = {0x1646c7b5, 0x164, 0xe4630725e9fd40b3},   // whole
      },
      .start = {
         [MM_BUILD] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x00, 0x10, 0x00, 0x00),   // push rbp; push r15; push r14; push r13; push r12; push rbx; sub rsp, 0x1000
@@ -57,6 +65,7 @@ static const struct native_build MM_BUILDS[] = {
         [MM_CORE]      = {0x633fe06,  0x80,  0xadb1e93dde41044e},   // whole
         [MM_FLATTEN]   = {0x8c1a3e3,  0x1a0, 0xd5257a79eb526fbf},   // whole
         [MM_SUBNEW]    = {0x29c3e47,  0x8a,  0xce7363954e857bce},   // whole
+        [MM_SOURCE]    = {0xeb103ec, 0x16f, 0xb3bc919c70e4e102},   // whole
      },
      .start = {
         [MM_BUILD] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0xb8, 0x08, 0x12, 0x00, 0x00),   // push rbp; push r15; push r14; push r13; push r12; push rsi; push rdi; push rbx; mov eax, 0x1208
@@ -72,6 +81,7 @@ static const struct native_build MM_BUILDS[] = {
         [MM_CORE]      = {0x103859110, 0x90,  0x489834279dcb6db7},   // whole
         [MM_FLATTEN]   = {0x10713c404, 0x190, 0x9d4eafd927c6fa23},   // whole
         [MM_SUBNEW]    = {0x103857744, 0x98,  0x0c12b3c1217fecd2},   // whole
+        [MM_SOURCE]    = {0x10a90367c, 0xf8, 0x001c2b791a2c0cc4},   // whole
      },
      .start = {
         [MM_BUILD] = START(A64(0xa9ba6ffc), A64(0xa90167fa), A64(0xa9025ff8), A64(0xa90357f6)),   // stp x28, x27, [sp, #-0x60]!; stp x26, x25 / x24, x23 / x22, x21

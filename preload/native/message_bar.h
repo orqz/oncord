@@ -94,7 +94,7 @@ static void mb_rested(void) {
     for (size_t i = 0; i < me_n; i++) {
         const struct me_entry *e = &me_list[i];
         if (e->kind != ME_HOVER || !me_applies(e, mb_over)) continue;
-        struct me_click d = {e->plugin, e->action, mb_gate, 0, mb_over, ME_HOVER};
+        struct me_click d = {e->plugin, e->action, mb_gate, 0, mb_over, ME_HOVER, 0};
         me_clicked(&d, NULL, NULL, NULL);
     }
 }
@@ -104,7 +104,7 @@ static void mb_hovered(uint64_t mid) {
     mb_over = mid;
     mb_asked = 0;
     mb_since = oncord_now_ms();
-    if (me_count(ME_HOVER, mid)) rd_after(MB_REST, mb_rested);
+    if (me_count(ME_HOVER, mid, 0)) rd_after(MB_REST, mb_rested);
 }
 
 // Buttons
@@ -131,7 +131,7 @@ static void *mb_first_hook(void *node, const uint8_t *shown, void *const **ctx_a
         mb_hovered(*id);
         mb_bar_drawn();
     }
-    if (node && id && *id && native_on(mb_gate) && me_count(ME_BUTTON, *id)) {
+    if (node && id && *id && native_on(mb_gate) && me_count(ME_BUTTON, *id, 0)) {
         int n = 0, may_send = ((const uint8_t *)ctx[0])[CP_PROPS_REPLY] != 0;   // "Reply" is there
         for (size_t i = 0; i < me_n && n < MB_MAX; i++) {
             struct me_entry *e = &me_list[i];
@@ -269,7 +269,7 @@ static int mb_taken(void *click) {
     if (!m || m[0] != MB_MSG_TAG || m[1] != MB_MSG_BAR || (uint8_t)m[3] < MB_KIND) return 0;
     int slot = (uint8_t)m[3] - MB_KIND;
     if (slot < me_nslots && me_slots[slot].kind == ME_BUTTON) {
-        struct me_click d = {me_slots[slot].plugin, me_slots[slot].action, mb_gate, 0, m[2], ME_BUTTON};
+        struct me_click d = {me_slots[slot].plugin, me_slots[slot].action, mb_gate, 0, m[2], ME_BUTTON, 0};
         me_clicked(&d, NULL, NULL, NULL);
         if (mb_hurry <= 0) rd_after(80, mb_soon);
         mb_hurry = 60;

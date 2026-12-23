@@ -13,6 +13,7 @@ import oncord_api
 from discord_data import OBFUSCATED
 
 THREAD_TYPES = (10, 11, 12)
+ADMINISTRATOR = 1 << 3
 ASK_AGAIN = 60.0  # seconds before the same thing is asked for again
 
 _lock = threading.RLock()
@@ -403,6 +404,24 @@ def member_roles(gid):
     """The ids of your own roles in a server, as a set."""
     with _lock:
         return set(my_roles.get(_id(gid)) or ())
+
+
+def may(gid, permission):
+    """Whether you have a permission (its bit) in the whole server. None: not known, as READY leaves out the roles
+    of a server that didn't change."""
+    gid = _id(gid)
+    with _lock:
+        g = guilds.get(gid)
+        if g is None or not me["id"]:
+            return None
+        if g["owner_id"] == me["id"]:
+            return True
+        mine = my_roles.get(gid)
+        known = [g["roles"].get(r) for r in {gid} | (mine or set())]
+        for r in known:
+            if r and int(r.get("permissions") or 0) & (permission | ADMINISTRATOR):
+                return True
+        return None if mine is None or g["owner_id"] is None or None in known else False
 
 
 def channel(cid, ask=False):

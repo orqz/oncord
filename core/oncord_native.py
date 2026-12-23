@@ -9,6 +9,7 @@ import os
 import threading
 import time
 from typing import NamedTuple
+from urllib.parse import unquote
 
 import paths
 from files import write_atomic
@@ -33,9 +34,9 @@ hooks = {
     "set_plugin_setting": lambda plugin, key, value: None,
     "plugin_action": lambda plugin, command: None,
     "action": lambda name: None,  # a button on the page: "*name"
-    "menu_entries": list,  # -> [(plugin, action, label, icon[, menu[, when[, unless[, needs]]]])]
+    "menu_entries": list,  # -> [(plugin, action, label, icon[, menu[, when[, unless[, needs, place]]]])]
     "menu_when_lines": list,  # -> [(plugin, action, menu, id)]: native-menu-when.txt
-    "menu_click": lambda plugin, action, a, b, menu="message": None,  # "?..." lines
+    "menu_click": lambda plugin, action, a, b, menu="message", target="": None,  # "?..." lines
 }
 
 DIR = paths.config_dir()
@@ -224,11 +225,13 @@ def write_menu():
         menu = entry[4] if len(entry) > 4 else "message"
         when = entry[5] if len(entry) > 5 else ""
         unless = entry[6] if len(entry) > 6 else ""
-        fields = [plugin, action, label, icon or ""]
         needs = entry[7] if len(entry) > 7 else ""
-        if unless or needs:
+        place = entry[8] if len(entry) > 8 else ""
+        fields = [plugin, action, label, icon or ""]
+        if needs or place:
+            fields += [menu, when if when in ("hide", "show") else "", unless, needs, place]
+        elif unless:
             fields += [menu, when if when in ("hide", "show") else "", unless]
-            fields += [needs] if needs else []
         elif when in ("hide", "show"):
             fields += [menu, when]
         elif menu != "message":
@@ -310,6 +313,9 @@ def _apply(line, names, options):
         and fields[4].strip() in ("user", "server", "role", "group", "button", "hover")
     ):
         hooks["menu_click"](*fields[:2], *(f.strip() for f in fields[2:]))
+        return False
+    if kind == MENU_CLICK and len(fields) == 6 and fields[4] in ("picture", "emoji", "text"):
+        hooks["menu_click"](*fields[:2], *(f.strip() for f in fields[2:5]), unquote(fields[5]))
         return False
     if kind == PLUGIN_ACTION and len(fields) == 2:
         hooks["plugin_action"](*fields)

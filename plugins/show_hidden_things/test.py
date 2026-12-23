@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta  # noqa: E402
 
 from helpers import FakeApi  # noqa: E402
 
-from parity_common import ME, P, dispatch, menu, set_setting, turn_on  # noqa: E402
+from parity_common import ME, P, answer, dispatch, menu, set_setting, turn_on  # noqa: E402
 
 
 def test_parity_show_hidden_things():
@@ -109,6 +109,43 @@ def test_servers_ready_leaves_out():
     assert len(asked) == 2, asked
 
 
+def test_marks_in_chat():
+    """native.chat.c's file: the messages of people who are timed out there, and until when"""
+    N = "ShowHiddenThings"
+    pl = P[N]
+    turn_on(N)
+    set_setting(N, "showTimeouts", True)
+    end = datetime.now(UTC) + timedelta(hours=1)
+    until = str(int(end.timestamp()))
+
+    def says():
+        return pl.CHAT.path.read_text(encoding="utf-8").split()
+
+    def message(mid, uid, gid="1", timeout=None):
+        member = {"communication_disabled_until": timeout}
+        return {"id": mid, "channel_id": gid + "0", "guild_id": gid, "author": {"id": uid}, "member": member}
+
+    dispatch("GUILD_CREATE", {"id": "1", "channels": [{"id": "10"}]})
+    for cid in ("10", "20"):  # on screen
+        answer(f"/api/v9/channels/{cid}/messages?limit=50", [])
+    dispatch("MESSAGE_CREATE", message("100", "7", timeout=end.isoformat()))
+    dispatch("MESSAGE_CREATE", message("101", "8"))
+    dispatch("MESSAGE_CREATE", message("102", "7", gid="2"))
+    assert says() == ["100", until], says()
+    member = {"guild_id": "1", "user": {"id": "8", "username": "x"}, "communication_disabled_until": end.isoformat()}
+    dispatch("GUILD_MEMBER_UPDATE", member)
+    assert says() == ["100", until, "101", until], says()
+    dispatch("GUILD_MEMBER_UPDATE", {**member, "communication_disabled_until": None})
+    assert says() == ["100", until], says()
+    past = [{k: v for k, v in message(m, "7").items() if k not in ("guild_id", "member")} for m in ("90", "91")]
+    answer("/api/v9/channels/10/messages?limit=50", past)
+    assert sorted(says()) == sorted(["100", until, "90", until, "91", until]), says()
+    set_setting(N, "showTimeouts", False)
+    assert says() == [], says()
+    print("ShowHiddenThings in chat ok")
+
+
 if __name__ == "__main__":
+    test_marks_in_chat()
     test_parity_show_hidden_things()
     test_servers_ready_leaves_out()

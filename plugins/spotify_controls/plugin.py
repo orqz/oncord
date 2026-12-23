@@ -2,7 +2,7 @@
 """Shows a small Spotify player above the account row.
 
 The song comes from the Spotify activity Discord already sends. Discord drops it on pause, so the player then stays for
-PAUSED_FOR. Only a click ("panel next") asks Spotify for something, and Discord for the token of your connected account.
+PAUSED_FOR. Only a click ("panel next", "panel seek 65000", "panel open album") asks Spotify for something, and Discord for the token of your connected account.
 The player API needs Spotify Premium.
 """
 
@@ -14,6 +14,7 @@ import urllib.parse
 import urllib.request
 
 import chat_rows
+from desktop import open_path
 from logs import log, what
 from oncord_api import api, define_settings, my_id, notify, presence_of, spotify_in, user_action
 
@@ -25,6 +26,8 @@ NATIVE = True
 RESTART_NEEDED = False
 
 API_BASE = "https://api.spotify.com/v1/me/player"
+TRACKS = "https://api.spotify.com/v1/tracks/"
+PAGES = "https://open.spotify.com/"
 TIMEOUT = 10
 TOKEN_TTL = 50 * 60
 BUTTONS = ("prev", "toggle", "next", "shuffle", "repeat")
@@ -51,6 +54,12 @@ SETTINGS = define_settings(
             "label": "Back restarts the song first",
             "description": "Starts the song over when you press back after the first 3 seconds",
             "default": True,
+        },
+        "openInApp": {
+            "type": "bool",
+            "label": "Use the Spotify app",
+            "description": "Opens a clicked name in the app instead of your browser",
+            "default": False,
         },
     },
 )
@@ -108,8 +117,9 @@ def access_token(fresh=False):
 
 
 def call(method, route, query=None):
-    """Call Spotify's player API; on a 401, once more with a new token."""
-    url = API_BASE + route + ("?" + urllib.parse.urlencode(query) if query else "")
+    """Call Spotify's player API, or another address of theirs; on a 401, once more with a new token."""
+    url = route if route.startswith("https:") else API_BASE + route
+    url += "?" + urllib.parse.urlencode(query) if query else ""
     for fresh in (False, True):
         bearer, why = access_token(fresh)
         if not bearer:
@@ -174,13 +184,71 @@ def click(button):
         _busy.release()
 
 
+def seek(ms):
+    """Go on at `ms`. One request: the player shows the new place right away, and the old one again if Spotify won't."""
+    was = shown["track"]
+    if not was or not _busy.acquire(blocking=False):
+        return
+    try:
+        ms = max(0, min(ms, int(was.get("duration") or 0)))
+        moved = dict(was, start=now_ms() - ms, position=ms)
+        show(moved)
+        status, _ = call("PUT", "/seek", {"position_ms": ms})
+        if not 200 <= status < 300 and shown["track"] is moved:
+            show(was)
+    finally:
+        _busy.release()
+
+
+def pages_of(item):
+    """A Spotify track's pages: {"title": "track/<id>", "album": ..., "artists": [...]}, "" where it has none."""
+
+    def page(kind, thing):
+        found = str((thing or {}).get("id") or "")
+        return f"{kind}/{found}" if found.isalnum() else ""
+
+    return {
+        "title": page("track", item),
+        "album": page("album", item.get("album")),
+        "artists": [page("artist", a) for a in item.get("artists") or []],
+    }
+
+
+def open_page(what, index=0):
+    """Open the song's, its album's or an artist's page. The activity only names the song, so the first click on one of
+    the others asks Spotify whose they are."""
+    pages = (shown["track"] or {}).get("pages") or {}
+    if what != "title" and "artists" not in pages:
+        song = pages.get("title", "")
+        if song not in _pages:
+            status, item = call("GET", TRACKS + song.partition("/")[2])
+            if status != 200 or not isinstance(item, dict):
+                return
+            _pages.clear()  # the song before won't be asked for again soon
+            _pages[song] = pages_of(item)
+        pages = _pages[song]
+    page = pages.get(what) if what != "artist" else "".join(pages["artists"][index : index + 1])
+    if page:
+        open_path("spotify:" + page.replace("/", ":") if SETTINGS.store.openInApp else PAGES + page)
+
+
 def on_command(args):
-    """A click on the player: "panel fold" or "panel <one of BUTTONS>"."""
-    button = args.removeprefix("panel ")
+    """A click on the player: "panel fold", "panel <one of BUTTONS>", "panel seek <ms>", "panel open title", "panel
+    open album" or "panel open artist <number>"."""
+    button, *more = args.split()[1:] or [""]
+    number = int(more[-1]) if more and more[-1].isdecimal() else 0
     if button == "fold":
         SETTINGS.set("folded", not SETTINGS.store.folded)
     elif button in BUTTONS:
-        threading.Thread(target=user_action(click), args=(button,), daemon=True, name="oncord-spotify").start()
+        in_background(click, button)
+    elif button == "seek" and more:
+        in_background(seek, number)
+    elif button == "open" and more and more[0] in ("title", "album", "artist"):
+        in_background(open_page, more[0], number)
+
+
+def in_background(fn, *args):
+    threading.Thread(target=user_action(fn), args=args, daemon=True, name="oncord-spotify").start()
 
 
 FILE = chat_rows.ChatFile("spotify-controls")
@@ -198,7 +266,10 @@ KEYS = (
     "hide",
     "shuffle",
     "repeat",
+    "links",
+    "artists",
 )
+_pages = {}  # "track/<id>" -> pages_of, for the last song whose album or artist was clicked
 COVERS = "https://i.scdn.co/image/"  # Spotify's picture server
 _busy = threading.Lock()  # one click at a time, so a double click doesn't skip twice
 
@@ -230,6 +301,8 @@ def from_activity(a, now=None):
         start = end = 0
     now = now_ms() if now is None else now
     pics = a.get("assets") or {}
+    song = str(a.get("sync_id") or "")
+    linked = song.isalnum()  # not a file from the computer
     kind, _, picture = str(pics.get("large_image") or "").partition(":")
     return {
         "title": a.get("details") or "",
@@ -240,6 +313,9 @@ def from_activity(a, now=None):
         "start": start or now,
         "position": max(0, now - start) if start else 0,
         "duration": end - start if start and end > start else 0,
+        "links": linked,
+        "artists": "\x1f".join((a.get("state") or "").split("; ")) if linked else "",
+        "pages": {"title": "track/" + song} if linked else {},
     }
 
 
@@ -252,6 +328,8 @@ def from_player(st, now=None):
     pos = int(st.get("progress_ms") or 0)
     playing = bool(st.get("is_playing"))
     album = item.get("album") or {}
+    pages = pages_of(item)
+    linked = bool(pages["title"])
     pics = [p["url"] for p in album.get("images") or [] if str(p.get("url") or "").startswith(COVERS)]  # biggest first
     return {
         "title": item["name"],
@@ -265,6 +343,9 @@ def from_player(st, now=None):
         "hide": "" if playing else now + PAUSED_FOR,
         "shuffle": bool(st.get("shuffle_state")),
         "repeat": st.get("repeat_state") or "off",
+        "links": linked,
+        "artists": "\x1f".join(a.get("name", "") for a in item.get("artists") or []) if linked else "",
+        "pages": pages if linked else {},
     }
 
 

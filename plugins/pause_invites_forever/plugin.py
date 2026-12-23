@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Pauses a server's invites with no time limit.
 Discord's own setting stops at 24 hours, the INVITES_DISABLED server feature has no end. It needs Manage
-Server."""
+Server: the entry is below Discord's Security Actions, whose window has that setting. Without that row it's under oncord
+where Discord offers you Server Settings."""
 
 import oncord_guilds
-from oncord_api import Ask, api, ask_menu, server_menu
+from oncord_api import Ask, api, ask_menu, menu_update, server_menu
 
 NAME = "PauseInvitesForever"
 DESCRIPTION = "Pauses a server's invites until you turn them back on, after asking you"
 CATEGORY = "Servers & Members"
-HOW = "Right-click a server, then oncord"
+HOW = "Right-click a server you manage"
 RESTART_NEEDED = False
 
 FEATURE = "INVITES_DISABLED"
+MANAGE_SERVER = 1 << 5
+SECURITY_ACTIONS = "guild-lockdown"  # that row's id
+EVENTS = ("READY", "GUILD_CREATE", "GUILD_UPDATE")
+
+paused = {}  # server id -> bool, for those Discord described
 
 
 def change(gid, pause):
@@ -42,5 +48,56 @@ def ask_pause(gid):
     )
 
 
-ask_menu("server", NAME, "pause", "Pause Invites", ask_pause)
-server_menu(NAME, "resume", "Allow Invites Again", lambda gid: change(gid, False))
+def note(g):
+    gid = str(g.get("id") or "")
+    props = g.get("properties") if isinstance(g.get("properties"), dict) else g
+    if gid and isinstance(props.get("features"), list):
+        paused[gid] = FEATURE in props["features"]
+        menu_update("server", gid)
+
+
+def on_dispatch(event, data):
+    if not isinstance(data, dict):
+        return False
+    if event == "READY":
+        for g in data.get("guilds") or []:
+            if isinstance(g, dict):
+                note(g)
+    elif event in ("GUILD_CREATE", "GUILD_UPDATE"):
+        note(data)
+    return False
+
+
+def manages(gid):
+    return oncord_guilds.may(gid, MANAGE_SERVER) is not False
+
+
+def can_pause(gid):
+    return manages(gid) and not paused.get(gid)
+
+
+def can_resume(gid):
+    return manages(gid) and paused.get(gid, True)
+
+
+ask_menu(
+    "server",
+    NAME,
+    "pause",
+    "Pause Invites Without End",
+    ask_pause,
+    when=can_pause,
+    shown_unknown=True,
+    manage=True,
+    below=SECURITY_ACTIONS,
+)
+server_menu(
+    NAME,
+    "resume",
+    "Allow Invites Again",
+    lambda gid: change(gid, False),
+    when=can_resume,
+    shown_unknown=True,
+    manage=True,
+    below=SECURITY_ACTIONS,
+)

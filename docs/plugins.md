@@ -20,7 +20,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **BetterSearch** | Adds hidden search filters, such as repliedToUserId and mentionEveryone. Type them into Discord's search | [betterSearch](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterSearch) |  |
 | **BetterUploadButton** | Opens the file picker when you click the plus button in the chat bar | [betterUploadButton](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterUploadButton) | native |
 | **CharacterCounter** | Counts the characters of your message in the chat bar | [characterCounter](https://github.com/Vendicated/Vencord/tree/main/src/plugins/characterCounter) | native |
-| **CopyEmojiMarkdown** | Copies the text codes of a message's custom emojis. Right-click the message, then oncord | [copyEmojiMarkdown](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyEmojiMarkdown) |  |
+| **CopyEmojiMarkdown** | Copies the text code of an emoji. Right-click the emoji itself in chat | [copyEmojiMarkdown](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyEmojiMarkdown) |  |
 | **CustomCommands** | Sends a saved message when you type a dot and its name | [customCommands](https://github.com/Vendicated/Vencord/tree/main/src/plugins/customCommands) | first write your messages in its settings |
 | **Dearrow** | Replaces YouTube titles and thumbnails, and sends the video IDs to DeArrow | [dearrow](https://github.com/Vendicated/Vencord/tree/main/src/plugins/dearrow) |  |
 | **FakeNitro** | Sends emojis and stickers you'd need Nitro for as links to their pictures | [fakeNitro](https://github.com/Vendicated/Vencord/tree/main/src/plugins/fakeNitro) | native |
@@ -66,7 +66,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **TypingIndicator** | Shows dots on the channels where someone is typing | [typingIndicator](https://github.com/Vendicated/Vencord/tree/main/src/plugins/typingIndicator) | native |
 | **TypingTweaks** | Names the people who are typing instead of saying several are | [typingTweaks](https://github.com/Vendicated/Vencord/tree/main/src/plugins/typingTweaks) | native |
 | **Unindent** | Removes needless indentation from code blocks | [unindent](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unindent) |  |
-| **UnsuppressEmbeds** | Hides the link previews of a message, or brings them back. Right-click the message, then oncord | [unsuppressEmbeds](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unsuppressEmbeds) |  |
+| **UnsuppressEmbeds** | Hides the link previews of a message, or brings them back. Right-click one of your messages that has a link preview | [unsuppressEmbeds](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unsuppressEmbeds) |  |
 | **UserMessagesPronouns** | Shows people's pronouns next to their name | [userMessagesPronouns](https://github.com/Vendicated/Vencord/tree/main/src/plugins/userMessagesPronouns) | native |
 | **ValidReply** | Fills in replies that Discord shows without their message | [validReply](https://github.com/Vendicated/Vencord/tree/main/src/plugins/validReply) |  |
 | **ValidUser** | Shows real names in unknown mentions when the mouse rests on the message | [validUser](https://github.com/Vendicated/Vencord/tree/main/src/plugins/validUser) |  |
@@ -115,7 +115,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 <!-- gen:voice -->
 | Plugin | What it does | Vencord's | Notes |
 |---|---|---|---|
-| **BiggerStreamPreview** | Opens a stream's preview picture at full size. Right-click someone who is streaming, then oncord | [biggerStreamPreview](https://github.com/Vendicated/Vencord/tree/main/src/plugins/biggerStreamPreview) |  |
+| **BiggerStreamPreview** | Opens a stream's preview picture at full size. Right-click someone who is streaming | [biggerStreamPreview](https://github.com/Vendicated/Vencord/tree/main/src/plugins/biggerStreamPreview) |  |
 | **CallTimer** | Shows how long you've been in the current call | [callTimer](https://github.com/Vendicated/Vencord/tree/main/src/plugins/callTimer) | native |
 | **DisableCallIdle** | Keeps you in quiet calls that Discord would end or move you out of | [disableCallIdle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/disableCallIdle) | native |
 | **SecretRingToneEnabler** | Rings with Discord's rare secret ringtone on every call | [secretRingTone](https://github.com/Vendicated/Vencord/tree/main/src/plugins/secretRingTone) | native, restart |
@@ -131,23 +131,23 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | Plugin | What it does | Vencord's | Notes |
 |---|---|---|---|
 | **BetterFolders** | Closes other server folders when you open one | [betterFolders](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterFolders) | native |
-| **BetterRoleContext** | Adds copying a role's colour and opening its icon to the role menu. Right-click a role in a profile, then oncord | [betterRoleContext](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterRoleContext) | native |
-| **BetterRoleDot** | Adds copying a role's colour as hex, RGB or HSL to the role menu. Right-click a role in a profile, then oncord | [betterRoleDot](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterRoleDot) | native |
-| **ExpressionManager** | Copies the custom emojis of a message into its server, after asking you. Right-click the message, then oncord | [expressionManager](https://github.com/Vendicated/Vencord/tree/main/src/plugins/expressionManager) |  |
+| **BetterRoleContext** | Adds copying a role's colour and opening its icon to the role menu. Right-click a role in a profile | [betterRoleContext](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterRoleContext) | native |
+| **BetterRoleDot** | Copies a role's colour as hex, RGB or HSL when you click its dot | [betterRoleDot](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterRoleDot) | native |
+| **ExpressionManager** | Copies custom emojis into your servers, after asking you. Right-click the emoji itself in chat | [expressionManager](https://github.com/Vendicated/Vencord/tree/main/src/plugins/expressionManager) |  |
 | **ForceOwnerCrown** | Shows the crown of the server owner even in big servers | [forceOwnerCrown](https://github.com/Vendicated/Vencord/tree/main/src/plugins/forceOwnerCrown) | native |
 | **FriendInvites** | Makes and cancels links that add you as a friend. Right-click yourself in a member list, then oncord | [friendInvites](https://github.com/Vendicated/Vencord/tree/main/src/plugins/friendInvites) |  |
 | **MemberCount** | Counts a server's members, in total and online, above the member list | [memberCount](https://github.com/Vendicated/Vencord/tree/main/src/plugins/memberCount) | native |
 | **MutedServersActivityBadge** | Shows the voice and event badges of muted servers too | [mutedServersActivityBadge](https://github.com/Vendicated/Vencord/tree/main/src/plugins/mutedServersActivityBadge) | native, restart |
-| **NewGuildSettings** | Mutes every server you join, which is saved on your account | [newGuildSettings](https://github.com/Vendicated/Vencord/tree/main/src/plugins/newGuildSettings) |  |
+| **NewGuildSettings** | Mutes every server you join, which is saved on your account. Join a server, or right-click one you're in | [newGuildSettings](https://github.com/Vendicated/Vencord/tree/main/src/plugins/newGuildSettings) |  |
 | **OverrideForumDefaults** | Opens forum channels with the layout and order you prefer | [overrideForumDefaults](https://github.com/Vendicated/Vencord/tree/main/src/plugins/overrideForumDefaults) |  |
-| **PauseInvitesForever** | Pauses a server's invites until you turn them back on, after asking you. Right-click a server, then oncord | [pauseInvitesForever](https://github.com/Vendicated/Vencord/tree/main/src/plugins/pauseInvitesForever) |  |
+| **PauseInvitesForever** | Pauses a server's invites until you turn them back on, after asking you. Right-click a server you manage | [pauseInvitesForever](https://github.com/Vendicated/Vencord/tree/main/src/plugins/pauseInvitesForever) |  |
 | **PermissionsViewer** | Copies a list of someone's permissions and the roles that give them. Right-click a person in a server, then oncord | [permissionsViewer](https://github.com/Vendicated/Vencord/tree/main/src/plugins/permissionsViewer) |  |
 | **ReadAllNotifications** | Marks what is unread in all your servers as read, after asking you. Right-click any server, then oncord | [readAllNotificationsButton](https://github.com/Vendicated/Vencord/tree/main/src/plugins/readAllNotificationsButton) |  |
 | **RelationshipNotifier** | Tells you when you lose a friend, group or server | [relationshipNotifier](https://github.com/Vendicated/Vencord/tree/main/src/plugins/relationshipNotifier) |  |
 | **ServerInfo** | Shows the owner, age, members and boosts of a server. Right-click the server, then oncord | [serverInfo](https://github.com/Vendicated/Vencord/tree/main/src/plugins/serverInfo) |  |
 | **ServerListIndicators** | Shows how many friends are online and how many servers you're in | [serverListIndicators](https://github.com/Vendicated/Vencord/tree/main/src/plugins/serverListIndicators) | native |
 | **ShowHiddenChannels** | Lists the channels you can't open, and who can if Discord says so | [showHiddenChannels](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showHiddenChannels) | native, Linux, Windows only, restart |
-| **ShowHiddenThings** | Shows details that Discord keeps for moderators. Right-click a person or a server, then oncord | [showHiddenThings](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showHiddenThings) |  |
+| **ShowHiddenThings** | Shows details that Discord keeps for moderators | [showHiddenThings](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showHiddenThings) | native |
 | **ShowTimeoutDuration** | Shows when someone's timeout ends, next to their name | [showTimeoutDuration](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showTimeoutDuration) | native |
 <!-- /gen -->
 
@@ -156,7 +156,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | Plugin | What it does | Vencord's | Notes |
 |---|---|---|---|
 | **AlwaysExpandRoles** | Opens profiles with the full list of roles | [alwaysExpandRoles](https://github.com/Vendicated/Vencord/tree/main/src/plugins/alwaysExpandRoles) | native, restart |
-| **CopyUserURLs** | Copies the link to someone's profile. Right-click a person, then oncord | [copyUserURLs](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyUserURLs) |  |
+| **CopyUserURLs** | Copies the link to someone's profile. Right-click a person | [copyUserURLs](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyUserURLs) |  |
 | **CustomRPC** | Shows an activity of your own making on your profile | [customRPC](https://github.com/Vendicated/Vencord/tree/main/src/plugins/customRPC) | first give the activity a name in its settings |
 | **Decor** | Shows the avatar decorations people chose at Decor | [decor](https://github.com/Vendicated/Vencord/tree/main/src/plugins/decor) |  |
 | **EditUsers** | Gives other people names that only you see | [editUsers](https://github.com/Vendicated/Vencord/tree/main/src/plugins/editUsers) | first write names in its settings |
@@ -183,8 +183,8 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **InAppNotices** | Shows oncord's notices as banners inside Discord |  | native, on by default |
 | **NotificationVolume** | Sets the volume of Discord's own sounds | [notificationVolume](https://github.com/Vendicated/Vencord/tree/main/src/plugins/notificationVolume) | native, first set the volume in its settings |
 | **OpenInApp** | Opens links to Spotify, Steam, Epic Games, Tidal and Apple Music in their apps | [openInApp](https://github.com/Vendicated/Vencord/tree/main/src/plugins/openInApp) | native |
-| **ReplaceGoogleSearch** | Searches the web with the engine you choose. Right-click a message, then oncord | [replaceGoogleSearch](https://github.com/Vendicated/Vencord/tree/main/src/plugins/replaceGoogleSearch) |  |
-| **ReverseImageSearch** | Searches the web for a picture in a message. Right-click the message, then oncord | [reverseImageSearch](https://github.com/Vendicated/Vencord/tree/main/src/plugins/reverseImageSearch) |  |
+| **ReplaceGoogleSearch** | Searches the web with the engine you choose. Mark text in a message, then right-click it | [replaceGoogleSearch](https://github.com/Vendicated/Vencord/tree/main/src/plugins/replaceGoogleSearch) |  |
+| **ReverseImageSearch** | Searches the web for a picture in a message. Right-click a picture | [reverseImageSearch](https://github.com/Vendicated/Vencord/tree/main/src/plugins/reverseImageSearch) |  |
 | **SpotifyControls** | Shows a small Spotify player above your account | [spotifyControls](https://github.com/Vendicated/Vencord/tree/main/src/plugins/spotifyControls) | native, first connect Spotify to your Discord account |
 | **XSOverlay** | Shows Discord's notifications inside VR through XSOverlay | [xsOverlay](https://github.com/Vendicated/Vencord/tree/main/src/plugins/xsOverlay) |  |
 <!-- /gen -->

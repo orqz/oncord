@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Copies the codes of a message's custom emojis, <:name:id> or <a:name:id>.
-In the message's menu, because Phoenix's own emoji menu takes no entries."""
+"""Copies the code of a custom emoji, <:name:id> or <a:name:id>, from its menu. The entry under oncord copies all of a message's, also those of its reactions, which have no menu."""
 
 import re
 
@@ -8,6 +7,7 @@ from oncord_api import (
     Recent,
     copy_text,
     define_settings,
+    emoji_menu,
     fetch_message,
     menu_update,
     message_menu,
@@ -15,10 +15,10 @@ from oncord_api import (
 )
 
 NAME = "CopyEmojiMarkdown"
-DESCRIPTION = "Copies the text codes of a message's custom emojis"
+DESCRIPTION = "Copies the text code of an emoji"
 LABEL = "Copy Emoji Codes"
 CATEGORY = "Chat"
-HOW = "Right-click the message, then oncord"
+HOW = "Right-click the emoji itself in chat"
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(
@@ -27,7 +27,7 @@ SETTINGS = define_settings(
         "copyUnicode": {
             "type": "bool",
             "label": "Copy built-in emojis as characters",
-            "description": "Copies a built-in emoji itself rather than its name",
+            "description": "Copies built-in emojis too, not only the ones servers made",
             "default": True,
         },
     },
@@ -74,6 +74,21 @@ def menu_copy(cid, mid):
     return "Couldn't reach the clipboard; here it is: " + shown
 
 
+def menu_copy_one(cid, mid, emoji):
+    """emoji: the id of a server's own, or the character."""
+    if not emoji.isdigit():
+        if not SETTINGS.store.copyUnicode:
+            return "That's a built-in emoji, and copying those is off in the plugin's settings."
+        code = emoji
+    else:
+        msg, _problem = fetch_message(cid, mid)
+        code = next((e for e in emojis_of(msg or {}) if e.endswith(f":{emoji}>")), None)
+        if not code:
+            return "Couldn't read that message."
+    shown = f"`{code}`" if emoji.isdigit() else code
+    return f"Copied {shown}" if copy_text(code) else f"Couldn't reach the clipboard; here it is: {shown}"
+
+
 def remember(mid, yes):
     has_custom[mid] = yes
     menu_update("message", mid)
@@ -102,4 +117,5 @@ def on_response(req, data):
     return False
 
 
+emoji_menu(NAME, "one", "Copy Emoji Code", menu_copy_one, icon="Copy")
 message_menu(NAME, "copy", "Copy Emoji Codes", menu_copy, icon="Copy", when=lambda mid: has_custom.get(mid))

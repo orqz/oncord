@@ -5,7 +5,9 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from parity_common import P, menu, oncord_guilds, turn_on
+from parity_common import ME, P, dispatch, menu, oncord_guilds, shows, turn_on
+
+import menus
 
 
 def test_pause_invites_forever():
@@ -38,6 +40,26 @@ def test_pause_invites_forever():
     assert menu("server", N, "resume", "5") == "Invites to Home are open again." and server["features"] == ["COMMUNITY"]
     menu("server", N, "pause", "6")
     assert menu("server", N, "pause-yes", "6") == "You need Manage Server in Theirs for that."
+
+    # who sees which entry: Manage Server is bit 5
+    def rows(gid):
+        return [a for a in ("pause", "resume") if shows("server", N, a, gid)]
+
+    dispatch("READY", {"user": {"id": ME}, "guilds": [{"id": "7"}], "merged_members": [[{"user_id": ME, "roles": []}]]})
+    everyone = {"id": "7", "permissions": "0"}
+    mods = {"id": "70", "permissions": str(1 << 5)}
+    dispatch("GUILD_CREATE", {"id": "7", "owner_id": "1", "features": [], "roles": [everyone, mods]})
+    assert rows("7") == []
+    dispatch("GUILD_MEMBER_UPDATE", {"guild_id": "7", "user": {"id": ME}, "roles": ["70"]})
+    assert rows("7") == ["pause"]
+    dispatch("GUILD_CREATE", {"id": "8", "owner_id": ME, "features": [], "roles": []})
+    assert rows("8") == ["pause"]
+    dispatch("GUILD_UPDATE", {"id": "8", "owner_id": ME, "features": [pl.FEATURE]})
+    assert rows("8") == ["resume"]
+    assert rows("999") == ["pause", "resume"], "not known: Phoenix's Server Settings row decides"
+    for e in menus.menu_entries():
+        if e[0] == N and not e[1].endswith("-yes"):
+            assert e[7:] == ("manage", "by/guild-lockdown"), e
     print("PauseInvitesForever ok")
 
 

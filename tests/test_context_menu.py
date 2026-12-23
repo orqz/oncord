@@ -53,7 +53,7 @@ def click(plugin, action, a, b, menu):
 
 
 # registering
-entries = {(p, a, m): label for p, a, label, _icon, m, *_ in oncord_api.menu_entries()}
+entries = {(p, a, m): label for p, a, label, _icon, m, _when, _unless, *_ in oncord_api.menu_entries()}
 want = {
     ("ViewIcons", "avatar", "user"): "Open Avatar",
     ("ViewIcons", "banner", "user"): "Open Profile Banner",
@@ -86,26 +86,17 @@ text = oncord_native.menu_path().read_text(encoding="utf-8")
 assert "ViewIcons\tavatar\tOpen Avatar\t\tuser\n" in text, text
 assert "ViewIcons\ticon\tOpen Server Icon\t\tserver\n" in text, text
 assert "ViewIcons\tbanner\tOpen Server Banner\t\tserver\tshow\n" in text, text
-assert "BiggerStreamPreview\tpreview\tOpen Stream Picture\t\tuser\thide\n" in text, text
+assert "BiggerStreamPreview\tpreview\tOpen Stream Picture\t\tuser\thide\t\tpicture\ttop\n" in text, text
 assert "CopyEmojiMarkdown\tcopy\tCopy Emoji Codes\tCopy\tmessage\thide\n" in text, text
 assert "ImageFilename\tnames\tShow Picture Names\tImageFile\tmessage\thide\n" in text, text
 assert "ExpressionManager\tclone\tClone Emojis Into This Server\tReactionPlus\tmessage\thide\n" in text, text
 assert "ViewIcons\tbanner\tOpen Profile Banner\t\tuser\tshow\n" in text, text
-for line in text.splitlines():
-    f = line.split("\t")
-    if len(f) > 4 and f[4] in ("button", "hover"):  # tests/test_message_buttons.py
-        continue
-    assert (
-        len(f) == 4
-        or (len(f) == 5 and f[4] in ("user", "server", "role", "group"))
-        or (len(f) == 6 and f[4] in ("message", "user", "server", "role", "group") and f[5] in ("hide", "show"))
-        or (
-            len(f) == 7
-            and f[4] in ("message", "user", "server", "role", "group")
-            and f[5] in ("", "hide", "show")
-            and f[6]
-        )
-    ), line
+for line in text.splitlines():  # fields may be left out from the end only
+    f = line.split("\t") + [""] * 5
+    assert len(line.split("\t")) in (4, 5, 6, 7, 9) and all(f[:3]), line
+    assert f[4] in ("", *(m for m in oncord_api.MENUS if m != "message")) or f[5:9] != [""] * 4, line
+    assert f[4] in ("", *oncord_api.MENUS) and f[5] in ("", "hide", "show"), line
+    assert f[7] in ("", "manage", "custom", "picture", "send", "names") and re.fullmatch("|top(/.+)?|by/.+", f[8]), line
 
 # clicks
 seen = []
@@ -404,76 +395,39 @@ for os_, body in re.findall(r"#(?:el)?if NATIVE_(LINUX|WINDOWS)(.*?)(?=#elif|#en
     assert len(sites) >= 3, (os_, sites)
 
 # the parser and the server row ids, compiled and run
-HARNESS = r"""
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <sys/stat.h>
-#include <time.h>
-static char the_path[512];
-static void cr_path(char *out, size_t n, const char *file) { (void)file; snprintf(out, n, "%%s", the_path); }
-static const char *kept(const char *s) { return strdup(s); }
-#define LOG(...) do {} while (0)
-static int native_on(const char *name) { return strcmp(name, "Off") != 0; }
-%(enum)s
-%(kinds)s
-%(defs)s
-%(when_enum)s
-%(structs)s
-%(slot)s
-%(files)s
-%(reload)s
-#define CM_ID_PREFIX "oncord-"
-%(our)s
-static uint64_t *me_when_keys;
-static size_t me_when_mask;
-static char me_when_path[512];
-static struct timespec me_when_mtime;
-%(when)s
+code = (
+    native_c.MENU
+    + '#define CM_ID_PREFIX "oncord-"\n'
+    + native_c.function(c, "cm_our_slot")
+    + r"""
 int main(int argc, char **argv) {
-    snprintf(the_path, sizeof the_path, "%%s", argv[1]);
+    assert(argc == 3);
+    off = "Off";
+    snprintf(me_path, sizeof me_path, "%s", argv[1]);
     me_reload();
-    snprintf(me_when_path, sizeof me_when_path, "%%s", argv[2]);
+    snprintf(me_when_path, sizeof me_when_path, "%s", argv[2]);
     me_when_reload();
     for (size_t i = 0; i < me_n; i++)
-        printf("when %%s %%s %%d%%d%%d\n", me_list[i].plugin, me_list[i].action, me_applies(&me_list[i], 7),
+        printf("when %s %s %d%d%d\n", me_list[i].plugin, me_list[i].action, me_applies(&me_list[i], 7),
                me_applies(&me_list[i], 8), me_applies(&me_list[i], 0));
-    printf("count user 7=%%zu 8=%%zu\n", me_count(1, 7), me_count(1, 8));
-    printf("count group 7=%%zu 8=%%zu\n", me_count(ME_GROUP, 7), me_count(ME_GROUP, 8));
+    printf("count user 7=%zu 8=%zu\n", me_count(ME_USER, 7, 0), me_count(ME_USER, 8, 0));
+    printf("count group 7=%zu 8=%zu\n", me_count(ME_GROUP, 7, 0), me_count(ME_GROUP, 8, 0));
     for (size_t i = 0; i < me_n; i++)
-        printf("%%s|%%s|%%s|%%s|%%d|%%d\n", me_list[i].plugin, me_list[i].action, me_list[i].label,
-               me_list[i].icon_name ? me_list[i].icon_name : "-", me_list[i].kind, me_list[i].slot);
+        printf("%s|%s|%s|%s|%s|%d\n", me_list[i].plugin, me_list[i].action, me_list[i].label,
+               me_list[i].icon_name ? me_list[i].icon_name : "-", ME_KIND[me_list[i].kind], me_list[i].slot);
     const char *ids[] = {"oncord-0", "oncord-1", "oncord-2", "oncord-9", "oncord-", "oncordx1", "mark-guild-read"};
     for (size_t i = 0; i < sizeof ids / sizeof *ids; i++) {
         uint8_t t[24] = {0};
         t[0] = (uint8_t)strlen(ids[i]);
         memcpy(t + 1, ids[i], strlen(ids[i]));
-        printf("%%s=%%d\n", ids[i], cm_our_slot(t));
+        printf("%s=%d\n", ids[i], cm_our_slot(t));
     }
     uint8_t heap[24] = {0x19};   /* a heap id: never ours */
-    printf("heap=%%d\n", cm_our_slot(heap));
+    printf("heap=%d\n", cm_our_slot(heap));
     return 0;
 }
 """
-code = HARNESS % {
-    "enum": re.search(r"^enum \{\s*ME_MESSAGE.*?;", h, re.M | re.S).group(0),
-    "kinds": re.search(r"^static const char \*const ME_KIND.*?;", h, re.M).group(0),
-    "defs": native_c.defines(h, "ME_MAX", "ME_SLOTS"),
-    "structs": "\n".join(
-        re.search(rf"^struct {n} \{{.*?\}};", h, re.M | re.S).group(0) for n in ("me_entry", "me_slot")
-    )
-    + "\nstatic struct me_entry me_list[ME_MAX];\nstatic size_t me_n;\nstatic char me_path[512];\nstatic struct timespec me_mtime;\n"
-    + "static struct me_slot me_slots[ME_SLOTS];\nstatic int me_nslots;\n",
-    "when_enum": re.search(r"^enum \{\s*ME_ALWAYS.*?;", h, re.M | re.S).group(0),
-    "when": "\n".join(
-        native_c.function(h, f) for f in ("me_when_key", "me_when_reload", "me_when_listed", "me_applies", "me_count")
-    ),
-    "slot": native_c.function(h, "me_slot"),
-    "reload": native_c.function(h, "me_reload"),
-    "files": native_c.FILES,
-    "our": native_c.function(c, "cm_our_slot"),
-}
+)
 menu_file = TMP / "menu.txt"
 menu_file.write_text(
     "A\tone\tOne\tCopy\n"  # a message entry (no 5th field)
@@ -515,17 +469,17 @@ else:
         "count group 7=1 8=0",
     ], when
     lines = [x for x in lines if x not in when]
-    assert lines.pop(10) == f"K|long|{'é' * 300}|-|1|10", lines
+    assert lines.pop(10) == f"K|long|{'é' * 300}|-|user|10", lines
     assert lines[:7] == [
-        "A|one|One|Copy|0|0",
-        "B|two|Two|-|1|1",
-        "C|three|Three|-|2|2",
-        "A|one|One again|-|2|3",
-        "F|six|Six|-|1|4",
-        "G|seven|Seven|-|1|5",
-        "Off|x|X|-|1|6",
+        "A|one|One|Copy|message|0",
+        "B|two|Two|-|user|1",
+        "C|three|Three|-|server|2",
+        "A|one|One again|-|server|3",
+        "F|six|Six|-|user|4",
+        "G|seven|Seven|-|user|5",
+        "Off|x|X|-|user|6",
     ], lines
-    assert lines[7:10] == ["J|ten|Ten|-|4|7", "H|eight|Eight|-|1|8", "I|nine|Nine|-|1|9"], lines
+    assert lines[7:10] == ["J|ten|Ten|-|group|7", "H|eight|Eight|-|user|8", "I|nine|Nine|-|user|9"], lines
     ids = dict(x.split("=") for x in lines[10:])
     assert ids == {
         "oncord-0": "-1",

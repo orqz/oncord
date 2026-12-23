@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Looks up a message's first picture on the engine you choose.
+"""Looks up a picture on the engine you choose, from its menu. The entry
+under oncord takes the message's first picture and the engine from the settings.
 The picture's link only goes to that engine, and only when you click."""
 
 import re
@@ -12,13 +13,14 @@ from oncord_api import (
     menu_update,
     message_menu,
     open_link,
+    picture_menu,
     watch_messages,
 )
 
 NAME = "ReverseImageSearch"
 DESCRIPTION = "Searches the web for a picture in a message"
 CATEGORY = "Utility"
-HOW = "Right-click the message, then oncord"
+HOW = "Right-click a picture"
 RESTART_NEEDED = False
 
 # a saved setting holds one of these names: don't rename or remove any
@@ -35,15 +37,16 @@ ENGINES = {
     # links to many more
     "ImgOps": "https://imgops.com/start?url=",
 }
+LABELS = {"Google": "Google Lens"}
 SETTINGS = define_settings(
     NAME,
     {
         "engine": {
             "type": "select",
             "label": "Search with",
-            "description": "The site a picture is looked up on",
+            "description": "The site that the entry under oncord uses",
             "default": "Google",
-            "options": [(e, "Google Lens" if e == "Google" else e) for e in ENGINES],
+            "options": [(e, LABELS.get(e, e)) for e in ENGINES],
         },
     },
 )
@@ -73,6 +76,13 @@ def first_picture(msg):
 has_picture = Recent(5000)  # message id -> bool
 
 
+def search_with(engine):
+    def look_up(_cid, _mid, picture):
+        return None if open_link(ENGINES[engine] + encode(picture)) else "Couldn't open your browser."
+
+    return look_up
+
+
 def menu_search(cid, mid):
     msg, problem = fetch_message(cid, mid)
     if problem:
@@ -95,3 +105,12 @@ EVENTS, on_dispatch, on_response = watch_messages(note)
 
 
 message_menu(NAME, "search", "Search for This Picture", menu_search, icon="MagnifyingGlass", when=has_picture.get)
+for engine in ENGINES:
+    picture_menu(
+        NAME,
+        engine.lower(),
+        LABELS.get(engine, engine),
+        search_with(engine),
+        icon="MagnifyingGlass",
+        submenu="Search for This Picture",
+    )

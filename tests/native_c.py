@@ -47,6 +47,57 @@ def struct(src, name):
     return src[i : src.index("\n};", i) + 3]
 
 
+def _header(name):
+    text = (NATIVE / name).read_text(encoding="utf-8")
+    return re.sub(r'^#(include ".*|pragma once)\n', "", text, flags=re.M)
+
+
+# menu_entries.h with a folder for its files, and stand-ins for what Phoenix makes rows with: a row's props hold
+# its label. off: one plugin that's switched off.
+MENU = (
+    "#include <stdint.h>\n#include <string.h>\n#include <assert.h>\n"
+    + FILES
+    + r"""
+#define NATIVE_MAC 0
+#define LOG(...) do {} while (0)
+#define CALL_OUT(f, out, ...) (f)((out), __VA_ARGS__)
+#define CM_HOOK static __attribute__((used))
+#define CM_NAME "ContextMenuAPI"
+#define RUST_ALLOC 0
+typedef uint8_t buf[0x800] __attribute__((aligned(16)));
+typedef void *(*alloc_fn)(size_t size, size_t align);
+static void *rust_alloc(size_t size, size_t align) { (void)align; return malloc(size); }
+#define at(what) rust_alloc
+static const char *folder, *off = "";
+static char requests_path[600];
+static void cr_path(char *out, size_t n, const char *file) { snprintf(out, n, "%s/%s", folder, file); }
+static const char *kept(const char *s) { return strcpy(malloc(strlen(s) + 1), s); }
+static int native_on(const char *name) { return strcmp(name, off) != 0; }
+static void *icon_list(void) { return NULL; }
+static uint16_t icon_named(const char *name, uint16_t none) { (void)name; return none; }
+static void text(uint8_t *out, const char *s) { memcpy(out, &s, sizeof s); }
+"""
+    + _header("viewer.h")
+    + _header("menu_entries.h").replace("icon_list()[0]", "1")
+    + r"""
+static void *props(void *out, const void *label, uint32_t a, uint32_t b) {
+    (void)a, (void)b;
+    memset(out, 0, ME_PROPS_SIZE);
+    return memcpy(out, label, 8);
+}
+static void *with_id(void *out, const void *item, const char *id, size_t len) {
+    (void)id, (void)len;
+    return memcpy(out, item, ME_ITEM);
+}
+static void grow(void *vec) {
+    struct me_vec *v = vec;
+    v->cap = v->cap * 2 + 4;
+    v->ptr = realloc(v->len ? v->ptr : NULL, v->cap * ME_ITEM);
+}
+"""
+)
+
+
 def defines(src, *names):
     """The #define lines of src for names."""
     return "\n".join(re.search(r"^#define " + n + r"\b.*$", src, re.M).group(0) for n in names)

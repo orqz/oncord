@@ -159,6 +159,7 @@ needs from the example's `native.addr.h`.
 | `mouse.h` | boxes in the user panel, clicks and drags in them | SpotifyControls |
 | `member_list.h` | a line above the member list | MemberCount |
 | `menu_entries.h` | right-click menus | from Python: `oncord_api.message_menu()` and the like |
+| `viewer.h` | opening a picture in Discord's own viewer | from Python: `user_menu(picture=...)` |
 
 ### Chat rows
 
@@ -179,7 +180,7 @@ def on_response(req, data):                # a channel's history
 
 `on_dispatch` does the same with `MODEL.on_dispatch(event, data)`. In C, `cr_table()` opens the file and `cr_get(t, message_id)`
 reads it. `cr_hook_names` colours the author, `cr_hook_labels` adds a text after the name, `cr_hook_icons` goes before the
-labels and `cr_hook_replies` adds to a reply's preview.
+labels and `cr_hook_replies` adds to a reply's preview. `cr_icon(path, colour)` is one of Phoenix's icons for a label or name.
 
 ### Mentions
 

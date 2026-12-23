@@ -15,6 +15,7 @@ import gateway
 import hidden_channels
 import host
 import local_only
+import menus
 import oncord_api
 import open_channel
 import phoenix_access
@@ -22,6 +23,7 @@ import plugin_loader
 import volumes
 from injector import running_loop
 from logs import log, where
+from pictures import image_type
 from settings_store import debug
 
 API_RE = re.compile(r"^/api/v\d+")
@@ -41,6 +43,9 @@ def request(flow):
         return
     req = flow.request
     if req.host not in API_HOSTS:
+        if req.host == CDN_HOST and req.path.startswith("/oncord/"):
+            _menu_picture(flow, req)
+            return
         res = _own_picture(req) or local_only.file_answer(req.path) or _keep_home(req)
         if res is not None:
             flow.response = res
@@ -107,6 +112,21 @@ def _own_picture(req):
         picture = ASSETS / f"page/{host.ONCORD_PICTURES[int(number[1])]}.webp"
         return http.Response.make(200, picture.read_bytes(), {"content-type": "image/webp"})
     return http.Response.make(200, (ASSETS / "icon-256.png").read_bytes(), {"content-type": "image/png"})
+
+
+def _menu_picture(flow, req):
+    """The picture a menu entry opened in Discord's viewer. Discord is never asked for it here."""
+    flow.response = http.Response.make(404, b"")
+    asked = menus.menu_picture(req.path)
+    if not asked or not plugin_loader.is_on(asked[0]):
+        return
+
+    def work():
+        data = asked[1]()
+        kind = image_type(data) if data else None
+        return http.Response.make(200, data, {"content-type": kind}) if kind else None
+
+    _later(flow, req, None, work, [], "on_cdn")
 
 
 def request_plugins(flow, req, plugins, hook="on_request"):

@@ -78,25 +78,35 @@ A native side that isn't there (ARM64, an Intel Mac, `ONCORD_NATIVE=0`) writes n
 | `?Plugin⇥action⇥server id⇥0⇥server` | the same in a server's menu |
 | `?Plugin⇥action⇥role id⇥server id or 0⇥role` | the same in a role's menu |
 | `?Plugin⇥action⇥channel id⇥0⇥group` | the same in a group chat's menu |
+| `?Plugin⇥action⇥channel id⇥message id⇥picture\|emoji\|text⇥what` | the same for a picture's address, an emoji (id or character) or marked text. `%`, tabs and line ends in it are written `%25`, `%09`, `%0a` |
 
 Lines that fit none of these, or name a plugin that doesn't exist, are ignored.
 
 ## The menu files
 
 `native-message-menu.txt` lists the entries plugins added (`message_menu`, `user_menu`,
-`server_menu`, `role_menu`, `group_menu` in `core/menus.py`):
+`server_menu`, `role_menu`, `group_menu`, `picture_menu`, `emoji_menu`, `text_menu` in `core/menus.py`):
 
-    Plugin⇥action⇥label⇥icon[⇥menu[⇥hide|show|(empty)[⇥unless[⇥needs]]]]
+    Plugin⇥action⇥label⇥icon[⇥menu[⇥hide|show|(empty)[⇥unless[⇥needs⇥place]]]]
 
 No fifth field means a message's menu. The sixth is there when the entry has a `when`
 condition: `hide` entries show only for the ids listed in `native-menu-when.txt`, `show`
 entries everywhere except for those. A seventh field, when there, names another plugin: the
 entry hides while that one is on (BetterRoleContext's "Copy Role Colour" gives way to
-BetterRoleDot's). The menu `button` is the bar over a message, and `hover` runs once the mouse
-has rested on the message. The eighth field is for buttons: `send` shows it only where you may
-write, `names` takes its tooltip from `native-button-names.txt`. `native-menu-when.txt` has one line per id:
+BetterRoleDot's). `native-menu-when.txt` has one line per id:
 
     Plugin⇥action⇥menu⇥id
+
+The menu `button` is the bar over a message, and `hover` runs once the mouse has rested on the message.
+
+`needs`: `manage` only where the server's menu has Server Settings, `custom` only for a server's own emoji, `picture` for a
+click that opens a picture in Discord's viewer. For buttons, `send` only where you may write, and
+`names` takes the tooltip from `native-button-names.txt`. `place`: empty is under "oncord", `top` in Discord's menu itself,
+`top/Name` there in a submenu of that name, `by/row-id` below that row of a server's menu.
+
+The viewer loads `https://cdn.discordapp.com/oncord/user/<Plugin>/<action>/<user id>/<server id or 0>/<n>.png`. The proxy
+answers those itself with what the plugin returns; they never reach Discord. `n` makes each address new, as Phoenix
+keeps pictures.
 
 ## `native-notices.txt`
 

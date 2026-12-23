@@ -59,6 +59,7 @@ from host import api_hooks as hooks  # noqa: F401
 from menus import (  # noqa: F401
     Ask,
     ask_menu,
+    emoji_menu,
     group_menu,
     menu_click,
     menu_entries,
@@ -69,10 +70,12 @@ from menus import (  # noqa: F401
     message_menu,
     message_menu_click,
     message_menu_entries,
+    picture_menu,
     remove_entries,
     role_guild,
     role_menu,
     server_menu,
+    text_menu,
     user_menu,
 )
 from message_notes import button_name, message_note  # noqa: F401

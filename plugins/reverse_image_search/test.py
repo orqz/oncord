@@ -61,6 +61,10 @@ def test_parity_reverse_image_search():
     dispatch("MESSAGE_CREATE", dict(PIC))
     dispatch("MESSAGE_CREATE", {**PIC, "id": "72", "attachments": []})
     assert shows("message", N, "search", "71") and not shows("message", N, "search", "72")
+    # the picture's own menu: that picture, any engine
+    for name, address in rs.ENGINES.items():
+        assert menu("picture", N, name.lower(), "11", "71", target="https://cdn/2.png?a=1") is None
+        assert opened[-1] == address + "https%3A%2F%2Fcdn%2F2.png%3Fa%3D1", name
     print("ReverseImageSearch ok")
 
 

@@ -38,11 +38,12 @@ oncord_api.hooks["connected"] = lambda: True
 oncord_api.hooks["notify"] = notes.append
 
 
-def menu(kind, plugin, action, *ids):
-    """Click a plugin's entry in a right-click menu and wait. Returns what it told you, or None."""
+def menu(kind, plugin, action, *ids, target=""):
+    """Click a plugin's entry in a right-click menu and wait. Returns what it told you, or None. target: the picture,
+    emoji or marked text it was opened on."""
     n = len(notes)
     a, b = (*ids, "0")[:2]
-    assert menus.menu_click(kind, plugin, action, a, b, wait=True), (kind, plugin, action)
+    assert menus.menu_click(kind, plugin, action, a, b, wait=True, target=target), (kind, plugin, action)
     return notes[n] if len(notes) > n else None
 
 
