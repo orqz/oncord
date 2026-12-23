@@ -2,6 +2,7 @@
 """MentionAvatars: the address table, the addresses the proxy writes, and the C compiled with stand-ins for
 Phoenix's functions."""
 
+import io
 import pathlib
 import platform
 import sys
@@ -10,6 +11,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
 import check_native
+from helpers import remove  # noqa: E402
 from native_c import KEEP, NATIVE, function, run
 
 from parity_common import P  # noqa: E402
@@ -36,12 +38,21 @@ ma = P["MentionAvatars"]
 tmp = pathlib.Path(tempfile.mkdtemp())
 ma.FILE.path = tmp / "native-mention-avatars.txt"
 ma.FILE.clear()
-assert ma.avatar_url({"id": str(5 << 22), "avatar": None}) == "https://cdn.discordapp.com/embed/avatars/5.png"
-assert ma.avatar_url({"id": "77", "avatar": "abc"}) == "https://cdn.discordapp.com/avatars/77/abc.webp?size=64"
-assert ma.avatar_url({"id": "77", "avatar": "a_x"}) == "https://cdn.discordapp.com/avatars/77/a_x.webp?size=64"
+assert (
+    ma.avatar_url({"id": str(5 << 22), "avatar": None})
+    == "https://cdn.discordapp.com/oncord/mention/embed/avatars/5.png"
+)
+assert (
+    ma.avatar_url({"id": "77", "avatar": "abc"})
+    == "https://cdn.discordapp.com/oncord/mention/avatars/77/abc.webp?size=64"
+)
+assert (
+    ma.avatar_url({"id": "77", "avatar": "a_x"})
+    == "https://cdn.discordapp.com/oncord/mention/avatars/77/a_x.webp?size=64"
+)
 assert (
     ma.avatar_url({"id": "77", "avatar": "abc"}, ({"avatar": "srv"}, "5"))
-    == "https://cdn.discordapp.com/guilds/5/users/77/avatars/srv.webp?size=64"
+    == "https://cdn.discordapp.com/oncord/mention/guilds/5/users/77/avatars/srv.webp?size=64"
 )
 assert ma.avatar_url({"id": "x"}) is None
 ma.on_dispatch(
@@ -55,9 +66,9 @@ ma.on_dispatch(
     },
 )
 text = ma.FILE.path.read_text(encoding="utf-8")
-assert "77\thttps://cdn.discordapp.com/avatars/77/abc.webp?size=64\n" in text, text
-assert "78\thttps://cdn.discordapp.com/guilds/5/users/78/avatars/m.webp?size=64\n" in text, text
-ma.FILE.path.unlink()
+assert "77\thttps://cdn.discordapp.com/oncord/mention/avatars/77/abc.webp?size=64\n" in text, text
+assert "78\thttps://cdn.discordapp.com/oncord/mention/guilds/5/users/78/avatars/m.webp?size=64\n" in text, text
+remove(ma.FILE.path)
 ma.on_dispatch("MESSAGE_CREATE", {"id": "10", "channel_id": "3", "content": "hi", "mentions": []})
 assert not ma.FILE.path.exists(), "nothing new: nothing written"
 assert ma.avatar_url({"id": "79", "username": "n"}) is None, "no avatar field: not known, no default picture"
@@ -75,10 +86,12 @@ ma.on_dispatch(
     },
 )
 text = ma.FILE.path.read_text(encoding="utf-8")
-assert "1\thttps://cdn.discordapp.com/avatars/1/selfie.webp?size=64\n" in text, text
-assert "2\thttps://cdn.discordapp.com/avatars/2/f.webp?size=64\n" in text
-assert "3\thttps://cdn.discordapp.com/embed/avatars/" in text, "avatar null: Discord's default"
-assert "78\thttps://cdn.discordapp.com/guilds/5/users/78/avatars/m.webp?size=64\n" in text, "a server picture stays"
+assert "1\thttps://cdn.discordapp.com/oncord/mention/avatars/1/selfie.webp?size=64\n" in text, text
+assert "2\thttps://cdn.discordapp.com/oncord/mention/avatars/2/f.webp?size=64\n" in text
+assert "3\thttps://cdn.discordapp.com/oncord/mention/embed/avatars/" in text, "avatar null: Discord's default"
+assert "78\thttps://cdn.discordapp.com/oncord/mention/guilds/5/users/78/avatars/m.webp?size=64\n" in text, (
+    "a server picture stays"
+)
 assert "\n5\t" not in text, "a server isn't a user"
 ma.on_response(
     type("R", (), {"oncord_path": "/guilds/5/members"})(),
@@ -89,14 +102,72 @@ py = (ROOT / "plugins" / "mention_avatars" / "plugin.py").read_text(encoding="ut
 src = (NATIVE.parent.parent / "plugins" / "mention_avatars" / "native.c").read_text(encoding="utf-8")
 assert "RESTART_NEEDED = False" in py and "NATIVE = True" in py and "native_on(MA_NAME)" in src
 
+# a role's own icon, or the drawn one
+import oncord_guilds
+
+oncord_guilds._role("5", {"id": "300000000000000001", "name": "a", "icon": "abc"})
+oncord_guilds._role("5", {"id": "300000000000000002", "name": "b"})
+rids = [f"30000000000000000{n}" for n in (1, 2, 3)]  # nobody has told oncord about the third
+content = " ".join(f"<@&{r}>" for r in rids)
+ma.on_dispatch("MESSAGE_CREATE", {"id": "11", "channel_id": "3", "content": content, "mentions": []})
+drawn = "https://cdn.discordapp.com/oncord/mention/role/"
+want = [f"https://cdn.discordapp.com/role-icons/{rids[0]}/abc.webp?size=64", drawn, drawn]
+assert [ma.FILE.lines[r] for r in rids] == want
+
+# the pictures themselves
+from mitmproxy.test import tflow
+from PIL import Image
+
+from parity_common import turn_on
+
+import http_traffic
+
+turn_on("MentionAvatars")
+asked = []
+
+
+def fake_fetch(url, agent=""):
+    asked.append(url)
+    out = io.BytesIO()
+    Image.new("RGB", (128, 128), "red").save(out, "PNG")
+    return out.getvalue()
+
+
+def get(path):
+    flow = tflow.tflow()
+    flow.request.host, flow.request.path = "cdn.discordapp.com", path
+    flow.request.headers["host"] = "cdn.discordapp.com"
+    http_traffic.request(flow)
+    return flow.response
+
+
+pictures_module = sys.modules["pictures"]
+real_fetch, pictures_module.fetch = pictures_module.fetch, fake_fetch
+try:
+    res = get("/oncord/mention/avatars/77/abc.webp?size=64")
+    assert asked == ["https://cdn.discordapp.com/avatars/77/abc.webp?size=64"]
+    face = Image.open(io.BytesIO(res.content))
+    assert face.size == (64, 64) and face.getpixel((32, 32)) == (255, 0, 0, 255), "the picture"
+    assert all(face.getpixel(p)[3] == 0 for p in ((1, 1), (62, 1), (10, 10), (53, 53))), "round"
+    get("/oncord/mention/avatars/77/abc.webp?size=64")
+    assert len(asked) == 1, "kept"
+    icon = Image.open(io.BytesIO(get("/oncord/mention/role/7ee0a8.png").content))
+    assert icon.getpixel((25, 23)) == (0x7E, 0xE0, 0xA8, 255) and icon.getpixel((1, 1))[3] == 0
+    for path in ("/oncord/mention/../secret", "/oncord/other/x.png", "/oncord/mention/role/zzzzzz.png"):
+        assert get(path).status_code == 404, path
+    assert len(asked) == 1, "nothing of ours goes to Discord"
+finally:
+    pictures_module.fetch = real_fetch
+
 # the C half
 FAKES = r"""
 static int on = 1;
 static int native_on(const char *n) { (void)n; return on; }
 static uint64_t link[8]; static uint8_t style[MN_STYLE];
 static int runs, inlines; static uint8_t pushed[0x48]; static const void *pushed_style;
-static int gaps;
+static int gaps, after_run;
 static void *fake_run(MN_PARAMS) {
+    if (after_run) { runs++; return a0; }
     /* the gap after the avatar: a run of its own, the mention's style and link, before the @name */
     if (a2 == (void *)3 && !memcmp(a1, "\xe2\x80\xaf", 3)) {
         if (runs || a3 != (void *)style || a4 != (void *)link || a0 != (void *)0xb0 || !inlines) { puts("bad gap"); exit(1); }
@@ -111,7 +182,7 @@ static void *fake_walk(MN_PARAMS) {
 }
 static void fake_inline(void *builder, void *item, const void *st) {
     if (builder != (void *)0xb0) { puts("bad builder"); exit(1); }
-    if (runs) { puts("pushed after the run"); exit(1); }
+    if (runs && !after_run) { puts("pushed after the run"); exit(1); }
     inlines++; memcpy(pushed, item, 0x48); pushed_style = st;
 }
 static size_t freed;
@@ -124,7 +195,7 @@ static struct str *fake_url(struct str *out, const void *media, uint64_t id, uin
     *out = (struct str){64, p, (size_t)n};
     return out;
 }
-static const char *cr_get(struct cr_table *t, uint64_t id) { (void)t; return id == 7 ? "https://cdn.example/a/7.webp" : NULL; }
+static const char *cr_get(struct cr_table *t, uint64_t id) { (void)t; return id == 7 ? "https://cdn.example/a/7.webp" : id == 8 ? "https://cdn.example/role/" : NULL; }
 """
 MAIN = r"""
 static void url_is(uint64_t id, const char *want) {
@@ -150,6 +221,7 @@ int main(void) {
     ma_b = &b;
     ma_orig_url = (ma_url_fn)fake_url;
     if (mn_hook_before(&b, 0, 1, ma_before)) return 1;
+    mn_role_cb = ma_after;
     link[0] = 6; link[1] = 7;
     ((mn_fwd_fn)the_walk)((void *)0x5151, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);   /* outside content: a system message */
     if (inlines || runs != 1) { puts("pushed outside a message's content"); return 1; }
@@ -172,7 +244,16 @@ int main(void) {
     if (inlines || gaps || runs != 1) { puts("pushed for someone whose picture isn't known"); return 1; }
     url_is(1234, "emoji/1234");                       /* a real emoji: untouched */
     if (freed) { puts("freed a real emoji's"); return 1; }
-    link[0] = 7; runs = 0; inlines = 0;               /* @everyone */
+    link[0] = 7; link[1] = 1; link[2] = 8; runs = 0; inlines = 0;   /* a role: after its name, in its colour */
+    uint32_t colour = 0xab7ee0a8;
+    memset(style + MN_VARIANT_AT, 0, 4); memcpy(style + MN_COLOUR_AT, &colour, 4);
+    after_run = 1;
+    walk_in_content();
+    after_run = 0;
+    memcpy(w, pushed, sizeof w);
+    if (inlines != 1 || runs != 2 || w[4] != 8) { puts("no icon after a role"); return 1; }
+    url_is(8, "https://cdn.example/role/7ee0a8.png");
+    link[0] = 7; link[1] = 0; runs = 0; inlines = 0;               /* @everyone */
     walk_in_content();
     if (inlines) { puts("pushed for @everyone"); return 1; }
     link[0] = 6; link[1] = 9; on = 0; runs = 0;
@@ -216,10 +297,12 @@ static void *at(int i) { (void)i; return (void *)fake_alloc; }
 #define MA_ITEM 0x48
 #define MA_ANIMATED_AT 0x28
 #define MA_NOTED 256
+#define MA_BLURPLE 0x7c87f5
 #define MA_GAP "\xe2\x80\xaf"
 static const struct native_build *ma_b;
 static struct cr_table *ma_table;
 static uint64_t ma_noted[MA_NOTED];
+static uint32_t ma_tint[MA_NOTED];
 static unsigned ma_next;
 """
     + "\n".join(function(src, f) for f in ("ma_is_noted",))
@@ -229,7 +312,10 @@ THREAD_VAR(int, ma_content_depth)
 static mn_fwd_fn ma_orig_content, ma_orig_prep;
 static uintptr_t ma_prep_sites[2];
 """
+    + function(src, "ma_wanted")
+    + function(src, "ma_picture")
     + function(src, "ma_before")
+    + function(src, "ma_after")
     + function(src, "ma_content")
     + function(src, "ma_prep")
     + function(src, "ma_address")

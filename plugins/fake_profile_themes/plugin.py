@@ -7,11 +7,27 @@ Your own profile is left alone: its editor is filled from the same data and coul
 
 import re
 
-from oncord_api import define_settings, someone_else, walk
+from oncord_api import copy_text, define_settings, notify, someone_else, walk
 
 NAME = "FakeProfileThemes"
 DESCRIPTION = "Shows the theme colours other people hide in their bio, without Nitro"
 CATEGORY = "Profiles"
+
+TO_HIDDEN = {c: 0xE0000 + c for c in range(0x20, 0x80)}
+
+
+def hidden_text(primary, accent):
+    """What to put at the end of a bio; primary and accent: "2a1f3d"."""
+    return " " + f"[#{primary},#{accent}]".translate(TO_HIDDEN)
+
+
+def copy_for_bio(_value):
+    s = SETTINGS.store
+    if copy_text(hidden_text(s.primary, s.accent)):
+        notify("Copied. Paste it at the end of your bio and save: you can't see it, but it's there.")
+    else:
+        notify("Couldn't reach the clipboard.")
+
 
 SETTINGS = define_settings(
     NAME,
@@ -22,6 +38,25 @@ SETTINGS = define_settings(
             "description": "Whose colours show when a profile has both",
             "default": True,
             "options": [(True, "The Nitro ones"), (False, "The ones in the bio")],
+        },
+        "primary": {
+            "type": "color",
+            "label": "Your main colour",
+            "description": "The top of your profile, for people with this plugin",
+            "default": "5865f2",
+        },
+        "accent": {
+            "type": "color",
+            "label": "Your accent colour",
+            "description": "The bottom of your profile",
+            "default": "eb459e",
+        },
+        "bio": {
+            "type": "button",
+            "label": "Text for your bio",
+            "description": "An invisible text with both colours, to paste at the end of your bio",
+            "options": [("copy", "Copy Text for My Bio")],
+            "on_click": copy_for_bio,
         },
     },
 )

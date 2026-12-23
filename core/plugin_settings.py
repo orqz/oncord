@@ -9,6 +9,11 @@
 
 Read them with SETTINGS.store.showCount or SETTINGS.get("showCount"). Other types: "string", and "color" (six hex
 digits; "" puts the default back). "on_change": fn is called with the new value.
+
+Two types save nothing: "button", whose options are buttons and "on_click": fn gets the clicked one's value, "info", only a label
+and a text, and "add", a field for something new that "set": fn gets. define_settings(NAME, defs, more=fn) adds fn()'s settings after the others each time the page is
+written, for a list that changes. Those have "get": fn() -> value and "set": fn(value) instead of a place in the config. A
+"string" may have options too: buttons beside its Edit that set that value. "options" may be a function.
 """
 
 import math
@@ -16,7 +21,7 @@ import re
 
 from host import config, save_config
 
-TYPES = ("bool", "select", "string", "number", "color")
+TYPES = ("bool", "select", "string", "number", "color", "button", "info", "add")
 
 
 def read_colour(text):
@@ -40,30 +45,46 @@ class _Store:
 
 
 class PluginSettings:
-    def __init__(self, name, defs):
+    def __init__(self, name, defs, more=None):
         for key, d in defs.items():
             assert d.get("type") in TYPES, f"{name}.{key}: type must be one of {TYPES}"
             if d["type"] == "color":
                 d["default"] = read_colour(d["default"])
                 d["options"] = [("default", d["default"])]  # the page's Reset
-            if d["type"] == "select":
+            if d["type"] == "select" and not callable(d["options"]):
                 d["options"] = [tuple(o) for o in d["options"]]
         self.name = name
         self.defs = defs
+        self.more = more or dict
         self.store = _Store(self)
 
+    def definition(self, key):
+        """KeyError if there's none."""
+        return self.defs.get(key) or self.more()[key]
+
+    def options(self, d):
+        """[(value, label)]"""
+        options = d.get("options", [])
+        return [tuple(o) for o in (options() if callable(options) else options)]
+
     def get(self, key):
-        d = self.defs[key]
-        value = config(self.name).get(key, d.get("default"))
+        return self._value(key, self.definition(key))
+
+    def _value(self, key, d):
+        if d["type"] in ("button", "info", "add"):
+            return ""
+        value = d["get"]() if "get" in d else config(self.name).get(key, d.get("default"))
         try:
-            return self.parse(key, value)
+            return self._parse(d, value)
         except ValueError:
             return d.get("default")
 
     def parse(self, key, value):
         """Convert a value, also typed text like "on", to this setting's type. ValueError if it doesn't
         fit."""
-        d = self.defs[key]
+        return self._parse(self.definition(key), value)
+
+    def _parse(self, d, value):
         t = d["type"]
         if t == "bool":
             if isinstance(value, bool):
@@ -74,12 +95,14 @@ class PluginSettings:
             if s in ("0", "off", "false", "no", "disable", "disabled"):
                 return False
             raise ValueError("on or off")
-        if t == "select":
-            s = str(value).strip()
-            for v, label in d["options"]:
+        if t in ("select", "button"):
+            s, options = str(value).strip(), self.options(d)
+            for v, label in options:
                 if s.lower() in (str(v).lower(), label.lower()):
                     return v
-            raise ValueError(" or ".join(str(v) for v, _l in d["options"]))
+            raise ValueError(" or ".join(str(v) for v, _l in options))
+        if t == "info":
+            raise ValueError("nothing: it's only a text")
         if t == "color":
             return read_colour(value or d["default"])
         if t == "number":
@@ -93,19 +116,24 @@ class PluginSettings:
         return "" if value is None else str(value)
 
     def set(self, key, value):
-        value = self.parse(key, value)
+        d = self.definition(key)
+        value = self._parse(d, value)
+        if d["type"] == "button" or "set" in d:
+            d["on_click" if d["type"] == "button" else "set"](value)
+            return value
         cfg = config(self.name)
         cfg[key] = value
         save_config(self.name, cfg)
-        change = self.defs[key].get("on_change")
+        change = d.get("on_change")
         if change:
             change(value)
         return value
 
     def items(self):
         """[(key, definition, current value)] in declaration order."""
-        return [(k, d, self.get(k)) for k, d in self.defs.items()]
+        fixed = [(k, d, self.get(k)) for k, d in self.defs.items()]
+        return fixed + [(k, d, self._value(k, d)) for k, d in self.more().items()]
 
 
-def define_settings(name, defs):
-    return PluginSettings(name, defs)
+def define_settings(name, defs, more=None):
+    return PluginSettings(name, defs, more)

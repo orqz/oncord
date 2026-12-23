@@ -10,6 +10,7 @@ from parity_common import P, set_setting, turn_on  # noqa: E402
 
 import oncord  # noqa: E402
 import oncord_api
+import plugin_commands
 
 
 def test_parity_ignore_activities():
@@ -111,5 +112,55 @@ def test_parity_ignore_activities():
     print("IgnoreActivities parity ok")
 
 
+def test_seen_lately():
+    N = "IgnoreActivities"
+    pl, resends = P[N], []
+    oncord_api.hooks["resend_presence"] = lambda: resends.append(1)
+    oncord_api.save_config(N, {})
+    turn_on(N)
+
+    def rows():
+        return {
+            row[4]: row
+            for row in plugin_commands.plugin_setting_rows()
+            if row[0] == N and row[1][:4] in ("seen", "app:")
+        }
+
+    def play(*names, kind=0):
+        d = {"status": "online", "since": 0, "afk": False, "activities": [{"name": n, "type": kind} for n in names]}
+        oncord.apply_send(3, d)
+        return [a["name"] for a in d["activities"]]
+
+    assert list(rows()) == ["Games and apps seen lately"]
+    play("hello", kind=4)
+    assert len(rows()) == 1, "a custom status is no app"
+    assert play("Celeste") == ["Celeste"]
+    play("Papers, Please", "Celeste")
+    assert list(rows())[1:] == ["Hide Papers, Please", "Hide Celeste"]
+    assert rows()["Hide Celeste"][2:4] == ("bool", False)
+
+    plugin_commands.set_plugin_setting(N, "app:Papers, Please", "1")
+    assert play("Papers, Please", "Celeste") == ["Celeste"] and len(resends) == 1
+    assert rows()["Hide Papers, Please"][3] is True and rows()["Hide Celeste"][3] is False
+    plugin_commands.set_plugin_setting(N, "app:Papers, Please", "0")
+    assert play("Papers, Please") == ["Papers, Please"]
+
+    # a name written in the field is the same switch, and an older version's name gets one too
+    set_setting(N, "namesList", "celeste, Other game")
+    assert rows()["Hide Celeste"][3] is True
+    plugin_commands.set_plugin_setting(N, "app:Celeste", "0")
+    assert pl.SETTINGS.store.namesList == "Other game" and play("Celeste", "Other game") == ["Celeste"]
+    oncord_api.save_config(N, {"names": ["Old one"], "ignoredActivities": [{"id": "5", "name": "5"}]})
+    assert rows()["Hide Old one"][3] is True and len(rows()) == 2
+    plugin_commands.set_plugin_setting(N, "app:Old one", "0")
+    assert play("Old one") == ["Old one"] and oncord_api.config(N)["ignoredActivities"] == [{"id": "5", "name": "5"}]
+
+    for n in range(40):
+        play(f"Game {n}")
+    assert len(oncord_api.config(N)["seen"]) == 15 and "Hide Game 39" in rows() and "Hide Game 1" not in rows()
+    oncord_api.save_config(N, {})
+
+
 if __name__ == "__main__":
     test_parity_ignore_activities()
+    test_seen_lately()

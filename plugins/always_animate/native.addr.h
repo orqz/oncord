@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// AlwaysAnimate: the getters of three settings, patched to return "animate" (1, for stickers 0).
+// AlwaysAnimate: the getters of three settings, patched to return "animate" (1, for stickers 0),
+// and where avatars, server icons and server banners wait for the mouse.
 
 // They read text_and_images in PreloadedUserSettings: the unsaved copy if there is one ([s +
 // 0x1268] != -1), else the synced one ([s + 0x208]).
@@ -12,8 +13,22 @@
 // calls the getter. The sticker getter is the page's callee doing the 0/1/2 mapping. Windows has no
 // .pdata for these leaf functions, so their lengths run to the ret.
 
-enum { AA_EMOJI, AA_GIFS, AA_STICKERS, AA_NFN };
+// AA_AVATAR(motion, inside, timed): may an avatar (or its decoration or nameplate) move now?
+//   = kind 3 of the shared rule, with "inside" only if motion +0xf (keep still) is 0
+// AA_RAIL: a server in the server list. "guild" + id is hovered -> the rule for kind 5 -> the
+//   moving address of the icon, else the still one
+// AA_CLOCK(clock, motion, moves, shown, now in ms): the server banner's 5 seconds after opening
+//   a server; clock {1 = plays, until, u8 +0x10: was shown, u8 +0x11}
+
+// To find them: AA_RAIL is the only function to use (on Windows and macOS: to call the one that
+// uses) "rail-invites-paused". It passes 5 and 1 to a two-instruction wrapper of the shared rule.
+// AA_AVATAR lies just before that rule, passes 3 and has nine callers. AA_CLOCK is the only caller
+// of the rule's settings helper (the function after the wrapper) with 0x1388 in it.
+
+enum { AA_EMOJI, AA_GIFS, AA_STICKERS, AA_CLOCK, AA_RAIL, AA_AVATAR, AA_NFN };
 enum { AA_NDATA };
+#define AA_ICONS 3     // the patch for server icons, after those of the getters
+#define AA_AVATARS 4   // the one for avatars
 
 static const struct native_build AA_BUILDS[] = {
 #if NATIVE_LINUX
@@ -24,11 +39,21 @@ static const struct native_build AA_BUILDS[] = {
         [AA_EMOJI]    = {0x1a4ab206, 0x47, 0x395b27669233e2be},   // the whole function
         [AA_GIFS]     = {0x1a4ab24d, 0x47, 0x6fb5c51a7a5449fb},   // the whole function
         [AA_STICKERS] = {0x1a4ab619, 0x56, 0x429e77f2924f4495},   // the whole function
+        [AA_CLOCK]    = {0x190be34f, 0x77, 0x06bb162ebb38927b},   // the whole function
+        [AA_RAIL]     = {0xca9f0e4, 0x3cb8, 0x280299493ee70a46},   // the whole function
+        [AA_AVATAR]   = {0x190b7158, 0x22, 0x76aab778af633fc2},   // the whole function
+     },
+     .start = {
+        [AA_CLOCK] = START(0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x18, 0x89, 0xcb, 0x49, 0x89, 0xfe),
      },
      .patch = {
         {0x1a4ab206, FROM(0x83, 0xbf, 0x68, 0x12), TO(0x6a, 0x01, 0x58, 0xc3)},   // cmp dword [rdi + 0x1268], -1 -> push 1; pop rax; ret
         {0x1a4ab24d, FROM(0x83, 0xbf, 0x68, 0x12), TO(0x6a, 0x01, 0x58, 0xc3)},
         {0x1a4ab619, FROM(0x83, 0xbf, 0x68, 0x12), TO(0x6a, 0x00, 0x58, 0xc3)},   // -> push 0; pop rax; ret
+        // je (the mouse isn't on it) -> a 6-byte nop
+        {0xca9f309, FROM(0x0f, 0x84, 0xca, 0x00, 0x00, 0x00), TO(0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00)},
+        // and al, sil (the mouse is on it) -> a 3-byte nop
+        {0x190b7163, FROM(0x40, 0x20, 0xf0), TO(0x0f, 0x1f, 0x00)},
      }},
 #elif NATIVE_WINDOWS
     // page 0x2846af ("set-gif" lea 0x285dfa, "set-anim-emoji" 0x28608f);
@@ -38,11 +63,22 @@ static const struct native_build AA_BUILDS[] = {
         [AA_EMOJI]    = {0xfd62b46, 0x47, 0x86b0a8a83ce1c433},    // to its ret
         [AA_GIFS]     = {0xfd62b8d, 0x47, 0xa359fc27f27fafd2},    // to its ret
         [AA_STICKERS] = {0xfd62fde, 0x58, 0x366a063f392f2f27},    // to its ret
+        [AA_CLOCK]    = {0xe3e964e, 0x72, 0xd0569d41d3a95d6b},    // the whole function
+        [AA_RAIL]     = {0x26b0a9e, 0x2cb3, 0x5483044b174d7844},  // the whole function
+        [AA_AVATAR]   = {0xe3e47c7, 0x1b, 0x6438f48467ffb5cb},    // to its ret
+     },
+     .start = {
+        // push rsi; push rdi; push rbx; sub rsp, 0x40; mov ebx, r9d; mov rsi, rcx; test r9b, r9b
+        [AA_CLOCK] = START(0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x40, 0x44, 0x89, 0xcb, 0x48, 0x89, 0xce, 0x45, 0x84, 0xc9),
      },
      .patch = {
         {0xfd62b46, FROM(0x83, 0xb9, 0x68, 0x12), TO(0x6a, 0x01, 0x58, 0xc3)},    // cmp dword [rcx + 0x1268], -1 -> push 1; pop rax; ret
         {0xfd62b8d, FROM(0x83, 0xb9, 0x68, 0x12), TO(0x6a, 0x01, 0x58, 0xc3)},
         {0xfd62fde, FROM(0x83, 0xb9, 0x68, 0x12), TO(0x6a, 0x00, 0x58, 0xc3)},    // -> push 0; pop rax; ret
+        // je (the mouse isn't on it) -> a 6-byte nop
+        {0x26b0d00, FROM(0x0f, 0x84, 0xd2, 0x00, 0x00, 0x00), TO(0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00)},
+        // and r9b, al (r9b: the mouse is on it) -> mov r9b, al
+        {0xe3e47d5, FROM(0x41, 0x20, 0xc1), TO(0x41, 0x88, 0xc1)},
      }},
 #elif NATIVE_MAC
     // page 0x10027ac2c ("set-gif" ref 0x10027b804, "set-anim-emoji"
@@ -53,11 +89,20 @@ static const struct native_build AA_BUILDS[] = {
         [AA_EMOJI]    = {0x10e498190, 0x54, 0x30831095e46a8dac},  // the whole function
         [AA_GIFS]     = {0x10e4981e4, 0x54, 0x6aa141e2038d97d1},  // the whole function
         [AA_STICKERS] = {0x10e498594, 0x5c, 0xa49d37410a8a1a29},  // the whole function
+        [AA_CLOCK]    = {0x10d225688, 0x84, 0x485cd11606ddd111},  // the whole function
+        [AA_RAIL]     = {0x101b8a728, 0x2860, 0x98e62c229dcccabc},   // the whole function
+        [AA_AVATAR]   = {0x10d2225a0, 0x24, 0x689b3d3e16170e91},  // the whole function
+     },
+     .start = {
+        // sub sp, sp, #0x50; stp x22, x21, [sp, #0x20]; stp x20, x19, [sp, #0x30]; stp x29, x30, [sp, #0x40]
+        [AA_CLOCK] = START(A64(0xd10143ff), A64(0xa90257f6), A64(0xa9034ff4), A64(0xa9047bfd)),
      },
      .patch = {
         {0x10e498190, FROM(A64(0xf9493408), A64(0xb100051f)), TO(A64(0x52800020), A64(0xd65f03c0))},   // ldr x8, [x0, #0x1268]; cmn -> mov w0, #1; ret
         {0x10e4981e4, FROM(A64(0xf9493408), A64(0xb100051f)), TO(A64(0x52800020), A64(0xd65f03c0))},
         {0x10e498594, FROM(A64(0xf9493408), A64(0xb9532809)), TO(A64(0x52800000), A64(0xd65f03c0))},   // -> mov w0, #0; ret
+        {0x101b8a914, FROM(A64(0x36000428)), TO(A64(0xd503201f))},   // tbz w8, #0 (the mouse isn't on it) -> nop
+        {0x10d2225b0, FROM(A64(0x0a080023)), TO(A64(0x2a0803e3))},   // and w3, w1, w8 (w1: the mouse is on it) -> mov w3, w8
      }},
 #endif
     {0},

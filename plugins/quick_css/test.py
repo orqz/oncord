@@ -8,6 +8,8 @@ import tempfile
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
+from helpers import remove  # noqa: E402
+
 from parity_common import P, turn_on  # noqa: E402
 
 
@@ -139,7 +141,7 @@ def test_parity_quick_css():
     # the page's button, also while it's off: the path, the file made if missing and never overwritten
     kept = Q.CSS.read_bytes()
     assert Q.open_file() == Q.CSS and Q.CSS.read_bytes() == kept
-    Q.CSS.unlink()
+    remove(Q.CSS)
     assert Q.open_file() == Q.CSS and Q.CSS.read_text(encoding="utf-8") == Q.EXAMPLE
     assert "oncord chat" not in Q.EXAMPLE and Q.PALETTE.read_text(encoding="utf-8") == ""
     print("QuickCSS ok")

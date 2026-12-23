@@ -2,6 +2,7 @@
 """BetterSearch: extra filters become query parameters. No network."""
 
 import pathlib
+import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
@@ -54,6 +55,10 @@ def test_parity_better_search():
             assert b.extract(f"a {typed}:{value}  b") == ("a b", [(name, value)]), typed
     for text in ("includeNsfw:truely", "slop:007", "slop:-1", "embedType:", f"commandId:{ID}999"):
         assert b.extract(text) == (text, []), text
+    # each is on the settings page, under a name that works
+    shown = [key for key in b.SETTINGS.defs if key != "filters"]
+    names = [name for names in b.PARAMETERS.values() for name in names]
+    assert sorted(shown) == sorted(re.sub(r"_(.)", lambda m: m[1].upper(), name) for name in names)
     # only filters: content dropped
     got = q(f"/api/v9/guilds/1/messages/search?content=commandName:ban%20commandId:{ID}")
     assert not [v for k, v in got if k == "content"] and ("command_name", "ban") in got and ("command_id", ID) in got

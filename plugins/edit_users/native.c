@@ -315,7 +315,7 @@ static void eu_install(const struct native_build *b) {
         fprintf(stderr, "[oncord] " EU ": no window, use its settings\n");
         return;
     }
-    nh_other = eu_typed;
+    nh_on_other(eu_typed);
     rd_on_tick(eu_tick);
     LOG(EU ": its window can open\n");
 }

@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Sends a saved message when you type `.name`.
 
-A dot, because "/" opens Discord's own command picker in Phoenix. Older versions saved the messages as tagsList,
-{name: {name, message}}, in the config: those still work, and the setting wins. The README has the syntax.
+A dot, because "/" opens Discord's own command picker in Phoenix. They're saved as tagsList, {name: {name, message}}, in
+the config. Older versions had them in one text, `messages` ("name = message; ..."): those still work and win, and move to
+the list with the first change on the page. The README has the syntax.
 """
 
 import re
@@ -14,6 +15,8 @@ from oncord_api import (
     define_settings,
     json_body,
     local_message,
+    notify,
+    save_config,
     send_event,
     set_json_body,
     typed_command,
@@ -21,30 +24,83 @@ from oncord_api import (
 
 NAME = "CustomCommands"
 DESCRIPTION = "Sends a saved message when you type a dot and its name"
-SETUP = "write your messages in its settings"
+SETUP = "add your messages in its settings"
 CATEGORY = "Chat"
 RESTART_NEEDED = False
 
 BLANK = re.compile(r"\{\{([^{}=]+)(?:=(.*?))?\}\}")  # {{name}} or {{name=default}}
 NAME_RE = re.compile(r"^[\w-]{1,32}$")
 
+
+def all_tags():
+    return {**tags(), **written_tags()}
+
+
+def save(table):
+    cfg = config(NAME)
+    cfg.pop("messages", None)  # all of them are in the table
+    cfg["tagsList"] = table
+    save_config(NAME, cfg)
+
+
+def add(text):
+    name, _, message = (p.strip() for p in text.partition("="))
+    name = name.lstrip("./")
+    if not NAME_RE.match(name) or not message:
+        notify("Write a new command as name = message, such as hi = Hello all. The name is one word.")
+        raise ValueError("name = message")
+    save({**all_tags(), name: {"name": name, "message": message}})
+
+
+def change(name, message):
+    """Its new message; without one the command goes."""
+    table = all_tags()
+    if message.strip():
+        table[name] = {"name": name, "message": message.strip()}
+    else:
+        table.pop(name, None)
+    save(table)
+
+
+def saved():
+    """A row for each command on the settings page."""
+    return {
+        f"command:{name}": {
+            "type": "string",
+            "label": f".{name}",
+            "description": "",
+            "options": [("", "Delete")],
+            "get": lambda tag=tag: str(tag.get("message") or "").replace("\n", "\\n"),
+            "set": lambda message, name=name: change(name, message),
+        }
+        for name, tag in sorted(all_tags().items(), key=lambda item: item[0].lower())
+        if isinstance(tag, dict)
+    }
+
+
 SETTINGS = define_settings(
     NAME,
     {
-        "messages": {
-            "type": "string",
-            "label": "Messages",
-            "description": "Written as name = message, separated by semicolons, such as hi = Hello all",
-            "default": "",
+        "add": {
+            "type": "add",
+            "label": "New command",
+            "description": "Its name, an equals sign and the message, such as hi = Hello all",
+            "set": add,
+        },
+        "blanks": {
+            "type": "info",
+            "label": "Blanks",
+            "description": "In .greet with the message Hello {{who}}, you type .greet Sam to send Hello Sam",
         },
     },
+    more=saved,
 )
 
 
 def written_tags():
     """{name: tag}. Parts that aren't "name = message" are skipped."""
     out = {}
-    for part in SETTINGS.store.messages.split(";"):
+    for part in str(config(NAME).get("messages") or "").split(";"):
         name, _, message = (p.strip() for p in part.partition("="))
         if message and NAME_RE.match(name):
             out[name] = {"name": name, "message": message}
@@ -101,7 +157,7 @@ def parse_values(tag, rest):
 
 
 def find_tag(name):
-    t = {**tags(), **written_tags()}
+    t = all_tags()
     if name in t:
         return t[name]
     low = name.lower()

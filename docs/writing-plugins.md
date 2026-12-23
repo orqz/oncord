@@ -28,7 +28,7 @@ All of them are optional. The other hooks:
 | | |
 |---|---|
 | `on_send(op, d)` | a gateway message from Phoenix; op 3 is your presence. `DROP` keeps it from Discord |
-| `on_cdn(req)` | a request for a picture; return an `http.Response` to answer it yourself |
+| `on_cdn(req)` | a request for a picture; return an `http.Response` to answer it yourself. Addresses below `/oncord/` never go to Discord, so use those for your own |
 | `on_resend(event, data)` | an event a plugin sends Phoenix again, for plugins that change how messages or people look |
 | `on_switch(on)` | the plugin was switched. When off, send back the real values of anything Phoenix keeps |
 | `on_command(args)` | a click on the plugin's own panel ([native-plugins.md](native-plugins.md#user-panel-rows)) |
@@ -62,6 +62,8 @@ if SETTINGS.store.logEdits: ...
 ```
 
 The types are `bool`, `select`, `string`, `number` and `color` (six hex digits, `"2a1f3d"`; Settings shows a colour picker).
+`button` (its `options` are buttons, `on_click` gets the clicked one's value) `info` (only a text) and `add` (a field for something new, which `set` gets) save nothing. For a list
+that changes, such as saved commands, `define_settings(NAME, defs, more=fn)`: see `core/plugin_settings.py`.
 They show up in Settings by themselves. In a port, use Vencord's setting names and defaults, and your own words.
 
 ## Optional lines

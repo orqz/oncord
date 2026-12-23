@@ -19,8 +19,8 @@ static void keep_drifting(void **cx) {
     rd_start();
     rd_view(PAGE_VIEW, cx);
     // with still clouds: once more, when the bunny stops
-    int wait = sky_left() ? (int)sky_left() : NEWS_STEP_MS;
-    if ((clouds_move() && sky_left()) || colours_settling()) wait = DRIFT_STEP_MS;
+    int sky = has_sky() ? (int)sky_left() : 0, wait = sky ? sky : NEWS_STEP_MS;
+    if ((clouds_move() && sky) || colours_settling()) wait = DRIFT_STEP_MS;
     rd_after(wait, draw_page_again);
 }
 

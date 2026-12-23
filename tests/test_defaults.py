@@ -16,6 +16,7 @@ NOTHING = ("", "off", "none", "client", "default", None, False)
 
 # every setting is off or empty, but the switch alone does the job
 WORKS_ANYWAY = {
+    "AlwaysAnimate": "plays emojis, GIFs and stickers; the settings add avatars, server icons and banners",
     "BlurNSFW": "blurs everywhere; the setting is a list of exceptions",
     "EditUsers": "its menu entry opens a window; the setting is a second way",
     "ImageFilename": "its menu entry shows the names; the setting adds the links",
@@ -33,12 +34,13 @@ BUILT_NAMES = {
 def shown(plugin):
     """{key: definition} of the settings on the page."""
     s = plugin_commands.plugin_settings(plugin)
-    return {} if s is None else {key: d for key, d, _value in s.items()}
+    # a text or a button is nothing to switch on
+    return {} if s is None else {key: d for key, d, _value in s.items() if d["type"] not in ("info", "button")}
 
 
 def all_off(defs):
     """Is every setting off, empty or "as Discord does it"? A number counts as something."""
-    return bool(defs) and all(d["type"] != "number" and d["default"] in NOTHING for d in defs.values())
+    return bool(defs) and all(d["type"] != "number" and d.get("default") in NOTHING for d in defs.values())
 
 
 def says_so(plugin):

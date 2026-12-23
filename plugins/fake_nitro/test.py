@@ -9,6 +9,7 @@ import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 import check_native
+from helpers import remove  # noqa: E402
 from native_c import FILES, LOCK, run
 
 from parity_common import P, notes, send, set_setting, turn_on
@@ -208,12 +209,10 @@ def test_sizes():
 
 def test_with_other_plugins():
     start()
-    turn_on(NAME, "StickerPaste", "TextReplace")
+    turn_on(NAME, "TextReplace")
     set_setting("TextReplace", "replacements", f"brb => {E_WAVE} back soon")
     assert said("brb") == f"{L_WAVE} back soon"
-    f, _ = send("POST", f"/api/v9/channels/{CHAT}/messages", {"content": "", "nonce": "1", "sticker_ids": [PNG]})
-    assert f.response is not None  # held, not sent
-    assert post("now") == {"content": f"now\n[sticker]({sticker(PNG)})", "nonce": "1"}
+    assert said("brb", sticker_ids=[PNG]) == f"{L_WAVE} back soon\n[sticker]({sticker(PNG)})"
 
 
 def test_only_what_is_known():
@@ -222,7 +221,7 @@ def test_only_what_is_known():
     unchanged(f"x {E_WAVE}")
     write([*LINES[:4], "emoji\tx\ty\tz", "emoji", "", "what\t1", LINES[4][:-3]], end="")  # broken or half written
     unchanged(f"x {E_WAVE}")
-    p.FILE.unlink()
+    remove(p.FILE)
     unchanged(f"x {E_WAVE}")
     write()
     for body in ({"content": 5}, {"content": None}, {"content": E_WAVE, "sticker_ids": "x"}, [E_WAVE], {"message": 1}):
@@ -321,7 +320,7 @@ def test_native():
     ids = {"here": HERE, "other": OTHER, "chat": CHAT, "nolinks": NO_LINKS, "unsure": UNSURE, "dm": DM}
     ids |= {"wave": WAVE, "spin": SPIN, "png": PNG, "gif": GIF}
     program = HARNESS % {**ids, "files": LOCK + FILES, "code": header + code}
-    with tempfile.TemporaryDirectory() as folder:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         out = run(program, folder)
         if out is None:
             print("fake nitro: no C compiler, native part skipped")
@@ -382,7 +381,7 @@ int main(int argc, char **argv) {
 def slow_file(program):
     slow = "static int slow_fputs(const char *s, FILE *f) { usleep(5000); return fputs(s, f); }\n#define fputs slow_fputs\n"
     program = program.replace("#define fputs slow_fputs\n", slow).replace("int main(", "int unused_main(") + THREADS
-    with tempfile.TemporaryDirectory() as folder:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         locked, cpu = map(int, run(program, folder).split())
         lines = (pathlib.Path(folder) / "native-fake-nitro.txt").read_text(encoding="utf-8").splitlines()[1:]
     assert not locked and sorted(lines) == sorted(f"emoji\t{i}\t5\t0" for i in range(1, 41)), (locked, lines)

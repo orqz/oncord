@@ -17,7 +17,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 |---|---|---|---|
 | accountPanelServerProfile | — | not in oncord | Phoenix's own profile popout can't be opened safely from the account panel. |
 | addAttachments | — | not in oncord | Needs a way to pick the files. |
-| [alwaysAnimate](https://github.com/Vendicated/Vencord/tree/main/src/plugins/alwaysAnimate) | AlwaysAnimate | native | Emojis, GIFs and stickers. Avatars, server icons and banners still wait for the mouse. |
+| [alwaysAnimate](https://github.com/Vendicated/Vencord/tree/main/src/plugins/alwaysAnimate) | AlwaysAnimate | native | Emojis, GIFs and stickers; avatars, server icons and server banners each with a setting, off at first. Only what is on screen moves. Not done: banners in profiles and moving names. |
 | [alwaysExpandRoles](https://github.com/Vendicated/Vencord/tree/main/src/plugins/alwaysExpandRoles) | AlwaysExpandRoles | native | The same. |
 | [alwaysTrust](https://github.com/Vendicated/Vencord/tree/main/src/plugins/alwaysTrust) | AlwaysTrust | native | Web links and downloads. Links to other apps still ask, and Discord's blocked sites stay blocked. |
 | [anonymiseFileNames](https://github.com/Vendicated/Vencord/tree/main/src/plugins/anonymiseFileNames) | AnonymiseFileNames | native | The same. |
@@ -28,8 +28,8 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [betterGifPicker](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterGifPicker) | BetterGifPicker | native | The same. |
 | [betterRoleContext](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterRoleContext) | BetterRoleContext | native | Copy Role Colour and Open Role Icon. Editing a role is Phoenix's own entry. |
 | [betterRoleDot](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterRoleDot) | BetterRoleDot | native | Click the dot, or use the role's menu. A click copies the first colour of a gradient, the menu all. |
-| [betterSearch](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterSearch) | BetterSearch | data | No suggestions while you type a filter. |
-| [betterSessions](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterSessions) | BetterSessions | data | Tells you about new logins; no names on the Devices page. |
+| [betterSearch](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterSearch) | BetterSearch | data | No suggestions while you type a filter; its settings list them all. |
+| [betterSessions](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterSessions) | BetterSessions | data | You name your devices in its settings, and Discord's Devices page shows the names; no exact times and no icons for the app there. |
 | [betterUploadButton](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterUploadButton) | BetterUploadButton | native | Shift+click opens the menu, instead of a right click. |
 | [biggerStreamPreview](https://github.com/Vendicated/Vencord/tree/main/src/plugins/biggerStreamPreview) | BiggerStreamPreview | data | From the person's menu, in Discord's viewer. Not in the menu of the stream itself. |
 | [blurNsfw](https://github.com/Vendicated/Vencord/tree/main/src/plugins/blurNsfw) | BlurNSFW | data | Pictures become spoilers, opened with a click. Embeds aren't covered. |
@@ -43,7 +43,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [copyEmojiMarkdown](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyEmojiMarkdown) | CopyEmojiMarkdown | data | In an emoji's menu in chat. A reaction has none: there from the message's menu, for all of them. |
 | [copyFileContents](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyFileContents) | CopyFileContents | data | The button is over the message, not on the file. |
 | [copyUserURLs](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyUserURLs) | CopyUserURLs | data | The same. |
-| [customCommands](https://github.com/Vendicated/Vencord/tree/main/src/plugins/customCommands) | CustomCommands | data | Written in the settings and sent with a dot; no suggestions while you type. |
+| [customCommands](https://github.com/Vendicated/Vencord/tree/main/src/plugins/customCommands) | CustomCommands | data | Added, changed and deleted in the settings, and sent with a dot; no suggestions while you type. |
 | [customIdle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/customIdle) | CustomIdle | data | Can't make you idle sooner than Phoenix does. |
 | [customRPC](https://github.com/Vendicated/Vencord/tree/main/src/plugins/customRPC) | CustomRPC | data | No preview of the activity. |
 | [dearrow](https://github.com/Vendicated/Vencord/tree/main/src/plugins/dearrow) | Dearrow | data | The button is over the message, not on the video. |
@@ -53,7 +53,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [editUsers](https://github.com/Vendicated/Vencord/tree/main/src/plugins/editUsers) | EditUsers | native | The window has the name, picture and name colour (in chat only); no banner, pronouns or tags in it. |
 | [expressionManager](https://github.com/Vendicated/Vencord/tree/main/src/plugins/expressionManager) | ExpressionManager | data | In an emoji's menu, after a question. Not for stickers or reactions. |
 | [fakeNitro](https://github.com/Vendicated/Vencord/tree/main/src/plugins/fakeNitro) | FakeNitro | native | Emojis and stickers only, as links to their pictures. The rest of it is left out. |
-| [fakeProfileThemes](https://github.com/Vendicated/Vencord/tree/main/src/plugins/fakeProfileThemes) | FakeProfileThemes | data | Shows other people's; it can't make the text for your own. |
+| [fakeProfileThemes](https://github.com/Vendicated/Vencord/tree/main/src/plugins/fakeProfileThemes) | FakeProfileThemes | data | The two colours and the copy button are in its settings, not beside Discord's profile editor, and there is no preview. |
 | [favEmojiFirst](https://github.com/Vendicated/Vencord/tree/main/src/plugins/favEmojiFirst) | FavoriteEmojiFirst | native | The same. |
 | [forceOwnerCrown](https://github.com/Vendicated/Vencord/tree/main/src/plugins/forceOwnerCrown) | ForceOwnerCrown | native | The same. |
 | [friendInvites](https://github.com/Vendicated/Vencord/tree/main/src/plugins/friendInvites) | FriendInvites | native | In your own right-click menu: make a link, see them all in a dialog, or cancel them. |
@@ -63,18 +63,18 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [gifProviderSwitcher](https://github.com/Vendicated/Vencord/tree/main/src/plugins/gifProviderSwitcher) | GifProviderSwitcher | data | Giphy only, with your own key; set in the settings, not in the picker. |
 | [greetStickerPicker](https://github.com/Vendicated/Vencord/tree/main/src/plugins/greetStickerPicker) | GreetStickerPicker | data | You choose the sticker beforehand. |
 | [hideAttachments](https://github.com/Vendicated/Vencord/tree/main/src/plugins/hideAttachments) | HideMedia | native | The same. |
-| [ignoreActivities](https://github.com/Vendicated/Vencord/tree/main/src/plugins/ignoreActivities) | IgnoreActivities | data | You write the names of the games in its settings. |
+| [ignoreActivities](https://github.com/Vendicated/Vencord/tree/main/src/plugins/ignoreActivities) | IgnoreActivities | data | The switches are in its settings, one for each game and app seen lately, not in Registered Games. |
 | [iLoveSpam](https://github.com/Vendicated/Vencord/tree/main/src/plugins/iLoveSpam) | ILoveSpam | data | The same. |
 | [imageFilename](https://github.com/Vendicated/Vencord/tree/main/src/plugins/imageFilename) | ImageFilename | data | The tooltip is on a button over the message, not on the picture. |
 | [imageLink](https://github.com/Vendicated/Vencord/tree/main/src/plugins/imageLink) | ImageLink | native | The same. |
 | imageZoom | — | built in | A click zooms in the picture viewer. No lens. |
 | implicitRelationships | — | not in oncord | Needs a list in the Friends tab. |
-| [ircColors](https://github.com/Vendicated/Vencord/tree/main/src/plugins/ircColors) | IrcColors | native | Names in chat, not in the member list. |
+| [ircColors](https://github.com/Vendicated/Vencord/tree/main/src/plugins/ircColors) | IrcColors | native | The same. |
 | [jumpToTop](https://github.com/Vendicated/Vencord/tree/main/src/plugins/jumpToTop) | JumpToTop | native | Same button, before the pins. A message's menu also copies the link. |
 | keepCurrentChannel | — | built in | Phoenix remembers the channel per account. |
 | [loadingQuotes](https://github.com/Vendicated/Vencord/tree/main/src/plugins/loadingQuotes) | LoadingQuotes | native | oncord's own lines and yours. No event lines. Phoenix shows its connecting screen only when it has to wait: after signing in, or on a slow connection. |
 | [memberCount](https://github.com/Vendicated/Vencord/tree/main/src/plugins/memberCount) | MemberCount | native | Above the member list, threads included. In a server icon's tooltip the online count is missing until you opened the server. No tooltips on the counts. Also in the server's menu. |
-| [mentionAvatars](https://github.com/Vendicated/Vencord/tree/main/src/plugins/mentionAvatars) | MentionAvatars | native | Square pictures, and not for roles. |
+| [mentionAvatars](https://github.com/Vendicated/Vencord/tree/main/src/plugins/mentionAvatars) | MentionAvatars | native | The pictures don't move when you point at them, and stand beside the coloured box. A role's own icon shows once oncord has seen the role change or its server load in full; until then the plain one. No switch to hide the @. |
 | [messageClickActions](https://github.com/Vendicated/Vencord/tree/main/src/plugins/messageClickActions) | MessageClickActions | native | Edit and reply. Deleting by click is left out on purpose. |
 | [messageLatency](https://github.com/Vendicated/Vencord/tree/main/src/plugins/messageLatency) | MessageLatency | native | The same. |
 | [messageLinkEmbeds](https://github.com/Vendicated/Vencord/tree/main/src/plugins/messageLinkEmbeds) | MessageLinkEmbeds | data | The same. |
@@ -121,7 +121,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | reviewDB | — | not in oncord | Needs a part of the profile. |
 | [roleColorEverywhere](https://github.com/Vendicated/Vencord/tree/main/src/plugins/roleColorEverywhere) | RoleColorEverywhere | native | Mentions, voice channels, the typing line, role headings, who reacted and who voted; a DM has no roles. No colour in the text of messages, and no names in the chat bar. |
 | [secretRingTone](https://github.com/Vendicated/Vencord/tree/main/src/plugins/secretRingTone) | SecretRingToneEnabler | native | The same. |
-| [sendTimestamps](https://github.com/Vendicated/Vencord/tree/main/src/plugins/sendTimestamps) | SendTimestamps | native | The button types the next full hour for you to change; no date picker. |
+| [sendTimestamps](https://github.com/Vendicated/Vencord/tree/main/src/plugins/sendTimestamps) | SendTimestamps | native | The same, with a month and a text field instead of a date box. The hour starts at the next full one. |
 | [serverInfo](https://github.com/Vendicated/Vencord/tree/main/src/plugins/serverInfo) | ServerInfo | native | A dialog, from the server's menu. No lists of friends and blocked people, and no banner. |
 | [serverListIndicators](https://github.com/Vendicated/Vencord/tree/main/src/plugins/serverListIndicators) | ServerListIndicators | native | Always between Home and the servers; written "3 online", not in capitals. |
 | shikiCodeblocks | — | built in | Phoenix colours code itself, with a copy button. Shiki's themes aren't offered. |
@@ -136,10 +136,10 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | sortFriendRequests | — | built in | Phoenix lists the newest first. |
 | [spotifyControls](https://github.com/Vendicated/Vencord/tree/main/src/plugins/spotifyControls) | SpotifyControls | native | Same layout. Click or drag in the progress bar, and the song, artists and album are links. The small player has neither, there's no volume slider, and a right-click doesn't copy a link. |
 | [spotifyShareCommands](https://github.com/Vendicated/Vencord/tree/main/src/plugins/spotifyShareCommands) | SpotifyShareCommands | data | The same. |
-| [stickerPaste](https://github.com/Vendicated/Vencord/tree/main/src/plugins/stickerPaste) | StickerPaste | data | The sticker waits for your next message, without being shown in the chat bar. |
+| [stickerPaste](https://github.com/Vendicated/Vencord/tree/main/src/plugins/stickerPaste) | StickerPaste | native | The same. |
 | [superReactionTweaks](https://github.com/Vendicated/Vencord/tree/main/src/plugins/superReactionTweaks) | NoSuperReactions | data | The other way round: sends normal reactions. |
 | [textReplace](https://github.com/Vendicated/Vencord/tree/main/src/plugins/textReplace) | TextReplace | data | You write the rules in its settings, on one line. No new regex rules. |
-| [translate](https://github.com/Vendicated/Vencord/tree/main/src/plugins/translate) | Translate | data | The same button; the translation under the message goes away with the button, not with a link in it. No button in the chat bar. |
+| [translate](https://github.com/Vendicated/Vencord/tree/main/src/plugins/translate) | Translate | native | The same button; the translation under the message goes away with the button, not with a link in it. A click on the icon in the chat bar turns the translation of your messages on and off (Vencord: a right-click, its click opens the languages; ours are in the settings). Google only: no DeepL or Kagi. A message already in that language, or one Google broke a mention or link of, goes out as you wrote it. |
 | [typingIndicator](https://github.com/Vendicated/Vencord/tree/main/src/plugins/typingIndicator) | TypingIndicator | native | Dots, no faces. |
 | [typingTweaks](https://github.com/Vendicated/Vencord/tree/main/src/plugins/typingTweaks) | TypingTweaks | native | The wording; no avatars. RoleColorEverywhere has the colours. |
 | [unindent](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unindent) | Unindent | data | The same. |
@@ -151,7 +151,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [validReply](https://github.com/Vendicated/Vencord/tree/main/src/plugins/validReply) | ValidReply | data | The same. |
 | [validUser](https://github.com/Vendicated/Vencord/tree/main/src/plugins/validUser) | ValidUser | data | Looks up one person when the mouse rests on the message, not on the mention itself. |
 | [vcDoubleClick](https://github.com/Vendicated/Vencord/tree/main/src/plugins/vcDoubleClick) | VoiceChatDoubleClick | native | The same. |
-| [vcNarrator](https://github.com/Vendicated/Vencord/tree/main/src/plugins/vcNarrator) | VcNarrator | data | Uses your system's speech program instead of a browser voice. |
+| [vcNarrator](https://github.com/Vendicated/Vencord/tree/main/src/plugins/vcNarrator) | VcNarrator | data | Uses your system's speech program instead of a browser voice, with a list of its voices and the test buttons. |
 | [viewIcons](https://github.com/Vendicated/Vencord/tree/main/src/plugins/viewIcons) | ViewIcons | native | From menus, in a dialog. Clicking a picture itself does what Phoenix does. |
 | [viewRaw](https://github.com/Vendicated/Vencord/tree/main/src/plugins/viewRaw) | ViewRaw | data | The button shows the data as a file on a message only you see, as Phoenix has no window for it. |
 | [voiceDownload](https://github.com/Vendicated/Vencord/tree/main/src/plugins/voiceDownload) | VoiceDownload | data | The button is over the message, not on the player. |
@@ -205,8 +205,8 @@ Your activity and status
   decides about notifications on your phone) goes out as Phoenix says it.
 - CustomRPC: you can't see your own buttons on your profile. A new picture shows a moment late.
 - GameActivityToggle is a setting of oncord's own, not Discord's synced one.
-- IgnoreActivities can't match a game by its path and has no switches in Registered Games. Phoenix still shows the activity to you.
-- VcNarrator has its own sentences and no test buttons. You write the voice's name in the settings.
+- IgnoreActivities can't match a game by its path. Phoenix still shows the activity to you.
+- VcNarrator has its own sentences.
 
 Servers and the rest
 - NewGuildSettings: a join request that is accepted later changes nothing, since no click of yours comes before it.

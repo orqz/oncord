@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from helpers import temp_home, temp_xdg
+from helpers import remove, temp_home, temp_xdg
 
 HOME = temp_home()
 os.environ["USERPROFILE"] = str(HOME)
@@ -51,9 +51,9 @@ SECRETS = ("T-KEY", "G-KEY", "L-KEY", "HASH1", "laptop", "FRIEND", "webhooks", "
 def fresh():
     assert HOME in backup._downloads().parents or backup._downloads() == HOME
     for path in themes.folder().iterdir():
-        path.unlink()
+        remove(path)
     for path in list(paths.config_dir().glob("*.json")) + list(HOME.rglob("*.json")):
-        path.unlink()
+        remove(path)
     settings_store.CONFIG.write_text(json.dumps(MINE), encoding="utf-8")
     CSS.write_bytes(b":root { --text-normal: #fff; }\r\n/* \xe9 */")
     (themes.folder() / "a.css").write_text("--text-normal: red;", encoding="utf-8")

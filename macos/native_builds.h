@@ -212,9 +212,10 @@ __attribute__((visibility("hidden"))) uintptr_t oncord_name_view_tramp;
 #define NAME_DETOUR oncord_name_thunk
 #define NAME_VIEW_DETOUR oncord_name_view_thunk
 
-// Calls a Phoenix function that returns its value through x8: `out` goes there, the rest in x0...
+// Calls a Phoenix function that returns its value through x8: `out` goes there, the rest (7 at most) in x0...
 void *oncord_sret(void *out, const void *fn, const void *a, const void *b, const void *c, const void *d,
-                  const void *e);
-#define SRET_ARGS(a, b, c, d, e, ...) (const void *)(uintptr_t)(a), (const void *)(uintptr_t)(b), \
-    (const void *)(uintptr_t)(c), (const void *)(uintptr_t)(d), (const void *)(uintptr_t)(e)
-#define CALL_OUT(f, out, ...) oncord_sret((out), RAW((void *)(f)), SRET_ARGS(__VA_ARGS__, 0, 0, 0, 0, 0))
+                  const void *e, const void *f, const void *g);
+#define SRET_ARGS(a, b, c, d, e, f, g, ...) (const void *)(uintptr_t)(a), (const void *)(uintptr_t)(b), \
+    (const void *)(uintptr_t)(c), (const void *)(uintptr_t)(d), (const void *)(uintptr_t)(e), \
+    (const void *)(uintptr_t)(f), (const void *)(uintptr_t)(g)
+#define CALL_OUT(f, out, ...) oncord_sret((out), RAW((void *)(f)), SRET_ARGS(__VA_ARGS__, 0, 0, 0, 0, 0, 0, 0))

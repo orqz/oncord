@@ -201,7 +201,7 @@ __asm__(
     "\n"
     ".p2align 2\n"
     ".private_extern _oncord_sret\n"
-    "_oncord_sret:\n"                    // oncord_sret(out, fn, a, b, c, d, e) -> fn(a, b, c, d, e) with x8 = out
+    "_oncord_sret:\n"                    // oncord_sret(out, fn, a .. g) -> fn(a .. g) with x8 = out; g is on the stack
     "    mov x16, x1\n"
     "    mov x8, x0\n"
     "    mov x0, x2\n"
@@ -209,6 +209,8 @@ __asm__(
     "    mov x2, x4\n"
     "    mov x3, x5\n"
     "    mov x4, x6\n"
+    "    mov x5, x7\n"
+    "    ldr x6, [sp]\n"
     "    br x16\n");
 
 __attribute__((used, visibility("hidden"))) void *oncord_name_render(void *out, uint8_t *self, void *window, void *cx) {
@@ -335,13 +337,15 @@ void oncord_svg_thunk(void) {}
 void oncord_name_thunk(void) {}
 void oncord_name_view_thunk(void) {}
 void *oncord_sret(void *out, const void *fn, const void *a, const void *b, const void *c, const void *d,
-    const void *e) {
+    const void *e, const void *f, const void *g) {
     (void)fn;
     (void)a;
     (void)b;
     (void)c;
     (void)d;
     (void)e;
+    (void)f;
+    (void)g;
     return out;
 }
 

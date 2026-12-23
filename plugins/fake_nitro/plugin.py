@@ -18,7 +18,7 @@ DESCRIPTION = "Sends emojis and stickers you'd need Nitro for as links to their 
 CATEGORY = "Chat"
 NATIVE = True
 RESTART_NEEDED = False
-RUN_LAST = True  # after StickerPaste adds its stickers and TextReplace changes the text
+RUN_LAST = True  # after TextReplace changes the text
 
 FILE = oncord_native.DIR / "native-fake-nitro.txt"
 MAX_LENGTH = 2000  # of a message without Nitro

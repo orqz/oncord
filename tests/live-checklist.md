@@ -10,7 +10,7 @@ or when you changed one. One row per plugin, then longer steps for a few.
 
 | Plugin | What to do, and what must be seen | Needs |
 |---|---|---|
-| AlwaysAnimate | Restart. An animated avatar or emoji in chat or the member list moves without hovering it. | someone with an animated avatar/emoji |
+| AlwaysAnimate | Restart. An animated emoji moves without hovering it. Turn on Avatars and Server icons, restart: they move in chat, the member list and the server list with the mouse elsewhere. Server banners: still moving 10 seconds after opening the server, and stops within 5 when switched off. | someone with an animated avatar/emoji, a server with an animated icon and banner |
 | AlwaysExpandRoles | Restart. Open the profile of someone with many roles: every role shows, no "+N". |  |
 | AlwaysTrust | Restart. Click a link to a site you never opened (no "are you sure"); a `steam://` link still asks. |  |
 | AnonymiseFileNames | Add two files: each has a face with glasses beside the bin. Click the first one's: an ID card, and its tooltip says "Give It a Random Name". Send: the first keeps its name, the second gets a random one. | **acts**: uploads |
@@ -20,8 +20,8 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | BetterGifPicker | Open the GIF picker (GIFs tab, or Ctrl+G): it opens on Favorites; Back goes to the front page. |  |
 | BetterRoleContext | Right-click a role mention, or a role in a profile: "Copy Role Colour" and "Open Role Icon" (only on a role with an icon) are in the menu itself. Paste the colour somewhere local. | a role mention or a profile with roles |
 | BetterRoleDot | Click the coloured dot of a role in a profile: a notice names the colour, in the format set (hex/rgb/hsl); paste it. The role's menu has "Copy Role Colour" too; with BetterRoleContext on, it shows once. | a profile with roles |
-| BetterSearch | Search messages with a hidden filter (e.g. `has:sound`); results arrive. Searching sends nothing. |  |
-| BetterSessions | A login from another device: a notice names its system, app and place. | a new login |
+| BetterSearch | Search messages with a hidden filter (e.g. `has:sound`); results arrive. Searching sends nothing. Its settings list the ten filters. |  |
+| BetterSessions | A login from another device: a notice names its system, app and place. Open Discord's Devices page, name one of the devices in the plugin's settings, open Devices again: the name shows beside its system. | a new login |
 | BetterUploadButton | Click the chat bar's +: the file picker opens (cancel it). Shift+click: Phoenix's menu. |  |
 | BiggerStreamPreview | Right-click someone who is streaming: "Open Stream Picture" is in the menu itself and opens Discord's own picture viewer. Escape closes it. | someone streaming |
 | BlurNSFW | Open an age-restricted channel with pictures: they're spoilers from the first moment until clicked, in its pins and in search too. In a normal channel with pictures that you open for the first time, they may be covered for a moment and then clear up; the second time and after a restart they never are. | an NSFW channel |
@@ -34,7 +34,7 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | CopyEmojiMarkdown | Right-click a custom emoji in a message's text: "Copy Emoji Code"; paste locally. The same on a built-in one copies the character. For reactions: oncord ▸ "Copy Emoji Codes". | a message with a custom emoji |
 | CopyFileContents | Mouse on a message with a text file: the copy button; paste locally. | a message with a .txt file |
 | CopyUserURLs | Right-click a person: "Copy Profile Link" is in the menu itself; paste locally. |  |
-| CustomCommands | Write `hi = Hello there` in its settings, then send `.hi`: it arrives as `Hello there` (a `.` because "/" opens Discord's own command picker). | **acts**: sends |
+| CustomCommands | In its settings click Add, write `hi = Hello there` and click Save: `.hi` shows below with Edit and Delete. Then send `.hi`: it arrives as `Hello there` (a `.` because "/" opens Discord's own command picker). | **acts**: sends |
 | CustomIdle | Changes when you go idle (your status). With Stay idle on, come back after being idle: a notice says you're still idle, and right-clicking yourself has Exit Idle. | **acts**: changes status |
 | CustomRPC | Shows an activity on your profile to others. | **acts**: changes presence |
 | Dearrow | A YouTube link in the chat you have open shows the DeArrow title/thumbnail. Mouse on it: the arrow button brings the original back, and DeArrow's again. | a YouTube link in chat |
@@ -44,7 +44,7 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | EditUsers | Right-click a person: oncord ▸ "Edit Name and Picture". Type a name, a picture (a web address or a file) and a colour such as #ff8800, then Save: their messages and the member list show it at once, only for you. Tab goes to the next field, Escape closes. "Undo All Changes" in the same window brings everything back. |  |
 | ExpressionManager | Right-click a custom emoji in a message: "Clone This Emoji" ▸ lists this server and those where you may add emojis. A click asks in a notice, with the names. Only "Yes, Add 1 Emoji to ..." (same emoji menu, within 30 s) adds it. oncord ▸ "Clone Emojis Into This Server" does the same for a whole message. | **acts** on the yes: changes a server |
 | FakeNitro | Without Nitro: open the emoji picker, emojis of other servers aren't grey any more. The steps are below. | **acts**: sends; an account without Nitro, two servers |
-| FakeProfileThemes | Someone using it shows the colours; your own needs a bio change. | **acts**: changes your profile |
+| FakeProfileThemes | Someone using it shows the colours. In its settings pick two colours and click Copy Text for My Bio, paste it at the end of your bio: another person with the plugin sees them. | **acts**: changes your profile |
 | FavoriteEmojiFirst | Type `:` and a few letters of a favourite that isn't the first suggestion: it is now. Switched off, the order is Phoenix's again. | a favourite emoji |
 | ForceOwnerCrown | In a big server, the owner's name in the member list has the crown. | a big server |
 | FriendInvites | Right-click your own name: oncord ▸ "Copy New Friend Invite Link", "Show Friend Invite Links" (a dialog with uses and end; its button copies), then "Cancel All Friend Invite Links"; none is in other people's menus. | **acts**: changes your account |
@@ -55,17 +55,17 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | GreetStickerPicker | Using it sends a sticker. | **acts**: sends |
 | HideActivities | People's games/music vanish from the member list and profiles. | someone with an activity |
 | HideMedia | Mouse on a message with a picture: the crossed eye. Media gone, "Media hidden" in its place. The eye brings it back. The same with a sticker, also after you were in another channel. A double click counts as one click. | a message with media, one with a sticker |
-| IgnoreActivities | Keeps a game off your profile (changes presence). | **acts**: changes your account |
+| IgnoreActivities | Start a game: its settings have a switch for it. Switch it on: another person no longer sees the game (changes presence). | **acts**: changes your account |
 | ILoveSpam | A message Discord flagged as spam shows normally. | a spam-flagged message (rare) |
 | ImageFilename | Mouse on a message with pictures: rest on the picture button, its tooltip is the file name. | a message with pictures |
 | ImageLink | Restart. A message that is only a picture link shows the link text too. | such a message |
 | InAppNotices | Switch any RESTART plugin: a banner bottom-right says to restart. |  |
-| IrcColors | Names in chat get distinct colours. |  |
+| IrcColors | Names in chat and in the member list get distinct colours, the same person the same one. |  |
 | JumpToTop | Click the arrow at the top of a long channel, left of the pins: it goes to the first message. The same in a DM and a thread. Right-click a message: oncord ▸ "Copy Link to First Message"; paste locally. |  |
 | KeywordNotify | Put a word in its settings; when someone writes it, a notice says who and where. | someone writes the word |
 | LoadingQuotes | Sign out and in, or restart on a very slow connection: under "Did you know" is an oncord line. A normal restart shows no such screen. |  |
 | MemberCount | Open a server with the member list showing: online, all members and people in voice stand above it, in a private channel and a thread with that list's own online count. A server icon's tooltip has the numbers under the name. Switch it off: both go. Right-click a server: oncord ▸ "Count Members": a notice with total and online. |  |
-| MentionAvatars | A message with an @mention shows the person's avatar before it. | a message with a mention |
+| MentionAvatars | A message with an @mention shows the person's round avatar before it, and a mentioned role two little people (or its icon) after its name, in its colour. | a message with both mentions |
 | MessageClickActions | Double-click someone's message: reply starts; your own: edit starts. Press Esc, don't send. |  |
 | MessageLatency | A message that arrived late shows "Ns late" after the name. | a slow sender (rare) |
 | MessageLinkEmbeds | A message link in the chat you have open shows the linked message under it, also after switching to another chat and back. | a message link in chat |
@@ -117,7 +117,7 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | ReverseImageSearch | Right-click a picture: "Search for This Picture" ▸ lists the engines; each opens that picture there. With two pictures in a message, it's the one you clicked. | a message with a picture |
 | RoleColorEverywhere | In their role's colour: a mention, people below a voice channel, "X is typing", the headings of roles in the member list, the names in View Reactions and in a poll's votes. Each has its switch. | people with a coloured role |
 | SecretRingToneEnabler | Restart. An incoming call rings with the secret tone. | another person calls |
-| SendTimestamps | Click the clock left of the gift in the chat bar: it types the next full hour, like `` `18:00` ``, and you can go on writing. Send: it arrives with a timestamp. | **acts**: sends |
+| SendTimestamps | Click the clock left of the gift in the chat bar: a window with this month opens. Pick a day, write `7 pm`, pick a format and click Insert: the timestamp is in the chat bar and you can go on writing. Also try Copy, Escape, Enter and the arrows. A time like `` `18:00` `` in backticks still arrives as a timestamp. | **acts**: sends |
 | ServerInfo | Right-click a server: oncord ▸ "Server Info": a dialog with the main facts. It closes with X, Escape and a click beside it, and keys typed while it's open don't reach the message box. |  |
 | ServerListIndicators | Under the Home button: "N online", with the setting also "N servers". The servers below move down; nothing is cut at 150 % zoom. |  |
 | ShowConnections | Click someone with linked accounts: "Connections" at the end of the small profile; a click opens the page or copies the name. Right-click them: oncord ▸ "Show Connections": a notice names them. |  |
@@ -129,9 +129,9 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | SilentTyping | The keyboard in the chat bar is white and crossed out. Type without sending while another person watches: they don't see you typing. Click the keyboard, type more: now they do. Clear the box, click it again. | another person |
 | SpotifyControls | Play something in Spotify: a player above your account with the cover, title, artist, album, progress and five buttons. Pressing a button controls Spotify (local playback, fine). Drag in the progress bar: the time follows, and the song goes on there when you let go. A click on the song, an artist or the album opens its page. | Spotify |
 | SpotifyShareCommands | With Spotify playing, send `.track so good` somewhere: it arrives as `so good` and the track's link. | **acts**: sends |
-| StickerPaste | Pick a sticker: it waits for your next message instead of sending. | **acts**: sends |
+| StickerPaste | With an empty chat bar, pick a sticker: nothing is sent, and it's above the chat bar with an x. The x takes it away. Pick one again, type something and press Enter: both are one message. Switch the plugin off: a sticker is sent right away again. | **acts**: sends |
 | TextReplace | Write `brb => be right back` in its settings, then send `brb`: it arrives as `be right back`. | **acts**: sends |
-| Translate | Mouse on a message: the button with two letters. The translation shows in grey under it, the button takes it away. |  |
+| Translate | Mouse on a message: the button with two letters. The translation shows in grey under it, the button takes it away. Click the icon with two letters in the chat bar: it's white on a tile. Send `guten Morgen` in a server of your own: `good morning` arrives. Click it again: it goes out as written. | **acts**: sends |
 | TypingIndicator | Someone types in a visible channel: `name •••`, gone ~10 s after. Same-named channels in two servers: only the right one. | another person types |
 | TypingTweaks | With 4+ people typing in the open chat: "**A**, **B**, and **N others** are typing...", names in bold. | 4+ people typing |
 | Unindent | An indented code block in chat shows without the extra indent (incoming). | a code block |
@@ -142,7 +142,7 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | USRBG | Restart. A profile with a USRBG banner shows it. | a USRBG user |
 | ValidReply | A reply to an old message shows the original, not "could not be loaded", also in a new reply that comes in while you look, and the first time it's in search results (`has:sticker`) or pins. | such a reply |
 | ValidUser | Rest the mouse on a message with an unknown mention: the name appears. With two of them: move away and back for the second. | such a mention |
-| VcNarrator | Join a voice channel: your join is spoken; others joining too, one after the other. Leave while it talks: it stops and only says that you left. Windows and macOS use their own voice and no window flashes up. On Linux without a speech program: a notice names espeak-ng. | voice call |
+| VcNarrator | Join a voice channel: your join is spoken; others joining too, one after the other. Leave while it talks: it stops and only says that you left. Windows and macOS use their own voice and no window flashes up. On Linux without a speech program: a notice names espeak-ng. In its settings Show Voices lists this computer's voices; choose one and click Join beside Test: you hear it. | voice call, sound |
 | ViewIcons | Right-click a person: oncord ▸ "Show Avatar"; a server: "Show Server Icon"; a group chat: "Show Group Icon". Each is a dialog with the picture; "Open Original" opens it in the browser. |  |
 | ViewRaw | Mouse on a message: the <> button. A message only you see has the data as a file; open it large, then dismiss it. Right-click a person, server or role: oncord ▸ "Copy Raw Data". |  |
 | VoiceChatDoubleClick | Single-click a voice channel: nothing; double-click: you join. | voice channel |

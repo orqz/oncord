@@ -4,7 +4,7 @@
 // The walk turns a message's markup into styled text: walk(resolver, nodes, count, &style, builder,
 // flag), nodes of 0x58 bytes. It calls itself for nested markup, and emits each piece via
 //     run(builder, text, len, &style, &link)
-// A user mention is one run with the link {6, user id} (@everyone: 7). Its style (0x60 bytes) has
+// A user mention is one run with the link {6, user id}, a role's {7, 1, role id} (@everyone: {7, 0}). Its style (0x60 bytes) has
 // the pill's look in a u32 at +0x28 (2: blurple, 0: a pill in the 0xRRGGBB at +0x3c).
 
 // The resolver is a trait object {data, vtable}. Its slot 0x50 is a member's colour in the
@@ -18,6 +18,7 @@
 #define MN_PLAIN 2             // the plain (blurple) mention
 #define MN_COLOURED 0          // a pill in one colour, as a role mention
 #define MN_USER_LINK 6         // a user mention's link kind
+#define MN_ROLE_LINK 7         // a role mention's
 #define MN_COLOUR_SLOT 0x50    // the resolver's member colour method
 #define MN_MAX_CALLBACKS 4
 
@@ -35,6 +36,8 @@ static size_t mn_nstyle;
 typedef void (*mn_before_fn)(void *builder, uint64_t user, const uint8_t *style);
 static mn_before_fn mn_before_cbs[MN_MAX_CALLBACKS];
 static size_t mn_nbefore;
+// And something after a role mention's.
+static mn_before_fn mn_role_cb;
 static mn_fwd_fn mn_orig_walk, mn_orig_run;
 THREAD_VAR(const uint64_t *, mn_run_link)       // the mention's link, while its before callbacks run
 THREAD_VAR(const uintptr_t *, mn_resolver)      // the running walk's {data, vtable}
@@ -125,10 +128,16 @@ static void *mn_run_hook(MN_PARAMS) {
         for (size_t i = 0; i < mn_nbefore; i++) mn_before_cbs[i](a0, link[1], (const uint8_t *)a3);
         *mn_run_link() = NULL;
     }
-    return mn_orig_run(MN_PASS);
+    void *r = mn_orig_run(MN_PASS);
+    if (mn_role_cb && *mn_resolver() && a3 && link && link[0] == MN_ROLE_LINK && link[1] == 1 && link[2]) {
+        *mn_run_link() = link;
+        mn_role_cb(a0, link[2], (const uint8_t *)a3);
+        *mn_run_link() = NULL;
+    }
+    return r;
 }
 
-// For a before callback: pushes text (copied by the builder) with the mention's style and link, so
+// For those callbacks: pushes text (copied by the builder) with the mention's style and link, so
 // it's part of the pill. The callbacks don't see it.
 __attribute__((unused)) static void mn_push_run(void *builder, const char *text, size_t len, const uint8_t *style) {
     if (!*mn_run_link() || !mn_orig_run) return;

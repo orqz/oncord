@@ -21,7 +21,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **BetterUploadButton** | Opens the file picker when you click the plus button in the chat bar | [betterUploadButton](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterUploadButton) | native |
 | **CharacterCounter** | Counts the characters of your message in the chat bar | [characterCounter](https://github.com/Vendicated/Vencord/tree/main/src/plugins/characterCounter) | native |
 | **CopyEmojiMarkdown** | Copies the text code of an emoji. Right-click the emoji itself in chat | [copyEmojiMarkdown](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyEmojiMarkdown) |  |
-| **CustomCommands** | Sends a saved message when you type a dot and its name | [customCommands](https://github.com/Vendicated/Vencord/tree/main/src/plugins/customCommands) | first write your messages in its settings |
+| **CustomCommands** | Sends a saved message when you type a dot and its name | [customCommands](https://github.com/Vendicated/Vencord/tree/main/src/plugins/customCommands) | first add your messages in its settings |
 | **Dearrow** | Replaces YouTube titles and thumbnails, and sends the video IDs to DeArrow | [dearrow](https://github.com/Vendicated/Vencord/tree/main/src/plugins/dearrow) |  |
 | **FakeNitro** | Sends emojis and stickers you'd need Nitro for as links to their pictures | [fakeNitro](https://github.com/Vendicated/Vencord/tree/main/src/plugins/fakeNitro) | native |
 | **FavoriteEmojiFirst** | Puts your favourite emojis first in the suggestions | [favEmojiFirst](https://github.com/Vendicated/Vencord/tree/main/src/plugins/favEmojiFirst) | native |
@@ -35,7 +35,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **ImageLink** | Keeps the link of a picture visible when it's the whole message | [imageLink](https://github.com/Vendicated/Vencord/tree/main/src/plugins/imageLink) | native, restart |
 | **JumpToTop** | Adds a button at the top of a channel that jumps to its first message | [jumpToTop](https://github.com/Vendicated/Vencord/tree/main/src/plugins/jumpToTop) | native |
 | **KeywordNotify** | Tells you when someone writes one of your keywords |  | first add your keywords in its settings |
-| **MentionAvatars** | Shows the person's avatar next to every mention of them | [mentionAvatars](https://github.com/Vendicated/Vencord/tree/main/src/plugins/mentionAvatars) | native |
+| **MentionAvatars** | Shows avatars and role icons in mentions | [mentionAvatars](https://github.com/Vendicated/Vencord/tree/main/src/plugins/mentionAvatars) | native |
 | **MessageClickActions** | Starts an edit or a reply when you double click a message | [messageClickActions](https://github.com/Vendicated/Vencord/tree/main/src/plugins/messageClickActions) | native |
 | **MessageLatency** | Shows which messages took long to arrive | [messageLatency](https://github.com/Vendicated/Vencord/tree/main/src/plugins/messageLatency) | native |
 | **MessageLinkEmbeds** | Shows the message behind a message link | [messageLinkEmbeds](https://github.com/Vendicated/Vencord/tree/main/src/plugins/messageLinkEmbeds) |  |
@@ -60,9 +60,9 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **SendTimestamps** | Turns times you write into timestamps for everyone's time zone | [sendTimestamps](https://github.com/Vendicated/Vencord/tree/main/src/plugins/sendTimestamps) | native |
 | **SilentMessages** | Sends your next message without a notification | [silentMessageToggle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/silentMessageToggle) | native, first click the bell in the chat bar |
 | **SpotifyShareCommands** | Sends what you're listening to when you type .track, .album or .artist | [spotifyShareCommands](https://github.com/Vendicated/Vencord/tree/main/src/plugins/spotifyShareCommands) | first connect Spotify to your Discord account |
-| **StickerPaste** | Puts the sticker you pick in the chat bar instead of sending it | [stickerPaste](https://github.com/Vendicated/Vencord/tree/main/src/plugins/stickerPaste) |  |
+| **StickerPaste** | Puts the sticker you pick in the chat bar instead of sending it | [stickerPaste](https://github.com/Vendicated/Vencord/tree/main/src/plugins/stickerPaste) | native |
 | **TextReplace** | Replaces words in the messages you send by your own rules | [textReplace](https://github.com/Vendicated/Vencord/tree/main/src/plugins/textReplace) | first write your rules in its settings |
-| **Translate** | Translates a message into your language with Google Translate | [translate](https://github.com/Vendicated/Vencord/tree/main/src/plugins/translate) |  |
+| **Translate** | Translates messages with Google Translate, and your own before you send them | [translate](https://github.com/Vendicated/Vencord/tree/main/src/plugins/translate) | native |
 | **TypingIndicator** | Shows dots on the channels where someone is typing | [typingIndicator](https://github.com/Vendicated/Vencord/tree/main/src/plugins/typingIndicator) | native |
 | **TypingTweaks** | Names the people who are typing instead of saying several are | [typingTweaks](https://github.com/Vendicated/Vencord/tree/main/src/plugins/typingTweaks) | native |
 | **Unindent** | Removes needless indentation from code blocks | [unindent](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unindent) |  |
@@ -82,7 +82,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **ColorSighted** | Turns status dots back into plain coloured circles | [colorSighted](https://github.com/Vendicated/Vencord/tree/main/src/plugins/colorSighted) | native, restart |
 | **DontRoundMyTimestamps** | Counts only whole units in relative times, so 7.6 years is 7 and not 8 | [dontRoundMyTimestamps](https://github.com/Vendicated/Vencord/tree/main/src/plugins/dontRoundMyTimestamps) | native, restart |
 | **HideActivities** | Hides what other people are playing or listening to |  |  |
-| **IrcColors** | Gives everyone in chat a name colour of their own | [ircColors](https://github.com/Vendicated/Vencord/tree/main/src/plugins/ircColors) | native |
+| **IrcColors** | Gives everyone a name colour of their own, in chat and the member list | [ircColors](https://github.com/Vendicated/Vencord/tree/main/src/plugins/ircColors) | native |
 | **LoadingQuotes** | Shows oncord's own lines, or yours, while Discord connects. You only see them when connecting takes a while | [loadingQuotes](https://github.com/Vendicated/Vencord/tree/main/src/plugins/loadingQuotes) | native |
 | **NoAvatarDecorations** | Hides the frames around other people's avatars |  |  |
 | **NoDisplayNameStyles** | Shows other people's names in plain text |  |  |
@@ -102,7 +102,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | Plugin | What it does | Vencord's | Notes |
 |---|---|---|---|
 | **AnonymiseFileNames** | Gives the files you upload random names | [anonymiseFileNames](https://github.com/Vendicated/Vencord/tree/main/src/plugins/anonymiseFileNames) | native |
-| **BetterSessions** | Tells you when a new device logs in to your account | [betterSessions](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterSessions) |  |
+| **BetterSessions** | Tells you when a new device logs in to your account, and gives devices a name | [betterSessions](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterSessions) |  |
 | **BlurNSFW** | Blurs uploaded pictures in age-restricted channels, but not link previews | [blurNsfw](https://github.com/Vendicated/Vencord/tree/main/src/plugins/blurNsfw) |  |
 | **ClearURLs** | Removes tracking from the links you send | [clearURLs](https://github.com/Vendicated/Vencord/tree/main/src/plugins/clearURLs) |  |
 | **GameActivityToggle** | Switches your game activity on and off in one step | [gameActivityToggle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/gameActivityToggle) | native |

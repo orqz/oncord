@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Gives each person's name in chat a colour of its own. The colour is
+"""Gives each person's name a colour of its own. The colour is
 hsl(xxh64(id + seed) % 360, saturation%, lightness%).
 
 A chat header only knows its message, so native-irc-colors.txt has a colour per message (docs/native-plugins.md,
-"Chat rows").
+"Chat rows"). The member list knows the person: native.c works the same colour out itself.
 """
 
 import colorsys
@@ -12,7 +12,7 @@ import chat_rows
 from oncord_api import define_settings
 
 NAME = "IrcColors"
-DESCRIPTION = "Gives everyone in chat a name colour of their own"
+DESCRIPTION = "Gives everyone a name colour of their own, in chat and the member list"
 CATEGORY = "Appearance"
 NATIVE = True
 RESTART_NEEDED = False
@@ -53,6 +53,12 @@ SETTINGS = define_settings(
             "default": "",
             "on_change": _changed,
         },
+        "memberListColors": {
+            "type": "bool",
+            "label": "Member list",
+            "description": "Colours names in the member list too",
+            "default": True,
+        },
         "applyColorOnlyToUsersWithoutColor": {
             "type": "bool",
             "label": "Keep role colours",
@@ -63,7 +69,7 @@ SETTINGS = define_settings(
         "applyColorOnlyInDms": {
             "type": "bool",
             "label": "Only in DMs",
-            "description": "Colours names in DMs and groups but not in servers",
+            "description": "Colours names in DMs and group chats but not in servers",
             "default": False,
             "on_change": _changed,
         },

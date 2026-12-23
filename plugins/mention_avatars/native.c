@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// MentionAvatars: the mentioned person's avatar right before an @mention.
+// MentionAvatars: the mentioned person's avatar right before an @mention, and a role's icon right after its name.
 
 // A custom emoji is an inline item {u64::MAX, name, id, animated} (MA_INLINE) whose picture's
-// address comes from MA_URL. Before each user mention we push such an item with the person's id,
-// and MA_URL answers with the avatar from native-mention-avatars.txt (user id -> URL).
+// address comes from MA_URL. At each mention we push such an item with the person's or role's id, and
+// MA_URL answers with the address from native-mention-avatars.txt (id -> URL).
 
 // Only in a message's own content (MA_PREP and MA_CONTENT, counted per thread): system messages,
 // reply previews, topics and titles don't draw inline pictures and would show a U+FFFC box.
@@ -15,17 +15,20 @@
 #define MA_ITEM 0x48              // an inline item
 #define MA_ANIMATED_AT 0x28
 #define MA_NOTED 256              // ids remembered (newest win)
+#define MA_BLURPLE 0x7c87f5         // for a role without a colour: seen well on light and dark
 #define MA_GAP "\xe2\x80\xaf"       // U+202F NARROW NO-BREAK SPACE: no line break between avatar and name
 
 static const struct native_build *ma_b;
 static struct cr_table *ma_table;
 static uint64_t ma_noted[MA_NOTED];   // messages are prepared on more than one thread: atomics only
+static uint32_t ma_tint[MA_NOTED];    // their mention's colour, 0xRRGGBB
 static unsigned ma_next;
 
+// Where id is in the list, or -1
 static int ma_is_noted(uint64_t id) {
-    for (unsigned i = 0; i < MA_NOTED; i++)
-        if (__atomic_load_n(&ma_noted[i], __ATOMIC_RELAXED) == id) return 1;
-    return 0;
+    for (int i = 0; i < MA_NOTED; i++)
+        if (__atomic_load_n(&ma_noted[i], __ATOMIC_RELAXED) == id) return i;
+    return -1;
 }
 
 typedef void (*ma_inline_fn)(void *builder, void *item, const void *style);
@@ -33,26 +36,45 @@ typedef void (*ma_inline_fn)(void *builder, void *item, const void *style);
 // > 0 inside MA_CONTENT or MA_PREP: text whose inline pictures are drawn.
 THREAD_VAR(int, ma_content_depth)
 
-// mentions.h: right before a user mention's run.
-static void ma_before(void *builder, uint64_t user, const uint8_t *style) {
-    if (*ma_content_depth() <= 0 || !native_on(MA_NAME) || !builder || !style) return;
-    const char *known = cr_get(ma_table, user);   // unknown: no picture rather than a wrong one
-    if (!known || strncmp(known, "https://", 8)) return;
+static int ma_wanted(void *builder, uint64_t id, const uint8_t *style) {
+    if (*ma_content_depth() <= 0 || !native_on(MA_NAME) || !builder || !style) return 0;
+    const char *known = cr_get(ma_table, id);   // unknown: no picture rather than a wrong one
+    return known && !strncmp(known, "https://", 8);
+}
+
+static void ma_picture(void *builder, uint64_t id, const uint8_t *style) {
     _Alignas(16) uint8_t item[MA_ITEM] = {0};
-    const uint64_t words[5] = {UINT64_MAX, 0, 1, 0, user};   // a custom emoji with an empty name (nothing to free)
+    const uint64_t words[5] = {UINT64_MAX, 0, 1, 0, id};   // a custom emoji with an empty name (nothing to free)
     memcpy(item, words, sizeof words);
     item[MA_ANIMATED_AT] = 0;     // a still picture (the proxy asks for webp)
-    if (!ma_is_noted(user))
-        __atomic_store_n(&ma_noted[__atomic_fetch_add(&ma_next, 1, __ATOMIC_RELAXED) % MA_NOTED], user, __ATOMIC_RELAXED);
+    int i = ma_is_noted(id);
+    if (i < 0) i = (int)(__atomic_fetch_add(&ma_next, 1, __ATOMIC_RELAXED) % MA_NOTED);
+    __atomic_store_n(&ma_tint[i], mn_u32(style + MN_VARIANT_AT) == MN_COLOURED ? mn_u32(style + MN_COLOUR_AT) & 0xffffff : MA_BLURPLE, __ATOMIC_RELAXED);
+    __atomic_store_n(&ma_noted[i], id, __ATOMIC_RELAXED);
     ((ma_inline_fn)NATIVE_AT(ma_b, MA_INLINE))(builder, item, style);
+}
+
+// mentions.h: right before a user mention's run.
+static void ma_before(void *builder, uint64_t user, const uint8_t *style) {
+    if (!ma_wanted(builder, user, style)) return;
+    ma_picture(builder, user, style);
     mn_push_run(builder, MA_GAP, sizeof MA_GAP - 1, style);
 }
 
-// The avatar's address for `user`: the proxy's, or the default one.
-static void ma_address(char *out, size_t n, uint64_t user) {
-    const char *s = cr_get(ma_table, user);
-    if (s && !strncmp(s, "https://", 8)) snprintf(out, n, "%s", s);
-    else snprintf(out, n, "https://cdn.discordapp.com/embed/avatars/%u.png", (unsigned)((user >> 22) % 6));
+// Right after a role mention's.
+static void ma_after(void *builder, uint64_t role, const uint8_t *style) {
+    if (!ma_wanted(builder, role, style)) return;
+    mn_push_run(builder, MA_GAP, sizeof MA_GAP - 1, style);
+    ma_picture(builder, role, style);
+}
+
+// The picture's address for `id`: the proxy's, or a default avatar. One that ends in "/" gets the mention's colour.
+static void ma_address(char *out, size_t n, uint64_t id, uint32_t tint) {
+    const char *s = cr_get(ma_table, id);
+    if (s && !strncmp(s, "https://", 8)) {
+        if (s[strlen(s) - 1] == '/') snprintf(out, n, "%s%06x.png", s, tint);
+        else snprintf(out, n, "%s", s);
+    } else snprintf(out, n, "https://cdn.discordapp.com/embed/avatars/%u.png", (unsigned)((id >> 22) % 6));
 }
 
 struct ma_string {
@@ -68,9 +90,10 @@ static ma_url_fn ma_orig_url;
 static struct ma_string *ma_url(struct ma_string *out, const void *media, uint64_t id, uint64_t animated,
     const void *options) {
     struct ma_string *r = CALL_OUT(ma_orig_url, out, media, id, animated, options);
-    if (!out || !id || !ma_is_noted(id) || !native_on(MA_NAME)) return r;
+    int i = out && id ? ma_is_noted(id) : -1;
+    if (i < 0 || !native_on(MA_NAME)) return r;
     char url[512];
-    ma_address(url, sizeof url, id);
+    ma_address(url, sizeof url, id, __atomic_load_n(&ma_tint[i], __ATOMIC_RELAXED));
     size_t n = strlen(url);
     char *p = ((alloc_fn)at(RUST_ALLOC))(n, 1);
     if (!p) return r;
@@ -168,7 +191,10 @@ static void ma_install(const struct native_build *b) {
     ma_orig_url = prep ? (ma_url_fn)native_hook(b, MA_URL, MA_DETOUR) : NULL;
     if (!ma_orig_url || mn_hook_before(b, MA_WALK, MA_RUN, ma_before))
         fprintf(stderr, "[oncord] " MA_NAME ": couldn't hook, off\n");
-    else LOG(MA_NAME ": avatars before user mentions\n");
+    else {
+        mn_role_cb = ma_after;
+        LOG(MA_NAME ": avatars before user mentions, icons after role mentions\n");
+    }
 }
 
 NATIVE_PLUGIN(mention_avatars, "MentionAvatars", MA_BUILDS, MA_NFN, MA_NDATA, ma_install);

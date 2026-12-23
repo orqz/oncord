@@ -7,6 +7,8 @@ typed includeNsfw: or include_nsfw:, in any case. With a value that doesn't fit 
 
 import re
 
+from oncord_api import define_settings
+
 NAME = "BetterSearch"
 DESCRIPTION = "Adds hidden search filters, such as repliedToUserId and mentionEveryone"
 CATEGORY = "Chat"
@@ -25,6 +27,33 @@ PARAMETERS = {  # what a value looks like -> Discord's search parameters that ta
     WORD: ("command_name", "embed_type", "embed_provider"),
     TO_100: ("slop",),
 }
+# The settings page only shows them: the name to type and what it finds
+FILTERS = {
+    "repliedToUserId: ID": "Replies to this person",
+    "repliedToMessageId: ID": "Replies to this message",
+    "mentionsRoleId: ID": "Messages that mention this role",
+    "mentionEveryone: true": "Messages that mention everyone, or with false those that don't",
+    "commandId: ID": "Answers to this app command",
+    "commandName: name": "Answers to app commands with this name",
+    "embedType: type": "Messages with this kind of embed, such as image, video, gif, sound or article",
+    "embedProvider: name": "Links from this site, such as YouTube",
+    "slop: number": "How many other words, up to 100, may stand between those you search for",
+    "includeNsfw: true": "Searches age-restricted channels too",
+}
+SETTINGS = define_settings(
+    NAME,
+    {
+        "filters": {
+            "type": "info",
+            "label": "How to use them",
+            "description": "Type one into Discord's search, alone or with words",
+        },
+        **{
+            label.partition(":")[0]: {"type": "info", "label": label[0].upper() + label[1:], "description": text}
+            for label, text in FILTERS.items()
+        },
+    },
+)
 FILTER = re.compile(
     r"(?<!\S)(?:"
     + "|".join(

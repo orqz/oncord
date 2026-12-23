@@ -70,6 +70,8 @@
 #include "../../plugins/silent_messages/native.c"
 #include "../../plugins/silent_typing/native.c"
 #include "../../plugins/spotify_controls/native.c"
+#include "../../plugins/sticker_paste/native.c"
+#include "../../plugins/translate/native.c"
 #include "../../plugins/typing_indicator/native.c"
 #include "../../plugins/typing_tweaks/native.c"
 #include "../../plugins/unlocked_avatar_zoom/native.c"

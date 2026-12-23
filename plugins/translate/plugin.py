@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A Translate button on messages, which shows the translation under the message.
-Through Google Translate's keyless gtx endpoint, and only when you click."""
+"""A Translate button on messages, which shows the translation under the message, and a switch in the chat bar
+(native.c) that translates what you send. Through Google Translate's keyless gtx endpoint."""
 
 import json
+import re
 import urllib.parse
 
 from oncord_api import (
@@ -11,17 +12,24 @@ from oncord_api import (
     define_settings,
     download,
     fetch_message,
+    json_body,
+    later,
     menu_update,
     message_button,
     message_menu,
     message_note,
     messages_in,
+    notice,
+    outgoing_message,
+    set_json_body,
 )
 
 NAME = "Translate"
-DESCRIPTION = "Translates a message into your language with Google Translate"
+DESCRIPTION = "Translates messages with Google Translate, and your own before you send them"
 CATEGORY = "Chat"
 HOW = None
+NATIVE = True  # the button in the chat bar
+PARTLY_NATIVE = True
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(
@@ -33,10 +41,23 @@ SETTINGS = define_settings(
             "description": "The language to translate into, such as en or fr",
             "default": "en",
         },
+        "autoTranslate": {
+            "type": "bool",
+            "label": "Translate your messages",
+            "description": "Sends what you write to Google first, and the translation to the chat",
+            "default": False,
+        },
+        "sentOutput": {
+            "type": "string",
+            "label": "Language of your messages",
+            "description": "The language your messages are translated into, such as en or fr",
+            "default": "en",
+        },
     },
 )
 
 URL = "https://translate.googleapis.com/translate_a/single"
+SEND_TIMEOUT = 5  # seconds: your message waits for it
 NOTICE = 250  # characters of a translation that fit in a notice
 
 # Google's language codes (a subset of Vencord's languages.ts)
@@ -117,10 +138,10 @@ def lang_name(code):
     return LANGUAGES.get(code) or code or "?"
 
 
-def google(text, target):
+def google(text, target, timeout=8):
     """(translation, detected source code) from Google; raises on failure."""
     q = urllib.parse.urlencode({"client": "gtx", "sl": "auto", "tl": target, "dt": "t", "q": text})
-    data = json.loads(download(URL + "?" + q, timeout=8))
+    data = json.loads(download(URL + "?" + q, timeout=timeout))
     # [[["translated", "original", ...], ...], null, "detected", ...]
     out = "".join(part[0] for part in data[0] or [] if isinstance(part, list) and part and part[0])
     return out, data[2] if len(data) > 2 else None
@@ -205,6 +226,71 @@ def translate(cid, mid):
     if copy_text(out):
         return f"Copied the whole translation, it's a long one: {out[: NOTICE - 60].rstrip()}…"
     return out
+
+
+# What must arrive as it was written: mentions, emojis, timestamps, commands and links
+MARKS = re.compile(r"<(?:@[!&]?|#|a?:\w+:|t:|/[^:>\n]+:|id:)[^<>\s]*>|https?://[^\s<>]+|@everyone|@here")
+SPACE = r"\s*"
+
+
+def keep_marks(text, out):
+    """`out` with the marks of `text` as they were (Google may put spaces into them), or None if one is lost."""
+    marks = MARKS.findall(text)
+    for mark in set(marks):
+        if mark not in out and mark[0] == "<":
+            out = re.sub(SPACE.join(map(re.escape, mark)), lambda _m, mark=mark: mark, out, flags=re.I)
+    return out if sorted(MARKS.findall(out)) == sorted(marks) else None
+
+
+def for_sending(text):
+    """(the text to send, what went wrong or None)"""
+    target = lang_code(SETTINGS.store.sentOutput) or SETTINGS.store.sentOutput.strip() or "en"
+    try:
+        out, src = google(text, target, SEND_TIMEOUT)
+    except (OSError, ValueError, LookupError, TypeError) as e:
+        why = "it refused, too many at once" if getattr(e, "code", None) == 429 else "it didn't answer"
+        return text, f"Google Translate didn't work ({why})"
+    if src == target:
+        return text, None
+    out = keep_marks(text, out)
+    if not out:
+        return text, "Google Translate broke a mention, an emoji or a link"
+    if len(out) > 2000 >= len(text):
+        return text, "The translation is too long"
+    return out, None
+
+
+def on_request(req):
+    if not SETTINGS.store.autoTranslate or req.method != "POST":  # not in edits
+        return None
+    message = outgoing_message(req)
+    text = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(text, str) or not any(c.isalpha() for c in MARKS.sub("", text)):
+        return None
+
+    def work():
+        new, problem = for_sending(text)
+        if problem:
+            notice("Sent without a translation", f"{problem}, so your message went out as you wrote it.")
+        elif new != text:
+            body = json_body(req)
+            body["content"] = new
+            set_json_body(req, body)
+
+    return later(work)
+
+
+def on_command(args):
+    """A click on the icon native.c draws."""
+    if args not in ("on", "off"):
+        return
+    SETTINGS.set("autoTranslate", args == "on")
+    if args == "on":
+        name = lang_name(lang_code(SETTINGS.store.sentOutput) or SETTINGS.store.sentOutput)
+        notice(
+            f"Your messages go out in {name}",
+            "What you send goes to Google Translate first, until you click the button again.",
+        )
 
 
 message_button(

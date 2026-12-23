@@ -43,7 +43,8 @@ def request(flow):
         return
     req = flow.request
     if req.host not in API_HOSTS:
-        if req.host == CDN_HOST and req.path.startswith("/oncord/"):
+        ours = req.host == CDN_HOST and req.path.startswith("/oncord/")
+        if ours and req.path.startswith("/oncord/user/"):
             _menu_picture(flow, req)
             return
         res = _own_picture(req) or local_only.file_answer(req.path) or _keep_home(req)
@@ -52,9 +53,11 @@ def request(flow):
             return
         # without an answer from a plugin, an image is streamed (see responseheaders)
         refusal = None if req.host == CDN_HOST else http.Response.make(403, b"")
+        if ours:  # an address of a plugin's: Discord is never asked for it
+            refusal = http.Response.make(404, b"")
         flow.response = refusal
         waits = request_plugins(flow, req, plugin_loader.active().with_hook("on_cdn"), "on_cdn")
-        if refusal is not None and flow.response is refusal and not waits:
+        if refusal is not None and flow.response is refusal and not waits and not ours:
             log.warning("refused a request to a host that isn't Discord's")
         return
     req.oncord_path = API_RE.sub("", req.path.split("?")[0])  # "/channels/123/typing"

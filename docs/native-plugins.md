@@ -190,7 +190,7 @@ reads it. `cr_hook_names` colours the author (a colour chosen in EditUsers goes 
 ### Mentions
 
 `mn_hook_style(b, I_WALK, I_RUN, fn)` lets you change a mention's style, and `mn_member_colour(user)` is the person's colour
-in that server. `mn_hook_before` puts something in front of a mention. Do that only where Phoenix draws inline pictures, or
+in that server. `mn_hook_before` puts something in front of a mention, `mn_role_cb` after a role's. Do that only where Phoenix draws inline pictures, or
 a box shows instead: [phoenix-notes.md](phoenix-notes.md#inline-pictures-in-text) lists the places.
 
 ### Redraw
@@ -233,7 +233,8 @@ It runs each time the list is drawn, so only read what's ready. `ml_redraw()` dr
 
 `ml_after_names(b, order, value, draw)`: a mark after each name. `value(server, user)` returns a number for what it says now,
 0 for no mark; it's asked for every drawn row twice a second. `draw(value, cx)` makes the mark with `ml_icon()`. When a value
-changes, Phoenix makes the rows again. The plugin's table starts with the `MLR_` rows.
+changes, Phoenix makes the rows again. Without a `draw`, only that. The plugin's table starts with the `MLR_` rows.
+`ml_name_colour` is IrcColors' and gives the name another colour.
 
 ### Server list
 
@@ -276,7 +277,8 @@ full profile nothing can be clicked yet.
 
 `dl_add(b, "MyPlugin")` in C, and `dialogs.show(NAME, title, fields=..., buttons=...)` in Python. It returns False when no
 Phoenix can draw it: then answer with a notice. One is open at a time; X, Escape and a click beside it close it, and it
-takes the keys meanwhile (`chat_pane.h`'s callback returns `CP_SWALLOW`).
+takes the keys meanwhile (`chat_pane.h`'s callback returns `CP_SWALLOW`). A window with text fields draws itself:
+`edit_users` and `send_timestamps`, whose fields say what's typed through `nh_on_other` (`node_host.h`).
 
 ## A new Phoenix build
 

@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from helpers import temp_xdg, wait_for
+from helpers import remove, temp_xdg, wait_for
 
 temp_xdg("CONFIG")
 os.environ["ONCORD_DATA_DIR"] = str(temp_xdg("DATA"))
@@ -32,7 +32,7 @@ def put(name, text):
 
 def fresh():
     for path in themes.folder().iterdir():
-        path.unlink()
+        remove(path)
     settings_store.edit_settings(lambda data: (data.clear(), data.update(plugins={})))
 
 
@@ -175,8 +175,8 @@ def test_palette():
     assert got["text-default"] == "666666ff" and got["text-muted"] == "222222ff"
     plugin("QuickCSS", False)
     plugin("ClientTheme", False)
-    (themes.folder() / "a.css").unlink()
-    (themes.folder() / "b.css").unlink()
+    remove(themes.folder() / "a.css")
+    remove(themes.folder() / "b.css")
     assert palette() == {}
     done = len(ASKED)
     assert wait_for(lambda: len(ASKED) > done or themes._seen["stamp"] == [])

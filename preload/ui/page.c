@@ -144,6 +144,7 @@ static int next_choice(const char **p, char *value, size_t vn, char *label, size
 }
 
 #define NEWS_MS 3000
+#define SETTINGS_NEWS_MS 8000   // on a plugin's settings, whose button may ask a program for something
 static long long clicked_at = -NEWS_MS;
 
 static void take_msg(uint64_t *m) {
@@ -570,12 +571,12 @@ static void *view_plugin_settings(size_t pi, void *style) {
     void *back = view_button("oncord-back", "Back to Plugins", 1, "ArrowSmallLeft", ACT_BACK, style);
     page = ADD(page, ADD(DO(ITEMS_START, COL(NEW())), back));   // the button its own width
     page = view_restart(page, style);
-    void *rows[24];
+    void *rows[128];
     size_t n = 0;
     struct plugin self = *p;   // its own switch, under its name: "Enabled" and what it does
     self.label = "Enabled";
     rows[n++] = view_switch(&self, pi, style);
-    for (size_t i = 0; i < ui_nsettings && n < 24; i++) {
+    for (size_t i = 0; i < ui_nsettings && n < sizeof rows / sizeof *rows; i++) {
         struct setting *s = &ui_settings[i];
         if (strcmp(s->plugin, p->name)) continue;
         if (!strcmp(s->type, "bool")) {
@@ -595,6 +596,10 @@ static void *view_plugin_settings(size_t pi, void *style) {
         words = ADD(words, view_heading_as(s->label, SUBHEADING_STYLE, style));
         if (s->desc[0]) words = ADD(words, DESC(s->desc));
         r = ADD(r, words);
+        if (!strcmp(s->type, "info")) {
+            rows[n++] = r;
+            continue;
+        }
         if (!strcmp(s->type, "select") && s->choices[0] && i < (ACT_OPEN - ACT_CHOICE) / 16) {
             void *b[12];
             size_t nb = 0;
@@ -612,13 +617,23 @@ static void *view_plugin_settings(size_t pi, void *style) {
             char id[128];
             snprintf(id, sizeof id, "oncord-field-%s-%s", s->plugin, s->key);
             // the value as text, and Edit; while editing, a field (the one that takes typing) and Save
-            int mine = editing == (long)i;
+            int mine = editing == (long)i, adds = !strcmp(s->type, "add");
             void *field = mine ? view_input(ui_str(id), edit_text, "", style) : NULL;
             void *line = GAP(DO(ITEMS_CENTER, ROW(NEW())), 8);
-            line = ADD(line, F(MIN_W, DO(FLEX_1, field ? field : DESC(s->value[0] ? s->value : "Not set")), 0));
+            line = ADD(line, F(MIN_W, DO(FLEX_1, field ? field : adds ? NEW()
+                                                                      : DESC(s->value[0] ? s->value : "Not set")),
+                                 0));
             snprintf(id, sizeof id, "oncord-field-button-%s-%s", s->plugin, s->key);
             if (mine && !field) editing = -1;   // no text field in this build: Edit does nothing
-            else line = ADD(line, DO(FLEX_NONE, view_button(ui_str(id), mine ? "Save" : "Edit", mine ? 0 : 1, NULL, (mine ? ACT_SAVE : ACT_EDIT) + (int)i, style)));
+            else line = ADD(line, DO(FLEX_NONE, view_button(ui_str(id), mine ? "Save" : adds ? "Add"
+                                                                                             : "Edit",
+                                                    mine ? 0 : 1, NULL, (mine ? ACT_SAVE : ACT_EDIT) + (int)i, style)));
+            const char *c = i < (ACT_OPEN - ACT_CHOICE) / 16 ? s->choices : "";   // such as Delete
+            char value[128], label[128];
+            for (int k = 0; !mine && k < 4 && next_choice(&c, value, sizeof value, label, sizeof label); k++) {
+                snprintf(id, sizeof id, "oncord-choice-%zu-%d", i, k);
+                line = ADD(line, DO(FLEX_NONE, view_button(ui_str(id), ui_str(label), GREY, NULL, ACT_CHOICE + (int)(i * 16) + k, style)));
+            }
             r = ADD(r, line);
         }
         rows[n++] = r;
@@ -837,13 +852,13 @@ static int has_sky(void) { return oncord_tab != TAB_PLUGINS || open_plugin < 0; 
 
 // Is the proxy at work for the page? The moving sky's draws show its news, else a few plain ones do.
 static int news_due(void) {
-    if (oncord_now_ms() - clicked_at < NEWS_MS) return 1;
+    if (oncord_now_ms() - clicked_at < (has_sky() ? NEWS_MS : SETTINGS_NEWS_MS)) return 1;
     return oncord_tab == TAB_UPDATER && update_busy();
 }
 
 static void *phx_render_hook(void *page, void **cx) {
     if (oncord_is_open()) {
-        if ((has_sky() && sky_left()) || colours_settling() || (sky_still() && news_due())) keep_drifting(cx);
+        if ((has_sky() && sky_left()) || colours_settling() || ((sky_still() || !has_sky()) && news_due())) keep_drifting(cx);
         return view_page(*cx);
     }
     return orig_phx_render(page, cx);

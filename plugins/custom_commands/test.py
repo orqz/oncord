@@ -5,9 +5,10 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from parity_common import P, send, sent, set_setting, turn_on  # noqa: E402
+from parity_common import P, notes, send, sent, set_setting, turn_on  # noqa: E402
 
 import oncord_api  # noqa: E402
+import plugin_commands
 
 
 def test_parity_custom_commands():
@@ -66,7 +67,8 @@ def test_parity_custom_commands():
     save_tag("hi", "stored")
     assert send("POST", MSG, {"content": ".hi"})[1]["content"] == "stored"
     assert send("POST", MSG, {"content": "/greet who=Ven"})[1]["content"] == "/greet who=Ven"
-    set_setting(N, "messages", "hi = Hello all; bye=See you, {{who=friend}}; nonsense ;two words = no")
+    written = "hi = Hello all; bye=See you, {{who=friend}}; nonsense ;two words = no"
+    oncord_api.save_config(N, {**oncord_api.config(N), "messages": written})
     for typed, out in (
         (".hi", "Hello all"),
         (".bye", "See you, friend"),
@@ -78,5 +80,40 @@ def test_parity_custom_commands():
     print("CustomCommands ok")
 
 
+def test_the_list():
+    """Add, Edit and Delete on the settings page; what older versions saved stays."""
+    N = "CustomCommands"
+    turn_on(N)
+    oncord_api.save_config(
+        N,
+        {
+            "messages": "hi = Hello all; bye = See you",
+            "tagsList": {"hi": {"name": "hi", "message": "old"}, "Sig": {"name": "Sig", "message": "one\ntwo"}},
+        },
+    )
+
+    def rows():
+        found = [r for r in plugin_commands.plugin_setting_rows() if r[0] == N and r[1].startswith("command:")]
+        assert all(r[2] == "string" and r[6] == [("", "Delete")] for r in found)
+        return {r[4]: r[3] for r in found}
+
+    def says(typed):
+        return send("POST", "/api/v9/channels/9/messages", {"content": typed})[1]["content"]
+
+    assert rows() == {".bye": "See you", ".hi": "Hello all", ".Sig": "one\\ntwo"}
+    set_setting(N, "add", ".tea = one; two = 2 {{who}}")
+    assert rows() == {".bye": "See you", ".hi": "Hello all", ".Sig": "one\\ntwo", ".tea": "one; two = 2 {{who}}"}
+    assert "messages" not in oncord_api.config(N)
+    assert says(".tea Sam") == "one; two = 2 Sam" and says(".hi") == "Hello all" and says(".sig") == "one\ntwo"
+    set_setting(N, "command:hi", " Hey ")
+    set_setting(N, "command:bye", "")
+    assert says(".hi") == "Hey" and says(".bye") == ".bye" and len(rows()) == 3
+    n = len(notes)
+    for bad in ("", "nothing", "two words = x", "x ="):
+        plugin_commands.set_plugin_setting(N, "add", bad)
+    assert len(rows()) == 3 and len(notes) == n + 4
+
+
 if __name__ == "__main__":
     test_parity_custom_commands()
+    test_the_list()

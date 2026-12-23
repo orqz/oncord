@@ -62,6 +62,17 @@ def test_parity_fake_profile_themes():
     assert answer("/api/v9/users/@me/profile", own, "PATCH")["user_profile"]["theme_colors"] is None
 
     assert ("FakeProfileThemes", "nitroFirst") in [r[:2] for r in oncord.plugin_setting_rows()]
+    # the text for your own bio: what the plugin, and Vencord's, reads again
+    copied, said = [], []
+    ft.copy_text, ft.notify = lambda text: copied.append(text) or True, said.append
+    set_setting("FakeProfileThemes", "primary", "#0a0B0c")
+    set_setting("FakeProfileThemes", "accent", "fff")
+    assert not copied
+    set_setting("FakeProfileThemes", "bio", "copy")
+    assert ft.decode("me" + copied[0]) == [0x0A0B0C, 0xFFFFFF] and len(said) == 1
+    assert copied[0][0] == " " and [chr(ord(c) - 0xE0000) for c in copied[0][1:]] == list("[#0a0b0c,#ffffff]")
+    assert ft.SETTINGS.store.bio == ""
+
     turn_on()
     print("FakeProfileThemes parity ok")
 

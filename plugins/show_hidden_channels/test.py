@@ -9,6 +9,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 import check_native
+from helpers import remove  # noqa: E402
 from native_c import KEEP, LOCK, run
 
 from parity_common import P, dispatch, menu, notes, send, turn_on
@@ -113,7 +114,7 @@ def test_only_for_the_running_phoenix():
     write(HIDDEN_ROWS, pid=2**22 + 12345)  # above any pid Linux gives out
     assert hidden_channels.listed() == {}
     assert send("GET", f"/api/v9/channels/{HIDDEN}/messages")[0].response is None
-    hidden_channels.FILE.unlink()
+    remove(hidden_channels.FILE)
     assert hidden_channels.listed() == {}
 
 

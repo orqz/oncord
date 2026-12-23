@@ -40,7 +40,7 @@ The first character says what a line is about.
 |---|---|
 | `Name⇥1\|0⇥description` | a plugin, on or off |
 | `@key⇥1\|0⇥label⇥description` | one of oncord's own options |
-| `%Plugin⇥key⇥type⇥value⇥label⇥description⇥choices` | a plugin setting. `type`: `bool` (value `1` or `0`), `select`, `string`, `number`, `color` (`2a1f3d`, or empty for none). `choices`, for `select`: `value=Label\|value=Label`; for `color`, what it is without a value: `default=2a1f3d`, or `token=text-link` for the colour Discord draws that token with |
+| `%Plugin⇥key⇥type⇥value⇥label⇥description⇥choices` | a plugin setting. `type`: `bool` (value `1` or `0`), `select`, `string`, `number`, `info` (only the texts), `add` (a field with an Add button), `color` (`2a1f3d`, or empty for none). `choices`, for `select`: `value=Label\|value=Label`, up to 12; for `string` up to 4 buttons beside Edit; for `color`, what it is without a value: `default=2a1f3d`, or `token=text-link` for the colour Discord draws that token with |
 | `%Plugin⇥*⇥plugin⇥label⇥category⇥1\|0[⇥1]` | how to show a plugin: its readable name, its group, and whether switching it needs a restart. A last `1`: it still does its main job when its native part doesn't fit (`PARTLY_NATIVE`) |
 | `#line` | a line of the About tab. `#*text` is a heading, `#-text` a list item, `#!apply` says that an update waits. `#!bunny`, `#!title`, `#!line`, `#!do` and `#!button`, each with a text, make the strip on the Updater page: the picture, the headline, the small line, and the button's action and label. `#!beta`: this is a beta. Line 1 is the version, line 2 the update's state in one sentence |
 

@@ -29,7 +29,7 @@ enum {
 #define DL_VIEW 11            // redraw.h's slot: the workspace
 #define DL_MSG 0xb000         // our buttons: VIEW_MSG + DL_MSG + button
 #define DL_CLOSE 63
-#define DL_MAX_PLUGINS 4
+#define DL_MAX_PLUGINS 8
 #define DL_MAX_FIELDS 24
 #define DL_MAX_BUTTONS 4
 #define DL_WIDTH 480
@@ -189,16 +189,19 @@ static void *dl_picture(const char *address, float width, float height) {
     return DO(FLEX_NONE, ((void *(*)(void *, void *))at(NODE_PUSH))(NEW(), leaf));
 }
 
-static void *dl_button(unsigned item, const char *id, const char *label, uint8_t variant, uint16_t icon, void *style) {
+static void *dl_button_sized(uint8_t size, unsigned item, const char *id, const char *label, uint8_t variant, uint16_t icon, void *style) {
     buf t, b, c;
     text(t, label);
     CALL_OUT((button_new_fn)at(BUTTON_NEW), b, id, strlen(id), t);
-    b[BUTTON_SIZE] = MEDIUM;
+    b[BUTTON_SIZE] = size;
     b[BUTTON_VARIANT] = variant;
     if (icon != 0xffff) *(uint16_t *)(b + BUTTON_ONLY_ICON) = icon;
     uint64_t msg[7] = {VIEW_MSG + DL_MSG + item};   // a SystemMsg's 0x38 bytes
     CALL_OUT((button_click_fn)at(BUTTON_CLICK), c, b, msg);
     return ((node_id_fn)at(NODE_ID))(((button_render_fn)at(BUTTON_RENDER))(c, style), id, strlen(id));
+}
+static void *dl_button(unsigned item, const char *id, const char *label, uint8_t variant, uint16_t icon, void *style) {
+    return dl_button_sized(MEDIUM, item, id, label, variant, icon, style);
 }
 
 static void *dl_box(const struct dl_data *d, void *style) {

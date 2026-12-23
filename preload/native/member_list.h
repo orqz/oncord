@@ -123,11 +123,12 @@ static int ml_on_top(const struct native_build *b, int i_route, int i_top, ml_to
 #define ML_MAX_MARKS 4
 #define ML_ROW_GUILD 0x0    // in the props: an Option, u64 tag and id
 #define ML_ROW_USER 0x278
+#define ML_ROW_COLOUR 0x280 // the name's: an Option<Hsla>, u32 tag and four floats
 
 // What a member's mark says now, 0: no mark. server is 0 in a group chat. Asked for every row that was
 // drawn, twice a second, so only read what's ready.
 typedef uint64_t (*ml_value_fn)(uint64_t server, uint64_t user);
-typedef void *(*ml_draw_fn)(uint64_t value, void **cx);   // makes that mark (ml_icon)
+typedef void *(*ml_draw_fn)(uint64_t value, void **cx);   // makes that mark (ml_icon). NULL: only make the row again
 static struct ml_mark {
     ml_value_fn value;
     ml_draw_fn draw;
@@ -150,6 +151,8 @@ static ml_name_fn ml_orig_name;
 // Told of each row (0: MLR_ROW, 1: MLR_ROW2) before Phoenix reads its props, for ForceOwnerCrown: a function
 // is hooked only once.
 static void (*ml_before_row)(int k, uint8_t *props);
+// IrcColors: another colour for this name? `coloured`: it has one from a role.
+static int (*ml_name_colour)(uint64_t server, uint64_t user, int coloured, float hsla[4]);
 
 static void *ml_row_any(int k, void *out, const uint8_t *props, void *theme, void *app, void *more) {
     uint64_t guild[2];
@@ -159,7 +162,17 @@ static void *ml_row_any(int k, void *out, const uint8_t *props, void *theme, voi
     memcpy(&ml_row.user, props + ML_ROW_USER, 8);
     ml_row.server = guild[0] == 1 ? guild[1] : 0;
     ml_row.app = app;
+    struct {
+        uint32_t tag;
+        float hsla[4];
+    } own, ours = {.tag = 1};
+    memcpy(&own, props + ML_ROW_COLOUR, sizeof own);
+    int recolour = ml_name_colour && own.tag <= 1 && ml_name_colour(ml_row.server, ml_row.user, own.tag != 0, ours.hsla);
+    uint32_t chosen = recolour && cr_chosen_colour ? cr_chosen_colour(ml_row.user) : 0;   // EditUsers' goes first
+    if (chosen) cr_hsla(chosen, ours.hsla);
+    if (recolour) memcpy((uint8_t *)props + ML_ROW_COLOUR, &ours, sizeof ours);
     void *r = CALL_OUT(ml_orig_row[k], out, props, theme, app, more);
+    if (recolour) memcpy((uint8_t *)props + ML_ROW_COLOUR, &own, sizeof own);
     ml_row.user = 0;
     return r;
 }
@@ -191,7 +204,7 @@ static uint8_t *ml_name_hook(uint8_t *line, void *tag) {
     ml_drawn[cr_slot(ml_row.user, 511)] = (struct ml_drawn){ml_row.server, ml_row.user, ml_marks_of(ml_row.server, ml_row.user)};
     for (size_t i = 0; i < ml_nmarks; i++) {
         uint64_t value = ml_marks[i].value(ml_row.server, ml_row.user);
-        if (value) line = cr_add(line, ml_marks[i].draw(value, &ml_row.app));
+        if (value && ml_marks[i].draw) line = cr_add(line, ml_marks[i].draw(value, &ml_row.app));
     }
     return line;
 }

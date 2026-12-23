@@ -11,7 +11,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "core"))
-from helpers import temp_home
+from helpers import remove, remove_tree, temp_home
 
 import launcher
 
@@ -59,7 +59,7 @@ MimeType=x-scheme-handler/discord;
             assert r.returncode == 0 and "error" not in r.stdout.lower(), r.stdout
 
         # inject again = repair: the backup must still be the user's file, not ours
-        (apps / "discord.desktop").unlink()  # something deleted it
+        remove(apps / "discord.desktop")  # something deleted it
         assert launcher.status()[0].startswith("broken")
         launcher.inject()
         assert launcher.status()[0] == "injected"
@@ -228,8 +228,8 @@ MimeType=x-scheme-handler/discord;
     assert start.read_text(encoding="utf-8") == fresh and desk.read_text(encoding="utf-8") == original
 
     # no Discord shortcuts yet: inject still turns it on (oncord.exe looks again each start)
-    shutil.rmtree(win / "me/Desktop")
-    start.unlink()
+    remove_tree(win / "me/Desktop")
+    remove(start)
     notes = launcher.inject()
     assert launcher.enabled() and "no Discord shortcuts" in notes[0]
     launcher.uninject()

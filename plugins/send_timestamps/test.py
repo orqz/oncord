@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """SendTimestamps: times in backticks and the short codes."""
 
+import calendar
+import os
 import pathlib
+import random
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+
+from native_c import function, run
 
 from parity_common import P, send, set_setting, turn_on
 
@@ -65,5 +70,116 @@ def test_parity_send_timestamps():
     print("SendTimestamps parity ok")
 
 
+C = (pathlib.Path(__file__).resolve().parent / "native.c").read_text(encoding="utf-8")
+PARTS = ("st_days", "st_weekday", "st_month_days", "st_add_months", "st_unix", "st_read_time", "st_from_now", "st_look")
+CODE = (
+    r"""
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#define NATIVE_WINDOWS 0
+struct st_time { int year, month, day, hour, minute; };
+"""
+    + "".join(
+        C[C.index(a) : C.index(";", C.index(a)) + 1] + "\n"
+        for a in ("static const char *const ST_MONTHS", "static const char *const ST_WEEKDAYS")
+    )
+    + "\n".join(function(C, f) for f in PARTS)
+    + r"""
+int main(int argc, char **argv) {
+    char out[96];
+    struct st_time t = {atoi(argv[2]), argc > 3 ? atoi(argv[3]) : 0, 0, 0, 0};
+    if (*argv[1] == 'm') {
+        struct st_time u = {t.year, t.month, 1, 0, 0};
+        st_add_months(&u, atoi(argv[4]));
+        printf("%d %d %d %d", st_weekday(st_days(t.year, t.month, 1)), st_month_days(t.year, t.month), u.year, u.month);
+    } else if (*argv[1] == 'r') {
+        int no = st_read_time(argv[2], &t.hour, &t.minute);
+        printf(no ? "no" : "%02d:%02d", t.hour, t.minute);
+    } else {
+        t.day = atoi(argv[4]), t.hour = atoi(argv[5]), t.minute = atoi(argv[6]);
+        printf("%lld", st_unix(&t));
+        for (const char *l = "tTdDfFsSR"; *l; l++) {
+            st_look(out, sizeof out, *l, &t, atoll(argv[7]));
+            printf("|%s", out);
+        }
+    }
+}
+"""
+)
+
+
+def test_window():
+    if run(CODE, "m", "2026", "1", "0") is None:
+        return print("no C compiler: skipped")
+    for y, m, n in (
+        (2026, 12, 1),
+        (2026, 1, -1),
+        (2024, 2, 0),
+        (2027, 2, 25),
+        (2000, 2, 0),
+        (2099, 12, 1),
+        (1971, 1, -12),
+    ):
+        first, days = calendar.monthrange(y, m)
+        months = y * 12 + m - 1 + n
+        to = (months // 12, months % 12 + 1) if 1970 * 12 < months < 2100 * 12 else (y, m)
+        assert run(CODE, "m", str(y), str(m), str(n)) == f"{first} {days} {to[0]} {to[1]}", (y, m, n)
+    for text, want in {
+        "18:30": "18:30",
+        " 9.05 ": "09:05",
+        "1830": "18:30",
+        "930": "09:30",
+        "7": "07:00",
+        "6:30 PM": "18:30",
+        "12am": "00:00",
+        "12 p": "12:00",
+        "0:15": "00:15",
+    }.items():
+        assert run(CODE, "r", text) == want, text
+    for text in ("", "24:00", "13 pm", "12:5", "12:60", "x", "1:2:3", "18:30x", "12345", ":30"):
+        assert run(CODE, "r", text) == "no", text
+
+    zone = os.environ.get("TZ")
+    os.environ["TZ"] = "Europe/Athens"
+    try:
+        import time
+
+        time.tzset()
+        for days in random.Random(4).sample(range(20000), 12):
+            d = date(2000, 1, 1) + timedelta(days)
+            at = datetime(d.year, d.month, d.day, 18, 5)
+            unix, *looks = run(CODE, "l", str(d.year), str(d.month), str(d.day), "18", "5", "7300").split("|")
+            assert int(unix) == int(at.timestamp()), d
+            short, long = f"{d.month}/{d.day}/{d:%y}", f"{d:%B} {d.day}, {d.year}"
+            assert looks == [
+                "6:05 PM",
+                "6:05:00 PM",
+                short,
+                long,
+                f"{long} at 6:05 PM",
+                f"{d:%A}, {long} at 6:05 PM",
+                f"{short}, 6:05 PM",
+                f"{short}, 6:05:00 PM",
+                "in 2 hours",
+            ]
+    finally:
+        os.environ.pop("TZ") if zone is None else os.environ.update(TZ=zone)
+        time.tzset()
+
+    for seconds, want in {"30": "now", "-90": "a minute ago", "3600": "in an hour", "-172800": "2 days ago"}.items():
+        assert run(CODE, "l", "2026", "1", "1", "0", "0", seconds).endswith("|" + want)
+
+    # its Copy, and nothing else that comes that way
+    st = P["SendTimestamps"]
+    copied, st.copy_text = [], lambda text: copied.append(text) or True
+    said, st.notice = [], lambda *a: said.append(a)
+    st.on_command("copy <t:1798041600:F>")
+    st.on_command("copy rm -rf")
+    assert copied == ["<t:1798041600:F>"] and len(said) == 1
+
+
 if __name__ == "__main__":
     test_parity_send_timestamps()
+    test_window()

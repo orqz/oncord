@@ -9,7 +9,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 import json  # noqa: E402
 import os  # noqa: E402
 
-from helpers import message  # noqa: E402
+from helpers import message, remove  # noqa: E402
 
 from parity_common import ME, P, answer, dispatch, menu, notes, send, sent, set_setting, shows, turn_on  # noqa: E402
 
@@ -28,7 +28,7 @@ T0, T1, T2 = (f"2026-12-22T10:0{n}:00+00:00" for n in range(3))
 def setup():
     """Channels 9 and 10 in server 500, channel 20 a DM with 7, channel 30 a group DM."""
     turn_on(N)
-    ACTIVE.unlink(missing_ok=True)
+    remove(ACTIVE, missing_ok=True)
     ml.clear(list(ml.history))
     ml.cache.clear()
     oncord_guilds.reset()
@@ -150,7 +150,7 @@ def test_native_part_draws():
     ACTIVE.write_text("0\n")
     page = answer("/api/v9/channels/9/messages", [message("130", "9")])
     assert [m["id"] for m in page] == ["131", "130"] and page[0]["content"].endswith(LINE)
-    ACTIVE.unlink()
+    remove(ACTIVE)
 
 
 def test_deleted_is_different():
@@ -174,7 +174,7 @@ def test_deleted_is_different():
     set_setting(N, "collapseDeleted", False)
     looks = [d["flags"] for _e, d in sent]
     assert len(looks) == 3 and looks[1] != looks[0] == looks[2], looks
-    ACTIVE.unlink()
+    remove(ACTIVE)
 
 
 def test_sent_again_by_others():
@@ -193,7 +193,7 @@ def test_sent_again_by_others():
         assert data["content"] == look["content"] != "new" and data["flags"] == look["flags"] | mark, data
     data = {"id": "192", "channel_id": "9", "content": "x", "flags": mark}
     assert not ml.on_resend("MESSAGE_UPDATE", data) and data["content"] == "x" and data["flags"] == mark
-    ACTIVE.unlink()
+    remove(ACTIVE)
 
 
 def test_edit_history():

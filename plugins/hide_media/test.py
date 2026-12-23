@@ -6,7 +6,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from helpers import PATH, FakeApi, message  # noqa: E402
+from helpers import PATH, FakeApi, message, remove  # noqa: E402
 
 from parity_common import P, answer, dispatch, menu, sent, shows, turn_on  # noqa: E402
 
@@ -110,7 +110,7 @@ def test_parity_hide_media():
     hist = answer(f"/api/v9/channels/{C}/messages", [msg("501", **only)])
     assert hist[0]["sticker_items"], "taken out here it couldn't come back"
     assert menu("message", N, "toggle", C, "501") is None and "501" not in stickers.read_text(encoding="utf-8")
-    active.unlink()
+    remove(active)
     print("HideMedia ok")
 
 

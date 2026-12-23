@@ -293,5 +293,6 @@ static void set_setting(size_t i, const char *value) {
         fprintf(f, "%%%s\t%s\t%s\n", s->plugin, s->key, value);
         fclose(f);
     }
-    LOG("%s %s -> %s\n", s->plugin, s->key, value);
+    // nothing private in the output: no value, and no name after the ":" of a key
+    LOG("%s %.*s changed\n", s->plugin, (int)strcspn(s->key, ":"), s->key);
 }

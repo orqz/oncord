@@ -28,9 +28,8 @@ def plugin_setting_rows():
         if s is None:
             continue
         for key, d, value in s.items():
-            rows.append(
-                (p.NAME, key, d["type"], value, d.get("label", key), d.get("description", ""), d.get("options", []))
-            )
+            kind = "select" if d["type"] == "button" else d["type"]  # to the page: choices, none of them chosen
+            rows.append((p.NAME, key, kind, value, d.get("label", key), d.get("description", ""), s.options(d)))
     return rows
 
 
@@ -42,12 +41,15 @@ def set_plugin_setting(name, key, value):
 def _set_plugin_setting(name, key, value):
     for p in plugin_loader.PLUGINS:
         s = plugin_settings(p)
-        if p.NAME == name and s is not None and key in s.defs:
+        if p.NAME == name and s is not None:
+            shown = key.partition(":")[0]  # what follows can be a name of yours, which no log needs
             try:
                 s.set(key, value)
-                log.info("%s.%s changed", name, key)
+                log.info("%s.%s changed", name, shown)
+            except KeyError:  # gone since the page was drawn
+                log.warning("%s.%s: no such setting", name, shown)
             except ValueError:
-                log.warning("%s.%s: a value that doesn't fit, not changed", name, key)
+                log.warning("%s.%s: a value that doesn't fit, not changed", name, shown)
             return
 
 

@@ -9,7 +9,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from helpers import METHOD_PATH, FakeApi  # noqa: E402
 
-from parity_common import P, dispatch, menu, set_setting, shows, turn_on
+from parity_common import P, dispatch, menu, send, set_setting, shows, turn_on
 
 import oncord_api
 
@@ -117,5 +117,57 @@ def test_parity_translate():
     print("Translate ok")
 
 
+def test_own_messages():
+    tr = P["Translate"]
+    turn_on("Translate")
+    said, tr.notice = [], lambda title, body="": said.append((title, body))
+    asked = []
+    answer = {}
+
+    def fake(text, target, timeout):
+        asked.append((text, target))
+        assert timeout <= 5
+        if isinstance(answer["out"], Exception):
+            raise answer["out"]
+        return answer["out"], answer.get("src", "de")
+
+    tr.google = fake
+
+    def sent(text, out, method="POST", path="/api/v9/channels/9/messages"):
+        answer["out"] = out
+        return send(method, path, {"content": text, "nonce": "1"})[1]["content"]
+
+    assert sent("hallo", "hello") == "hallo" and not asked, "off by default"
+    tr.on_command("on")
+    assert tr.SETTINGS.store.autoTranslate is True and "English" in said.pop()[0]
+    set_setting("Translate", "sentOutput", "french")
+    assert sent("hallo", "salut") == "salut" and asked[-1] == ("hallo", "fr")
+    n = len(asked)
+    assert sent("hallo", "salut", "PATCH", "/api/v9/channels/9/messages/5") == "hallo", "edits stay"
+    for text in ("", "123 :)", "<@5> <:cloud:7>", "https://example.com/haus"):
+        assert sent(text, "x") == text
+    assert len(asked) == n and not said, "nothing to translate, nothing sent to Google"
+
+    # mentions, emojis and links arrive whole or the message stays as it was
+    text = "<@123> schau <:Cloud:55> https://a.example/Haus <t:17:R> <@123> @here"
+    good = "<@123> regarde <:Cloud:55> https://a.example/Haus <t:17:R> <@123> @here"
+    assert sent(text, good) == good
+    assert sent(text, good.replace("<@123>", "<@ 123>").replace("<:Cloud", "< :cloud")) == good
+    assert not said
+    for bad in (good.replace("Haus", "Maison"), good.replace("<@123>", "", 1), good + " @everyone", good + " <@9>"):
+        assert sent(text, bad) == text and "broke" in said.pop()[1], bad
+
+    # already in that language, no answer, refused, too long
+    answer["src"] = "fr"
+    assert sent("salut", "salut !") == "salut" and not said
+    answer["src"] = "de"
+    too_many = tr.urllib.error.HTTPError("u", 429, "", {}, None)
+    for out in (OSError("down"), ValueError(), too_many, "", "x" * 2001):
+        assert sent("hallo", out) == "hallo" and said.pop()[0] == "Sent without a translation"
+    tr.on_command("off")
+    assert sent("hallo", "salut") == "hallo"
+
+
 if __name__ == "__main__":
     test_parity_translate()
+    test_own_messages()

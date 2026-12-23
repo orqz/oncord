@@ -85,7 +85,6 @@ def on_request(req):
                 msg[k] = body[k]
         req.path = req.path.replace(f"/channels/{cid}/greet", f"/channels/{cid}/messages", 1)
         req.oncord_path = f"/channels/{cid}/messages"
-        req.oncord_greet = True  # StickerPaste leaves it alone
         set_json_body(req, msg)
         return None
     if stickers != body["sticker_ids"]:

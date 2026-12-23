@@ -6,9 +6,10 @@ import sys
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from parity_common import ME, P, dispatch, notes, turn_on
+from parity_common import ME, P, answer, dispatch, notes, turn_on
 
 import oncord_api
+import plugin_commands
 
 
 def test_parity_better_sessions():
@@ -82,6 +83,32 @@ def test_parity_better_sessions():
             break
         time.sleep(0.02)
     assert gets() == n + 1
+
+    # names: on the settings page, and in the answer for Phoenix's Devices page
+    def rows():
+        found = [r for r in plugin_commands.plugin_setting_rows() if r[0] == "BetterSessions" and r[1][:5] == "name:"]
+        return {r[4]: r for r in found}
+
+    def page():
+        got = answer("/api/v9/auth/sessions", {"user_sessions": [dict(s) for s in sessions]})
+        return [tuple(s["client_info"].values()) for s in got["user_sessions"]]
+
+    plain = [("Windows", "Discord Client", "Athens, Greece"), ("iOS", "Discord iOS", "London, UK")]
+    assert page() == plain
+    assert list(rows()) == ["Windows · Discord Client", "iOS · Discord iOS"]
+    assert rows()["iOS · Discord iOS"][5] == "London, UK" and not rows()["iOS · Discord iOS"][6]
+    n = gets()
+    plugin_commands.set_plugin_setting("BetterSessions", "name:XyZ987654321", " My  phone ")
+    assert page() == [plain[0], ("iOS", "My phone", "Discord iOS · London, UK")]
+    assert rows()["iOS · Discord iOS"][3] == "My phone" and rows()["iOS · Discord iOS"][6] == [("", "Delete")]
+    plugin_commands.set_plugin_setting("BetterSessions", "name:XyZ987654321", "")
+    assert page() == plain and gets() == n
+    # one that logged out is forgotten with its name
+    plugin_commands.set_plugin_setting("BetterSessions", "name:XyZ987654321", "Phone")
+    gone = sessions.pop()
+    page()
+    sessions.append(gone)
+    assert page() == plain and oncord_api.config("BetterSessions")["names"] == {}
     print("BetterSessions ok")
 
 

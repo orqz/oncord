@@ -10,6 +10,7 @@ would silence screen readers too.
 
 import collections
 import json
+import locale
 import math
 import os
 import re
@@ -23,7 +24,7 @@ import unicodedata
 import oncord_guilds
 import plugin_loader  # still loading plugins at this point: use it only inside functions
 from logs import log, what
-from oncord_api import define_settings, my_id, notify, users_in, walk
+from oncord_api import config, define_settings, my_id, notify, save_config, users_in, walk
 
 NAME = "VcNarrator"
 DESCRIPTION = "Reads out who joins, leaves or moves in your voice channel"
@@ -53,6 +54,18 @@ $speech.Volume = $line.volume
 $speech.Rate = $line.rate
 $speech.Speak([string]$line.text)
 """
+# Its voices, one a line: name, tab, language
+WINDOWS_VOICES = """
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Speech
+$speech = New-Object System.Speech.Synthesis.SpeechSynthesizer
+foreach ($v in $speech.GetInstalledVoices()) {
+    if ($v.Enabled) { $v.VoiceInfo.Name + [char]9 + $v.VoiceInfo.Culture.Name }
+}
+"""
+LIST_TIME = 6  # seconds for a speech program to say which voices it has
+VOICES_SHOWN = 9
+MORE = "\u2026"  # the button that shows other voices; no voice has this name
 
 
 class Line(typing.NamedTuple):
@@ -85,6 +98,110 @@ def speaker(espeak=False):
     return own
 
 
+found = {"voices": None, "page": 0}  # what the speech program has, once you asked: [(name, label)]
+
+
+def read_voices(kind, text):
+    """[(what the program calls the voice, its label, its language)] from what it wrote."""
+    out = {}
+    for line in text.splitlines():
+        if kind == "powershell":
+            name, _, lang = line.strip().partition("\t")
+            label = name
+        elif kind == "say":  # Alex                en_US    # Most people recognize me by my voice.
+            m = re.match(r"(.+?)\s+([a-z]{2,3}(?:[_-]\w+)*)\s+#", line)
+            name, lang = m.groups() if m else ("", "")
+            label = name
+        elif kind == "spd-say":  # NAME, LANGUAGE and VARIANT, the name with single spaces
+            m = re.match(r"\s*(\S+(?: \S+)*)\s{2,}(\S+)\s+\S+\s*$", line)
+            name, lang = m.groups() if m else ("", "")
+            label = name
+            if name == "NAME" or "+" in name:  # the head, and each voice again in every variant
+                continue
+        else:  # Pty Language Age/Gender VoiceName File; -v takes the language
+            m = re.match(r"\s*\d+\s+(\S+)\s+\S+\s+(\S+)", line)
+            name = lang = m[1] if m else ""
+            label = m[2].replace("_", " ") if m else ""
+        if name and not re.search(r"[|=\x00-\x1f]", name + label):  # signs of the list for the page
+            out.setdefault(name, (name, label, lang.replace("_", "-")))
+    return list(out.values())
+
+
+def ask_voices(program):
+    """The voices of the speech program, those in this computer's language first. Says nothing aloud."""
+    kind = kind_of(program)
+    how = {
+        "powershell": ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_VOICES],
+        "say": ["-v", "?"],
+        "spd-say": ["-L"],
+    }.get(kind, ["--voices"])
+    done = subprocess.run(
+        [program, *how],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        env={**os.environ, "LC_ALL": "en_US.UTF-8"} if kind == "say" else None,
+        timeout=LIST_TIME,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        check=False,
+    )
+    mine = (locale.getlocale()[0] or "en").replace("_", "-").lower()
+    if len(mine.partition("-")[0]) > 3:  # Windows says "English_United States"
+        mine = "en"
+
+    def far(voice):
+        lang = voice[2].lower()
+        return (lang != mine, lang[:2] != mine[:2], lang[:2] != "en", voice[1].lower())
+
+    voices = sorted(read_voices(kind, done.stdout.decode("utf-8", "replace")), key=far)
+    return [(name, f"{label} ({lang})" if lang not in ("", name) else label) for name, label, lang in voices]
+
+
+def voice_choices():
+    """The usual voice, yours, some of the others and a button for more."""
+    voices, yours = found["voices"], config(NAME).get("voice") or ""
+    out = [("", "The usual one")]
+    if yours:
+        out.append((yours, dict(voices or []).get(yours, yours)))
+    if voices is None:
+        return [*out, (MORE, "Show Voices")]
+    rest = [v for v in voices if v[0] != yours]
+    start = found["page"] * VOICES_SHOWN
+    out += rest[start : start + VOICES_SHOWN]
+    return [*out, (MORE, "More Voices")] if len(rest) > VOICES_SHOWN else out
+
+
+def choose_voice(name):
+    if name != MORE:
+        cfg = config(NAME)
+        cfg["voice"] = name
+        save_config(NAME, cfg)
+    elif found["voices"] is None:
+        program = speaker(SETTINGS.store.espeak)
+        try:
+            found["voices"] = ask_voices(program) if program else []
+        except (OSError, subprocess.SubprocessError) as e:
+            log.warning("VcNarrator: no list of voices: %s", what(e))
+        if not found["voices"]:
+            found["voices"] = None
+            notify("Voice Narrator found no voices. On Linux, install the free program espeak-ng.")
+    else:
+        found["page"] += 1
+        if found["page"] * VOICES_SHOWN >= len(found["voices"]):
+            found["page"] = 0
+
+
+def other_program(_on):
+    found.update(voices=None, page=0)
+
+
+def test(kind):
+    """The page's Test buttons."""
+    hush()
+    names = {"USER": ["Sam"], "DISPLAY_NAME": ["Sam"], "NICKNAME": ["Sam"]}
+    say(fill(SETTINGS.get(kind + "Message"), names, "Lounge"))
+
+
 if speaker() is None:
     SETUP = "install the free program espeak-ng"
 
@@ -92,16 +209,35 @@ SETTINGS = define_settings(
     NAME,
     {
         "voice": {
-            "type": "string",
+            "type": "select",
             "label": "Voice",
-            "description": "The name of the voice, or nothing for the usual one",
+            "description": "Your computer's voices, those in your language first",
             "default": "",
+            "options": voice_choices,
+            "get": lambda: config(NAME).get("voice") or "",
+            "set": choose_voice,
+        },
+        "test": {
+            "type": "button",
+            "label": "Test",
+            "description": "Says a message aloud, as it is set up now",
+            "options": [
+                ("join", "Join"),
+                ("leave", "Leave"),
+                ("move", "Move"),
+                ("mute", "Mute"),
+                ("unmute", "Unmute"),
+                ("deafen", "Deafen"),
+                ("undeafen", "Undeafen"),
+            ],
+            "on_click": test,
         },
         "espeak": {
             "type": "bool",
             "label": "Use eSpeak",
             "description": "Speaks with the program espeak-ng, if you have it",
             "default": False,
+            "on_change": other_program,
         },
         "volume": {
             "type": "number",

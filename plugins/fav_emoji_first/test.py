@@ -6,7 +6,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from helpers import FakeApi, wait_until  # noqa: E402
+from helpers import FakeApi, remove, wait_until  # noqa: E402
 
 from parity_common import ME, P, answer, dispatch, send, sent, turn_on  # noqa: E402
 
@@ -48,7 +48,7 @@ def fresh():
     fe.raised.clear()
     fe.favs_of.clear()
     for file in (fe.FILE, fe.FAVS_FILE, fe.NATIVE_FILE):
-        file.unlink(missing_ok=True)
+        remove(file, missing_ok=True)
 
 
 def told():

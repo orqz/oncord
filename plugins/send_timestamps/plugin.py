@@ -2,14 +2,14 @@
 """Turns times you write into Discord timestamps.
 
 `18:30`, `24:00`, `12:00 AM` or `0:13PM` in backticks becomes <t:UNIX:t>: that time today in your time zone, or tomorrow
-if it has passed. The clock in the chat bar (native.c) types one for you to change. oncordShortTimestamps also turns
+if it has passed. The clock in the chat bar opens a window to pick any time (native.c). oncordShortTimestamps also turns
 <t:18:30> and <t:9:05:R> into today's timestamp, in edits too.
 """
 
 import re
 from datetime import datetime, time, timedelta
 
-from oncord_api import define_settings, json_body, outgoing_message, set_json_body
+from oncord_api import copy_text, define_settings, json_body, notice, outgoing_message, set_json_body
 
 NAME = "SendTimestamps"
 DESCRIPTION = "Turns times you write into timestamps for everyone's time zone"
@@ -39,6 +39,7 @@ SETTINGS = define_settings(
 
 BACKTICK = re.compile(r"`(\d{1,2}):(\d{2}) ?(AM|PM)?`", re.I)
 NEW_POST = re.compile(r"^/channels/\d+/threads$")  # in a forum, with its first message inside
+CODE = re.compile(r"<t:\d+:[tTdDfFsSR]>")  # what the window makes
 SHORT = re.compile(r"<t:([01]?\d|2[0-3]):([0-5]\d)(?::([tTdDfFR]))?>")
 
 
@@ -97,3 +98,10 @@ def on_request(req):
     if new != message["content"]:
         message["content"] = new
         set_json_body(req, body)
+
+
+def on_command(args):
+    """The window's Copy: "copy <t:UNIX:f>"."""
+    what, _, code = args.partition(" ")
+    if what == "copy" and CODE.fullmatch(code):
+        notice(f"Copied {code}" if copy_text(code) else f"Couldn't reach the clipboard; here it is: {code}", NAME)

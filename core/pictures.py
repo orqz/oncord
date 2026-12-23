@@ -8,8 +8,9 @@ import time
 
 from mitmproxy import http
 
+import plugin_loader
 from logs import log, what
-from oncord_api import later
+from oncord_api import CDN, Later, later
 from plugin_tools import Recent, download
 
 LIMIT = 10 * 1024 * 1024  # bytes
@@ -36,6 +37,18 @@ def fetch(url, agent="oncord"):
     if not url.startswith(("https://", "http://")):
         raise ValueError("not a web address")  # urllib would open file:// too
     return download(url, timeout=TIMEOUT, agent=agent, limit=LIMIT + 1)
+
+
+def fetch_from_cdn(path):
+    """A picture of Discord's as Phoenix would get it: if a plugin's on_cdn answers for this address, that one."""
+    req = http.Request.make("GET", CDN + path)
+    for plugin in plugin_loader.active().with_hook("on_cdn"):
+        res = plugin_loader.call(plugin, "on_cdn", req)
+        if isinstance(res, Later):
+            res = res.work()
+        if res is not None:
+            return res.content if res.status_code == 200 else b""
+    return fetch(CDN + path)
 
 
 class Pictures:

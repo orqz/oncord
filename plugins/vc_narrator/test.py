@@ -16,6 +16,7 @@ from helpers import wait_for  # noqa: E402
 from parity_common import ME, P, dispatch, notes, set_setting, turn_on  # noqa: E402
 
 import oncord  # noqa: E402
+import oncord_api
 import oncord_guilds
 
 
@@ -69,7 +70,7 @@ def test_parity_vc_narrator():
         "deafenMessage": "Sound off",
         "undeafenMessage": "Sound on",
     }
-    assert {k: v for k, _d, v in vn.SETTINGS.items()} == want
+    assert {k: v for k, _d, v in vn.SETTINGS.items()} == {**want, "test": ""}
     assert (
         vn.SETTINGS.defs["volume"]["type"] == "number"
         and vn.SETTINGS.defs["volume"]["description"] == "How loud the voice is, from 0 to 1"
@@ -108,7 +109,7 @@ def test_parity_vc_narrator():
     assert windows() == {"text": "hi", "voice": "", "volume": 100, "rate": 0}
     set_setting(N, "rate", 10)
     set_setting(N, "volume", 0.5)
-    set_setting(N, "voice", "en-gb")
+    oncord_api.save_config(N, {**oncord_api.config(N), "voice": "en-gb"})
     assert argv("espeak-ng") == ["espeak-ng", "-s", "450", "-a", "50", "-v", "en-gb", *read]
     assert argv("spd-say") == ["spd-say", "--wait", "-r", "100", "-i", "0", "-y", "en-gb", "--", "hi"]
     assert vn.command("hi", "say")[:2] == (["say", "-r", "450", "-v", "en-gb", "-f", "-"], "[[volm 0.50]] hi")
@@ -391,7 +392,7 @@ def test_names_are_never_commands():
 
     vn.subprocess.Popen, vn.say = start, REAL_SAY
     try:
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             for i, (program, text_of) in enumerate(programs.items()):
                 out = pathlib.Path(folder) / str(i)
                 vn.speaker = lambda espeak=False, program=program: program
@@ -432,6 +433,73 @@ def test_built_in_voice():
         vn.sys, vn.os.path.isfile = kept
 
 
+def test_voices():
+    vn = P["VcNarrator"]
+    read = vn.read_voices
+    assert read("powershell", "Microsoft Zira Desktop\ten-US\r\nMicrosoft Hedda Desktop\tde-DE\r\n") == [
+        ("Microsoft Zira Desktop", "Microsoft Zira Desktop", "en-US"),
+        ("Microsoft Hedda Desktop", "Microsoft Hedda Desktop", "de-DE"),
+    ]
+    said = "Alex                en_US    # Most people know me.\nBad News            en_US    # The light\nM\u00f3nica  es_ES # Hola"
+    assert [v[0] for v in read("say", said)] == ["Alex", "Bad News", "M\u00f3nica"]
+    said = f"{'NAME':>25}{'LANGUAGE':>25}{'VARIANT':>25}\n{'English (America)':>25}{'en-US':>25}{'none':>25}\n"
+    said += f"{'English (America)+Adam':>25}{'en-US':>25}{'Adam':>25}\n"
+    assert read("spd-say", said) == [("English (America)", "English (America)", "en-US")]
+    said = "Pty Language       Age/Gender VoiceName          File\n 5  en-gb           --/M      English_(Great_Britain) gmw/en"
+    assert read("espeak-ng", said) == [("en-gb", "English (Great Britain)", "en-gb")]
+    assert read("powershell", "a|b\ten\n\n") == [], "signs that the list for the page uses"
+
+    # on the page: a button that asks, then some voices and a button for more
+    kept = vn.subprocess.run, vn.speaker, vn.locale.getlocale, vn.say, vn.config(vn.NAME)
+    asked, spoken = [], []
+    lines = [f"Voice {n:02}\tde-DE" for n in range(20)] + ["Zira\ten-US", "Hazel\ten-GB"]
+    answer = types.SimpleNamespace(stdout="\n".join(lines).encode())
+    vn.subprocess.run = lambda argv, **kw: (asked.append((argv, kw)), answer)[1]
+    vn.speaker = lambda espeak=False: r"C:\x\powershell.exe"
+    vn.locale.getlocale = lambda: ("de_DE", "UTF-8")
+    vn.say = spoken.append
+    try:
+        set_setting(vn.NAME, "voice", "")
+        vn.other_program(True)
+        assert vn.voice_choices() == [("", "The usual one"), (vn.MORE, "Show Voices")]
+        assert not asked, "nothing is asked before you want to see them"
+        set_setting(vn.NAME, "voice", vn.MORE)
+        assert vn.WINDOWS_VOICES in asked[0][0] and asked[0][1]["timeout"] <= 10
+        first = vn.voice_choices()
+        assert first[1] == ("Voice 00", "Voice 00 (de-DE)") and first[-1] == (vn.MORE, "More Voices")
+        assert len(first) <= 12, "the page shows no more"
+        pages = [first]
+        for _ in range(2):
+            set_setting(vn.NAME, "voice", vn.MORE)
+            pages.append(vn.voice_choices())
+        shown = [value for page in pages for value, _label in page if value not in ("", vn.MORE)]
+        assert len(shown) == len(set(shown)) == 22 and shown[20:] == ["Hazel", "Zira"], shown
+        set_setting(vn.NAME, "voice", "Zira")
+        assert vn.SETTINGS.store.voice == "Zira"
+        assert vn.voice_choices()[1] == ("Zira", "Zira (en-US)"), "yours comes first"
+        set_setting(vn.NAME, "voice", vn.MORE)
+        assert vn.voice_choices()[2][0] == "Voice 00" and len(asked) == 1, "from the start again, without asking again"
+        assert len(vn.voice_choices()) <= 12
+
+        # the test buttons say your sentences
+        set_setting(vn.NAME, "test", "join")
+        set_setting(vn.NAME, "test", "deafen")
+        assert spoken == ["Sam came in", "Sound off"] and "test" not in vn.config(vn.NAME)
+
+        # one written before there was a list stays, and nothing breaks without a program
+        vn.save_config(vn.NAME, {"voice": "Mine"})
+        vn.other_program(True)
+        assert vn.SETTINGS.store.voice == "Mine" and vn.voice_choices()[1] == ("Mine", "Mine")
+        vn.speaker = lambda espeak=False: None
+        n = len(notes)
+        set_setting(vn.NAME, "voice", vn.MORE)
+        assert len(notes) == n + 1 and vn.voice_choices()[-1] == (vn.MORE, "Show Voices")
+    finally:
+        vn.subprocess.run, vn.speaker, vn.locale.getlocale, vn.say = kept[:4]
+        vn.save_config(vn.NAME, kept[4])
+        vn.other_program(False)
+
+
 REAL_SAY = P["VcNarrator"].say
 REAL_BUILT_IN = P["VcNarrator"].built_in
 REAL_POPEN = subprocess.Popen
@@ -442,3 +510,4 @@ if __name__ == "__main__":
     test_one_voice_at_a_time()
     test_names_are_never_commands()
     test_built_in_voice()
+    test_voices()

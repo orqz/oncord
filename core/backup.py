@@ -42,12 +42,14 @@ LEFT_OUT = {
     ("GifProviderSwitcher", "giphyKey"): "Giphy API key",
     ("MusicRichPresence", "apiKey"): "Last.fm API key",
     ("BetterSessions", "known"): "IDs of your logins",
+    ("BetterSessions", "devices"): "Your logins and where they are",
     ("BetterSessions", "names"): "Names you gave your logins",
+    ("IgnoreActivities", "seen"): "Games and apps you used lately",
     ("RelationshipNotifier", "known"): "Saved list of your friends and servers",
 }
 LEFT_OUT_TEXT = (
     "Leaves out API keys and other secrets you gave to plugins, your list of logins, "
-    "and your saved list of friends and servers."
+    "the games you played lately, and your saved list of friends and servers."
 )
 # secrets of any other plugin, custom ones too
 _SECRET_NAME = re.compile(

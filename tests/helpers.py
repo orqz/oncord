@@ -4,6 +4,7 @@ before it imports parity_common."""
 
 import copy
 import os
+import shutil
 import tempfile
 import time
 from pathlib import Path
@@ -11,6 +12,35 @@ from pathlib import Path
 # record= choices for FakeApi besides the default (method, path, body)
 PATH = lambda method, path, body: path  # noqa: E731
 METHOD_PATH = lambda method, path, body: (method, path)  # noqa: E731
+
+
+def _patiently(do):
+    """On Windows a virus scanner may hold a new file for a moment: try for 5 seconds."""
+    end = time.monotonic() + 5
+    while True:
+        try:
+            return do()
+        except PermissionError:
+            if os.name != "nt" or time.monotonic() > end:
+                raise
+            time.sleep(0.05)
+
+
+def remove(path, missing_ok=False):
+    """Path.unlink() for tests."""
+    _patiently(lambda: Path(path).unlink(missing_ok=missing_ok))
+
+
+def remove_tree(path):
+    """shutil.rmtree() for tests."""
+
+    def again():
+        if os.path.lexists(path):  # the try before may have got everything
+            shutil.rmtree(path)
+
+    if not os.path.lexists(path):
+        raise FileNotFoundError(path)
+    _patiently(again)
 
 
 class FakeApi:

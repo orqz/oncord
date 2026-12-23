@@ -12,6 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
 import check_native
 import native_c
+from helpers import remove  # noqa: E402
 from native_c import function
 
 p = check_native.native_plugins()["more_quick_reactions"]
@@ -83,7 +84,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
 
         def run(text):
             if text is None:
-                state.unlink(missing_ok=True)
+                remove(state, missing_ok=True)
             else:
                 state.write_text(text)
             return subprocess.run([str(exe), str(state)], capture_output=True, text=True, check=True).stdout.split()

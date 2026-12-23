@@ -8,6 +8,7 @@ A download has to match SHA256SUMS. The check is an anonymous GET; nothing about
 
 import contextlib
 import hashlib
+import html
 import json
 import os
 import re
@@ -158,6 +159,16 @@ def newest(releases):
     return max(fit, key=lambda r: order(r["tag_name"]), default=None)
 
 
+release_notes = {}  # version -> [change], from the answers of latest_release()
+
+
+def listed(text):
+    """The list items of a release's text, without Markdown."""
+    items = (line.strip()[2:] for line in str(text or "").splitlines() if line.strip().startswith(("- ", "* ")))
+    plain = (html.unescape(re.sub(r"\*\*|`|\u2060|\[(?=[^]]*\]\()|(?<=\w)\]\([^)]*\)", "", item)) for item in items)
+    return [" ".join(item.split())[:160] for item in plain if item.strip()][:40]
+
+
 def latest_release():
     """-> (version, {asset name: download url})"""
     data = None
@@ -173,6 +184,7 @@ def latest_release():
                 raise
             return latest_from_page()
     assets = {a["name"]: a["browser_download_url"] for a in data.get("assets", [])}
+    release_notes[data["tag_name"].lstrip("vV")] = listed(data.get("body"))
     return data["tag_name"].lstrip("vV"), assets
 
 
@@ -587,7 +599,10 @@ def about_lines():
     ]
     if is_beta(v):
         lines.append("!beta")
-    for version, changes in news(v):  # the page shows "*" as a heading and "-" as a list item
+    waits = s in ("ready", "restarting") and latest
+    for version, changes in (
+        coming(latest) if waits else news(v)
+    ):  # the page shows "*" as a heading and "-" as a list item
         lines.append(f"*What's new in v{version}")
         lines += ["-" + c for c in changes]
     return lines
@@ -616,6 +631,14 @@ def news(version, most=2):
     release = beta[1] if beta else version
     at = next((i for i, (v, _) in enumerate(log) if v == release), len(log))
     return [(version if v == release else v, changes) for v, changes in log[at : at + most]]
+
+
+def coming(version):
+    """As news(), for the version a restart brings. On Linux and macOS its changelog.txt is already in place. A Windows
+    setup can't be read, so there it's the release's own text; [] without one."""
+    if install_kind() != "windows":
+        return news(version, most=1)
+    return [(version, release_notes[version])] if release_notes.get(version) else []
 
 
 def _loop():

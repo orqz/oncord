@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "core"))
 os.environ["ONCORD_NO_NATIVE_BRIDGE"] = "1"  # no bridge thread, no live files
-from helpers import wait_for
+from helpers import remove, wait_for
 
 import notices
 import oncord
@@ -47,13 +47,13 @@ def test_in_app_notices():
     def phoenix(pid):
         """What the native half writes: its pid on its first frame, 0 if it gave up."""
         if pid is None:
-            oncord_native.NOTICES_ACTIVE.unlink(missing_ok=True)
+            remove(oncord_native.NOTICES_ACTIVE, missing_ok=True)
         else:
             oncord_native.NOTICES_ACTIVE.write_text(f"{pid}\n")
 
     def reset():
         shown.clear()
-        oncord_native.NOTICES.unlink(missing_ok=True)
+        remove(oncord_native.NOTICES, missing_ok=True)
 
     # the plugin
     p = P["InAppNotices"]
@@ -187,7 +187,7 @@ def test_in_app_notices():
     # no Phoenix with oncord's native side: straight to a desktop notification
     reset()
     phoenix(None)
-    oncord_native.ACTIVE.unlink()
+    remove(oncord_native.ACTIVE)
     oncord._loaded["done"] = False
     assert oncord.loaded_notification() == want
     assert wait_for(lambda: shown, 1.0) and shown == [(want, "oncord", None)] and lines() == []

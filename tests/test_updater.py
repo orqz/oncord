@@ -12,6 +12,8 @@ from pathlib import Path
 from urllib.request import url2pathname
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "core"))
+from helpers import remove  # noqa: E402
+
 import updater
 
 # versions
@@ -128,6 +130,29 @@ def test_updater():
     assert len(told) == 2 and updater.order(told[1].split(" v")[1]) < updater.order(updater.current_version()), told
     assert lines[first + 1].startswith("-") and updater.news("0.0.0-none") == []
 
+    # while a version waits for the restart: that version's changes, or none
+    text = (
+        "**Get it:** now\n\n## What's new\n\n- fix &lt;b> in `A`\n* **see** [this](https://x.invalid) for @\u2060me\n"
+    )
+    assert updater.listed(text) == ["fix <b> in A", "see this for @me"] and updater.listed(None) == []
+    before, kind = dict(updater.status), updater.install_kind
+    updater.release_notes["9.9.9"] = ["new thing"]
+    updater.status.update(state="ready", latest="9.9.9")
+
+    def shown():
+        return [line for line in updater.about_lines() if line[0] in "*-"]
+
+    updater.install_kind = lambda: "windows"
+    assert shown() == ["*What's new in v9.9.9", "-new thing"], shown()
+    updater.status.update(latest="9.9.8")
+    assert shown() == []
+    updater.install_kind = lambda: "linux"  # the new changelog.txt is in place
+    updater.status.update(latest=updater.current_version())
+    assert shown()[0] == f"*What's new in v{updater.current_version()}" and len(shown()) > 1
+    updater.install_kind = kind
+    updater.status.clear()
+    updater.status.update(before)
+
     # a Linux release install gets updated in place
     root = tmp / "app"
     (root / ".venv").mkdir(parents=True)
@@ -210,7 +235,7 @@ def test_updater():
 
     # a setup that isn't the one the release was published with
     for digest, state in (("0" * 64, "error"), (None, "ready")):
-        updater.PENDING.unlink(missing_ok=True)
+        remove(updater.PENDING, missing_ok=True)
         updater.status["state"] = "idle"
         exe.write_bytes(b"left over")
         fake_release("0.4.0", {"oncord-update-windows.exe": (tmp / "setup.exe").as_uri()}, digest)
@@ -264,7 +289,7 @@ def test_updater():
         exe.write_bytes(b"MZ")
         updater.test_versions_changed(False)
         assert (updater.pending_windows_update() is not None) == stays, version
-    updater.PENDING.unlink()
+    remove(updater.PENDING)
 
     # macOS: the zip, through the same in-place update as Linux
     got = []
