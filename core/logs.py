@@ -39,6 +39,28 @@ class _Formatter(logging.Formatter):
         return "\n\nthen, while handling that:\n".join(reversed(parts))
 
 
+class _Repeats(logging.Filter):
+    """The same error at the same place is written 3 times, then at the 10th, 100th, ... time."""
+
+    def __init__(self):
+        super().__init__()
+        self.seen = {}
+
+    def filter(self, record):
+        tb = record.exc_info[2] if record.exc_info else None
+        if tb is None:
+            return True
+        while tb.tb_next:
+            tb = tb.tb_next
+        spot = record.msg, tb.tb_frame.f_code.co_filename, tb.tb_lineno
+        n = self.seen[spot] = self.seen.get(spot, 0) + 1
+        if n > 3:
+            if str(n).strip("0") != "1":
+                return False
+            record.msg, record.args = f"{record.getMessage()} (time {n})", None
+        return True
+
+
 class _LogFile(RotatingFileHandler):
     def doRollover(self):
         if self.stream:
@@ -54,6 +76,7 @@ def _open_log():
     LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
     handler = _LogFile(LOG_FILE, maxBytes=MAX_BYTES, encoding="utf-8")  # the ANSI code page can't write emoji
     handler.setFormatter(_Formatter("%(asctime)s %(levelname)s %(message)s", "%H:%M:%S"))
+    handler.addFilter(_Repeats())
     log.addHandler(handler)
     log.setLevel(logging.INFO)
     log.propagate = False

@@ -21,6 +21,7 @@ NAME = "HideMedia"
 DESCRIPTION = "Hides the pictures, files and embeds of any message you choose"
 CATEGORY = "Chat"
 NATIVE = True
+PARTLY_NATIVE = True
 RESTART_NEEDED = False
 
 MEDIA = ("attachments", "embeds", "sticker_items", "components")

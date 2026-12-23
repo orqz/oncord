@@ -123,6 +123,7 @@ def _later(flow, req, plugin, work, rest, hook):
             log.exception(
                 "plugin %s crashed finishing %s %s", getattr(plugin, "NAME", plugin), req.method, where(req.path)
             )
+            plugin_loader.failed(plugin)
             return None
 
     def done(res):  # on the proxy's loop
@@ -260,6 +261,7 @@ def _hold_answer(flow, data, changed, works):
             log.exception(
                 "plugin %s crashed finishing the answer to %s", getattr(p, "NAME", p), where(flow.request.path)
             )
+            plugin_loader.failed(p)
 
     def run():
         out = []

@@ -33,6 +33,7 @@ NAME = "MessageLogger"
 DESCRIPTION = "Keeps deleted messages and the earlier text of edited ones"
 CATEGORY = "Chat"
 NATIVE = True
+PARTLY_NATIVE = True
 KEEP = 5000
 LOOKS = {"text": 1 << 29, "overlay": 1 << 30}
 FOLDED = 1 << 28

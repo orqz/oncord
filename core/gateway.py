@@ -14,6 +14,7 @@ import oncord_api
 import oncord_guilds
 import open_channel
 import phoenix_access
+import phoenix_fit
 import plugin_loader
 import presence
 import volumes
@@ -153,6 +154,10 @@ def _on_ready(d):
         changed |= isinstance(d, dict) and phoenix_access.open_phoenix(d.get("apex_experiments"))
     except Exception:
         log.exception("could not read READY's experiments")
+    try:
+        phoenix_fit.on_ready()
+    except Exception:
+        log.exception("could not check what fits this Phoenix")
     try:
         notices.loaded_notification()
     except Exception:

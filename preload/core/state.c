@@ -4,7 +4,7 @@
 
 struct plugin {
     const char *name, *desc, *id, *label, *category;
-    int on, restart, was_on;
+    int on, restart, was_on, partly;
     uint32_t hash;
 };
 // A plugin setting: "%Plugin<TAB>key<TAB>type<TAB>value<TAB>label<TAB>description<TAB>choices"
@@ -129,9 +129,10 @@ static struct nf_data *state_parse(FILE *f, const struct nf_data *was_) {
         if (line[0] == '%') {   // a plugin setting: plugin, key, type, value, label, description, choices
             int k = split_tabs(line + 1, field, 8);
             if (k < 4) continue;
+            // "%Name * label category 1|0 1|0": how to show a plugin (needs a restart; partly)
             if (!strcmp(field[1], "*")) {
                 if (!ROOM(info, icap, ni)) goto out;
-                info[ni++] = (struct plugin){.name = keep(field[0]), .label = keep(field[3]), .category = field_or(field, k, 4, ""), .restart = k > 5 && field[5][0] == '1'};
+                info[ni++] = (struct plugin){.name = keep(field[0]), .label = keep(field[3]), .category = field_or(field, k, 4, ""), .restart = k > 5 && field[5][0] == '1', .partly = k > 6 && field[6][0] == '1'};
                 continue;
             }
             if (!ROOM(set, scap, ns)) goto out;
@@ -165,6 +166,7 @@ static struct nf_data *state_parse(FILE *f, const struct nf_data *was_) {
         for (size_t j = 0; j < n; j++)
             if (list[j].hash == h && !strcmp(list[j].name, info[i].name)) {
                 list[j].restart = info[i].restart;
+                list[j].partly = info[i].partly;
                 if (info[i].label[0]) list[j].label = info[i].label;
                 list[j].category = info[i].category;
             }

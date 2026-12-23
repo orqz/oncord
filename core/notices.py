@@ -77,6 +77,13 @@ def plain(text):
     return _MENTION.sub(_named, _LINK.sub(r"\1", _FORMATTING.sub("", text))).strip()
 
 
+def listed(names, most=None):
+    """ "A, B and C", or "A, B and 4 more" past `most` names."""
+    if most and len(names) > most:
+        names = [*names[:most], f"{len(names) - most} more"]
+    return ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else "".join(names)
+
+
 def notify(text):
     """Show a message from oncord or a plugin (oncord_api.notify)."""
     return show_notice("oncord", plain(text))

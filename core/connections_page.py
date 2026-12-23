@@ -2,7 +2,6 @@
 
 import json
 import re
-import sys
 
 from mitmproxy import http
 
@@ -12,6 +11,7 @@ from account import me
 hooks = {
     "plugins": list,  # -> [(name, description, on)]
     "label": lambda name: name,  # -> the plugin's display name
+    "off": lambda name: False,  # -> True if its native part doesn't fit this Phoenix
     "native_page": lambda: False,  # -> True while Phoenix draws the native oncord page
     "set_plugin": lambda name, on: None,
     "flipped": lambda name: None,  # a plugin was switched here: it may need a restart prompt
@@ -20,7 +20,7 @@ hooks = {
 
 CONN_TYPE = "domain"  # domain connections have no brand logo
 CONN_SUFFIX = ".oncord"
-CONNECTIONS_FALLBACK = sys.platform.startswith("linux")
+OFF = "Off with this Discord version, until an oncord update"
 
 
 def connection_id(name):
@@ -37,7 +37,7 @@ def fake_connections():
             "type": CONN_TYPE,
             "id": connection_id(name),
             # the card shows nothing but the name, so the description goes here too
-            "name": f"{hooks['label'](name)}: {desc}",
+            "name": f"{hooks['label'](name)}: {OFF if hooks['off'](name) else desc}",
             "visibility": 1 if on else 0,
             "friend_sync": False,
             "show_activity": False,
@@ -52,9 +52,7 @@ def fake_connections():
 
 
 def on_connections_response(conns):
-    if not isinstance(conns, list) or not CONNECTIONS_FALLBACK:
-        return False
-    if hooks["native_page"]():
+    if not isinstance(conns, list) or hooks["native_page"]():
         return False
     conns[:] = fake_connections() + [c for c in conns if not is_ours(c)]
     return True

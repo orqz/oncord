@@ -4,6 +4,7 @@
 import threading
 
 import notices
+import oncord_native
 import plugin_loader
 import settings_page
 import settings_store
@@ -14,6 +15,7 @@ from presence import resend_presence
 
 
 def set_plugin(name, on):
+    plugin_loader.resume(name)
     settings_store.edit_settings(lambda data: data.setdefault("plugins", {}).update({name: on}))
     log.info("%s turned %s", name, "on" if on else "off")
     plugin = plugin_loader.find(name)
@@ -72,15 +74,38 @@ def send_restart_prompt():
     )
     if not names:
         return None
-    text = f"Restart Discord to apply {_listed(names)}."
+    text = f"Restart Discord to apply {notices.listed(names)}."
     if not notices.show_notice("oncord", text, in_app_only=True):
         notices.desktop_notify(text, action=("Restart Discord", settings_page.restart_discord))
     log.info("restart prompt: %s", ", ".join(names))
     return text
 
 
-def _listed(names):
-    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+_stop_notice = {"names": set(), "timer": None}
+
+
+def plugin_stopped(name):
+    if not notices.DESKTOP_ALERTS:
+        return
+    with _restart_lock:
+        _stop_notice["names"].add(name)
+        if _stop_notice["timer"] is None:
+            _stop_notice["timer"] = t = threading.Timer(RESTART_DELAY, send_stop_notice)
+            t.daemon = True
+            t.start()
+
+
+def send_stop_notice():
+    with _restart_lock:
+        names = sorted(plugin_loader.label(n) for n in _stop_notice["names"] if plugin_loader.is_stopped(n))
+        _stop_notice.update(names=set(), timer=None)
+    if not names:
+        return None
+    oncord_native.write_state()  # the page shows them as off
+    keep = "keeps failing and is" if len(names) == 1 else "keep failing and are"
+    text = f"{notices.listed(names, 5)} {keep} off until you restart Discord. The rest works."
+    notices.show_notice("oncord", text)
+    return text
 
 
 def set_plugin_from_page(name, on):

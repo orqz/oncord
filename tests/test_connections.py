@@ -57,7 +57,8 @@ for odd in (None, [], {"user": None}):
     assert not gateway._on_ready(odd) and oncord_api.my_id() == "42"
 print("ready ok")
 
-connections_page.CONNECTIONS_FALLBACK = False
+# with the native page: never touched
+connections_page.hooks["native_page"] = lambda: True
 f = tflow.tflow(resp=True)
 f.request = tutils.treq(method=b"GET", path=b"/api/v9/users/@me/connections", host="discord.com", port=443)
 f.request.headers["host"] = "discord.com"
@@ -69,8 +70,9 @@ assert json.loads(f.response.content) == real, f.response.content
 ready = {"user": {"id": "42"}, "connected_accounts": [dict(real[0])], "private_channels": []}
 assert not gateway._on_ready(ready), "READY is as Discord sent it"
 assert ready["connected_accounts"] == real, ready["connected_accounts"]
-print("connections untouched off Linux ok")
-connections_page.CONNECTIONS_FALLBACK = True
+print("connections untouched with the page ok")
+connections_page.hooks["native_page"] = lambda: False
+# without the native page: one card per plugin, then the user's real connections, untouched
 REAL = [
     {"type": "github", "id": "1", "name": "orqz", "visibility": 1},
     {"type": "domain", "id": "example.com", "name": "example.com", "visibility": 0},

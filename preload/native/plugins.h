@@ -175,6 +175,7 @@ static void native_plugins_check(void) {
         if (!b || !b->version) {
             if (native_on(p->name)) fprintf(stderr, "[oncord] %s: not ported to Phoenix %s on " NATIVE_OS " yet, off\n", p->name, B->version);
             else LOG("%s: not ported to this build\n", p->name);
+            set_unfit(p->name);
             continue;
         }
         int bad = native_misfit(p, b);
@@ -183,6 +184,7 @@ static void native_plugins_check(void) {
                 bad >= 200 ? "patch" : bad >= 100 ? "data"
                                                   : "function",
                 bad % 100);
+            set_unfit(p->name);
             continue;
         }
         p->b = b;

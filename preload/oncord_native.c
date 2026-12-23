@@ -52,6 +52,7 @@ __attribute__((constructor)) static void oncord_native_off(void) {
 #include "core/keep.c"
 #include "core/files.c"
 #include "core/state.c"
+#include "core/fit.c"
 #include "core/theme.h"
 #include "ui/ui.h"
 #include "ui/gpui.h"
@@ -101,12 +102,16 @@ __attribute__((constructor)) static void oncord_native_init(void) {
 #include "ui/drift.c"   // after plugins.h: it uses redraw.h
 #include "../plugins/platform_indicators/native.chat.c"   // after plugins.h: it uses chat_rows.h
 
+// Hooks what fits build B. Returns 1 if the oncord page is in.
+static int start_known_build(void);
+
 static int oncord_native_start(void) {
     const char *off = getenv("ONCORD_NATIVE");
     if (off && !strcmp(off, "0")) return 0;
     log_on = getenv("ONCORD_DEBUG") != NULL;
     const char *page = getenv("ONCORD_NATIVE_PAGE");
     if (page) our_page = atoi(page);
+    paths_init();
 
     for (size_t k = 0; k < NBUILDS && !B; k++)
         if (misfit(&BUILDS[k]) < 0) B = &BUILDS[k];
@@ -115,11 +120,29 @@ static int oncord_native_start(void) {
         for (size_t k = 0; k < NBUILDS; k++)   // where each known build differs
             fprintf(stderr, "%s%s: function %d", k ? ", " : "", BUILDS[k].version, misfit(&BUILDS[k]));
         fprintf(stderr, "), native features off\n");
-        return 0;
+        for (struct native_plugin *p = native_plugin_list; p; p = p->prev) set_unfit(p->name);
     }
+    int in = B && start_known_build();
+    // the three that aren't in plugins.list
+    if (!orig_name_render) set_unfit("PlatformIndicators");
+#ifdef HAVE_REACTION_SLOT_START
+    if (!orig_slot)
+#endif
+        set_unfit("WhoReacted");
+#ifdef HAVE_THEME_START
+    if (!orig_theme)
+#endif
+    {
+        set_unfit("QuickCSS");   // themes and ClientTheme colour Discord through it
+        set_unfit("ClientTheme");
+    }
+    fit_write(in);
+    return in;
+}
+
+static int start_known_build(void) {
     for (int i = 0; i < NALL; i++) b_fits[i] = (uint8_t)fits(B, i);   // before any hook
     b_fits_known = 1;
-    paths_init();
     path_of(state_path, sizeof state_path, "native-state.txt");
     path_of(requests_path, sizeof requests_path, "native-requests.txt");
     path_of(active_path, sizeof active_path, "native-active");
@@ -137,7 +160,8 @@ static int oncord_native_start(void) {
         fprintf(stderr, "[oncord] native page: not ported to Phoenix %s yet, page off\n", B->version);
         return 0;
     }
-    if (install_view_page() != 0) {
+    // the rows last: nothing opens the page without them, so the hooks before stay idle
+    if (install_view_page() != 0 || install_menu() != 0) {
         fprintf(stderr, "[oncord] native page: couldn't hook settings, page off\n");
         return 0;
     }
@@ -150,7 +174,6 @@ static int oncord_native_start(void) {
 #ifndef __APPLE__
     rename_page();
 #endif
-    install_menu();
     install_showcase();
     return 1;
 }

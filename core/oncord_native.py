@@ -3,6 +3,7 @@
 import os
 import threading
 import time
+from typing import NamedTuple
 
 import paths
 from files import write_atomic
@@ -15,7 +16,7 @@ INFO_KEY, INFO_TYPE = "*", "plugin"
 # set by wire() in core/oncord.py
 hooks = {
     "plugins": list,  # -> [(name, description, on)]
-    "plugin_info": list,
+    "plugin_info": list,  # -> [(name, label, category, restart[, partly])]
     "set_plugin": lambda name, on: None,
     "options": list,  # -> [(key, label, description, on)]: oncord's own settings
     "set_option": lambda key, on: None,
@@ -34,6 +35,7 @@ DIR = paths.config_dir()
 STATE = DIR / "native-state.txt"
 READY = DIR / "native-ready"
 ACTIVE = DIR / "native-active"  # the page writes Phoenix's pid here when its hooks are in
+FIT_FILE = "native-fit.txt"  # in DIR: what fits the running Phoenix, written at its start
 REQUESTS = DIR / "native-requests.txt"
 NOTICES = DIR / "native-notices.txt"
 MENU_FILE = "native-message-menu.txt"  # beside STATE (menu_path())
@@ -44,13 +46,39 @@ NOTICES_MAX = 64 * 1024  # past this the file starts again
 NOTICE_CHARS = 300  # longer texts are cut
 
 
+class Fit(NamedTuple):
+    pid: int
+    version: str
+    page: bool  # is oncord's page in?
+    off: frozenset  # NAMEs of the plugins whose native part doesn't fit
+
+
+_last_fit = {"fit": None}
+
+
+def fit():
+    try:
+        first, *off = (DIR / FIT_FILE).read_text(encoding="utf-8").splitlines()
+        pid, version, page = first.split("\t")
+        now = Fit(int(pid), version, page == "1", frozenset(off))
+    except (OSError, ValueError):
+        return None
+    for known in (now, _last_fit["fit"]):
+        if known and known.pid > 0 and _running(known.pid):
+            _last_fit["fit"] = known
+            return known
+    return None
+
+
 def active():
-    return _alive(ACTIVE)
+    known = fit()  # surer than a pid in an old native-active, which another program can have by now
+    return known.page if known else _alive(ACTIVE)
 
 
 def notices_active():
     """Is a Phoenix running that draws notices inside itself (InAppNotices)?"""
-    return _alive(NOTICES_ACTIVE)
+    known = fit()
+    return not (known and "InAppNotices" in known.off) and _alive(NOTICES_ACTIVE)
 
 
 def plugin_active(name):
@@ -90,13 +118,20 @@ def trim_notices():
 def _alive(path):
     try:
         pid = int(path.read_text(encoding="utf-8").split()[0])
-        if pid <= 0:
-            return False
-        if os.name == "nt":  # os.kill would end the process there
-            return _alive_nt(pid)
+    except (FileNotFoundError, ValueError, IndexError):
+        return False
+    return pid > 0 and _running(pid)  # 0: written by a Phoenix that gave up
+
+
+def _running(pid):
+    if pid >> 32:  # no system has such pids: a broken file
+        return False
+    if os.name == "nt":  # os.kill would end the process there
+        return _alive_nt(pid)
+    try:
         os.kill(pid, 0)
         return True
-    except (FileNotFoundError, ValueError, IndexError, ProcessLookupError):
+    except (ProcessLookupError, OverflowError):
         return False
     except PermissionError:  # alive, someone else's
         return True
@@ -129,8 +164,8 @@ def write_state():
     lines = [_line("", name, 1 if on else 0, desc) for name, desc, on in hooks["plugins"]()]
     lines += [_line(OPTION, key, 1 if on else 0, label, desc) for key, label, desc, on in hooks["options"]()]
     lines += [
-        _line(SETTING, name, INFO_KEY, INFO_TYPE, label, category, 1 if restart else 0)
-        for name, label, category, restart in hooks["plugin_info"]()
+        _line(SETTING, name, INFO_KEY, INFO_TYPE, label, category, 1 if restart else 0, *([1] if any(partly) else []))
+        for name, label, category, restart, *partly in hooks["plugin_info"]()
     ]
     for plugin, key, typ, value, label, desc, choices in hooks["plugin_settings"]():
         shown = (1 if value else 0) if typ == "bool" else value

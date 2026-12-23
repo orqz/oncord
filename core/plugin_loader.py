@@ -2,6 +2,8 @@
 
 import importlib.util
 import sys
+import time
+from collections import deque
 
 import data_shapes
 import plugin_files
@@ -68,7 +70,40 @@ def call(plugin, fn, *args):
             )
         else:
             log.exception("plugin %s crashed in %s", getattr(plugin, "NAME", plugin), fn)
+        failed(plugin)
         return None
+
+
+MOST_ERRORS, ERROR_TIME = 20, 300
+_errors = {}  # NAME -> the times of its last errors
+_stopped = frozenset()
+hooks = {"stopped": lambda name: None}  # set by wire() in core/oncord.py
+
+
+def failed(plugin):
+    """Count an error of this plugin, and stop it if there are too many."""
+    global _stopped
+    name, now = getattr(plugin, "NAME", None), time.monotonic()
+    if name is None or name in _stopped:
+        return
+    times = _errors.setdefault(name, deque(maxlen=MOST_ERRORS))
+    times.append(now)
+    if len(times) == MOST_ERRORS and now - times[0] < ERROR_TIME:
+        _stopped |= {name}
+        log.warning("plugin %s failed %d times, off until Discord restarts", name, MOST_ERRORS)
+        hooks["stopped"](name)
+
+
+def is_stopped(name):
+    return name in _stopped
+
+
+def resume(name=None):
+    """Let a stopped plugin (or all of them) run again."""
+    global _stopped
+    _stopped = _stopped - {name} if name else frozenset()
+    for known in [name] if name else list(_errors):
+        _errors.pop(known, None)
 
 
 def _source(source):
@@ -77,7 +112,9 @@ def _source(source):
 
 
 def is_enabled(plugin, data):
-    return bool(data.get("plugins", {}).get(plugin.NAME, getattr(plugin, "ENABLED_BY_DEFAULT", False)))
+    return plugin.NAME not in _stopped and bool(
+        data.get("plugins", {}).get(plugin.NAME, getattr(plugin, "ENABLED_BY_DEFAULT", False))
+    )
 
 
 def is_on(name):
@@ -96,7 +133,7 @@ class ActivePlugins:
 
     @staticmethod
     def _version(data):
-        return id(data), len(PLUGINS)
+        return id(data), len(PLUGINS), _stopped
 
     def fits(self, data):
         return self.made_for == self._version(data)

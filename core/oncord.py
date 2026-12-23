@@ -54,6 +54,7 @@ import oncord_api  # noqa: E402
 import oncord_guilds  # noqa: E402,F401
 import oncord_native  # noqa: E402
 import paths  # noqa: E402
+import phoenix_fit  # noqa: E402
 import plugin_commands  # noqa: E402
 import plugin_info  # noqa: E402
 import plugin_loader  # noqa: E402
@@ -99,7 +100,13 @@ def wire():
 
     def plugin_shown():
         return [
-            (p.NAME, plugin_info.label(p), plugin_info.category(p), plugin_switch.restart_needed(p.NAME))
+            (
+                p.NAME,
+                plugin_info.label(p),
+                plugin_info.category(p),
+                plugin_switch.restart_needed(p.NAME),
+                getattr(p, "PARTLY_NATIVE", False),
+            )
             for p in plugin_loader.PLUGINS
         ]
 
@@ -110,9 +117,11 @@ def wire():
         if not settings_page.set_page_value(name, key, value):
             plugin_commands.set_plugin_setting(name, key, value)
 
+    plugin_loader.hooks.update(stopped=plugin_switch.plugin_stopped)
     connections_page.hooks.update(
         plugins=plugin_rows,
         label=plugin_loader.label,
+        off=phoenix_fit.is_off,
         native_page=oncord_native.active,
         set_plugin=plugin_switch.set_plugin,
         flipped=plugin_switch.page_flipped,

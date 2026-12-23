@@ -288,7 +288,11 @@ static void *view_page_plain(void *style) {
     void **rows = cap ? malloc(cap * sizeof *rows) : NULL;
     if (!rows) cap = 0;
     if (oncord_tab == TAB_PLUGINS)
-        for (size_t i = 0; i < cap && n < max_rows; i++) rows[n++] = view_switch(&plugins[i], i, style);
+        for (size_t i = 0; i < cap && n < max_rows; i++) {
+            struct plugin p = plugins[i];
+            if (fit_note(&p)) p.desc = fit_note(&p);
+            rows[n++] = view_switch(&p, i, style);
+        }
     else
         for (size_t i = 0; i < cap && n < max_rows; i++)
             if (option_tab(&ui_options[i]) == oncord_tab) rows[n++] = view_switch(&ui_options[i], OPTION + i, style);
@@ -478,7 +482,7 @@ static void *view_switch_card(const char *name, const char *desc, void *button, 
     void *top = DO(ITEMS_CENTER, ROW(NEW()));
     top = ADD(top, F(MIN_W, DO(FLEX_1, view_heading_as(name, CARD_LABEL_STYLE, style)), 0));
     if (button) top = ADD(top, DO(FLEX_NONE, button));
-    top = ((node2_fn)at(NODE_ADD))(top, sw);
+    if (sw) top = ((node2_fn)at(NODE_ADD))(top, sw);
     void *card = ADD(F(PAD, view_card(CARD, 0, style), 16), top);
     return desc[0] ? ADD(card, DESC(desc)) : card;
 }
@@ -487,12 +491,15 @@ static void *view_plugin_card(size_t i, void *style) {
     struct plugin *p = &plugins[i];
     void *cog = NULL;
     char id[96];
-    if (has_settings(p)) {
+    const char *note = fit_note(p);
+    if (has_settings(p) && !is_off(p)) {
         snprintf(id, sizeof id, "oncord-settings-%s", p->name);
         cog = view_button_sized(SMALL, ui_str(id), "", BARE, "Settings", ACT_OPEN + (int)i, style);
     }
     snprintf(id, sizeof id, "oncord-switch-%s", p->name);
-    return view_switch_card(p->label, p->desc, cog, view_bare_switch(*p, id, i, style), style);
+    void *sw = is_off(p) ? NULL : view_bare_switch(*p, id, i, style);
+    void *card = view_switch_card(p->label, p->desc, cog, sw, style);
+    return note ? ADD(card, view_coloured(DESC_TEXT, note, WARN_EDGE | 0xff, style)) : card;
 }
 
 static void *view_bar(const char *line, void *button, void *style) {
@@ -631,6 +638,8 @@ static const char *page_value(const char *part, const char *key) {
 static void *view_tab_themes(void *style) {
     void *page = GAP(COL(NEW()), 24);
     if (!nplugins) return ADD(page, DESC(NO_PROXY));
+    if (is_unfit("QuickCSS"))
+        page = ADD(page, view_note(WARN_BG, WARN_EDGE, "Colours and themes are off with this Discord version", (const char *const[]){"They come back with an oncord update.", NULL}, style));
     void *colours = view_colours(style);
     if (colours) page = ADD(page, colours);
     page = ADD(page, view_note(CARD, 0, "How themes work", (const char *const[]){"Put .css theme files in the themes folder and switch them on here.", "Discord's new app only takes a theme's colours. Its fonts, pictures and layout are left out.", NULL}, style));
@@ -820,6 +829,22 @@ static int install_view_page(void) {
         if (!fits(B, need[i])) return -1;
     for (int i = PHX_RENDER; i < NVIEW; i++)
         if (!fits(B, i)) return -1;
+    // All or nothing: also look at what is hooked later, the sidebar's rows too (install_menu).
+    for (int i = SIDEBAR_ROW; i < NMENU; i++)
+        if (!fits(B, i)) return -1;
+    static const struct {
+        int fn;
+        const uint8_t *start;
+        size_t n;
+    } hooked[] = {
+        {MSG_RC, MSG_RC_START, sizeof MSG_RC_START},
+        {PHX_MSG, PHX_MSG_START, sizeof PHX_MSG_START},
+        {PHX_MSG2, PHX_MSG2_START, sizeof PHX_MSG2_START},
+        {PHX_RENDER, PHX_RENDER_START, sizeof PHX_RENDER_START},
+        {SIDEBAR_ROW, ROW_START, sizeof ROW_START},
+    };
+    for (size_t i = 0; i < sizeof hooked / sizeof *hooked; i++)
+        if (memcmp((const uint8_t *)(base + FN[hooked[i].fn].addr), hooked[i].start, hooked[i].n)) return -1;
 #ifdef _WIN32
     orig_msg_rc = hook(at(MSG_RC), MSG_RC_START, sizeof MSG_RC_START, (void *)oncord_msg_rc_hook);
     oncord_orig_msg_rc = (void *)orig_msg_rc;

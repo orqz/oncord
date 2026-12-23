@@ -178,15 +178,17 @@ static const uint8_t ROW_START[15] = {
 #define ROW_DETOUR row_hook
 #endif
 
-static void install_menu(void) {
+// 0 when the rows are in.
+static int install_menu(void) {
     for (int i = SIDEBAR_ROW; i < NMENU; i++)
         if (!fits(B, i)) {
             fprintf(stderr, "[oncord] menu: this Phoenix build differs (function %d), no oncord category\n", i);
-            return;
+            return -1;
         }
     orig_row = hook(at(SIDEBAR_ROW), ROW_START, sizeof ROW_START, (void *)ROW_DETOUR);
 #ifdef __APPLE__
     oncord_row_tramp = (uintptr_t)RAW(orig_row);   // where the arm64 stub goes on to
 #endif
     LOG("menu: %s\n", orig_row ? "hooked the sidebar" : "couldn't hook the sidebar");
+    return orig_row ? 0 : -1;
 }

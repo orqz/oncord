@@ -105,7 +105,7 @@ def test_native_page_gets_them():
     description = P["AutoDndWhilePlaying"].DESCRIPTION
     assert f"AutoDndWhilePlaying\t0\t{description}" in lines
     assert "%AutoDndWhilePlaying\t*\tplugin\tAuto DND While Playing\tUtility\t0" in lines
-    assert "%MessageLogger\t*\tplugin\tMessage Logger\tChat\t1" in lines
+    assert "%MessageLogger\t*\tplugin\tMessage Logger\tChat\t1\t1" in lines
     assert "%MemberCount\t*\tplugin\tMember Count\tServers & Members\t0" in lines, [
         x for x in lines if "MemberCount" in x
     ]

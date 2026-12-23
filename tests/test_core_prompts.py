@@ -126,7 +126,7 @@ def test_core_prompts():
     page("CustomIdle", False)
     time.sleep(0.6)
     assert not shown
-    connections_page.CONNECTIONS_FALLBACK = True
+    # the Connections-page switches count as the Settings page too
     fr = types.SimpleNamespace(
         oncord_path="/users/@me/connections/domain/showmeyourname.oncord",
         method="PATCH",
