@@ -221,6 +221,9 @@ the plugin's switches use `struct cb_switch`: its click calls the plugin's `on_c
 
 ## A new Phoenix build
 
+`.github/workflows/discord-update.yml` looks for one twice an hour and posts in our Discord server which native parts still
+fit. It changes nothing in the repo: the steps below are still yours.
+
 1. Get the new build for each system. Discord keeps old ones too:
    `https://stable.dl2.discordapp.net/distro/phoenix/stable/linux/x64/<version>/full.distro`, a brotli-compressed tar.
 2. Once per system, one after the other, run this. OLD is a build the tables know. It takes about a minute:

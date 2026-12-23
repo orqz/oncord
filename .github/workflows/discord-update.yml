@@ -1,0 +1,79 @@
+# Looks for a new Phoenix twice an hour. For each one it posts once in our Discord server what of oncord fits it.
+name: Discord update
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a second run waits, so it sees what the first one posted
+concurrency: discord-update
+
+jobs:
+  look:
+    # a cache that another branch saves can't be seen on main, and the next run would post again
+    if: github.repository == 'orqz/oncord' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # the versions that were posted: the newest cache with this prefix. Every run uses it, so it doesn't expire
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: phoenix-update/told.json
+          key: phoenix-told-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: phoenix-told-
+      - id: phoenix
+        run: python3 tools/ci/discord_update.py versions phoenix-update >> "$GITHUB_OUTPUT"
+
+      # Before the big downloads: can we post, and can we remember that we did? If not, every run would post again.
+      - name: Is the webhook there?
+        if: steps.phoenix.outputs.check != ''
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: python3 tools/ci/discord_update.py webhook
+      - name: Does the cache work?
+        if: steps.phoenix.outputs.check != ''
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: phoenix-update
+          key: phoenix-try-${{ github.run_id }}-${{ github.run_attempt }}
+      - if: steps.phoenix.outputs.check != ''
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: phoenix-update
+          key: phoenix-try-${{ github.run_id }}-${{ github.run_attempt }}
+          lookup-only: true
+          fail-on-cache-miss: true
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        if: steps.phoenix.outputs.check != ''
+        with:
+          python-version: "3.14"
+      # One after the other: each needs GBs of disk and memory. A check that fails is in the message, so go on.
+      - name: Compare
+        if: steps.phoenix.outputs.check != ''
+        env:
+          SYSTEMS: ${{ steps.phoenix.outputs.check }}
+        run: |
+          pip install --only-binary=:all: brotli==1.2.1 capstone==5.0.9 numpy==2.5.5
+          for s in $SYSTEMS; do
+            timeout 10m python tools/ci/discord_update.py check "$s" phoenix-update || echo "::error::$s wasn't checked"
+          done
+      - name: Post
+        if: steps.phoenix.outputs.check != ''
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: python tools/ci/discord_update.py post phoenix-update
+      - name: Remember what was posted
+        if: steps.phoenix.outputs.check != ''
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: phoenix-update/told.json
+          key: phoenix-told-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Discord's list couldn't be read
+        if: always() && steps.phoenix.outputs.unread != ''
+        run: exit 1
