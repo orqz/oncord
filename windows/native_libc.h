@@ -50,6 +50,7 @@ int asprintf(char **out, const char *fmt, ...);
 int fprintf(FILE *f, const char *fmt, ...);
 FILE *fopen(const char *path, const char *mode);   // "r", "w" or "a"
 int fputs(const char *s, FILE *f);
+size_t fwrite(const void *p, size_t size, size_t n, FILE *f);
 int ferror(FILE *f);
 int fclose(FILE *f);
 int fgetc(FILE *f);

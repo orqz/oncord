@@ -35,6 +35,7 @@ HOW = "Right-click a person, server or message, then oncord"
 NATIVE = True
 PARTLY_NATIVE = True
 RESTART_NEEDED = False
+RUN_FIRST = True  # before EditUsers: at Discord, the address of a picture it made up leads nowhere
 
 SETTINGS = define_settings(
     NAME,

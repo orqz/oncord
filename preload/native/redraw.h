@@ -73,6 +73,16 @@ static void rd_view(int slot, void **cx) {
     rd_views[slot].hi = ((uint32_t *)cx)[3];
 }
 
+// How wide the view that is being drawn is, at 100 %; 0 if it can't be told. The plugin's table needs a row for
+// the code that writes it, as GAT_BOUNDS in game_activity_toggle/native.addr.h.
+#define RD_BOUNDS_AT 0x2c08     // window: its x, y, width and height (panel.h's PN_BOUNDS_AT)
+__attribute__((unused)) static float rd_width(const uint8_t *window) {
+    float at_[4], zoom = ((rem_fn)at(REM))(1);
+    if (!window || !(zoom > 0) || !mem_read(at_, window + RD_BOUNDS_AT, sizeof at_)) return 0;
+    float width = at_[2] / zoom;
+    return width > 200 && width < 20000 ? width : 0;
+}
+
 // Redraws that view (UI thread only: a tick, a hook, a message handler).
 static void rd_redraw(int slot) {
     if (slot < 0 || slot >= RD_MAX_VIEWS || !rd_views[slot].app || !rd_notify) return;

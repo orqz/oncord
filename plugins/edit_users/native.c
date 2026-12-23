@@ -71,7 +71,7 @@ static void eu_give_focus(uint64_t id) {
 static void eu_close(void) {
     if (eu_open && eu_window && eu_before) eu_give_focus(eu_before);
     eu_open = 0;
-    rd_redraw(DL_VIEW);
+    dl_own_window(0);
 }
 
 static void eu_next_field(void) {
@@ -121,7 +121,7 @@ static void eu_tick(void) {
             eu_text[EU_F_COLOUR] = keep(eu_opt("colour"));
             eu_open = 1;
             eu_window = NULL;                // the first draw notes the keyboard
-            rd_redraw(DL_VIEW);
+            dl_own_window(1);
         }
     }
     if (eu_open && !native_on(EU)) eu_close();
@@ -266,13 +266,13 @@ static void eu_list(struct ov_vec *v, void *window, void **cx) {
     memset(s + DL_S_BACKGROUND, 0, 0x48);
     cr_put(s, DL_S_BACKGROUND + 16, 0, 0.7f);   // black, 70 %
     if (eu_box(box, style)) {
-        eu_open = 0;
+        eu_open = dl_own = 0;
         return;
     }
     CALL_OUT((into_any_fn)at(DIV_INTO_ANY), any, box);
     ((push_fn)at(CHILDREN_PUSH))(scrim + DL_DIV_CHILDREN, any);
     CALL_OUT((into_any_fn)at(DIV_INTO_ANY), any, scrim);
-    if (dl_vec_push(v, any)) eu_open = 0;
+    if (dl_vec_push(v, any)) eu_open = dl_own = 0;
 }
 
 // Escape closes it, Enter saves and Tab goes to the next field. Other keys go to its fields, and to nothing behind it.

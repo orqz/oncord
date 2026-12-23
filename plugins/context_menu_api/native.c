@@ -38,18 +38,16 @@ typedef void *(*cm_user_fn)(void *out, uint64_t user, uint64_t has_guild, uint64
     void *vtable);
 static cm_user_fn cm_orig_user;
 
-#if !NATIVE_MAC   // macOS: oncord_cm_user_stub at the end
-static void *cm_user_entry(void *out, uint64_t user, uint64_t has_guild, uint64_t guild, void *input, void *cx,
+CM_HOOK void *cm_user_entry(void *out, uint64_t user, uint64_t has_guild, uint64_t guild, void *input, void *cx,
     void *vtable) {
     uint64_t was_user = cm_user, was_guild = cm_guild;
     cm_user = user;
     cm_guild = (has_guild & 1) ? guild : 0;
-    void *r = cm_orig_user(out, user, has_guild, guild, input, cx, vtable);
+    void *r = CALL_OUT(cm_orig_user, out, user, has_guild, guild, input, cx, vtable);
     cm_user = was_user;
     cm_guild = was_guild;
     return r;
 }
-#endif
 
 typedef void *(*cm_rows_fn)(void *out, void *items);
 static cm_rows_fn cm_orig_rows, cm_orig_srows;
@@ -209,19 +207,11 @@ static void cm_add_role_rows(struct me_vec *v, uint64_t role, uint64_t guild) {
         me_add_menu_items(v, &cm_fns, ME_ROLE, CM_NAME, role, guild);
 }
 
-#if NATIVE_MAC
-// out comes in x8 and the six others in x0 .. x5; the stub is at the end of this file.
-void oncord_cm_rmenu_stub(void);
-__attribute__((used, visibility("hidden"))) void *oncord_cm_orig_rmenu;
-#define CM_RMENU_DETOUR ((void *)oncord_cm_rmenu_stub)
-#else
-static void *cm_rmenu(void *out, uint64_t has_guild, uint64_t guild, uint64_t role, void *e, void *f, void *g) {
-    void *r = cm_orig_rmenu(out, has_guild, guild, role, e, f, g);
+CM_HOOK void *cm_rmenu(void *out, uint64_t has_guild, uint64_t guild, uint64_t role, void *e, void *f, void *g) {
+    void *r = CALL_OUT(cm_orig_rmenu, out, has_guild, guild, role, e, f, g);
     cm_add_role_rows((struct me_vec *)out, role, (has_guild & 1) ? guild : 0);
     return r;
 }
-#define CM_RMENU_DETOUR ((void *)cm_rmenu)
-#endif
 
 // A role in a profile: the closure that makes the menu takes the role's id out of its Option, so
 // read it first. The rows go in when it passes its Vec to the shared deploy.
@@ -261,20 +251,6 @@ static void *cm_rdeploy(void *cx, void *title, void *vec, void *e, float x, floa
 }
 #endif
 
-static void cm_install_roles(const struct native_build *b) {
-    if (!b->fn[CM_RMENU].addr || !b->fn[CM_RDEPLOY].addr || !b->data[CMD_RPROFILE_SITE].addr) return;   // not on this OS
-    cm_rprofile_site = base + b->data[CMD_RPROFILE_SITE].addr + b->data[CMD_RPROFILE_SITE].len;
-    cm_orig_rmenu = (cm_rmenu_fn)native_hook(b, CM_RMENU, CM_RMENU_DETOUR);
-#if NATIVE_MAC
-    oncord_cm_orig_rmenu = RAW(cm_orig_rmenu);   // the stub calls it with a plain blr
-#endif
-    cm_orig_rdeploy = (cm_rdeploy_fn)native_hook(b, CM_RDEPLOY, (void *)cm_rdeploy);
-    if (cm_orig_rdeploy) cm_orig_rprofile = (cm_rprofile_fn)native_hook(b, CM_RPROFILE, (void *)cm_rprofile);
-    if (!cm_orig_rmenu) fprintf(stderr, "[oncord] " CM_NAME ": couldn't hook the role mention menu\n");
-    if (!cm_orig_rprofile) fprintf(stderr, "[oncord] " CM_NAME ": couldn't hook the profile role menu\n");
-    if (cm_orig_rmenu && cm_orig_rprofile) LOG(CM_NAME ": hooked the role menus\n");
-}
-
 // ---------------------------------------------------------------- the group chat's menu
 
 typedef void *(*cm_gmenu_fn)(void *out, uint64_t channel, void *cx);
@@ -291,48 +267,9 @@ CM_HOOK void *cm_gmenu(void *out, uint64_t channel, void *cx) {
 
 #if NATIVE_MAC
 // Every hooked function here returns through x8. The stubs branch, so the C functions see Phoenix's
-// return address (cm_rows and cm_srows check it). CM_USER takes one argument more than CALL_OUT
-// hands on, so it's wrapped instead: the ids are set before it runs and restored after.
-#define CM_DEPTH 4
-static uint64_t cm_was[CM_DEPTH][2];
-static int cm_depth;
-__attribute__((used, visibility("hidden"))) void *oncord_cm_orig_user;
-__attribute__((used, visibility("hidden"))) void oncord_cm_user_before(uint64_t user, uint64_t has_guild,
-    uint64_t guild) {
-    if (cm_depth < CM_DEPTH) {
-        cm_was[cm_depth][0] = cm_user;
-        cm_was[cm_depth][1] = cm_guild;
-    }
-    cm_depth++;
-    cm_user = user;
-    cm_guild = (has_guild & 1) ? guild : 0;
-}
-__attribute__((used, visibility("hidden"))) void oncord_cm_user_after(void *out) {
-    (void)out;
-    if (cm_depth > 0) cm_depth--;
-    if (cm_depth < CM_DEPTH) {
-        cm_user = cm_was[cm_depth][0];
-        cm_guild = cm_was[cm_depth][1];
-    } else cm_user = cm_guild = 0;
-}
-ME_AROUND_STUB(oncord_cm_user_stub, oncord_cm_user_before, oncord_cm_user_after, oncord_cm_orig_user);
-
-// CM_RMENU, wrapped the same way; cm_rwas keeps nested builds apart.
-static uint64_t cm_rwas[CM_DEPTH][2];
-static int cm_rdepth;
-__attribute__((used, visibility("hidden"))) void oncord_cm_rmenu_before(uint64_t has_guild, uint64_t guild,
-    uint64_t role) {
-    if (cm_rdepth < CM_DEPTH) {
-        cm_rwas[cm_rdepth][0] = role;
-        cm_rwas[cm_rdepth][1] = (has_guild & 1) ? guild : 0;
-    }
-    cm_rdepth++;
-}
-__attribute__((used, visibility("hidden"))) void oncord_cm_rmenu_after(void *out) {
-    if (cm_rdepth > 0) cm_rdepth--;
-    if (cm_rdepth < CM_DEPTH) cm_add_role_rows((struct me_vec *)out, cm_rwas[cm_rdepth][0], cm_rwas[cm_rdepth][1]);
-}
-ME_AROUND_STUB(oncord_cm_rmenu_stub, oncord_cm_rmenu_before, oncord_cm_rmenu_after, oncord_cm_orig_rmenu);
+// return address (cm_rows and cm_srows check it).
+ME_X8_STUB(oncord_cm_user_entry_stub, cm_user_entry);
+ME_X8_STUB(oncord_cm_rmenu_stub, cm_rmenu);
 ME_X8_STUB(oncord_cm_rows_stub, cm_rows);
 ME_X8_STUB(oncord_cm_srows_stub, cm_srows);
 ME_X8_STUB(oncord_cm_sbuild_stub, cm_sbuild);
@@ -345,6 +282,17 @@ ME_X8_STUB(oncord_cm_gmenu_stub, cm_gmenu);
 #endif
 
 // ---------------------------------------------------------------- install
+
+static void cm_install_roles(const struct native_build *b) {
+    if (!b->fn[CM_RMENU].addr || !b->fn[CM_RDEPLOY].addr || !b->data[CMD_RPROFILE_SITE].addr) return;   // not on this OS
+    cm_rprofile_site = base + b->data[CMD_RPROFILE_SITE].addr + b->data[CMD_RPROFILE_SITE].len;
+    cm_orig_rmenu = (cm_rmenu_fn)native_hook(b, CM_RMENU, CM_D(rmenu));
+    cm_orig_rdeploy = (cm_rdeploy_fn)native_hook(b, CM_RDEPLOY, (void *)cm_rdeploy);
+    if (cm_orig_rdeploy) cm_orig_rprofile = (cm_rprofile_fn)native_hook(b, CM_RPROFILE, (void *)cm_rprofile);
+    if (!cm_orig_rmenu) fprintf(stderr, "[oncord] " CM_NAME ": couldn't hook the role mention menu\n");
+    if (!cm_orig_rprofile) fprintf(stderr, "[oncord] " CM_NAME ": couldn't hook the profile role menu\n");
+    if (cm_orig_rmenu && cm_orig_rprofile) LOG(CM_NAME ": hooked the role menus\n");
+}
 
 static void cm_install(const struct native_build *b) {
     cm_b = b;
@@ -360,11 +308,7 @@ static void cm_install(const struct native_build *b) {
         cm_server_sites[1] = base + b->data[CMD_SERVER_SITE2].addr + b->data[CMD_SERVER_SITE2].len;
 
     cm_orig_rows = (cm_rows_fn)native_hook(b, CM_ROWS, CM_D(rows));
-#if NATIVE_MAC
-    if (cm_orig_rows) oncord_cm_orig_user = RAW(cm_orig_user = (cm_user_fn)native_hook(b, CM_USER, CM_D(user)));
-#else
-    if (cm_orig_rows) cm_orig_user = (cm_user_fn)native_hook(b, CM_USER, (void *)cm_user_entry);
-#endif
+    if (cm_orig_rows) cm_orig_user = (cm_user_fn)native_hook(b, CM_USER, CM_D(user_entry));
     if (!cm_orig_rows || !cm_orig_user) fprintf(stderr, "[oncord] " CM_NAME ": couldn't hook the person menu\n");
     else LOG(CM_NAME ": hooked the person menu\n");
 

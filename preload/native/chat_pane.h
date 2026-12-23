@@ -40,6 +40,8 @@ enum {
 // PlatformInput (gpui): a u32 tag, then the event.
 #define CP_TAG_KEY_DOWN 7
 #define CP_TAG_MOUSE_DOWN 10
+#define CP_TAG_MOUSE_UP 11
+#define CP_TAG_MOUSE_MOVE 13
 #define CP_KEY_PTR 0x10          // KeyDown: keystroke.key as (cap, ptr, len) at +8
 #define CP_KEY_LEN 0x18
 #define CP_KEY_CTRL 0x38         // then control, alt, shift, platform
@@ -47,7 +49,9 @@ enum {
 #define CP_KEY_SHIFT 0x3a
 #define CP_KEY_PLATFORM 0x3b
 #define CP_KEY_HELD 0x40         // is_held: a repeat
-#define CP_MOUSE_CLICKS 0x10     // MouseDown: position at +8, click_count, button, modifiers
+#define CP_MOUSE_AT 0x8          // MouseDown, MouseUp: position (two f32), click_count, button, modifiers
+#define CP_MOUSE_CLICKS 0x10
+#define CP_MOUSE_END 0x20
 #define CP_MOUSE_BUTTON 0x18
 #define CP_MOUSE_CTRL 0x19
 #define CP_MOUSE_SHIFT 0x1b
@@ -212,6 +216,38 @@ static int cp_run(int cmd, uint64_t message, void *window, void *app) {
     return 1;
 }
 
+// Popovers
+
+// Closes an open popover (a small profile), as a click beside it does: it would be drawn above a dialog.
+// The click is the last real one, moved to the window's corner. It's given to Phoenix before the next move
+// of the mouse, which then puts the mouse back in its place. Call it only while something of ours covers the
+// whole window, so that the click can't reach what's there; with NULL when that goes. Leave a click alone
+// while cp_not_real is set.
+static uint8_t cp_last_click[CP_MOUSE_END];
+static int cp_not_real;
+static void *cp_covered;   // the window to do it in
+static void cp_close_popovers(void *window) { cp_covered = window; }
+
+static void cp_popovers(void *window, const uint8_t *event, void *app) {
+    static uint8_t click[0x100] __attribute__((aligned(16)));   // more than a PlatformInput; nothing in a click is owned
+    uint32_t tag;
+    memcpy(&tag, event, sizeof tag);
+    if (tag == CP_TAG_MOUSE_DOWN) memcpy(cp_last_click, event, sizeof cp_last_click);
+    cp_not_real = 0;
+    if (!cp_covered || cp_covered != window || tag != CP_TAG_MOUSE_MOVE || !*(uint32_t *)(void *)cp_last_click) return;
+    cp_covered = NULL;
+    static const float corner[2] = {30, 60};
+    cp_not_real = 1;   // until the next event: what a click starts may run after this one
+    for (tag = CP_TAG_MOUSE_DOWN; tag <= CP_TAG_MOUSE_UP; tag++) {
+        memset(click, 0, sizeof click);
+        memcpy(click, cp_last_click, sizeof cp_last_click);
+        memcpy(click, &tag, sizeof tag);
+        memcpy(click + CP_MOUSE_AT, corner, sizeof corner);
+        click[CP_MOUSE_BUTTON] = CP_LEFT;
+        ((void (*)(void *, void *, void *))oncord_cp_orig_dispatch)(window, click, app);
+    }
+}
+
 // Hooks
 
 // After a click on one of our buttons in the chat. Messages can move because of it (HideMedia), so the
@@ -235,6 +271,7 @@ CP_HIDDEN __attribute__((used, noinline)) int oncord_cp_event(void *window, uint
         LOG("chat pane: a second click after our button, ignored\n");
         return CP_TAKE;
     }
+    cp_popovers(window, event, app);
     for (size_t i = 0; i < cp_ncbs; i++) {
         int took = cp_cbs[i](window, event, app);
         if (!took) continue;

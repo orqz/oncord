@@ -6,18 +6,16 @@
 Secrets and account data (LEFT_OUT, _looks_secret) are never exported; importing keeps this PC's.
 """
 
-import base64
 import datetime
 import json
 import math
 import os
 import re
-import shutil
-import subprocess
 import sys
 import threading
 from pathlib import Path
 
+import file_picker
 import paths
 import settings_store
 import themes
@@ -214,122 +212,10 @@ def export_settings():
     return _write_new(_downloads(), f"oncord-backup-{_today()}", text)
 
 
-# the system's open-file window
-
-PICK_TIMEOUT = 10 * 60  # seconds, then the window closes
-_picking = threading.Lock()
-
-# Base64, so the console code page can't mangle the path. The proxy has no window, so Windows would open the dialog
-# behind Discord. Its owner is a form nobody sees, but really shown: that has a taskbar button, and making it topmost
-# again lifts the dialog too, once that is up.
-_PICK_PS = r"""
-$ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$top = New-Object System.Windows.Forms.Form
-$top.Text = 'Choose an oncord backup'
-$top.FormBorderStyle = 'None'
-$top.StartPosition = 'CenterScreen'
-$top.Size = New-Object System.Drawing.Size 1, 1
-$top.Opacity = 0
-$top.TopMost = $true
-$top.Show()
-$top.Activate()
-$lift = New-Object System.Windows.Forms.Timer
-$lift.Interval = 300
-$lift.add_Tick({
-    $top.TopMost = $false
-    $top.TopMost = $true
-    if (++$script:lifts -ge 10) { $lift.Stop() }
-})
-$lift.Start()
-$ask = New-Object System.Windows.Forms.OpenFileDialog
-$ask.Title = 'Choose an oncord backup'
-$ask.Filter = 'oncord backup (*.json)|*.json'
-$ask.InitialDirectory = $env:ONCORD_PICK_FOLDER
-if ($ask.ShowDialog($top) -eq [System.Windows.Forms.DialogResult]::OK) {
-    [Console]::Out.Write([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($ask.FileName)))
-}
-"""
-
-
-def _run(cmd, **more):
-    """A program's stdout, or None if it's missing, failed, was cancelled or timed out."""
-    try:
-        done = subprocess.run(
-            cmd,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            timeout=PICK_TIMEOUT,
-            **more,
-        )
-    except (OSError, subprocess.TimeoutExpired) as e:
-        log.warning("open-file window: %s", type(e).__name__)
-        return None
-    return done.stdout if done.returncode == 0 else None
-
-
-def _ask_windows(start):
-    ps = shutil.which("powershell") or os.path.join(
-        os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"
-    )
-    out = _run(
-        [ps, "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-Command", _PICK_PS],
-        env=dict(os.environ, ONCORD_PICK_FOLDER=str(start)),
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
-    )
-    return base64.b64decode(out or b"")
-
-
-def _ask_mac(start):
-    # the folder is passed as an argument, never put into the script
-    return _run(
-        [
-            "osascript",
-            "-e",
-            "on run {start}",
-            "-e",
-            'set picked to choose file with prompt "Choose an oncord backup" of type {"json", "public.json"} '
-            "default location (POSIX file start)",
-            "-e",
-            "return POSIX path of picked",
-            "-e",
-            "end run",
-            str(start),
-        ]
-    )
-
-
-def _ask_linux(start):
-    if shutil.which("zenity"):
-        return _run(
-            [
-                "zenity",
-                "--file-selection",
-                "--title=Choose an oncord backup",
-                f"--filename={start}/",
-                "--file-filter=oncord backup | *.json",
-            ]
-        )
-    if shutil.which("kdialog"):
-        return _run(["kdialog", "--title", "Choose an oncord backup", "--getopenfilename", str(start), "*.json"])
-    log.warning("open-file window: it needs zenity or kdialog")
-    return None
-
-
 def pick_file():
-    """The .json picked in the system's file dialog, or None. Blocks up to PICK_TIMEOUT: call it on its own
-    thread."""
-    if not _picking.acquire(blocking=False):
-        return None
-    try:
-        ask = {"win32": _ask_windows, "darwin": _ask_mac}.get(sys.platform, _ask_linux)
-        name = (ask(_downloads()) or b"").rstrip(b"\r\n").decode("utf-8", errors="surrogateescape")
-        return Path(name) if name.lower().endswith(".json") else None
-    except ValueError:
-        return None
-    finally:
-        _picking.release()
+    """The .json picked in the system's file dialog, or None. Blocks: call it on its own thread."""
+    files = file_picker.pick("Choose an oncord backup", ending=".json", about="oncord backup", start=_downloads())
+    return files[0] if files else None
 
 
 # loading

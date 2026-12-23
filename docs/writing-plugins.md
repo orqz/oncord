@@ -75,6 +75,7 @@ They show up in Settings by themselves. In a port, use Vencord's setting names a
 | `ENABLED_BY_DEFAULT = True` | starts on. Only for what the [rules](../CONTRIBUTING.md#rules-for-plugins) name |
 | `HOW = "Right-click a server, then oncord"` | for a plugin that shows nothing by itself: where people find it. Settings adds it to its description. One with menu entries that also shows something by itself says `HOW = None` |
 | `SETUP = "pick a colour in its settings"` | for a plugin that does nothing until you give it something. Settings adds "To start, ..." to its description |
+| `RUN_FIRST = True` | its hooks run before all others: it reads what Discord sent, not what a plugin made of it |
 | `RUN_LAST = True` | its hooks run after all others |
 | `PARTLY_NATIVE = True` | beside `NATIVE = True`: it still does its main job when its native part doesn't fit a new Phoenix |
 | `SYSTEMS = ("linux",)` | the only systems it can work on: `linux`, `windows`, `mac` |
@@ -116,6 +117,7 @@ All from `oncord_api`. Look here first:
 | `OpenLookups(NAME, lock)` | the same queue for things in messages, each looked up only while its channel is open. Use it for anything a message makes you ask for |
 | `MessageCopies(lock)` | messages to send to Phoenix again later, kept up to date |
 | `download(url)` | a file from another service |
+| `upload(url, path, size)` | a file to an upload address Discord gave, without your login |
 | `message_menu`, `user_menu`, `server_menu`, `role_menu`, `group_menu` | an entry in a right-click menu: `message_menu(NAME, "copy", "Copy It", on_click)` |
 | `picture_menu`, `emoji_menu`, `text_menu` | the same for what was right-clicked in a message; the handler gets it as its third argument |
 | `message_button` | a button over a message: `message_button(NAME, "copy", "Copy It", on_click, icon="Copy")`. `when=`, `needs_send=`, `own_label=` with `button_name()`: see `core/menus.py` |

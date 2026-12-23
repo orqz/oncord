@@ -52,6 +52,12 @@ struct chat_button {
     int on;                // white on a tile, as while its popover is open
     int narrow;            // also in a narrow bar, where Phoenix leaves out GIFs and stickers
 };
+// The chat pane whose bar is drawn now, for a button that looks at its message box (draft.h). Only while
+// `fill` runs.
+static struct {
+    const uint8_t *pane;
+    void *app;
+} cb_bar;
 // Says how the button looks now. 0: no button. Runs each time the chat bar is drawn.
 typedef int (*cb_fill_fn)(struct chat_button *b);
 // `app`: the App. `pane`: the handle of the chat pane (32 bytes) whose bar was clicked.
@@ -233,12 +239,44 @@ static int cb_shows(int i, struct chat_button *look, const uint8_t *params) {
     return look->icon && look->tip && (look->narrow || !params[CB_P_NARROW]);
 }
 
+// In a small window our buttons would leave no room to type. Of the bar's width Phoenix needs CB_TAKEN itself, less
+// when it's narrow (it says so below about 450). Ours go one by one, from the last to the first, before there is less
+// than CB_ROOM to type in. Those that stay in a narrow bar, and those that are on, go last.
+#define CB_TAKEN 284
+#define CB_TAKEN_NARROW 204
+#define CB_ROOM 180
+
+// How many buttons fit in a bar this wide. All of them if the width isn't known (0).
+static int cb_fit(float width, int narrow) {
+    if (width <= 0) return CB_MAX;
+    float n = (width - (narrow ? CB_TAKEN_NARROW : CB_TAKEN) - CB_ROOM) / (CB_SIZE + CB_GAP);
+    return n >= CB_MAX ? CB_MAX : n > 0 ? (int)n
+                                        : 0;
+}
+
+// Leaves `room` of the buttons, but always those with `narrow`. Returns how many there are.
+static int cb_choose(const struct chat_button *look, int *shown, int n, int room) {
+    int in = 0;
+    for (int turn = 0; turn < 3; turn++)
+        for (int i = 0; i < n; i++) {
+            int of = look[i].narrow ? 0 : look[i].on ? 1
+                                                     : 2;
+            if (!shown[i] || of != turn) continue;
+            if (turn && in >= room) shown[i] = 0;
+            else in++;
+        }
+    return in;
+}
+
 static void *cb_part(void *out, void *self, uint8_t *params, void *window, void **cx) {
     struct chat_button look[CB_MAX];
-    int n = 0, shown[CB_MAX];
+    int shown[CB_MAX];
+    cb_bar.pane = self, cb_bar.app = cx ? cx[0] : NULL;
     for (int i = 0; i < cb_n; i++) {
-        n += shown[i] = cb_shows(i, &look[i], params);
+        shown[i] = cb_shows(i, &look[i], params);
     }
+    int n = cb_choose(look, shown, cb_n, cb_fit(rd_width(window), params[CB_P_NARROW]));
+    cb_bar.pane = NULL, cb_bar.app = NULL;
     void *r = CALL_OUT(cb_orig, out, self, params, window, cx);
     if (!cx || !cx[0]) return r;
     rd_start();
@@ -307,6 +345,7 @@ enum {
     CB_INTO_ANY,   // Clickable::into_any_element(out, clickable)
     CB_TIP,        // (out: Div, Div, &SharedString, &options) -> the Div with a tooltip
     CB_FOCUS,      // Window::focus(window, &the element's id, app)
+    CB_BOUNDS,     // where the window gets RD_BOUNDS_AT (redraw.h). Never called
     CB_NFN,
     // Linux only: Poller::wait, for redraw.h's tick
     CB_WAIT = CB_NFN

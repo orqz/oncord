@@ -5,11 +5,11 @@
 #include "../../preload/native/member_list.h"
 
 enum {
-    SHT_NFN = MLR_NFN,
     HTC_NAME = MLR_WAIT + 1,
     HTC_NODE_STYLE,
     HTC_LINE,
-    HTC_LINE2
+    HTC_LINE2,
+    SHT_NFN
 };
 enum { SHT_NDATA };
 
@@ -49,6 +49,7 @@ static const struct native_build SHT_BUILDS[] = {
         [MLR_NODE_ADD] = {0x7726ae9, 0x40, 0x5e4bbf6f98442a78},
         [MLR_TEXT_SET] = {0x772706e, 0x40, 0x7ef169944164316e},
         [MLR_TEXT_HSLA] = {0xa0600fb, 0x40, 0xb9f81fb719d00734},
+        [MLR_WAIT] = NOT_HERE,   // Linux only
         [HTC_NAME] = {0x5f09d35, 0x40, 0x6319c2d977aa87fa},
         [HTC_NODE_STYLE] = {0x7947d3f,  0x7d,  0x3ae37d0a47d64b44},   // the whole function
         [HTC_LINE] = {0x5f0b874, 0x40, 0x99595709c8a401a0},
@@ -72,6 +73,7 @@ static const struct native_build SHT_BUILDS[] = {
         [MLR_NODE_ADD] = {0x105d39c08, 0x40, 0xc912413243726f0f},
         [MLR_TEXT_SET] = {0x1054f3fe4, 0x40, 0x9f74ed5e191cafef},
         [MLR_TEXT_HSLA] = {0x1091cff18, 0x40, 0xff4fe06110012841},
+        [MLR_WAIT] = NOT_HERE,   // Linux only
         [HTC_NAME] = {0x103ae4b88, 0x40, 0x898e4f4e5fc2d201},
         [HTC_NODE_STYLE] = {0x105e987a0, 0x9c,  0x8de5ce92f50e181c},   // the whole function
         [HTC_LINE] = {0x103ae5724, 0x40, 0x69e4d206d7ad91bd},

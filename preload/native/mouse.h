@@ -31,6 +31,7 @@ struct ms_event {
     int over;       // the pointer is on the box, with nothing above it
     int held;       // MS_MOVE: the left button is down
     float along;    // where across the box: 0 its left edge, 1 its right one
+    void *app;
 };
 typedef void (*ms_draw_fn)(bx_box box, int which);                  // starts `box` (bx_row, ...) and fills it
 typedef void (*ms_hear_fn)(int which, const struct ms_event *e);
@@ -108,14 +109,13 @@ struct ms_ear {
 // phase: 1 on the way down to the box under the pointer, 0 on the way up. A press is the box's own;
 // moves and the release count wherever they are, and what's above may keep them from the second.
 static void ms_heard(const struct ms_ear *ear, const uint8_t *event, uint32_t phase, const uint8_t *hitbox, void *window, void *app) {
-    (void)app;
     if ((phase & 1) != (ear->kind != MS_DOWN)) return;
     uint64_t id;
     float pos[2], bounds[4];
     memcpy(&id, hitbox, sizeof id);
     memcpy(pos, event, sizeof pos);
     memcpy(bounds, hitbox + MS_BOUNDS, sizeof bounds);
-    struct ms_event e = {.kind = (enum ms_kind)ear->kind, .over = ms_is_over(id, window) & 1};
+    struct ms_event e = {.kind = (enum ms_kind)ear->kind, .over = ms_is_over(id, window) & 1, .app = app};
     if (e.kind == MS_MOVE) e.held = event[MS_HELD] == MS_LEFT;
     else if (event[MS_BUTTON] != MS_LEFT) return;
     if (e.kind == MS_DOWN && !e.over) return;

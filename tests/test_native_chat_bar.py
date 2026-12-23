@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """chat_bar.h's C with stand-ins for Phoenix: a button that is a switch, the bars it draws again, its colours,
-and where no button shows."""
+where no button shows, and how many leave room to type."""
 
 import pathlib
 import re
@@ -77,6 +77,15 @@ int main(void) {
     cb_buttons[2].name = "None", cb_buttons[2].fill = fill_none;
     cb_buttons[3].name = "!Off", cb_buttons[3].fill = fill_narrow;
     where(1, 0), where(1, 1), where(0, 0), where(0, 1);
+    /* room to type: off, on, stays in a narrow bar, off, off */
+    struct chat_button b[5] = {{0}, {.on = 1}, {.narrow = 1}, {0}, {0}};
+    struct { float width; int narrow; } bars[] = {{0, 0}, {1200, 0}, {586, 0}, {545, 0}, {506, 0}, {460, 0}, {441, 1}, {300, 1}};
+    for (int i = 0; i < 8; i++) {
+        int shown[5] = {1, 1, 1, 0, 1}, room = cb_fit(bars[i].width, bars[i].narrow), n = cb_choose(b, shown, 5, room);
+        printf("%g fits %d: %d of them,", bars[i].width, room, n);
+        for (int k = 0; k < 5; k++) printf(" %d", shown[k]);
+        printf("\n");
+    }
     uint32_t c[] = {0xffffffff, 0x000000ff, 0xff000080, 0x0000ffff, 0x5865f2ff};
     for (int i = 0; i < 5; i++) { struct cb_hsla h = cb_hsla(c[i]); printf("%.3f %.3f %.3f %.3f\n", h.h, h.s, h.l, h.a); }
     return 0;
@@ -98,6 +107,14 @@ write 1 narrow 0: 1 1 0 0
 write 1 narrow 1: 0 1 0 0
 write 0 narrow 0: 0 0 0 0
 write 0 narrow 1: 0 0 0 0
+0 fits 8: 4 of them, 1 1 1 0 1
+1200 fits 8: 4 of them, 1 1 1 0 1
+586 fits 3: 3 of them, 1 1 1 0 0
+545 fits 2: 2 of them, 0 1 1 0 0
+506 fits 1: 1 of them, 0 0 1 0 0
+460 fits 0: 1 of them, 0 0 1 0 0
+441 fits 1: 1 of them, 0 0 1 0 0
+300 fits 0: 1 of them, 0 0 1 0 0
 0.000 0.000 1.000 1.000
 0.000 0.000 0.000 1.000
 0.000 1.000 0.500 0.502
@@ -118,6 +135,9 @@ def test_switch_and_bars():
         part("typedef void (*cb_click_fn)", "\n"),
         part("static struct {\n    const char *name;", "cb_buttons[CB_MAX];\n"),
         part("static int cb_shows("),
+        *re.findall(r"^#define CB_(?:SIZE|GAP|TAKEN|TAKEN_NARROW|ROOM) .*$", src, re.M),
+        part("static int cb_fit("),
+        part("static int cb_choose("),
         part("#define CB_WINDOW_FOCUS", "\n"),
         "static void (*cb_focus)(void *window, const uint64_t *id, void *app);",
         part("#define CB_VIEWS", "id[0], id[1]);\n    }\n}\n"),

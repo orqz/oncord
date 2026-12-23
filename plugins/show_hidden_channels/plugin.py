@@ -16,7 +16,6 @@ CATEGORY = "Servers & Members"
 HOW = None  # it also shows by itself
 ENABLED_BY_DEFAULT = False
 NATIVE = True
-SYSTEMS = ("linux", "windows")  # native.addr.h has no macOS addresses yet
 RESTART_NEEDED = True  # Phoenix keeps a server's list until something in it changes
 
 VIEW_CHANNEL, ADMINISTRATOR = 1 << 10, 1 << 3

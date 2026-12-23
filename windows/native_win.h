@@ -45,6 +45,32 @@ __asm__(
     "    ret\n"
     ".seh_endproc\n");
 
+// The same for fn(a, b, c).
+void oncord_call2_3(void *fn, const void *a, uint32_t b, uint32_t c, void *out[2]);
+__asm__(
+    ".text\n"
+    ".globl oncord_call2_3\n"
+    ".def oncord_call2_3; .scl 2; .type 32; .endef\n"
+    ".seh_proc oncord_call2_3\n"
+    "oncord_call2_3:\n"
+    "    push %rbx\n"
+    "    .seh_pushreg %rbx\n"
+    "    sub $0x20, %rsp\n"
+    "    .seh_stackalloc 0x20\n"
+    "    .seh_endprologue\n"
+    "    mov 0x50(%rsp), %rbx\n"
+    "    mov %rcx, %rax\n"
+    "    mov %rdx, %rcx\n"
+    "    mov %r8d, %edx\n"
+    "    mov %r9d, %r8d\n"
+    "    call *%rax\n"
+    "    mov %rax, (%rbx)\n"
+    "    mov %rdx, 8(%rbx)\n"
+    "    add $0x20, %rsp\n"
+    "    pop %rbx\n"
+    "    ret\n"
+    ".seh_endproc\n");
+
 static struct str str_of(const void *shared) {
     void *r[2];
     oncord_call2(at(STR_OF), shared, r);

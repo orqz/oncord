@@ -148,11 +148,8 @@ framed = 0
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     for f in FILES:
         src = ROOT / f
-        # the Mac side of each file, as the Mac build sees it (plus the stubs its macros make)
-        extra = ""
-        if f.endswith("menu_entries.h"):
-            extra = "ME_AROUND_STUB(oncord_test_around, oncord_b, oncord_a, oncord_o);\n"
-        code = f'#include "{src}"\n{extra}'
+        # the Mac side of each file, as the Mac build sees it
+        code = f'#include "{src}"\n'
         pre = subprocess.run(
             [
                 "clang",

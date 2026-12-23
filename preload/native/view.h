@@ -60,4 +60,38 @@ static int view_update(const struct view_rows *r, void *app, const uint8_t *hand
     return job.ran;
 }
 
+// An id a view names, or 0: what fn(view, app) -> Option<u64> returns, in two registers.
+#if NATIVE_WINDOWS
+__asm__(
+    ".text\n"
+    ".p2align 4\n"
+    ".seh_proc oncord_view_id\n"
+    "oncord_view_id:\n"           // (fn: rcx, view: rdx, app: r8); C has no name for rdx
+    "    sub $0x28, %rsp\n"
+    "    .seh_stackalloc 0x28\n"
+    "    .seh_endprologue\n"
+    "    mov %rcx, %rax\n"
+    "    mov %rdx, %rcx\n"
+    "    mov %r8, %rdx\n"
+    "    call *%rax\n"
+    "    xor %ecx, %ecx\n"
+    "    cmp $1, %rax\n"
+    "    mov %rdx, %rax\n"
+    "    cmovne %rcx, %rax\n"
+    "    add $0x28, %rsp\n"
+    "    ret\n"
+    ".seh_endproc\n");
+uint64_t oncord_view_id(void *fn, void *view, void *app);
+#define view_id oncord_view_id
+#else
+struct view_option {
+    uint64_t some, id;
+};
+typedef struct view_option (*view_id_fn)(void *view, void *app);
+static uint64_t view_id(void *fn, void *view, void *app) {
+    struct view_option o = ((view_id_fn)fn)(view, app);
+    return o.some == 1 ? o.id : 0;
+}
+#endif
+
 #endif

@@ -5,9 +5,9 @@
 // EU_NAME    as IRC_NAME in irc_colors/native.addr.h
 
 enum {
-    EU_NFN = DL_NFN,
     EU_FOCUS = DL_WAIT + 1,
     EU_NAME,
+    EU_NFN
 };
 
 static const struct native_build EU_BUILDS[] = {
@@ -60,6 +60,7 @@ static const struct native_build EU_BUILDS[] = {
         [DL_NOTIFY] = {0xb929330, 0x40, 0x8e002300204e6eb8},
         [DL_STYLE] = {0x7947d3f, 0x7d, 0x3ae37d0a47d64b44},
         [DL_DEALLOC] = {0x6990220, 0x40, 0x11f49a13cc7549c7},
+        [DL_WAIT]  = NOT_HERE,   // Linux only
         [EU_FOCUS] = {0xb974fb0, 0x40, 0xb59a3dcf3d7923a2},
         [EU_NAME] = {0x5f09d35, 0x40, 0x6319c2d977aa87fa},
      },
@@ -91,6 +92,7 @@ static const struct native_build EU_BUILDS[] = {
         [DL_NOTIFY] = {0x10a9e8e0c, 0x40, 0x52321b65838ca427},
         [DL_STYLE] = {0x105e987a0, 0x9c, 0x8de5ce92f50e181c},
         [DL_DEALLOC] = {0x1050630c8, 0x4c, 0xecded33f6dbd295c},
+        [DL_WAIT]  = NOT_HERE,   // Linux only
         [EU_FOCUS] = {0x10aa1305c, 0x40, 0x7d875ab426070033},
         [EU_NAME] = {0x103ae4b88, 0x40, 0x898e4f4e5fc2d201},
      },

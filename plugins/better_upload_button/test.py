@@ -39,6 +39,9 @@ def test_native_better_upload_button():
     #include <string.h>
     static int opened, gone;
     #define LOG(fmt, what) (strstr(what, "opened") ? opened++ : gone++)
+    #define CP_TAG_KEY_DOWN 7
+    #define CP_KEY_PTR 0x10
+    #define CP_KEY_LEN 0x18
     #define CP_TAG_MOUSE_DOWN 10
     #define CP_MOUSE_BUTTON 0x18
     #define CP_MOUSE_SHIFT 0x1b
@@ -60,7 +63,7 @@ def test_native_better_upload_button():
     typedef void (*bub_empty_fn)(void *tmp, const void *elem);
     typedef void *(*bub_into_fn)(void *out, void *tmp);
     typedef void (*bub_free_fn)(uint8_t *closure);
-    struct bub_press { uint64_t n; long long at; uint8_t shift; };
+    struct bub_press { uint64_t n; long long at; uint8_t shift, menu, in_menu; long long closed; };
     struct bub_used { uint64_t press; long long last; uint8_t spent; };
     %(decide)s
     static struct bub_press bub_press;
@@ -85,9 +88,17 @@ def test_native_better_upload_button():
     static void empty(void *tmp, const void *elem) { memcpy(tmp, elem, 8); }
     static void *into(void *out, void *tmp) { memcpy(out, tmp, 8); strcat(log_, "empty "); return out; }
     static void free_b(uint8_t *c) { strcat(log_, c == closure ? "free " : "free-BAD "); }
+    static int closed = 1;   /* the menu was closed before each press */
     static void press(int button, int shift, long long at) {
+        if (closed) bub_press.menu = 0;
         uint8_t ev[0x40] = {0}; uint32_t tag = CP_TAG_MOUSE_DOWN; memcpy(ev, &tag, 4);
         ev[CP_MOUSE_BUTTON] = button; ev[CP_MOUSE_SHIFT] = shift; now_ms = at;
+        printf("%%d", bub_event(WINDOW, ev, APP));
+    }
+    static void escape(void) {
+        uint8_t ev[0x40] = {0}; uint32_t tag = CP_TAG_KEY_DOWN; memcpy(ev, &tag, 4);
+        const char *key = "escape"; size_t len = 6;
+        memcpy(ev + CP_KEY_PTR, &key, sizeof key); memcpy(ev + CP_KEY_LEN, &len, sizeof len);
         printf("%%d", bub_event(WINDOW, ev, APP));
     }
     static void build(int which, long long at) {
@@ -121,13 +132,20 @@ def test_native_better_upload_button():
         /* B's hook failed, A's is in: A leaves the menu alone */
         press(CP_LEFT, 0, 20000); bub_orig[1] = NULL; build(0, 20010); bub_orig[1] = menu;
         printf("\n%%d %%d\n", opened, gone);
+        /* a press in the open menu opens no picker, also with a submenu's; the next one on + does */
+        closed = 0; bub_press.menu = 0;
+        press(CP_LEFT, 1, 30000); build(0, 30010); press(CP_LEFT, 0, 31000); build(0, 31010);
+        build(0, 31000 + BUB_CLOSING + 1); press(CP_LEFT, 0, 32000); build(0, 32010);
+        press(CP_LEFT, 0, 33000); build(0, 33010); printf("\n");
+        /* closed with Escape: the next press counts */
+        press(CP_LEFT, 1, 40000); build(0, 40010); now_ms = 40700; escape(); build(0, 40750); press(CP_LEFT, 0, 41000); build(0, 41010); printf("\n");
         return 0;
     }
     """
     code = (
         HARNESS
         % {
-            "defs": defines(src, "BUB_RECENT", "BUB_GONE"),
+            "defs": defines(src, "BUB_RECENT", "BUB_GONE", "BUB_CLOSING"),
             "decide": function(src, "bub_decide"),
             "event": function(src, "bub_event"),
             "build": function(src, "bub_build"),
@@ -186,6 +204,9 @@ def test_native_better_upload_button():
     ], lines
     assert lines[2].split()[-2:] == ["0[menu", "MENU]"], lines  # only one builder hooked: Phoenix's menu
     assert lines[3] == "3 1", lines  # three pickers opened, one pane gone
+    menu, picker = "[menu MENU]", "[open empty empty!!]"
+    assert lines[4].split() == f"0{menu} 0{menu} {menu} 0{menu} 0{picker}".split(), lines
+    assert lines[5].split() == f"0{menu} 0{menu} 0{picker}".split(), lines
     print("BetterUploadButton: table ok; picker once per plain press, menu otherwise; B's closure dropped")
 
 

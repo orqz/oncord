@@ -8,10 +8,10 @@
 //            QR_PLACE (quick_reply/native.addr.h) calls to draw a view again. Never called.
 
 enum {
-    GAT_NFN = PANEL_NFN,
     GAT_PAIR = PANEL_WAIT + 1,
     GAT_TIP,
     GAT_BOUNDS,
+    GAT_NFN
 };
 enum { GAT_NDATA };
 
@@ -64,6 +64,7 @@ static const struct native_build GAT_BUILDS[] = {
         [PANEL_BUTTON_NEW]    = {0x39f3e, 0x40, 0x531ce078266a2dcc},
         [PANEL_BUTTON_CLICK]  = {0x785cab5, 0x40, 0xde14383258e2182f},
         [PANEL_BUTTON_RENDER] = {0xaed2b60, 0x40, 0x966eeb61e2212060},
+        [PANEL_WAIT]          = NOT_HERE,   // Linux only
         [GAT_PAIR]            = {0x12b5d966, 0x40, 0x75d2cd2a2a8a03ab},
         [GAT_TIP]             = {0x339c1b, 0x10d, 0x3a5b5ae789bb50af},
         [GAT_BOUNDS]          = {0xb9901b2, 0xf, 0x80f3ac0d22b99f94},   // movups [r13 + 0x2c08], xmm0; mov [r13 + 0x2c18], rsi
@@ -92,6 +93,7 @@ static const struct native_build GAT_BUILDS[] = {
         [PANEL_BUTTON_NEW]    = {0x105d2cd9c, 0x40, 0x1b2aa0a124985696},
         [PANEL_BUTTON_CLICK]  = {0x105e1e7a0, 0x40, 0x821c4b155b93a458},
         [PANEL_BUTTON_RENDER] = {0x109c994c0, 0x40, 0xe5da6c322012ba1a},
+        [PANEL_WAIT]          = NOT_HERE,   // Linux only
         [GAT_PAIR]            = {0x1072b24d0, 0x40, 0x325c2121b3621064},
         [GAT_TIP]             = {0x1072bb4e0, 0x134, 0xd14ead24f21d104f},
         [GAT_BOUNDS]          = {0x10aa1d010, 0xc, 0x28715139d7364f73},   // mov w12, #0x2c08; str q0, [x20, x12]; str x15, [x20, #0x2c18]

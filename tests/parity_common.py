@@ -27,6 +27,7 @@ import menus
 import oncord_api
 import oncord_guilds
 import open_channel
+import plugin_loader
 
 P = {p.NAME: p for p in oncord.PLUGINS}
 ME = "42"
@@ -106,7 +107,7 @@ def dispatch(event, data):
     if one dropped it, else the (edited) data."""
     oncord_guilds.on_dispatch(event, data)
     open_channel.on_dispatch(event, data)
-    for p in oncord.active_plugins():
+    for p in plugin_loader.active().with_hook("on_dispatch"):
         if oncord._call(p, "on_dispatch", event, data) is oncord_api.DROP:
             return oncord_api.DROP
     return data

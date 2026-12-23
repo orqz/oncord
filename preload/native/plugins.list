@@ -2,6 +2,8 @@
 // preload/native/plugins.list: every native plugin, one #include line each,
 // sorted by file name (two plugins added at once then rarely touch the same
 // line; on a merge conflict here keep both lines). See docs/native-plugins.md.
+#include "../../plugins/account_panel_server_profile/native.c"
+#include "../../plugins/add_attachments/native.c"
 #include "../../plugins/always_animate/native.c"
 #include "../../plugins/always_expand_roles/native.c"
 #include "../../plugins/always_trust/native.c"
@@ -54,10 +56,12 @@
 #include "../../plugins/permissions_viewer/native.c"
 #include "../../plugins/pin_dms/native.c"
 #include "../../plugins/plain_folder_icon/native.c"
+#include "../../plugins/preview_message/native.c"
 #include "../../plugins/quick_mention/native.c"
 #include "../../plugins/quick_reply/native.c"
 #include "../../plugins/read_all_notifications/native.c"
 #include "../../plugins/reply_timestamp/native.c"
+#include "../../plugins/review_db/native.c"
 #include "../../plugins/role_color_everywhere/native.c"
 #include "../../plugins/secret_ring_tone/native.c"
 #include "../../plugins/send_timestamps/native.c"
@@ -79,4 +83,5 @@
 #include "../../plugins/user_voice_show/native.c"
 #include "../../plugins/vc_double_click/native.c"
 #include "../../plugins/view_icons/native.c"
+#include "../../plugins/voice_messages/native.c"
 #include "../../plugins/volume_booster/native.c"

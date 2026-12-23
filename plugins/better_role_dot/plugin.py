@@ -43,6 +43,7 @@ def on_command(args):
 EVENTS = role_info.EVENTS
 on_dispatch = role_info.on_dispatch
 on_response = role_info.on_response
+on_switch = role_info.on_switch
 
 
 def _coloured(role_id):

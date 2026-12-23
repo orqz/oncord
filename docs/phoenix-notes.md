@@ -159,6 +159,16 @@ its theme changes, going by a number in its per-window copies of the theme (`+0x
 Phoenix calls after every theme switch, raises that number, and `REFRESH(app)` draws all windows in full. oncord calls both
 once after each change. On Windows it also makes every window one pixel narrower and back.
 
+## The chat bar's draft and voice messages
+
+- The typed text is a String in the box's state (`draft.h`), in the form that is sent: `<@id>`, `<:name:id>`.
+- Files waiting in the chat bar are uploaded as soon as they are added. Where Phoenix keeps their list hasn't been found from
+  anything a chat bar button is handed.
+- The menu of the "+" is made by one function (`VM_PLUS`), which hands its rows to one that every menu uses (`VM_ROWS`).
+- Phoenix has a recorder of its own: a "Record Voice Message" row in that menu and a bar over the message box. It's behind
+  Discord's experiment `2026-09-desktop-voice-message-recording`. oncord leaves that switch alone.
+- libopus is in the program on every system, as plain C functions. It takes floats (`VM_ENCODE`).
+
 ## Volumes
 
 - A volume is an amplitude in percent, shown on a curve: above 100 %, 6 dB per 100 %. 200 % is 199.5, 300 % is 398.1,

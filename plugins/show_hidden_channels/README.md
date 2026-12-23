@@ -9,7 +9,7 @@ name or which roles can see it. Those show as "No Access". Clicking one says wha
 ## Files
 
 - `plugin.py`: the part in the proxy. How it works is described at its top.
-- `native.c`: the part inside Discord, with its addresses in `native.addr.h` (Linux and Windows so far)
+- `native.c`: the part inside Discord, with its addresses in `native.addr.h`
 - `test.py`: its tests
 - `core/hidden_channels.py`: answers what Phoenix asks about these channels, so that Discord isn't asked
 

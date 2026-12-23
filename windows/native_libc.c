@@ -423,6 +423,11 @@ int fputs(const char *s, FILE *f) {
     return f->bad ? EOF : 0;
 }
 
+size_t fwrite(const void *p, size_t size, size_t n, FILE *f) {
+    if (!write_all(f->h, p, size * n)) f->bad = 1;
+    return f->bad ? 0 : n;
+}
+
 int ferror(FILE *f) { return f->bad; }
 
 // Windows refuses while another program has `to` open. The proxy is done with it in an instant, so

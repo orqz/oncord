@@ -15,15 +15,15 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 
 | Vencord | oncord | How | Here |
 |---|---|---|---|
-| accountPanelServerProfile | — | not in oncord | Phoenix's own profile popout can't be opened safely from the account panel. |
-| addAttachments | — | not in oncord | Needs a way to pick the files. |
+| [accountPanelServerProfile](https://github.com/Vendicated/Vencord/tree/main/src/plugins/accountPanelServerProfile) | AccountPanelServerProfile | native | A right click opens the server profile at once, without a menu in between. The setting swaps the two clicks. |
+| [addAttachments](https://github.com/Vendicated/Vencord/tree/main/src/plugins/addAttachments) | AddAttachments | native | Its button is on your message, without starting an edit first. It asks before it uploads. Files can't be pasted into an edit. |
 | [alwaysAnimate](https://github.com/Vendicated/Vencord/tree/main/src/plugins/alwaysAnimate) | AlwaysAnimate | native | Emojis, GIFs and stickers; avatars, server icons and server banners each with a setting, off at first. Only what is on screen moves. Not done: banners in profiles and moving names. |
 | [alwaysExpandRoles](https://github.com/Vendicated/Vencord/tree/main/src/plugins/alwaysExpandRoles) | AlwaysExpandRoles | native | The same. |
 | [alwaysTrust](https://github.com/Vendicated/Vencord/tree/main/src/plugins/alwaysTrust) | AlwaysTrust | native | Web links and downloads. Links to other apps still ask, and Discord's blocked sites stay blocked. |
 | [anonymiseFileNames](https://github.com/Vendicated/Vencord/tree/main/src/plugins/anonymiseFileNames) | AnonymiseFileNames | native | The same. |
 | [autoDndWhilePlaying](https://github.com/Vendicated/Vencord/tree/main/src/plugins/autoDndWhilePlaying.discordDesktop) | AutoDndWhilePlaying | data | Changes the status others see, not the one saved in your account. |
 | [BadgeAPI](https://github.com/Vendicated/Vencord/tree/main/src/plugins/_api/badges) | OncordBadges | data | oncord's own list of badges. |
-| [betterFolders](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterFolders) | BetterFolders | native | Closing the other folders. No folder sidebar. |
+| [betterFolders](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterFolders) | BetterFolders | native | The folder sidebar, without its animation or dragging, and closing the other folders. |
 | [betterGifAltText](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterGifAltText) | BetterGifAltText | data | GIFs sent as files; those from the picker have no text to change. |
 | [betterGifPicker](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterGifPicker) | BetterGifPicker | native | The same. |
 | [betterRoleContext](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterRoleContext) | BetterRoleContext | native | Copy Role Colour and Open Role Icon. Editing a role is Phoenix's own entry. |
@@ -68,7 +68,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [imageFilename](https://github.com/Vendicated/Vencord/tree/main/src/plugins/imageFilename) | ImageFilename | data | The tooltip is on a button over the message, not on the picture. |
 | [imageLink](https://github.com/Vendicated/Vencord/tree/main/src/plugins/imageLink) | ImageLink | native | The same. |
 | imageZoom | — | built in | A click zooms in the picture viewer. No lens. |
-| implicitRelationships | — | not in oncord | Needs a list in the Friends tab. |
+| implicitRelationships | — | not in oncord | Discord answers "not found" to the address of these scores, also the one Phoenix has. |
 | [ircColors](https://github.com/Vendicated/Vencord/tree/main/src/plugins/ircColors) | IrcColors | native | The same. |
 | [jumpToTop](https://github.com/Vendicated/Vencord/tree/main/src/plugins/jumpToTop) | JumpToTop | native | Same button, before the pins. A message's menu also copies the link. |
 | keepCurrentChannel | — | built in | Phoenix remembers the channel per account. |
@@ -109,7 +109,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [pinDms](https://github.com/Vendicated/Vencord/tree/main/src/plugins/pinDms) | PinDMs | native | Groups with a name and a colour, from the menu of a DM or a group chat. They don't fold. |
 | [plainFolderIcon](https://github.com/Vendicated/Vencord/tree/main/src/plugins/plainFolderIcon) | PlainFolderIcon | native | The same. |
 | [platformIndicators](https://github.com/Vendicated/Vencord/tree/main/src/plugins/platformIndicators) | PlatformIndicators | native | Drawn next to names; no VR icon. |
-| previewMessage | — | not in oncord | oncord can't read what you have typed in the chat bar. |
+| [previewMessage](https://github.com/Vendicated/Vencord/tree/main/src/plugins/previewMessage) | PreviewMessage | native | The text only: files waiting in the chat bar aren't in the preview, and without text there is no button. |
 | [quickMention](https://github.com/Vendicated/Vencord/tree/main/src/plugins/quickMention) | QuickMention | native | The same. |
 | [quickReply](https://github.com/Vendicated/Vencord/tree/main/src/plugins/quickReply) | QuickReply | native | The same. |
 | [readAllNotificationsButton](https://github.com/Vendicated/Vencord/tree/main/src/plugins/readAllNotificationsButton) | ReadAllNotifications | native | It asks first. Also in the servers' menus. |
@@ -118,7 +118,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [replyTimestamp](https://github.com/Vendicated/Vencord/tree/main/src/plugins/replyTimestamp) | ReplyTimestamp | native | The same. |
 | [revealAllSpoilers](https://github.com/Vendicated/Vencord/tree/main/src/plugins/revealAllSpoilers) | RevealSpoilers | data | Opens every spoiler; Vencord opens those you Ctrl+click. |
 | [reverseImageSearch](https://github.com/Vendicated/Vencord/tree/main/src/plugins/reverseImageSearch) | ReverseImageSearch | data | In a picture's menu, an entry for each engine. |
-| reviewDB | — | not in oncord | Needs a part of the profile. |
+| [reviewDB](https://github.com/Vendicated/Vencord/tree/main/src/plugins/reviewDB) | ReviewDB | native | Reading only: a button in the small profile and entries in the menus of people and servers open the reviews. Nothing is asked before that, so the button has no faces, and a count only with a setting. Writing, reporting and deleting need a login at ReviewDB: a button opens its website. No notice about new reviews, no badges. |
 | [roleColorEverywhere](https://github.com/Vendicated/Vencord/tree/main/src/plugins/roleColorEverywhere) | RoleColorEverywhere | native | Mentions, voice channels, the typing line, role headings, who reacted and who voted; a DM has no roles. No colour in the text of messages, and no names in the chat bar. |
 | [secretRingTone](https://github.com/Vendicated/Vencord/tree/main/src/plugins/secretRingTone) | SecretRingToneEnabler | native | The same. |
 | [sendTimestamps](https://github.com/Vendicated/Vencord/tree/main/src/plugins/sendTimestamps) | SendTimestamps | native | The same, with a month and a text field instead of a date box. The hour starts at the next full one. |
@@ -127,7 +127,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | shikiCodeblocks | — | built in | Phoenix colours code itself, with a copy button. Shiki's themes aren't offered. |
 | showAllMessageButtons | — | built in | Phoenix shows every button without Shift, as far as its code tells. |
 | [showConnections](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showConnections) | ShowConnections | native | Icons with names in the small profile. No setting for their size or spacing. |
-| [showHiddenChannels](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showHiddenChannels) | ShowHiddenChannels | native | Linux and Windows so far. Discord keeps most names and roles to itself: those channels show as "No Access". Opening one shows a notice, not a page. |
+| [showHiddenChannels](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showHiddenChannels) | ShowHiddenChannels | native | Discord keeps most names and roles to itself: those channels show as "No Access". Opening one shows a notice, not a page. |
 | [showHiddenThings](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showHiddenThings) | ShowHiddenThings | native | Timeouts are marked in the member list, and in chat while ShowTimeoutDuration is off (that says until when). The rest is in menus. |
 | [showMeYourName](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showMeYourName) | ShowMeYourName | data | The username isn't greyed. |
 | [showTimeoutDuration](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showTimeoutDuration) | ShowTimeoutDuration | native | The time it ends, not a countdown. |
@@ -155,7 +155,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [viewIcons](https://github.com/Vendicated/Vencord/tree/main/src/plugins/viewIcons) | ViewIcons | native | From menus, in a dialog. Clicking a picture itself does what Phoenix does. |
 | [viewRaw](https://github.com/Vendicated/Vencord/tree/main/src/plugins/viewRaw) | ViewRaw | data | The button shows the data as a file on a message only you see, as Phoenix has no window for it. |
 | [voiceDownload](https://github.com/Vendicated/Vencord/tree/main/src/plugins/voiceDownload) | VoiceDownload | data | The button is over the message, not on the player. |
-| voiceMessages | — | not in oncord | Needs a way to record, or to pick a file. |
+| [voiceMessages](https://github.com/Vendicated/Vencord/tree/main/src/plugins/voiceMessages) | VoiceMessages | native | Records only, no sending of an audio file you have. With your system's microphone, not the one chosen in Discord. Never as a reply. |
 | [volumeBooster](https://github.com/Vendicated/Vencord/tree/main/src/plugins/volumeBooster) | VolumeBooster | native | Up to 400%, for people and streams. After a restart. Discord is told 200% at most. |
 | [whoReacted](https://github.com/Vendicated/Vencord/tree/main/src/plugins/whoReacted) | WhoReacted | native | The same. |
 | [xsOverlay](https://github.com/Vendicated/Vencord/tree/main/src/plugins/xsOverlay) | XSOverlay | data | The same. |
@@ -215,7 +215,13 @@ Servers and the rest
 
 ## Not ported
 
-fixImagesQuality isn't possible so far: Phoenix shows an empty box for a picture loaded from its original address.
+fixImagesQuality isn't needed, and would make some pictures worse. Phoenix asks for each picture in exactly the pixels it's
+drawn with (seen at 125 and 200 %), and the viewer loads the original once you zoom in. We tried two ways to get more, on a
+pretend Discord:
+
+- The original in chat works, but Phoenix then shrinks it itself, and roughly: small letters in screenshots break up, photos look
+  the same. 21 photos were 43 MB instead of 0.7 MB.
+- A lossless copy at the drawn size only differs under a magnifier. How strongly the real Discord compresses we couldn't measure.
 
 spotifyCrack is left out on purpose, because it gets round a paid feature. So do the parts of fakeNitro that unlock something for
 real (streams, themes). Sending a link to a picture anyone can open doesn't.

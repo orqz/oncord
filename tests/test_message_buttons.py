@@ -3,7 +3,10 @@
 
 import pathlib
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from types import SimpleNamespace
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -75,7 +78,29 @@ def test_local_file():
     assert local_only.is_ours(file["id"]) and local_only.file_answer("/attachments/30/123456789012345678/a.txt") is None
 
 
+def test_room():
+    """In a narrow chat fewer of our buttons are on the bar."""
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        print("message buttons: no C compiler, room skipped")
+        return
+    i = BAR.index("static int mb_fit(")
+    code = "#include <stdio.h>\n" + "\n".join(re.findall(r"^#define MB_(?:MAX|EACH|AROUND) .*$", BAR, re.M))
+    code += "\n" + BAR[i : BAR.index("\n}\n", i) + 3]
+    code += """int main(void) {
+    printf("%d %d %d %d %d", mb_fit(0, 3), mb_fit(1200, 5), mb_fit(377, 5), mb_fit(377, 3), mb_fit(313, 5));
+    return 0;
+}"""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        c, exe = pathlib.Path(d, "t.c"), pathlib.Path(d, "t.exe")
+        c.write_text(code, encoding="utf-8")
+        subprocess.run([cc, "-Wall", "-Wextra", "-Werror", "-o", exe, c], check=True)
+        got = subprocess.run([exe], capture_output=True, text=True, check=True).stdout
+    assert got == "12 12 2 4 0", got
+
+
 if __name__ == "__main__":
+    test_room()
     test_entries()
     test_channel_of_a_click()
     test_notes()

@@ -16,6 +16,7 @@ NOTHING = ("", "off", "none", "client", "default", None, False)
 
 # every setting is off or empty, but the switch alone does the job
 WORKS_ANYWAY = {
+    "AccountPanelServerProfile": "a right click works; the setting swaps the two clicks",
     "AlwaysAnimate": "plays emojis, GIFs and stickers; the settings add avatars, server icons and banners",
     "BlurNSFW": "blurs everywhere; the setting is a list of exceptions",
     "EditUsers": "its menu entry opens a window; the setting is a second way",

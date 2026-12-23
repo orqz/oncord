@@ -25,7 +25,7 @@
 //            is the call at TI_NAME_SITE in TI_BUILD (its return address: the call's end).
 
 // TI_NOTIFY and TI_WAIT (Linux only) are redraw.h's, as in call_timer/native.addr.h.
-enum { TI_RENDER, TI_BUILD, TI_LABEL, TI_LIST, TI_ROW, TI_REVS, TI_NFN, TI_NOTIFY = TI_NFN, TI_TOUCH, TI_WAIT };
+enum { TI_RENDER, TI_BUILD, TI_LABEL, TI_LIST, TI_ROW, TI_REVS, TI_NOTIFY, TI_TOUCH, TI_NFN, TI_WAIT = TI_NFN };
 enum { TI_NAME_SITE, TI_NDATA };
 #define TI_PROPS_ID 0xd8
 #define TI_VIEW_REVS 0x1c0

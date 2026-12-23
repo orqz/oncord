@@ -46,10 +46,12 @@ def gate(payload):
 
 def test_table():
     p = check_native.native_plugins()["show_hidden_channels"]
-    assert p["name"] == NAME and set(p["os"]) == set(P[NAME].SYSTEMS) == {"linux", "windows"}
-    for builds in p["os"].values():
-        t = builds["2.0.101989"]
-        assert set(t["start"]) == {"SHC_LIST", "SHC_SIDEBAR", "SHC_MODEL", "SHC_NAVIGATE"}
+    assert p["name"] == NAME and set(p["os"]) == {"linux", "windows", "mac"}
+    for system, builds in p["os"].items():
+        hooked = {"SHC_LIST", "SHC_SIDEBAR", "SHC_MODEL", "SHC_NAVIGATE"} | (
+            {"SHC_VISIBLE"} if system == "mac" else set()
+        )
+        assert set(builds["2.0.101989"]["start"]) == hooked
     assert not P[NAME].ENABLED_BY_DEFAULT and P[NAME].RESTART_NEEDED
 
 
@@ -173,6 +175,8 @@ HARNESS = r"""
 #include <unistd.h>
 #define LOG(...) ((void)0)
 #define NATIVE_LINUX 1
+#define SHC_BY_VISIBLE %(by_visible)d
+#define CALL_OUT(f, out, ...) (f)((out), __VA_ARGS__)
 #ifdef _WIN32   // oncord.dll's own rename (windows/native_libc.c) replaces the file, MinGW's doesn't
 #define rename(from, to) (remove(to), rename(from, to))
 #endif
@@ -238,6 +242,14 @@ static void *f_rows(void *out, uint64_t *it) {
     return out;
 }
 static void *f_list(void *out, void *s, uint64_t server, uint64_t opt, uint64_t ch) {
+#if SHC_BY_VISIBLE   // as Phoenix's own does it, through the hook
+    _Alignas(16) uint8_t ctx[SHC_CTX_SIZE];
+    uint64_t refs[3];
+    f_viewer(ctx, s, server);
+    shc_visible(refs, ctx, opt, ch);
+    uint64_t it[4] = {refs[1], refs[1], refs[0], refs[1] + refs[2] * 16};
+    return f_rows(out, it);
+#endif
     (void)s; (void)server; (void)opt; (void)ch; uint64_t *v = out; v[0] = v[1] = 0; v[2] = 2; return out;
 }
 static void *f_sidebar(void *out, void *s, uint64_t server, uint64_t opt, uint64_t ch, void *x, uint8_t y) {
@@ -338,11 +350,11 @@ int main(void) {
 """
 
 
-def test_native(folder, sanitizer=None):
+def test_native(folder, sanitizer=None, by_visible=False):
     code = (FOLDER / "native.c").read_text(encoding="utf-8")
     code = code[code.index("#define SHC_NAME") : code.index("NATIVE_PLUGIN(")]
     header = (FOLDER / "native.addr.h").read_text(encoding="utf-8")
-    source = HARNESS % {"lock": LOCK, "keep": KEEP, "header": header, "code": code}
+    source = HARNESS % {"lock": LOCK, "keep": KEEP, "header": header, "code": code, "by_visible": by_visible}
     out = run(source, stdin=folder + "\n", sanitizer=sanitizer)
     if out is None:
         print(f"no C compiler{' with the ' + sanitizer + ' sanitizer' if sanitizer else ''}, C half skipped")
@@ -389,4 +401,5 @@ if __name__ == "__main__":
     test_notices()
     for how in (None, "address", "thread"):
         test_native(str(hidden_channels.FILE.parent), how)
+        test_native(str(hidden_channels.FILE.parent), how, by_visible=True)  # the way it goes on macOS
     print("ShowHiddenChannels ok")

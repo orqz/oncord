@@ -11,7 +11,7 @@
 
 enum {
     IRC_NAME = MLR_WAIT + 1,   // MLR_WAIT is Linux only
-    IRC_NFN = MLR_NFN
+    IRC_NFN
 };
 enum { IRC_NDATA };
 
@@ -46,6 +46,7 @@ static const struct native_build IRC_BUILDS[] = {
         [MLR_NODE_ADD] = {0x7726ae9, 0x40, 0x5e4bbf6f98442a78},
         [MLR_TEXT_SET] = {0x772706e, 0x40, 0x7ef169944164316e},
         [MLR_TEXT_HSLA] = {0xa0600fb, 0x40, 0xb9f81fb719d00734},
+        [MLR_WAIT] = NOT_HERE,   // Linux only
         [IRC_NAME] = {0x5f09d35, 0x40, 0x6319c2d977aa87fa},   // its start only
      },
      .start = {
@@ -64,6 +65,7 @@ static const struct native_build IRC_BUILDS[] = {
         [MLR_NODE_ADD] = {0x105d39c08, 0x40, 0xc912413243726f0f},
         [MLR_TEXT_SET] = {0x1054f3fe4, 0x40, 0x9f74ed5e191cafef},
         [MLR_TEXT_HSLA] = {0x1091cff18, 0x40, 0xff4fe06110012841},
+        [MLR_WAIT] = NOT_HERE,   // Linux only
         [IRC_NAME] = {0x103ae4b88, 0x40, 0x898e4f4e5fc2d201},   // its start only
      },
      .start = {

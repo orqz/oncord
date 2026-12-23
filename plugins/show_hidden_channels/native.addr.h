@@ -11,7 +11,9 @@
 
 // SHC_ALLOWED returns at once for a viewer with every permission, before it looks at a channel's
 // flags or overwrites. It and SHC_FILTER are only checked, since the plugin relies on that. On
-// Windows SHC_LIST has the first two inlined; the plugin calls the separate copies.
+// Windows SHC_LIST has the first two inlined; the plugin calls the separate copies. On macOS the
+// first is inlined and has no copy: the plugin hooks SHC_VISIBLE to change the viewer SHC_LIST made,
+// and SHC_VIEWER is what SHC_LIST calls to work out the base permissions (only checked).
 
 // SHC_CAN_SEE   (store, channel id): Phoenix's own "may I see this channel"
 // SHC_CHANNEL   (&store.channels, &id): the channel, or NULL
@@ -24,6 +26,8 @@
 // SHC_LIST's calls; SHC_ALLOWED is the only small function with both 0x3f7fffffffffff and the bit
 // set 0xc1c0a. SHC_MODEL calls the function that reads "NO_ACCESS", and stores 2 when there's no
 // channel. The offsets are the same on every OS.
+// On macOS: SHC_CAN_SEE is the only function under 40 bytes with ubfx x0, x0, #10, #1, and
+// SHC_BUILDER the only caller of it between 4 and 9 KB.
 
 enum {
     SHC_LIST,
@@ -114,6 +118,31 @@ static const struct native_build SHC_BUILDS[] = {
         [SHC_SIDEBAR]  = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0x58, 0x02, 0x00, 0x00),
         [SHC_MODEL]    = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0x08, 0x02, 0x00, 0x00),
         [SHC_NAVIGATE] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0xe8, 0x01, 0x00, 0x00),
+     }},
+#elif NATIVE_MAC
+    {"2.0.101989",
+     .fn = {
+        // each the whole function
+        [SHC_LIST]     = {0x10e1700d8, 0x2e8, 0x9ebb8d4b2ae76027},
+        [SHC_VIEWER]   = {0x10e16b494, 0x3e0, 0xd55187de34b07226},
+        [SHC_VISIBLE]  = {0x10de55be4, 0x1d0, 0x136c35e24b779451},
+        [SHC_ROWS]     = {0x10df34ddc, 0xc4, 0xaa6446a259e05b01},
+        [SHC_CAN_SEE]  = {0x10e173b14, 0x18, 0xa40472c9c490a8bc},
+        [SHC_CHANNEL]  = {0x10e0e8794, 0x144, 0x4c0eb9e88a69c9e4},
+        [SHC_SIDEBAR]  = {0x10c6ffa18, 0x780, 0xe78540fb39536c4b},
+        [SHC_MODEL]    = {0x10c7074b0, 0xa5c, 0xc84696d231828feb},
+        [SHC_NAVIGATE] = {0x106fb9d48, 0x334, 0x66842dfd937ccf41},
+        [SHC_FILTER]   = {0x10de5604c, 0x42c, 0x4ca51bf527337757},
+        [SHC_ALLOWED]  = {0x10de0394c, 0x3ac, 0x2456fbd79bb3f84a},
+        [SHC_BUILDER]  = {0x10c700198, 0x104c, 0x49d8b93581926cc3},
+     },
+     .start = {
+        // sub sp (or stp d9, d8 with it), then registers saved
+        [SHC_LIST]     = START(A64(0xd10583ff), A64(0x6d0f23e9), A64(0xa9106ffc), A64(0xa91167fa)),
+        [SHC_VISIBLE]  = START(A64(0xd102c3ff), A64(0x6d0423e9), A64(0xa9056ffc), A64(0xa90667fa)),
+        [SHC_SIDEBAR]  = START(A64(0x6db923e9), A64(0xa9016ffc), A64(0xa90267fa), A64(0xa9035ff8)),
+        [SHC_MODEL]    = START(A64(0x6db923e9), A64(0xa9016ffc), A64(0xa90267fa), A64(0xa9035ff8)),
+        [SHC_NAVIGATE] = START(A64(0xa9bb67fa), A64(0xa9015ff8), A64(0xa90257f6), A64(0xa9034ff4)),
      }},
 #endif
     {0},

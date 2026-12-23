@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Saving the settings to a file and loading them back. No window is opened."""
 
-import base64
 import json
 import os
-import subprocess
 import sys
 import tempfile
-import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -258,54 +255,14 @@ def test_failed_write_is_undone():
 
 
 def test_pick_file():
-    """With a made-up subprocess: no window."""
-    runs, answer = [], {}
-
-    def run(cmd, **more):
-        runs.append((cmd, more))
-        if "error" in answer:
-            raise answer["error"]
-        return SimpleNamespace(returncode=answer.get("code", 0), stdout=answer.get("out", b""))
-
-    fake_sys = SimpleNamespace(platform="win32")
-    tools = {"powershell": "ps", "zenity": "z", "kdialog": "k"}
-    real = backup.subprocess, backup.sys, backup.shutil
-    backup.subprocess = SimpleNamespace(
-        run=run, DEVNULL=-3, PIPE=-1, TimeoutExpired=subprocess.TimeoutExpired, CREATE_NO_WINDOW=0x08000000
-    )
-    backup.sys = fake_sys
-    backup.shutil = SimpleNamespace(which=tools.get)
+    """With a made-up picker: no window."""
+    asked, real = [], backup.file_picker.pick
     try:
-        name = "C:/\u03b1 b/x.JSON"
-        answer["out"] = base64.b64encode(name.encode())
-        assert backup.pick_file() == Path(name)
-        cmd, more = runs[-1]
-        assert cmd[0] == "ps" and more["creationflags"] == 0x08000000 and more["timeout"] == backup.PICK_TIMEOUT
-        answer["out"] = b""
-        assert backup.pick_file() is None  # cancelled
-        for fake_sys.platform, program in (("darwin", "osascript"), ("linux", "zenity")):
-            answer.update(out="/home/\u03b1/x.json\n".encode(), code=0)
-            assert backup.pick_file() == Path("/home/\u03b1/x.json") and runs[-1][0][0] == program
-            answer["code"] = 1
-            assert backup.pick_file() is None
-        answer.update(code=0, out=b"/home/x.txt\n")
-        assert backup.pick_file() is None
-        del tools["zenity"]
-        answer["out"] = b"/home/x.json\n"
-        assert backup.pick_file() == Path("/home/x.json") and runs[-1][0][0] == "kdialog"
-        for answer["error"] in (subprocess.TimeoutExpired("k", 1), FileNotFoundError()):
-            assert backup.pick_file() is None
-        del tools["kdialog"]
-        count = len(runs)
-        assert backup.pick_file() is None and len(runs) == count
-        with backup._picking:  # one is open already
-            got = []
-            t = threading.Thread(target=lambda: got.append(backup.pick_file()))
-            t.start()
-            t.join(5)
-            assert got == [None]
+        for files, want in (([Path("/home/x.json")], Path("/home/x.json")), ([], None), (None, None)):
+            backup.file_picker.pick = lambda title, files=files, **more: asked.append(more) or files
+            assert backup.pick_file() == want and asked[-1]["ending"] == ".json"
     finally:
-        backup.subprocess, backup.sys, backup.shutil = real
+        backup.file_picker.pick = real
 
 
 if __name__ == "__main__":

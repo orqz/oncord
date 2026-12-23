@@ -28,6 +28,8 @@ spaces. "Whole" files are replaced in one step, so a reader never sees half of o
 | `native-dialog.txt` | `core/dialogs.py`, whole | `preload/native/dialog.h`: `dialog⇥number⇥Plugin`, `title⇥text⇥second line`, then `icon⇥address`, `picture⇥address⇥height in % of its width`, `field⇥label⇥value` and `button⇥label⇥command` lines. A new number opens it |
 | `native-dialog-active` | `preload/native/dialog.h` | proxy: the pid of a Phoenix that draws dialogs |
 | `native-edit-users.txt` | EditUsers, whole | EditUsers: `message id⇥RRGGBB`, and `@open`, `@id`, `@who`, `@face`, `@name`, `@picture`, `@colour` for its window, which opens when `@open` changes. Save sends the plugin command `save <id>` with the three texts, each after a 0x1f |
+| `voice-message-<number>.tmp` | VoiceMessages, on a click on Send | `plugins/voice_messages/plugin.py`, which reads it and deletes it at once: the recording. `plugins/voice_messages/native.c` describes it |
+| `native-voice-message.txt` | `plugins/voice_messages/plugin.py`, whole | VoiceMessages' window: `@sent⇥number`, or `@failed⇥number why` |
 | `native-notices-active` | `plugins/in_app_notices/native.c` | proxy: the pid of a Phoenix that draws banners, 0 once it can't |
 
 Other native plugins have a data file of their own, `native-<name>.txt`, described at the top of their `plugin.py` or `native.c`.

@@ -363,6 +363,7 @@ static struct me_rc *me_rc_new(const char *plugin, const char *action, const cha
 #define ME_ITEM 0x220             // sizeof(MenuItem)
 #define ME_PROPS_AT 0x20          // MenuItem::Action: its props
 #define ME_PROPS_SIZE 0x1f0
+#define ME_ID_AT 0xc8             // an Action's id, a SmolStr: what MenuItem::with_id writes
 #define ME_CLICK_AT 0x10          // the Rc<dyn Fn> click handler (data, vtable); the word before it is 0
 #define ME_TAG_ACTION 2
 #define ME_TAG_SEPARATOR 4
@@ -386,6 +387,20 @@ static void me_push(struct me_vec *v, const uint8_t *item, size_t size, void (*g
     if (v->len >= v->cap) return;   // couldn't grow (Rust aborts first, in practice)
     memcpy(v->ptr + v->len * size, item, size);
     v->len++;
+}
+
+// Has Phoenix put the row with this id (up to 23 letters) in the menu?
+__attribute__((unused)) static int me_has(const struct me_vec *v, const char *id) {
+    uint8_t want[24];
+    size_t n = strlen(id);
+    if (n >= sizeof want) return 0;
+    want[0] = (uint8_t)n;   // how a SmolStr keeps a text that short
+    memcpy(want + 1, id, n);
+    for (size_t i = 0; i < v->len; i++) {
+        const uint8_t *row = v->ptr + i * ME_ITEM;
+        if (*(const uint64_t *)row == ME_TAG_ACTION && !memcmp(row + ME_ID_AT, want, n + 1)) return 1;
+    }
+    return 0;
 }
 
 static int me_line_at(const struct me_vec *v, size_t i, size_t size) {
@@ -508,30 +523,12 @@ static void me_sub_build(struct me_vec *out, struct me_sub *d) {
 // take `out` first. The hooked function may have no stack arguments.
 //   ME_X8_STUB(name, target): x8 becomes the first argument and x0 .. x6 move up one, then a plain
 //   branch, so the return address is the caller's (context_menu_api checks it).
-//   ME_AROUND_STUB(name, before, after, orig): before(x0, x1, x2), Phoenix's own, then after(out).
-//   orig is a trampoline stored with RAW(): a plain blr, no arm64e signature.
 #define ME_X8_STUB(name, target) \
     __asm__(".text\n.p2align 2\n.private_extern _" #name "\n_" #name ":\n" \
             "    mov x7, x6\n    mov x6, x5\n    mov x5, x4\n    mov x4, x3\n" \
             "    mov x3, x2\n    mov x2, x1\n    mov x1, x0\n    mov x0, x8\n" \
             "    b _" #target "\n"); \
     void name(void)
-#define ME_AROUND_STUB(name, before, after, orig) \
-    __asm__(".text\n.p2align 2\n.private_extern _" #name "\n_" #name ":\n" \
-            "    .cfi_startproc\n    stp x29, x30, [sp, #-0x60]!\n    mov x29, sp\n" \
-            "    .cfi_def_cfa w29, 0x60\n    .cfi_offset w30, -0x58\n" \
-            "    .cfi_offset w29, -0x60\n" \
-            "    stp x0, x1, [sp, #0x10]\n    stp x2, x3, [sp, #0x20]\n" \
-            "    stp x4, x5, [sp, #0x30]\n    stp x6, x7, [sp, #0x40]\n" \
-            "    str x8, [sp, #0x50]\n    bl _" #before "\n" \
-            "    ldp x0, x1, [sp, #0x10]\n    ldp x2, x3, [sp, #0x20]\n" \
-            "    ldp x4, x5, [sp, #0x30]\n    ldp x6, x7, [sp, #0x40]\n" \
-            "    ldr x8, [sp, #0x50]\n" \
-            "    adrp x16, _" #orig "@PAGE\n    ldr x16, [x16, _" #orig "@PAGEOFF]\n" \
-            "    blr x16\n    ldr x0, [sp, #0x50]\n    bl _" #after "\n" \
-            "    ldp x29, x30, [sp], #0x60\n    ret\n    .cfi_endproc\n"); \
-    void name(void)
-
 // The submenu's rows: Phoenix asks with out in x8 and &self in x0.
 __attribute__((used, visibility("hidden"))) void oncord_me_sub_build(struct me_vec *out, struct me_sub *d) {
     me_sub_build(out, d);

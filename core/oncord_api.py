@@ -82,7 +82,7 @@ from message_notes import button_name, message_note  # noqa: F401
 from open_channel import MessageCopies, OpenLookups  # noqa: F401
 from paths import cache_dir, data_dir  # noqa: F401
 from plugin_settings import PluginSettings, define_settings  # noqa: F401
-from plugin_tools import Lookups, Recent, download, hold  # noqa: F401
+from plugin_tools import Lookups, Recent, download, hold, upload  # noqa: F401
 
 facade.join(__name__, discord_api, discord_data, discord_users, plugin_tools, menus, plugin_settings, desktop, host)
 

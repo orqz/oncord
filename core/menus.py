@@ -108,8 +108,8 @@ def message_button(
 ):
     """Add a button to the bar that shows over a message, before Add Reaction. Same arguments as message_menu(); label is
     its tooltip. A button is only its icon, so icon has to be one Phoenix has. For a button that switches something, add
-    two with opposite when()s. needs_send: only where you may write. own_label: the tooltip is what button_name() set for
-    the message, and there is no button without it.
+    two with opposite when()s. needs_send: only where you may write, going by the Reply button, so never on your own
+    messages. own_label: the tooltip is what button_name() set for the message, and there is no button without it.
     """
     needs = "names" if own_label else "send" if needs_send else ""
     _add_entry("button", plugin, action, label, handler, icon, when, shown_unknown, needs=needs)

@@ -55,6 +55,17 @@ static struct {
     uint64_t stamp;
 } rl_drawn, rl_asked;   // what Home was last drawn with, and what a redraw was asked for
 
+// BetterFolders' second bar. While `folded`, the list draws every folder as a closed one.
+#define RAIL_OPEN_AT 0x8a8     // in the view: the open folders, a HashSet (hashbrown); their number at +0x18
+#define RAIL_OPEN_SIZE 0x30
+static struct {
+    int folded;
+    int drawing;               // the list draws a tile, all folders closed
+    int (*wanted)(void);       // what `folded` has to be now; NULL: no such bar
+    void (*measure)(uint8_t *self, void **cx);   // draws the folders again and sets their heights (rl_resize)
+    void (*beside)(void *out, uint8_t *self, void *window, void **cx);   // puts the bar beside the drawn list
+} rl_bar;
+
 typedef void *(*rl_render_fn)(void *out, uint8_t *self, void *window, void **cx);
 typedef float (*rl_height_fn)(uint64_t i, const uint32_t *item, const void *folders, uint64_t n, const void *open,
     uint64_t f, uint8_t g, float more);
@@ -78,8 +89,23 @@ static float rl_measure(uint64_t *stamp) {
     return h;
 }
 
+// Tile i is `height` px high at 100 %
+static void rl_resize(uint8_t *self, uint64_t i, float height) {
+    struct {
+        uint64_t zero;
+        uint32_t quarters, rest;
+    } size = {0, (uint32_t)(height * 4 + .5f), 0};
+    rl_set(self + RAIL_SIZES_AT, i, &size);
+}
+
 static float rl_height_hook(uint64_t i, const uint32_t *item, const void *folders, uint64_t n, const void *open,
     uint64_t f, uint8_t g, float more) {
+    uint64_t none[RAIL_OPEN_SIZE / 8];
+    if (open && rl_bar.folded) {
+        memcpy(none, open, sizeof none);
+        none[3] = 0;   // contains() stops at an empty one
+        open = none;
+    }
     float h = rl_orig_height(i, item, folders, n, open, f, g, more);
     return *item == 0 ? h + rl_drawn.height : h;
 }
@@ -87,6 +113,10 @@ static float rl_height_hook(uint64_t i, const uint32_t *item, const void *folder
 static void *rl_render_hook(void *out, uint8_t *self, void *window, void **cx) {
     rd_start();
     rd_view(RAIL_VIEW, cx);
+    if (rl_bar.wanted && rl_bar.wanted() != rl_bar.folded) {
+        rl_bar.folded = !rl_bar.folded;
+        rl_bar.measure(self, cx);
+    }
     uint64_t stamp, n;
     float h = rl_measure(&stamp);
     const uint32_t *items;
@@ -96,22 +126,24 @@ static void *rl_render_hook(void *out, uint8_t *self, void *window, void **cx) {
     rl_drawn.view = self, rl_drawn.height = h, rl_drawn.stamp = stamp;
     if (!same && n && *items == 0) {
         struct {
-            uint64_t zero;
-            uint32_t quarters, rest;
-        } size = {0, (uint32_t)((rl_orig_height(0, items, NULL, 0, NULL, 0, 0, 0) + h) * 4 + .5f), 0};
-        struct {
             uint64_t kind, tag;
             const char *p;
             uint64_t len;
         } home = {2, 24, "home", 4};
-        rl_set(self + RAIL_SIZES_AT, 0, &size);
+        rl_resize(self, 0, rl_orig_height(0, items, NULL, 0, NULL, 0, 0, 0) + h);
         rl_stale(self, &home);
     }
-    return CALL_OUT(rl_orig_render, out, self, window, cx);
+    void *r = CALL_OUT(rl_orig_render, out, self, window, cx);
+    if (rl_bar.beside) rl_bar.beside(out, self, window, cx);
+    return r;
 }
 
 static void *rl_item_hook(void *out, uint8_t *self, uint64_t i, uint32_t a, uint32_t b, void *c, void *window, void **cx) {
+    uint64_t nopen, none = 0;
+    memcpy(&nopen, self + RAIL_OPEN_AT + 0x18, 8);
+    if (rl_bar.folded) memcpy(self + RAIL_OPEN_AT + 0x18, &none, 8), rl_bar.drawing = 1;
     void *r = CALL_OUT(rl_orig_item, out, self, i, a, b, c, window, cx);
+    if (rl_bar.drawing) memcpy(self + RAIL_OPEN_AT + 0x18, &nopen, 8), rl_bar.drawing = 0;
     const uint32_t *items;
     uint64_t n;
     memcpy(&items, self + RAIL_ITEMS_AT, 8);
@@ -132,6 +164,10 @@ static void rl_tick(void) {
     uint64_t stamp;
     float h = rl_measure(&stamp);
     if (!rl_drawn.view) return;
+    static int asked;
+    int other = rl_bar.wanted && rl_bar.wanted() != rl_bar.folded;
+    if (other && !asked) rd_redraw(RAIL_VIEW);
+    asked = other;
     if (h == rl_drawn.height && stamp == rl_drawn.stamp) {
         rl_asked = rl_drawn;
         return;
@@ -180,27 +216,32 @@ __attribute__((used, visibility("hidden"))) void *oncord_rl_render(void *out, ui
 #define RL_RENDER_DETOUR ((void *)rl_render_hook)
 #endif
 
+// Hooks the list, once for all plugins here. wait: the plugin's row for RAIL_WAIT. 0 when it's hooked.
+static int rail_use(const struct native_build *b, int wait) {
+    static int state;   // 1: hooked, -1: couldn't
+    (void)wait;
+    if (state) return state > 0 ? 0 : -1;
+    state = -1;
+    if (!fits(B, APP_NOTIFY) || bx_use(b, RAIL_TEXT_NEW, RAIL_TEXT_ANY, RAIL_STYLE)) return -1;
+    rl_set = (rl_set_fn)NATIVE_AT(b, RAIL_SET);
+    rl_stale = (rl_stale_fn)NATIVE_AT(b, RAIL_STALE);
+    rd_set_notify(at(APP_NOTIFY));
+#if NATIVE_LINUX
+    rd_set_wait(b, wait);
+#endif
+    // The render last: until it runs, Home keeps its height
+    rl_orig_item = (rl_item_fn)native_hook(b, RAIL_ITEM, RL_ITEM_DETOUR);
+    if (rl_orig_item) rl_orig_height = (rl_height_fn)native_hook(b, RAIL_HEIGHT, (void *)rl_height_hook);
+    if (rl_orig_height) rl_orig_render = (rl_render_fn)native_hook(b, RAIL_RENDER, RL_RENDER_DETOUR);
+    if (!rl_orig_render) return -1;
+    rd_on_tick(rl_tick);
+    state = 1;
+    return 0;
+}
+
 // Adds a line under Home; lower orders are higher up. 0 when in.
 static int rail_add(const struct native_build *b, int order, float (*measure)(uint64_t *), int (*build)(void *, void **)) {
-    static int state;   // 1: hooked, -1: couldn't
-    if (!state) {
-        state = -1;
-        if (!fits(B, APP_NOTIFY) || bx_use(b, RAIL_TEXT_NEW, RAIL_TEXT_ANY, RAIL_STYLE)) return -1;
-        rl_set = (rl_set_fn)NATIVE_AT(b, RAIL_SET);
-        rl_stale = (rl_stale_fn)NATIVE_AT(b, RAIL_STALE);
-        rd_set_notify(at(APP_NOTIFY));
-#if NATIVE_LINUX
-        rd_set_wait(b, RAIL_WAIT);
-#endif
-        // The render last: until it runs, Home keeps its height
-        rl_orig_item = (rl_item_fn)native_hook(b, RAIL_ITEM, RL_ITEM_DETOUR);
-        if (rl_orig_item) rl_orig_height = (rl_height_fn)native_hook(b, RAIL_HEIGHT, (void *)rl_height_hook);
-        if (rl_orig_height) rl_orig_render = (rl_render_fn)native_hook(b, RAIL_RENDER, RL_RENDER_DETOUR);
-        if (!rl_orig_render) return -1;
-        rd_on_tick(rl_tick);
-        state = 1;
-    }
-    if (state < 0 || rl_nlines == RAIL_MAX_LINES) return -1;
+    if (rail_use(b, RAIL_WAIT) || rl_nlines == RAIL_MAX_LINES) return -1;
     size_t i = rl_nlines++;
     for (; i && rl_lines[i - 1].order > order; i--) rl_lines[i] = rl_lines[i - 1];
     rl_lines[i] = (struct rail_line){measure, build, order};

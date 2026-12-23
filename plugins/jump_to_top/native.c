@@ -40,42 +40,8 @@ static struct jt_window *jt_find(const uint8_t *props) {
     return NULL;
 }
 
-// The open channel's id, or 0: what fn(workspace, app) -> Option<u64> returns, in two registers.
-#if NATIVE_WINDOWS
-__asm__(
-    ".text\n"
-    ".p2align 4\n"
-    ".seh_proc oncord_jt_channel\n"
-    "oncord_jt_channel:\n"           // (fn: rcx, workspace: rdx, app: r8); C has no name for rdx
-    "    sub $0x28, %rsp\n"
-    "    .seh_stackalloc 0x28\n"
-    "    .seh_endprologue\n"
-    "    mov %rcx, %rax\n"
-    "    mov %rdx, %rcx\n"
-    "    mov %r8, %rdx\n"
-    "    call *%rax\n"
-    "    xor %ecx, %ecx\n"
-    "    cmp $1, %rax\n"
-    "    mov %rdx, %rax\n"
-    "    cmovne %rcx, %rax\n"
-    "    add $0x28, %rsp\n"
-    "    ret\n"
-    ".seh_endproc\n");
-uint64_t oncord_jt_channel(void *fn, void *workspace, void *app);
-#define jt_channel oncord_jt_channel
-#else
-struct jt_option {
-    uint64_t some, id;
-};
-typedef struct jt_option (*jt_channel_fn)(void *workspace, void *app);
-static uint64_t jt_channel(void *fn, void *workspace, void *app) {
-    struct jt_option o = ((jt_channel_fn)fn)(workspace, app);
-    return o.some == 1 ? o.id : 0;
-}
-#endif
-
 static void jt_go(void *window, uint8_t *workspace, void **cx) {
-    uint64_t channel = jt_channel(NATIVE_AT(jt_rows.b, JT_CHANNEL), workspace, cx[0]);
+    uint64_t channel = view_id(NATIVE_AT(jt_rows.b, JT_CHANNEL), workspace, cx[0]);
     // nothing in a channel is older than its own id, so Phoenix loads what comes after it
     if (channel) ((jt_jump_fn)NATIVE_AT(jt_rows.b, JT_JUMP))(workspace, channel, channel, 1, window, cx);
 }

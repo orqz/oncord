@@ -162,7 +162,7 @@ static void *st_window, *st_app;
 static void st_close(void) {
     if (st_open && st_window && st_before) cb_focus(st_window, &st_before, st_app);
     st_open = 0;
-    rd_redraw(DL_VIEW);
+    dl_own_window(0);
 }
 
 static int st_code(char *out, size_t n) {
@@ -258,7 +258,7 @@ static void st_click(void *app, const uint8_t *pane) {
     memcpy(st_pane, pane, sizeof st_pane);
     st_window = NULL;           // the first draw notes the keyboard
     st_open = 1;
-    rd_redraw(DL_VIEW);
+    dl_own_window(1);
 }
 
 // Drawing
@@ -389,13 +389,13 @@ static void st_list(struct ov_vec *v, void *window, void **cx) {
     memset(s + DL_S_BACKGROUND, 0, 0x48);
     cr_put(s, DL_S_BACKGROUND + 16, 0, 0.7f);   // black, 70 %
     if (st_box(box, style)) {
-        st_open = 0;
+        st_open = dl_own = 0;
         return;
     }
     CALL_OUT((into_any_fn)at(DIV_INTO_ANY), any, box);
     ((push_fn)at(CHILDREN_PUSH))(scrim + DL_DIV_CHILDREN, any);
     CALL_OUT((into_any_fn)at(DIV_INTO_ANY), any, scrim);
-    if (dl_vec_push(v, any)) st_open = 0;
+    if (dl_vec_push(v, any)) st_open = dl_own = 0;
 }
 
 // Escape closes it and Enter inserts. Other keys go to the field, and to nothing behind the window.

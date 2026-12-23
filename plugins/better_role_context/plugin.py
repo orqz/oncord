@@ -54,6 +54,7 @@ def has_icon(role_id):
 EVENTS = role_info.EVENTS
 on_dispatch = role_info.on_dispatch
 on_response = role_info.on_response
+on_switch = role_info.on_switch
 
 
 # The colour entry also shows for a role oncord doesn't know yet. BetterRoleDot's has a choice of format, so

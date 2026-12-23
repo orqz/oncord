@@ -375,17 +375,16 @@ addr = (ROOT / "plugins" / "context_menu_api" / "native.addr.h").read_text(encod
 assert 'plugins/context_menu_api/native.c"' in (ROOT / "preload" / "native" / "plugins.list").read_text(
     encoding="utf-8"
 )
-# macOS: every hook goes through an x8 stub, and the person entry through the wrapping one
+# macOS: every hook goes through an x8 stub
 mac = addr.split("#elif NATIVE_MAC")[1]
 assert all(f"[{n}]" in mac for n in ("CM_USER", "CM_ROWS", "CM_SROWS", "CM_SELECT", "CM_SBUILD", "CM_SSUB")), (
     "macOS table"
 )
 assert len(re.findall(r"\[CMD_\w+_SITE\]\s*=\s*\{0x[0-9a-f]+,\s*0x4,", mac)) == 4, "a site is one bl"
 assert all(f"[{n}]" in mac for n in ("CM_RMENU", "CM_RPROFILE", "CM_RDEPLOY")), "macOS: the role menu"
-assert "ME_AROUND_STUB(oncord_cm_rmenu_stub" in c
-for n in ("rows", "srows", "sbuild", "ssub", "select", "gmenu"):
+for n in ("rows", "srows", "sbuild", "ssub", "select", "gmenu", "rmenu"):
     assert f"ME_X8_STUB(oncord_cm_{n}_stub, cm_{n});" in c, n
-assert "ME_AROUND_STUB(oncord_cm_user_stub" in c and "#define ME_AROUND_STUB" in h
+assert "ME_X8_STUB(oncord_cm_user_entry_stub, cm_user_entry);" in c
 assert "native_on(CM_NAME)" in c and "ME_USER, CM_NAME" in c and "ME_SERVER, g, 0" in c
 assert P["ContextMenuAPI"].NATIVE and P["ContextMenuAPI"].NAME == "ContextMenuAPI"
 # each return site: a call instruction (5 bytes e8, or 6 bytes ff 15), per OS

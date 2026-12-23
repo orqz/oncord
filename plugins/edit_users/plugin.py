@@ -25,6 +25,7 @@ from oncord_api import (
     Recent,
     config,
     copy_text,
+    default_avatar,
     drop_ours,
     known_user,
     my_id,
@@ -385,6 +386,21 @@ def put(d, key, value):
     return True
 
 
+# Phoenix shows the picture a bot had when its message was loaded, unless it has one for the server. So a chosen one is
+# sent as their server picture too. Taking it away again isn't enough for messages loaded with the chosen one: a bot
+# in here gets its own picture as its server picture then, until Discord restarts.
+changed_bots = set()
+NO_PICTURE = fake_hash("the picture of someone without one")
+
+
+def is_bot(uid):
+    return bool((known_user(uid) or {}).get("bot"))
+
+
+def own_picture(uid):
+    return (known_user(uid) or {}).get("avatar") or NO_PICTURE
+
+
 def fix_user(d, o):
     hit = False
     if o.get("username"):
@@ -393,6 +409,8 @@ def fix_user(d, o):
         hit |= put(d, "avatar", None)
     elif o.get("avatarUrl"):
         hit |= put(d, "avatar", image_hash(o["avatarUrl"]))
+        if is_bot(d["id"]):
+            changed_bots.add(d["id"])
     if o.get("bannerUrl") and "banner" in d:
         hit |= put(d, "banner", image_hash(o["bannerUrl"]))
     if o.get("bannerColor"):
@@ -424,9 +442,11 @@ def fix_member(d, o, uid):
     """A server member (GUILD_MEMBER_*, member lists, a message's member)."""
     hit = False
     mine = {"nick": o.get("username") or None}
-    if o.get("avatarUrl") and not flag(o, "UseDefaultAvatar") and (known_user(uid) or {}).get("bot"):
-        # Phoenix shows the picture a bot had when its message was loaded, unless it has one for the server
-        mine["avatar"] = image_hash(o["avatarUrl"])
+    if not flag(o, "UseDefaultAvatar") and is_bot(uid):
+        if o.get("avatarUrl"):
+            mine["avatar"] = image_hash(o["avatarUrl"])
+        elif uid in changed_bots:
+            mine["avatar"] = own_picture(uid)
     for field in SERVER_LOOK:
         if not d.get(field) or not server_look_stays(o, field):
             # a hidden avatar or banner uncovers the user's own, which fix_user changes
@@ -495,7 +515,7 @@ def rewrite(d, table):
 
 
 def apply(data):
-    table = {uid: o for uid, o in users().items() if someone_else(uid)}
+    table = dict.fromkeys(changed_bots, {}) | {uid: o for uid, o in users().items() if someone_else(uid)}
     return bool(table) and walk(data, lambda d: rewrite(d, table))
 
 
@@ -545,8 +565,14 @@ def read_image(url):
 
 
 def on_cdn(req):
-    m = IMAGE_PATH.match(SERVER_AVATAR.sub(r"/\2\1/", req.path.split("?")[0]))
+    path = SERVER_AVATAR.sub(r"/\2\1/", req.path)
+    m = IMAGE_PATH.match(path.split("?")[0])
     if not m:
+        return None
+    if path != req.path and m.group(2) in changed_bots and own_picture(m.group(2)) == (m.group(3) or "") + m.group(4):
+        # Discord has it under another address
+        none = own_picture(m.group(2)) == NO_PICTURE
+        req.path = default_avatar(m.group(2)).removeprefix(CDN) if none else path
         return None
     o = users().get(m.group(2)) or {}
     url = o.get("avatarUrl" if m.group(1) == "avatars" else "bannerUrl")

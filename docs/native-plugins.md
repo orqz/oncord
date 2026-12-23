@@ -71,7 +71,10 @@ static const struct native_build XX_BUILDS[] = {
   jumps, calls or `rip`-relative ones (`hook_call()` handles an early call). On arm64 exactly four instructions, without
   branches, `adr` or literal loads.
 - A patch has the same length on both sides. `rel32` = target − (instruction address + instruction length).
-- Entries after `NFN` and `NDATA` are for some OSes only. An OS without a section logs that it isn't ported and stays off.
+- A function that one OS doesn't need gets `[XX_WAIT] = NOT_HERE` there. A row that is just missing keeps the plugin off,
+  and `tests/test_native_misfit.py` finds it on any OS.
+- Entries after `NFN` and `NDATA` are optional: before you use one, look at `b->fn[i].addr`. An OS without a section logs
+  that it isn't ported and stays off.
 - Say in a comment how you found each one: the next build is quick to port then.
 
 A plugin starts only when all its rows match, and before any hook of any plugin goes in.
@@ -114,7 +117,7 @@ only has patches. Those are written at start, so set `RESTART_NEEDED = True`.
 | `native_setting`, `native_setting_on`, `native_setting_int` | a setting, as text, switch or number |
 | `NATIVE_AT(b, i)`, `NATIVE_DATA(b, i)` | a function to call, a constant's address |
 | `native_hook`, `native_patch_all`, `native_poke` | hook a function, write the patches, write bytes |
-| `CALL_OUT(fn, out, ...)` | call an arm64 function that returns a big value (its address goes in `x8`) |
+| `CALL_OUT(fn, out, ...)` | call an arm64 function that returns a big value (its address goes in `x8`), with 7 arguments at most: more don't compile |
 | `keep(s)` | a lasting copy of a text Phoenix may go on pointing at. Never freed: not for texts that never repeat |
 | `THREAD_VAR(type, name)` | a variable per thread. `__thread` doesn't work: `oncord.dll` has no C runtime |
 | `lock(&busy)`, `unlock(&busy)` | a small lock. Never call Phoenix while you hold it |
@@ -154,9 +157,11 @@ needs from the example's `native.addr.h`. `profile.h` and `dialog.h` have a tabl
 | `panel.h` | rows above your account in the bottom left, and a button beside the microphone | CallTimer, GameActivityToggle |
 | `chat_bar.h` | icons in the chat bar, left of the gift | SilentTyping |
 | `composer.h` | typing into the message box (sends nothing) | GifPaste |
+| `draft.h` | reading what is typed in it | PreviewMessage |
+| `sound.h` | recording and playing, 20 ms at a time, with what each system comes with | VoiceMessages |
 | `chat_pane.h` | starting a reply or an edit, mouse and key events in the chat | MessageClickActions, QuickReply |
 | `profile.h` | sections in a person's profile | ShowConnections, MutualGroupDMs |
-| `dialog.h` | a dialog in the middle of the window | ServerInfo, ViewIcons, and EditUsers with text fields of its own |
+| `dialog.h` | a dialog in the middle of the window | ServerInfo, ViewIcons, and EditUsers with text fields of its own. `dl_show()` puts a box you draw yourself there: VoiceMessages. Call `dl_own_window()` when such a window opens and closes: dialogs wait meanwhile |
 | `node_host.h` | Phoenix's nodes, with buttons, where it builds elements | used by those two |
 | `text_colour.h` | the colour of a text | PinDMs |
 | `boxes.h` | building rows of boxes, texts and icons in Discord's colours | MemberCount |
@@ -223,7 +228,7 @@ style with `bx_len`, `bx_side`, `bx_fill` and `bx_border`: lengths are pixels at
 For boxes in a view of Phoenix's own nodes (the user panel), and boxes that hear the mouse: `mouse.h`. `ms_node(node, draw, which)`
 makes a new node show the box that `draw(box, which)` builds. Phoenix calls it after your function returned, so copy what it needs.
 `ms_listen(box, hear, which)` tells `hear` when the left button goes down on the box, and about each move and release
-in the window, so a drag may leave the box. `over` says if the pointer is on it, `along` how far across. Set
+in the window, so a drag may leave the box. `over` says if the pointer is on it, `along` how far across, `app` is gpui's. Set
 `style[MS_CURSOR] = MS_HAND` for the hand. Call `ms_use()` first.
 
 ### Member list
@@ -241,15 +246,19 @@ changes, Phoenix makes the rows again. Without a `draw`, only that. The plugin's
 `rail_add(b, order, measure, build)` puts a line under the Home button. `measure(&stamp)` returns its height in px at 100 %
 (0: not now) and sets `stamp` to a number that changes with what it shows. It runs twice a second, so only read what's
 ready. `build(any, cx)` makes the line, at exactly that height: the list places its tiles by it. It's 72 px wide.
+`rail_use(b, wait)` only hooks the list, for BetterFolders' bar (`rl_bar`).
 
 ### Chat bar
 
-`cb_add(b, "MyPlugin", fill, click, CB_WAIT)` puts an icon in the chat bar (`-1` instead of `CB_WAIT` if the plugin has no tick).
-`fill` says how it looks each time the bar is drawn: one of Phoenix's icons (or one of ours, `preload/ui/svg.c`), a tooltip, and
-`on` for the white look. Set `narrow` only if it has to stay when the bar is narrow. No button shows where you can't write.
-`click` gets the app and the handle of the chat, for `composer_type()` (`composer.h`); the keyboard is back in the message box
-by then. `cb_redraw()` draws the bar again. For a button that is one of the plugin's switches use `struct cb_switch`: its click
-calls the plugin's `on_command("on")` or `("off")`.
+`cb_add(b, "MyPlugin", fill, click, CB_WAIT)` puts an icon in the chat bar (`-1` instead of `CB_WAIT` if the plugin has
+no tick). `fill` says how it looks each time the bar is drawn: one of Phoenix's icons (or one of ours,
+`preload/ui/svg.c`), a tooltip, and `on` for the white look. Set `narrow` only if it has to stay when the bar is narrow.
+In a small window the others go one by one so that there's room to type, the ones that are on last. Your table needs
+`CB_BOUNDS` for that. No button shows where you can't write. `click` gets the app and the handle of the chat, for
+`composer_type()` (`composer.h`); the keyboard is back in the message box by then. `cb_bar` has the chat pane while
+`fill` runs, for `draft_text()` (`draft.h`): the bar is drawn again with every change of the text. `cb_redraw()` draws
+it again yourself. For a button that is one of the plugin's switches use `struct cb_switch`: its click calls the
+plugin's `on_command("on")` or `("off")`.
 
 ### Profile sections
 
@@ -277,8 +286,17 @@ full profile nothing can be clicked yet.
 
 `dl_add(b, "MyPlugin")` in C, and `dialogs.show(NAME, title, fields=..., buttons=...)` in Python. It returns False when no
 Phoenix can draw it: then answer with a notice. One is open at a time; X, Escape and a click beside it close it, and it
-takes the keys meanwhile (`chat_pane.h`'s callback returns `CP_SWALLOW`). A window with text fields draws itself:
-`edit_users` and `send_timestamps`, whose fields say what's typed through `nh_on_other` (`node_host.h`).
+takes the keys meanwhile (`chat_pane.h`'s callback returns `CP_SWALLOW`). An open small profile closes when a dialog opens
+(`cp_close_popovers()`), as Phoenix would draw it on top.
+
+`rows=[(picture, name, second text, text, command, label)]` makes it a list with up to 25 rows and texts of up to 1000
+characters. It scrolls between the title and the buttons when the window is too low. Leave `command` and `label` out for a
+row without a button. Give two dialogs the same `place` and the list stays where it's scrolled to.
+
+`once=True` makes it a question: any button closes it.
+
+A window with text fields draws itself: `edit_users` and `send_timestamps`, whose fields say what's typed through
+`nh_on_other` (`node_host.h`).
 
 ## A new Phoenix build
 

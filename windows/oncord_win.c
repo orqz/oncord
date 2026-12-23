@@ -192,6 +192,39 @@ static void *patch(HMODULE mod, const char *dll, const char *name, void *mine) {
     return NULL;
 }
 
+// Typing beside an open file window
+
+// oncord's file window (core/file_picker.py) is another program's, which Windows may leave without the keyboard. It
+// switches Phoenix's window off while it's open. Then keys are dropped here, or a file name and Enter would be sent as
+// a message, and the file window gets the keyboard: only the program in front may give it away.
+typedef BOOL(WINAPI *get_fn)(LPMSG, HWND, UINT, UINT);
+typedef BOOL(WINAPI *peek_fn)(LPMSG, HWND, UINT, UINT, UINT);
+static get_fn real_get;
+static peek_fn real_peek;
+
+static void hold_typing(MSG *m) {
+    HWND top = m->hwnd ? GetAncestor(m->hwnd, GA_ROOT) : NULL;
+    if (!top || IsWindowEnabled(top)) return;
+    if (GetForegroundWindow() == top) {
+        HWND front = GetWindow(top, GW_ENABLEDPOPUP);
+        if (front && front != top && IsWindowVisible(front)) SetForegroundWindow(front);
+    }
+    if (m->message >= WM_KEYFIRST && m->message <= WM_KEYLAST && m->message != WM_KEYUP && m->message != WM_SYSKEYUP)
+        m->message = WM_NULL;
+}
+
+static BOOL WINAPI my_get(LPMSG m, HWND h, UINT from, UINT to) {
+    BOOL got = real_get(m, h, from, to);
+    if (got > 0) hold_typing(m);
+    return got;
+}
+
+static BOOL WINAPI my_peek(LPMSG m, HWND h, UINT from, UINT to, UINT remove) {
+    BOOL got = real_peek(m, h, from, to, remove);
+    if (got) hold_typing(m);
+    return got;
+}
+
 // Restarts
 
 // Phoenix restarts itself (Ctrl+R, its own updates) by starting a new Discord.exe. We start that
@@ -273,6 +306,8 @@ static void install(void) {
     real_chain = patch(exe, "crypt32.dll", "CertGetCertificateChain", (void *)my_chain);
     real_policy = patch(exe, "crypt32.dll", "CertVerifyCertificateChainPolicy", (void *)my_policy);
     real_create = patch(exe, "kernel32.dll", "CreateProcessW", (void *)my_create);
+    real_get = patch(exe, "user32.dll", "GetMessageW", (void *)my_get);
+    real_peek = patch(exe, "user32.dll", "PeekMessageW", (void *)my_peek);
 #ifdef ONCORD_TEST_HOOKS
     install_test_hooks(exe);
 #endif

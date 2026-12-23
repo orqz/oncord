@@ -151,45 +151,108 @@ def table_text(stem):
     return (NATIVE / shared.group(1)).read_text(encoding="utf-8") if shared else addr
 
 
+def whole_text(path, seen):
+    """A C file with our own headers in their places, each once."""
+    path = path.resolve()
+    if path in seen or not path.exists():
+        return ""
+    seen.add(path)
+    text = path.read_text(encoding="utf-8")
+    return re.sub(r'^#include "([^"]+)".*$', lambda m: whole_text(path.parent / m[1], seen), text, flags=re.M)
+
+
+def enum_numbers(text):
+    """{name: its number} of every enum in this C text, and of each #define that is only a number."""
+    known = {k: int(v, 0) for k, v in re.findall(r"^#define (\w+) (0x[0-9a-f]+|[1-9]\d*|0)\s*(?://.*)?$", text, re.M)}
+    for body in re.findall(r"\benum(?: \w+)? \{(.*?)\}", re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.S), re.S):
+        n = -1
+        for item in filter(None, (x.strip() for x in body.split(","))):
+            name, _, value = (x.strip() for x in item.partition("="))
+            n = eval(value, {}, known) if value else n + 1
+            known[name] = n
+    return known
+
+
+def table_of(text):
+    """{"linux"|"windows"|"mac": {version: table}} of a list of native_builds. "away": the rows marked NOT_HERE."""
+    out = {}
+    sections = re.split(r"^#(?:el)?if NATIVE_(LINUX|WINDOWS|MAC)\b.*$", text, flags=re.M)
+    for osname, body in zip(sections[1::2], sections[2::2], strict=False):
+        body = body.split("\n#endif")[0]
+        tables = {}
+        for blk in re.split(r'(?=\{"[\d.]+",)', body)[1:]:
+            version = re.match(r'\{"([\d.]+)"', blk).group(1)
+            t = {"fn": {}, "data": {}, "start": {}, "patch": []}
+            for part in ("fn", "data"):
+                for name, a, n, h in re.findall(
+                    r"\[(\w+)\]\s*=\s*\{(0x[0-9a-fA-F]+),\s*(0x[0-9a-fA-F]+),\s*(0x[0-9a-fA-F]+)\}",
+                    _part(blk, part),
+                ):
+                    t[part][name] = (int(a, 16), int(n, 16), int(h, 16))
+            t["away"] = set(re.findall(r"\[(\w+)\]\s*=\s*NOT_HERE\b", _part(blk, "fn")))
+            st = _part(blk, "start")
+            for m in re.finditer(r"\[(\w+)\]\s*=\s*START\(", st):
+                t["start"][m.group(1)] = c_bytes(_args(st, m.end() - 1))
+            pt = _part(blk, "patch")
+            for m in re.finditer(r"\{(0x[0-9a-fA-F]+),\s*FROM\(", pt):
+                frm = _args(pt, m.end() - 1)
+                k = pt.index("TO(", m.end() + len(frm))
+                t["patch"].append((int(m.group(1), 16), c_bytes(frm), c_bytes(_args(pt, k + 2))))
+            tables[version] = t
+        out[osname.lower()] = tables
+    return out
+
+
+REGISTERED = re.compile(r'NATIVE_(?:PATCH_)?PLUGIN\((\w+),\s*"(\w+)",\s*(\w+),\s*(\w+),\s*(\w+),\s*(?:\w+|"[^"]*")\);')
+
+
 def native_plugins():
-    """{file stem: {"name", "var", "nfn", "ndata", "os": {"linux"|"windows"|"mac": {version: table}}}}, in
-    the order of preload/native/plugins.list."""
+    """{file stem: {"name", "var", "code", "addr", "os": table_of(), "all": every registration}}, in the order of
+    preload/native/plugins.list. A registration: {"name", "var", "os", "fn", "data"}, the last two the names of the
+    rows that native_misfit() (preload/native/plugins.h) wants in each table: those below nfn and ndata."""
     listed = re.findall(
         r'^#include "\.\./\.\./plugins/(\w+)/native\.c"', (NATIVE / "plugins.list").read_text(encoding="utf-8"), re.M
     )
     out = {}
     for stem in listed:
-        code = (NATIVE.parent.parent / "plugins" / stem / "native.c").read_text(encoding="utf-8")
-        reg = re.search(
-            r'NATIVE_(?:PATCH_)?PLUGIN\((\w+),\s*"(\w+)",\s*(\w+),\s*(\w+),\s*(\w+),\s*(\w+|"[^"]*")\);', code
-        )
+        path = NATIVE.parent.parent / "plugins" / stem / "native.c"
+        code, text = path.read_text(encoding="utf-8"), whole_text(path, set())
+        numbers = enum_numbers(text)
+        every = []
+        for var, name, builds, nfn, ndata in REGISTERED.findall(code):
+            table = table_of(re.search(rf"\bnative_build {builds}\[\] = \{{(.*?)\n\}};", text, re.S).group(1))
+            r = {"name": name, "var": var, "os": table}
+            for part, below in (("fn", nfn), ("data", ndata)):
+                below = int(below) if below.isdigit() else numbers[below]
+                rows = {n for tables in table.values() for t in tables.values() for n in (*t[part], *t["away"])}
+                used = {numbers[n]: n for n in rows if n in numbers}
+                r[part] = [used.get(i, f"{i}, which no system has") for i in range(below)]
+            every.append(r)
+        first = every[0] if every else {"name": None, "var": None}
         addr = table_text(stem)
-        p = {"name": reg and reg.group(2), "var": reg and reg.group(1), "code": code, "addr": addr, "os": {}}
-        sections = re.split(r"^#(?:el)?if NATIVE_(LINUX|WINDOWS|MAC)\b.*$", addr, flags=re.M)
-        for osname, body in zip(sections[1::2], sections[2::2], strict=False):
-            body = body.split("\n#endif")[0]
-            tables = {}
-            for blk in re.split(r'(?=\{"[\d.]+",)', body)[1:]:
-                version = re.match(r'\{"([\d.]+)"', blk).group(1)
-                t = {"fn": {}, "data": {}, "start": {}, "patch": []}
-                for part in ("fn", "data"):
-                    for name, a, n, h in re.findall(
-                        r"\[(\w+)\]\s*=\s*\{(0x[0-9a-fA-F]+),\s*(0x[0-9a-fA-F]+),\s*(0x[0-9a-fA-F]+)\}",
-                        _part(blk, part),
-                    ):
-                        t[part][name] = (int(a, 16), int(n, 16), int(h, 16))
-                st = _part(blk, "start")
-                for m in re.finditer(r"\[(\w+)\]\s*=\s*START\(", st):
-                    t["start"][m.group(1)] = c_bytes(_args(st, m.end() - 1))
-                pt = _part(blk, "patch")
-                for m in re.finditer(r"\{(0x[0-9a-fA-F]+),\s*FROM\(", pt):
-                    frm = _args(pt, m.end() - 1)
-                    k = pt.index("TO(", m.end() + len(frm))
-                    t["patch"].append((int(m.group(1), 16), c_bytes(frm), c_bytes(_args(pt, k + 2))))
-                tables[version] = t
-            p["os"][osname.lower()] = tables
-        out[stem] = p
+        out[stem] = {
+            "name": first["name"],
+            "var": first["var"],
+            "code": code,
+            "addr": addr,
+            "os": table_of(addr),
+            "all": every,
+        }
     return out
+
+
+def misfit(p, t, read=None):
+    """What keeps a registration off, by the rules of native_misfit(). Without `read` only what the table itself says."""
+    bad = [f"function {n} has no row" for n in p["fn"] if n not in t["fn"] and n not in t["away"]]
+    bad += [f"data {n} has no row" for n in p["data"] if n not in t["data"]]
+    bad += [f"start of {n}" for n, b in t["start"].items() if n not in t["fn"] or len(b) > t["fn"][n][1]]
+    bad += [f"patch at {a:#x}" for a, frm, to in t["patch"] if not frm or len(frm) != len(to)]
+    if read:
+        bad += [f"function {n}" for n, (a, ln, h) in t["fn"].items() if fnv1a(read(a, ln)) != h]
+        bad += [f"data {n}" for n, (a, ln, h) in t["data"].items() if fnv1a(read(a, ln)) != h]
+        bad += [f"start of {n}" for n, b in t["start"].items() if n in t["fn"] and read(t["fn"][n][0], len(b)) != b]
+        bad += [f"patch at {a:#x}" for a, frm, _to in t["patch"] if read(a, len(frm)) != frm]
+    return bad
 
 
 LISTS = (  # per build, outside the tables: (what, file, the C array's name)
@@ -254,15 +317,12 @@ def check_lists(osname, version, read):
 def check_plugins(osname, version, read, out=print):
     """As native_plugins_check() does. True if every plugin ported to this OS and build fits."""
     ok = True
-    for p in native_plugins().values():
+    for p in (p for file in native_plugins().values() for p in file["all"]):
         t = p["os"].get(osname, {}).get(version)
         if t is None:
             out(f"   {p['name']}: not ported to {version} on {osname}")
             continue
-        bad = [f"function {n}" for n, (a, ln, h) in t["fn"].items() if fnv1a(read(a, ln)) != h]
-        bad += [f"data {n}" for n, (a, ln, h) in t["data"].items() if fnv1a(read(a, ln)) != h]
-        bad += [f"start of {n}" for n, b in t["start"].items() if n not in t["fn"] or read(t["fn"][n][0], len(b)) != b]
-        bad += [f"patch at {a:#x}" for a, frm, to in t["patch"] if len(frm) != len(to) or read(a, len(frm)) != frm]
+        bad = misfit(p, t, read)
         ok &= not bad
         out(
             f"{'ok ' if not bad else 'BAD'} {p['name']}: "

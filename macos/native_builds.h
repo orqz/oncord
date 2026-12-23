@@ -218,4 +218,9 @@ void *oncord_sret(void *out, const void *fn, const void *a, const void *b, const
 #define SRET_ARGS(a, b, c, d, e, f, g, ...) (const void *)(uintptr_t)(a), (const void *)(uintptr_t)(b), \
     (const void *)(uintptr_t)(c), (const void *)(uintptr_t)(d), (const void *)(uintptr_t)(e), \
     (const void *)(uintptr_t)(f), (const void *)(uintptr_t)(g)
-#define CALL_OUT(f, out, ...) oncord_sret((out), RAW((void *)(f)), SRET_ARGS(__VA_ARGS__, 0, 0, 0, 0, 0, 0, 0))
+#define SRET_COUNT(_1, _2, _3, _4, _5, _6, _7, _8, _9, _10, _11, _12, n, ...) n
+// More than 7 don't compile, instead of getting lost on the way
+#define CALL_OUT(f, out, ...) ((void)sizeof(struct { \
+    int _; \
+    _Static_assert(SRET_COUNT(__VA_ARGS__, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0) <= 7, "oncord_sret passes 7 arguments"); \
+}), oncord_sret((out), RAW((void *)(f)), SRET_ARGS(__VA_ARGS__, 0, 0, 0, 0, 0, 0, 0)))

@@ -15,6 +15,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 <!-- gen:chat -->
 | Plugin | What it does | Vencord's | Notes |
 |---|---|---|---|
+| **AddAttachments** | Adds files to a message you've already sent | [addAttachments](https://github.com/Vendicated/Vencord/tree/main/src/plugins/addAttachments) | native |
 | **BetterGifAltText** | Describes GIFs by their name or tags instead of the word GIF. Screen readers read it out, nothing changes on screen | [betterGifAltText](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterGifAltText) |  |
 | **BetterGifPicker** | Opens the GIF picker on your favourites | [betterGifPicker](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterGifPicker) | native |
 | **BetterSearch** | Adds hidden search filters, such as repliedToUserId and mentionEveryone. Type them into Discord's search | [betterSearch](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterSearch) |  |
@@ -53,6 +54,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **OnePingPerDM** | Pings once per DM until you read it | [onePingPerDM](https://github.com/Vendicated/Vencord/tree/main/src/plugins/onePingPerDM) |  |
 | **petpet** | Makes a GIF of a hand petting someone's avatar. Right-click a person, then oncord | [petpet](https://github.com/Vendicated/Vencord/tree/main/src/plugins/petpet) |  |
 | **PinDMs** | Sorts DMs into groups with a title, at the top of the DM list. Right-click a DM or group chat, then oncord | [pinDms](https://github.com/Vendicated/Vencord/tree/main/src/plugins/pinDms) | native |
+| **PreviewMessage** | Shows you your message as it will look, before you send it. Type something, then click the eye in the chat bar | [previewMessage](https://github.com/Vendicated/Vencord/tree/main/src/plugins/previewMessage) | native |
 | **QuickMention** | Starts a mention of a message's author with a button on it | [quickMention](https://github.com/Vendicated/Vencord/tree/main/src/plugins/quickMention) | native |
 | **QuickReply** | Starts replies and edits from the keyboard. Press Ctrl and Up to reply, and Shift with them to edit | [quickReply](https://github.com/Vendicated/Vencord/tree/main/src/plugins/quickReply) | native |
 | **ReplyTimestamp** | Shows when the message being replied to was sent | [replyTimestamp](https://github.com/Vendicated/Vencord/tree/main/src/plugins/replyTimestamp) | native |
@@ -123,6 +125,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **VcNarrator** | Reads out who joins, leaves or moves in your voice channel. On Linux it needs spd-say or the free program espeak-ng | [vcNarrator](https://github.com/Vendicated/Vencord/tree/main/src/plugins/vcNarrator) |  |
 | **VoiceChatDoubleClick** | Waits for a double click before joining a voice channel | [vcDoubleClick](https://github.com/Vendicated/Vencord/tree/main/src/plugins/vcDoubleClick) | native |
 | **VoiceDownload** | Downloads voice messages as audio files | [voiceDownload](https://github.com/Vendicated/Vencord/tree/main/src/plugins/voiceDownload) |  |
+| **VoiceMessages** | Records a voice message and sends it. Click the "+" in the chat bar, then Send Voice Message | [voiceMessages](https://github.com/Vendicated/Vencord/tree/main/src/plugins/voiceMessages) | native |
 | **VolumeBooster** | Raises the volume of people and streams past 200% | [volumeBooster](https://github.com/Vendicated/Vencord/tree/main/src/plugins/volumeBooster) | native, restart |
 <!-- /gen -->
 
@@ -130,7 +133,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 <!-- gen:servers_members -->
 | Plugin | What it does | Vencord's | Notes |
 |---|---|---|---|
-| **BetterFolders** | Closes other server folders when you open one | [betterFolders](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterFolders) | native |
+| **BetterFolders** | Opens server folders in their own bar beside the server list, one at a time | [betterFolders](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterFolders) | native |
 | **BetterRoleContext** | Adds copying a role's colour and opening its icon to the role menu. Right-click a role in a profile | [betterRoleContext](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterRoleContext) | native |
 | **BetterRoleDot** | Copies a role's colour as hex, RGB or HSL when you click its dot | [betterRoleDot](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterRoleDot) | native |
 | **ExpressionManager** | Copies custom emojis into your servers, after asking you. Right-click the emoji itself in chat | [expressionManager](https://github.com/Vendicated/Vencord/tree/main/src/plugins/expressionManager) |  |
@@ -146,7 +149,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **RelationshipNotifier** | Tells you when you lose a friend, group or server | [relationshipNotifier](https://github.com/Vendicated/Vencord/tree/main/src/plugins/relationshipNotifier) |  |
 | **ServerInfo** | Shows the owner, age, members and boosts of a server. Right-click the server, then oncord | [serverInfo](https://github.com/Vendicated/Vencord/tree/main/src/plugins/serverInfo) | native |
 | **ServerListIndicators** | Shows how many friends are online and how many servers you're in | [serverListIndicators](https://github.com/Vendicated/Vencord/tree/main/src/plugins/serverListIndicators) | native |
-| **ShowHiddenChannels** | Lists the channels you can't open, and who can if Discord says so | [showHiddenChannels](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showHiddenChannels) | native, Linux, Windows only, restart |
+| **ShowHiddenChannels** | Lists the channels you can't open, and who can if Discord says so | [showHiddenChannels](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showHiddenChannels) | native, restart |
 | **ShowHiddenThings** | Shows details that Discord keeps for moderators | [showHiddenThings](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showHiddenThings) | native |
 | **ShowTimeoutDuration** | Shows when someone's timeout ends, next to their name | [showTimeoutDuration](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showTimeoutDuration) | native |
 <!-- /gen -->
@@ -155,6 +158,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 <!-- gen:profiles -->
 | Plugin | What it does | Vencord's | Notes |
 |---|---|---|---|
+| **AccountPanelServerProfile** | Opens your profile in the open server when you right-click your account. Open a server, then right-click your avatar at the bottom left | [accountPanelServerProfile](https://github.com/Vendicated/Vencord/tree/main/src/plugins/accountPanelServerProfile) | native |
 | **AlwaysExpandRoles** | Opens profiles with the full list of roles | [alwaysExpandRoles](https://github.com/Vendicated/Vencord/tree/main/src/plugins/alwaysExpandRoles) | native, restart |
 | **CopyUserURLs** | Copies the link to someone's profile. Right-click a person | [copyUserURLs](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyUserURLs) |  |
 | **CustomRPC** | Shows an activity of your own making on your profile | [customRPC](https://github.com/Vendicated/Vencord/tree/main/src/plugins/customRPC) | first give the activity a name in its settings |
@@ -166,6 +170,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **NoProfileThemes** | Hides the colours and effects of other people's profiles | [noProfileThemes](https://github.com/Vendicated/Vencord/tree/main/src/plugins/noProfileThemes) |  |
 | **OncordBadges** | Shows the badges of oncord's developers and contributors | [BadgeAPI](https://github.com/Vendicated/Vencord/tree/main/src/plugins/_api/badges) | on by default |
 | **PlatformIndicators** | Shows which devices people are online on | [platformIndicators](https://github.com/Vendicated/Vencord/tree/main/src/plugins/platformIndicators) | native |
+| **ReviewDB** | Shows reviews from ReviewDB, which gets the ID of whoever you look up. Click See Reviews in someone's profile | [reviewDB](https://github.com/Vendicated/Vencord/tree/main/src/plugins/reviewDB) | native |
 | **ShowConnections** | Shows the accounts someone linked to their profile | [showConnections](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showConnections) | native |
 | **UnlockedAvatarZoom** | Lets you zoom in further when you crop an avatar | [unlockedAvatarZoom](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unlockedAvatarZoom) | native, restart |
 | **USRBG** | Shows free profile banners from the USRBG project | [usrbg](https://github.com/Vendicated/Vencord/tree/main/src/plugins/usrbg) | restart |

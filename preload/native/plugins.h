@@ -33,7 +33,7 @@
 
 // Tables
 
-#define NATIVE_MAX_FNS 24
+#define NATIVE_MAX_FNS 28
 #define NATIVE_MAX_DATA 8
 #define NATIVE_MAX_PATCHES 16
 
@@ -65,6 +65,10 @@ struct native_build {
     struct native_fn data[NATIVE_MAX_DATA];   // constants it relies on, in Phoenix's read-only data
     struct native_patch patch[NATIVE_MAX_PATCHES];
 };
+// A function this OS doesn't need, in the middle of the others: [DL_WAIT] = NOT_HERE. A row that is just missing
+// keeps the plugin off.
+#define NATIVE_AWAY 1
+#define NOT_HERE {0, 0, NATIVE_AWAY}
 #define NATIVE_BYTES(...) (const uint8_t[]){__VA_ARGS__}, sizeof((const uint8_t[]){__VA_ARGS__})
 #define START(...) {NATIVE_BYTES(__VA_ARGS__)}
 #define FROM(...) NATIVE_BYTES(__VA_ARGS__)
@@ -75,8 +79,8 @@ struct native_build {
 struct native_plugin {
     const char *name;                    // NAME in plugins/<plugin>/plugin.py: its switch in native-state.txt
     const struct native_build *builds;   // this OS's table, ended by {NULL}
-    // fn[0..nfn) and data[0..ndata) must be in every build entry. Entries past those are for one OS
-    // only, and checked where present.
+    // fn[0..nfn) and data[0..ndata) must be in every build entry, or say NOT_HERE. Entries past those are optional:
+    // checked where present, and install has to look whether they are.
     int nfn, ndata;
     // Called once at start, if the build fits, even when the plugin is off: a hook that checks
     // native_on() each time makes the switch work live. A plugin read only at start does nothing
@@ -172,7 +176,7 @@ static struct native_plugin *const native_plugin_list = NATIVE_PLUGINS;
 static int native_misfit(const struct native_plugin *p, const struct native_build *b) {
     for (int i = 0; i < NATIVE_MAX_FNS; i++) {
         const struct native_fn *f = &b->fn[i];
-        if (!f->addr && i >= p->nfn) continue;
+        if (!f->addr && (i >= p->nfn || f->fnv == NATIVE_AWAY)) continue;
         if (!f->addr || f->addr < code_start || f->addr + f->len > code_end ||
             fnv1a((const uint8_t *)(base + f->addr), f->len) != f->fnv)
             return i;

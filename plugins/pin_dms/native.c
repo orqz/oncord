@@ -358,13 +358,23 @@ struct pd_slots {
     uint8_t more;
 };
 // Adds the title to a row Phoenix just built.
-static __attribute__((used)) void pd_row_after(void *out, size_t index, const struct pd_slots *slots, void **cx) {
+static void pd_row_after(void *out, size_t index, const struct pd_slots *slots, void **cx) {
     const struct pd_copy *order = pd_last;   // building a DM's row asked for the order
     size_t top = slots ? (size_t)slots->n + slots->more + 1 : 0;
     int title = order && out && slots && slots->more <= 1 && index >= top ? pd_title(index - top) : -1;
     if (title == PD_MAX_GROUPS) pd_wrap(out, PD_OTHERS, pd_muted(cx));
     else if (title >= 0) pd_wrap(out, pd_now.name[title], pd_now.rgba[title] ? pd_now.rgba[title] : pd_muted(cx));
     pd_last = NULL;
+}
+
+typedef void *(*pd_row_fn)(void *out, void *workspace, void *view, size_t index, const struct pd_slots *slots, void *nav,
+    void **cx);
+static pd_row_fn pd_orig_row;
+static __attribute__((used)) void *pd_row(void *out, void *workspace, void *view, size_t index, const struct pd_slots *slots,
+    void *nav, void **cx) {
+    void *r = CALL_OUT(pd_orig_row, out, workspace, view, index, slots, nav, cx);
+    pd_row_after(out, index, slots, cx);
+    return r;
 }
 
 #if NATIVE_WINDOWS
@@ -404,11 +414,7 @@ static struct pd_ids pd_order_hook(void *workspace, void *app) {
 #endif
 
 #if NATIVE_MAC
-// arm64: out comes in x8. PD_ITEMS' and PD_REGION's stubs make it the first argument. PD_ROW has
-// one argument more than CALL_OUT passes, so its stub runs the trampoline itself, then
-// pd_row_after.
-__attribute__((used, visibility("hidden"))) void *oncord_pd_orig_row;
-// clang-format off: the #if inside the string list would push every line after it right
+// arm64: out comes in x8. The stubs make it the first argument.
 __asm__(
     ".text\n"
     ".p2align 2\n"
@@ -424,61 +430,24 @@ __asm__(
     "    mov x1, x0\n"
     "    mov x0, x8\n"
     "    b _pd_region\n"
-    ".private_extern _oncord_pd_row_stub\n"
-    "_oncord_pd_row_stub:\n"       // row(out: x8, workspace: x0, view, index: x2, slots: x3, nav, cx: x5)
-    "    .cfi_startproc\n"
-    "    stp x29, x30, [sp, #-0x30]!\n"
-    "    mov x29, sp\n"
-    "    .cfi_def_cfa w29, 0x30\n"
-    "    .cfi_offset w30, -0x28\n"
-    "    .cfi_offset w29, -0x30\n"
-    "    stp x19, x20, [sp, #0x10]\n"
-    "    .cfi_offset w19, -0x20\n"
-    "    .cfi_offset w20, -0x18\n"
-    "    stp x21, x22, [sp, #0x20]\n"
-    "    .cfi_offset w21, -0x10\n"
-    "    .cfi_offset w22, -0x8\n"
-    "    mov x19, x8\n"
-    "    mov x20, x2\n"
-    "    mov x21, x3\n"
-    "    mov x22, x5\n"
-    "    adrp x16, _oncord_pd_orig_row@PAGE\n"
-    "    ldr x16, [x16, _oncord_pd_orig_row@PAGEOFF]\n"
-#if defined(__arm64e__)
-    "    blraaz x16\n"             // the trampoline is a signed pointer there (CODE)
-#else
-    "    blr x16\n"
-#endif
-    "    mov x0, x19\n"
-    "    mov x1, x20\n"
-    "    mov x2, x21\n"
-    "    mov x3, x22\n"
-    "    bl _pd_row_after\n"
-    "    ldp x21, x22, [sp, #0x20]\n"
-    "    ldp x19, x20, [sp, #0x10]\n"
-    "    ldp x29, x30, [sp], #0x30\n"
-    "    ret\n"
-    "    .cfi_endproc\n");
-// clang-format on
-void oncord_pd_row_stub(void);
+    ".private_extern _oncord_pd_row_thunk\n"
+    "_oncord_pd_row_thunk:\n"      // row(out: x8, workspace: x0, view, index: x2, slots: x3, nav, cx: x5)
+    "    mov x6, x5\n"
+    "    mov x5, x4\n"
+    "    mov x4, x3\n"
+    "    mov x3, x2\n"
+    "    mov x2, x1\n"
+    "    mov x1, x0\n"
+    "    mov x0, x8\n"
+    "    b _pd_row\n");
 void oncord_pd_items_thunk(void);
 void oncord_pd_region_thunk(void);
-#define PD_ROW_DETOUR ((void *)oncord_pd_row_stub)
-#define PD_ROW_ORIG oncord_pd_orig_row
+void oncord_pd_row_thunk(void);
+#define PD_ROW_DETOUR ((void *)oncord_pd_row_thunk)
 #define PD_ITEMS_DETOUR ((void *)oncord_pd_items_thunk)
 #define PD_REGION_DETOUR ((void *)oncord_pd_region_thunk)
 #else
-typedef void *(*pd_row_fn)(void *out, void *workspace, void *view, size_t index, const struct pd_slots *slots, void *nav,
-    void **cx);
-static void *pd_orig_row;
-static void *pd_row(void *out, void *workspace, void *view, size_t index, const struct pd_slots *slots, void *nav,
-    void **cx) {
-    void *r = ((pd_row_fn)pd_orig_row)(out, workspace, view, index, slots, nav, cx);
-    pd_row_after(out, index, slots, cx);
-    return r;
-}
 #define PD_ROW_DETOUR ((void *)pd_row)
-#define PD_ROW_ORIG pd_orig_row
 #define PD_ITEMS_DETOUR ((void *)pd_items)
 #define PD_REGION_DETOUR ((void *)pd_region)
 #endif
@@ -504,8 +473,8 @@ static void pd_install(const struct native_build *b) {
     pd_b = b;
     path_of(pd_path, sizeof pd_path, "native-pin-dms.txt");
     pd_find_token();
-    PD_ROW_ORIG = native_hook(b, PD_ROW, PD_ROW_DETOUR);
-    if (PD_ROW_ORIG) pd_orig_items = (pd_items_fn)native_hook(b, PD_ITEMS, PD_ITEMS_DETOUR);
+    pd_orig_row = (pd_row_fn)native_hook(b, PD_ROW, PD_ROW_DETOUR);
+    if (pd_orig_row) pd_orig_items = (pd_items_fn)native_hook(b, PD_ITEMS, PD_ITEMS_DETOUR);
     if (pd_orig_items) PD_ORDER_ORIG = native_hook(b, PD_ORDER, PD_ORDER_DETOUR);
     if (PD_ORDER_ORIG) pd_orig_region = (pd_region_fn)native_hook(b, PD_REGION, PD_REGION_DETOUR);
     if (pd_orig_region) pd_orig_sync = (pd_sync_fn)native_hook(b, PD_SYNC, (void *)pd_sync);

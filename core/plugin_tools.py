@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Small tools for plugins: a bounded dict, a download, and a lookup queue."""
+"""Small tools for plugins: a bounded dict, a download, an upload, and a lookup queue."""
 
 import collections
 import http.client
+import os
 import threading
 import time
+import urllib.parse
 import urllib.request
 
 from logs import log
@@ -32,6 +34,25 @@ def download(url, timeout=10, agent="oncord", limit=None):
             return r.read() if limit is None else r.read(limit)
     except http.client.HTTPException as error:  # broken off halfway, for example
         raise OSError(str(error)) from error
+
+
+def upload(url, path, size):
+    """Send a file of `size` bytes to the address Discord gave for it (POST /channels/<id>/attachments), which is a
+    storage server's: it gets no login. OSError if it fails. Never for Discord's API."""
+    where = urllib.parse.urlsplit(str(url))
+    host = where.hostname or ""
+    if where.scheme != "https" or f".{host}".endswith(".discord.com"):
+        raise OSError("not an upload address")
+    with open(path, "rb") as f:
+        if os.fstat(f.fileno()).st_size != size:
+            raise OSError("the file changed")
+        headers = {"content-type": "application/octet-stream", "content-length": str(size)}
+        req = urllib.request.Request(url, data=f, method="PUT", headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                r.read()
+        except (http.client.HTTPException, ValueError) as error:
+            raise OSError(type(error).__name__) from error
 
 
 class Lookups:

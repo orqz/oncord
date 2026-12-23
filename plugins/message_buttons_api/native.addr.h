@@ -11,6 +11,7 @@
 //            others are what those two leave for later
 // MB_UNDER   called by CP_ROW twice, once per display mode, right after the reactions. Reads the
 //            message id at row+0x1f8 and builds {0x8000000000000042, id}
+// MB_BOUNDS  GAT_BOUNDS of game_activity_toggle/native.addr.h: proves RD_BOUNDS_AT
 // MB_ITALIC  the first call on the text node of "MESSAGE_FORWARDED" (sets the text style's +0xcc to
 //            1); that label's colour is the u32 at colours+0xd38
 
@@ -38,6 +39,7 @@ static const struct native_build MB_BUILDS[] = {
         [MB_NODE_ADD] = {0x10946cc5, 0x40, 0x6580787bf9793818},
         [MB_TEXT_SET] = {0x1094708a, 0x40, 0x3f97a8198c2b950d},
         [MB_TEXT_HSLA] = {0x13f9a722, 0x40, 0x9b075d1c2d9b4743},
+        [MB_BOUNDS] = {0x16710966, 0x11, 0xcf78b0b8b3963f8a},   // movups [r12 + 0x2c08], xmm0; mov [r12 + 0x2c18], r10
      },
      .start = {
         [CP_DISPATCH] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0xc8, 0x08, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x8c8
@@ -73,6 +75,7 @@ static const struct native_build MB_BUILDS[] = {
         [MB_NODE_ADD] = {0x7726ae9, 0x40, 0x5e4bbf6f98442a78},
         [MB_TEXT_SET] = {0x772706e, 0x40, 0x7ef169944164316e},
         [MB_TEXT_HSLA] = {0xa0600fb, 0x40, 0xb9f81fb719d00734},
+        [MB_BOUNDS] = {0xb9901b2, 0xf, 0x80f3ac0d22b99f94},   // movups [r13 + 0x2c08], xmm0; mov [r13 + 0x2c18], rsi
      },
      .start = {
         [CP_DISPATCH] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0x38, 0x0a, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rsi, rdi, rbx; sub rsp, 0xa38
@@ -108,6 +111,7 @@ static const struct native_build MB_BUILDS[] = {
         [MB_NODE_ADD] = {0x105d39c08, 0x40, 0xc912413243726f0f},
         [MB_TEXT_SET] = {0x1054f3fe4, 0x40, 0x9f74ed5e191cafef},
         [MB_TEXT_HSLA] = {0x1091cff18, 0x40, 0xff4fe06110012841},
+        [MB_BOUNDS] = {0x10aa1d010, 0xc, 0x28715139d7364f73},   // mov w12, #0x2c08; str q0, [x20, x12]; str x15, [x20, #0x2c18]
      },
      .start = {
         [CP_DISPATCH] = START(A64(0x6db923e9), A64(0xa9016ffc), A64(0xa90267fa), A64(0xa9035ff8)),   // stp d9, d8, [sp, #-0x70]!; stp x28, x27 / x26, x25 / x24, x23

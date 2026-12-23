@@ -10,6 +10,7 @@
 // Their ids are in native-hidden-channels.txt before Phoenix gets the list; core/hidden_channels.py
 // answers what Phoenix asks about them. If that can't be written, they aren't listed.
 
+#include "../../preload/native/menu_entries.h"
 #include "../../preload/native/panel.h"
 #include "native.addr.h"
 
@@ -18,6 +19,16 @@
 #define SHC_MARK " (No Access)"
 #define SHC_MAX 4096                    // hidden channels, in all servers opened
 #define SHC_FOREVER (1ull << 62)        // our Arcs' count: never released to 0
+#ifndef SHC_BY_VISIBLE                  // SHC_VISIBLE is hooked, as there's no SHC_VIEWER to call
+#define SHC_BY_VISIBLE NATIVE_MAC
+#endif
+
+// On arm64 what these return through "out" goes where x8 says: CALL_OUT, and a stub before each hook
+#if NATIVE_MAC
+#define SHC_HOOK __attribute__((used, visibility("hidden")))
+#else
+#define SHC_HOOK static
+#endif
 
 typedef void *(*shc_list_fn)(void *out, void *store, uint64_t server, uint64_t opt, uint64_t channel);
 typedef void *(*shc_sidebar_fn)(void *out, void *store, uint64_t server, uint64_t opt, uint64_t channel, void *x, uint8_t y);
@@ -31,6 +42,9 @@ typedef void (*shc_nav_fn)(void *nav, uint64_t channel, int join, void *x, void 
 
 static const struct native_build *shc_b;
 static shc_list_fn shc_orig_list;
+#if SHC_BY_VISIBLE
+static shc_visible_fn shc_orig_visible;
+#endif
 static shc_sidebar_fn shc_orig_sidebar;
 static shc_model_fn shc_orig_model;
 static shc_nav_fn shc_orig_nav;
@@ -255,22 +269,67 @@ static int shc_note(uint64_t server, unsigned list, struct shc_channel *found, s
     return ok;
 }
 
-static void *shc_list(void *out, void *store, uint64_t server, uint64_t opt, uint64_t channel) {
-    uintptr_t from = (uintptr_t)__builtin_return_address(0) - (uintptr_t)NATIVE_AT(shc_b, SHC_BUILDER);
-    if (from >= shc_b->fn[SHC_BUILDER].len || !*shc_in_sidebar()) return shc_orig_list(out, store, server, opt, channel);
-    unsigned list = __atomic_add_fetch(&shc_begun, 1, __ATOMIC_RELAXED);   // before anything is read
-    _Alignas(16) uint8_t ctx[SHC_CTX_SIZE];
-    ((shc_viewer_fn)NATIVE_AT(shc_b, SHC_VIEWER))(ctx, store, server);
-    if (*(uint32_t *)(ctx + SHC_CTX_YOU) != 1 || *(uint64_t *)(ctx + SHC_CTX_HAS_OWNER) == 2)
-        return shc_orig_list(out, store, server, opt, channel);
+// Makes the viewer the server's owner. 0 if nobody is signed in or there's no such server.
+static int shc_own(uint8_t *ctx) {
+    if (*(uint32_t *)(ctx + SHC_CTX_YOU) != 1 || *(uint64_t *)(ctx + SHC_CTX_HAS_OWNER) == 2) return 0;
     *(uint64_t *)(ctx + SHC_CTX_HAS_OWNER) = 1;
     *(uint64_t *)(ctx + SHC_CTX_OWNER) = *(uint64_t *)(ctx + SHC_CTX_USER);
     *(uint64_t *)(ctx + SHC_CTX_BASE) = SHC_EVERYTHING;
-    uint64_t refs[3];      // Vec: room, items, number
+    return 1;
+}
+
+// Puts every channel's row in out (Vec: room, items, number) and returns 1, or Phoenix's own list
+// and returns 0.
+#if SHC_BY_VISIBLE
+enum {
+    SHC_AS_YOU,
+    SHC_AS_OWNER,
+    SHC_OWNED
+};
+THREAD_VAR(int, shc_viewer)   // of the list this thread makes. SHC_OWNED: shc_visible has changed it
+
+// SHC_LIST made the viewer and doesn't look at it again after this
+SHC_HOOK void *shc_visible(uint64_t *refs, void *ctx, uint64_t opt, uint64_t channel) {
+    if (*shc_viewer() == SHC_AS_OWNER) *shc_viewer() = shc_own(ctx) ? SHC_OWNED : SHC_AS_YOU;
+    CALL_OUT(shc_orig_visible, refs, ctx, opt, channel);
+    return refs;
+}
+
+static int shc_all_rows(uint64_t *out, void *store, uint64_t server, uint64_t opt, uint64_t channel) {
+    *shc_viewer() = SHC_AS_OWNER;
+    CALL_OUT(shc_orig_list, out, store, server, opt, channel);
+    int all = *shc_viewer() == SHC_OWNED;
+    *shc_viewer() = SHC_AS_YOU;
+    return all;
+}
+#else
+static int shc_all_rows(uint64_t *out, void *store, uint64_t server, uint64_t opt, uint64_t channel) {
+    _Alignas(16) uint8_t ctx[SHC_CTX_SIZE];
+    ((shc_viewer_fn)NATIVE_AT(shc_b, SHC_VIEWER))(ctx, store, server);
+    if (!shc_own(ctx)) {
+        shc_orig_list(out, store, server, opt, channel);
+        return 0;
+    }
+    uint64_t refs[3];      // a Vec too
     ((shc_visible_fn)NATIVE_AT(shc_b, SHC_VISIBLE))(refs, ctx, opt, channel);
     uint64_t it[4] = {refs[1], refs[1], refs[0], refs[1] + refs[2] * 16};   // its items in turn: buffer, at, room, end
+    ((shc_rows_fn)NATIVE_AT(shc_b, SHC_ROWS))(out, it);
+    return 1;
+}
+#endif
+
+SHC_HOOK void *shc_list(void *out, void *store, uint64_t server, uint64_t opt, uint64_t channel) {
+    uintptr_t from = (uintptr_t)__builtin_return_address(0) - (uintptr_t)NATIVE_AT(shc_b, SHC_BUILDER);
+    if (from >= shc_b->fn[SHC_BUILDER].len || !*shc_in_sidebar()) {
+        CALL_OUT(shc_orig_list, out, store, server, opt, channel);
+        return out;
+    }
+    unsigned list = __atomic_add_fetch(&shc_begun, 1, __ATOMIC_RELAXED);   // before anything is read
     uint64_t rows[3];
-    ((shc_rows_fn)NATIVE_AT(shc_b, SHC_ROWS))(rows, it);
+    if (!shc_all_rows(rows, store, server, opt, channel)) {
+        memcpy(out, rows, sizeof rows);
+        return out;
+    }
     size_t n = 0;
     struct shc_channel *found = calloc(rows[2] ? rows[2] : 1, sizeof *found);
     int ok = found && shc_look(store, server, (const uint8_t *)rows[1], rows[2], found, &n) &&
@@ -279,34 +338,35 @@ static void *shc_list(void *out, void *store, uint64_t server, uint64_t opt, uin
     free(found);
     if (!ok) {
         LOG(SHC_NAME ": couldn't note the hidden channels, not listed\n");
-        return shc_orig_list(out, store, server, opt, channel);   // the rows made above are leaked: a rare failure
+        CALL_OUT(shc_orig_list, out, store, server, opt, channel);   // the rows made above are leaked: a rare failure
+        return out;
     }
     memcpy(out, rows, sizeof rows);
     return out;
 }
 
-static void *shc_sidebar(void *out, void *store, uint64_t server, uint64_t opt, uint64_t channel, void *x, uint8_t y) {
+SHC_HOOK void *shc_sidebar(void *out, void *store, uint64_t server, uint64_t opt, uint64_t channel, void *x, uint8_t y) {
     ++*shc_in_sidebar();
-    void *r = shc_orig_sidebar(out, store, server, opt, channel, x, y);
+    CALL_OUT(shc_orig_sidebar, out, store, server, opt, channel, x, y);
     --*shc_in_sidebar();
-    return r;
+    return out;
 }
 
-static uint64_t *shc_model(uint64_t *out, void *store, uint64_t x, uint64_t server, void *row, void *y, uint64_t z) {
-    uint64_t *m = shc_orig_model(out, store, x, server, row, y, z);
-    if (out[0] == SHC_MODEL_NONE) return m;
+SHC_HOOK uint64_t *shc_model(uint64_t *out, void *store, uint64_t x, uint64_t server, void *row, void *y, uint64_t z) {
+    CALL_OUT(shc_orig_model, out, store, x, server, row, y, z);
+    if (out[0] == SHC_MODEL_NONE) return out;
     lock(&shc_busy);
     const struct shc_channel *c = shc_find(out[SHC_MODEL_ID / 8]);
     uint64_t *marked = c ? c->name : NULL;   // never freed
     size_t len = c ? c->len : 0;
     unlock(&shc_busy);
-    if (!marked) return m;
+    if (!marked) return out;
     uint64_t **name = (uint64_t **)&out[SHC_MODEL_NAME / 8];
     __atomic_fetch_sub(&(*name)[0], 1, __ATOMIC_RELEASE);     // the channel holds another, so this is never the last
     __atomic_fetch_add(&marked[0], 1, __ATOMIC_RELAXED);
     *name = marked;
     out[SHC_MODEL_NAME / 8 + 1] = len;
-    return m;
+    return out;
 }
 
 static void shc_navigate(void *nav, uint64_t channel, int join, void *x, void *cx) {
@@ -323,6 +383,16 @@ static void shc_navigate(void *nav, uint64_t channel, int join, void *x, void *c
     panel_request(SHC_NAME, command);
 }
 
+#if NATIVE_MAC
+ME_X8_STUB(oncord_shc_list_stub, shc_list);
+ME_X8_STUB(oncord_shc_visible_stub, shc_visible);
+ME_X8_STUB(oncord_shc_sidebar_stub, shc_sidebar);
+ME_X8_STUB(oncord_shc_model_stub, shc_model);
+#define SHC_DETOUR(name) ((void *)oncord_shc_##name##_stub)
+#else
+#define SHC_DETOUR(name) ((void *)shc_##name)
+#endif
+
 static void shc_install(const struct native_build *b) {
     shc_b = b;
     char path[512];
@@ -331,9 +401,14 @@ static void shc_install(const struct native_build *b) {
     if (!native_on(SHC_NAME)) return;   // read at start only
     // The list goes last: without the others it must stay Phoenix's own.
     shc_orig_nav = (shc_nav_fn)native_hook(b, SHC_NAVIGATE, (void *)shc_navigate);
-    if (shc_orig_nav) shc_orig_model = (shc_model_fn)native_hook(b, SHC_MODEL, (void *)shc_model);
-    if (shc_orig_model) shc_orig_sidebar = (shc_sidebar_fn)native_hook(b, SHC_SIDEBAR, (void *)shc_sidebar);
-    if (shc_orig_sidebar) shc_orig_list = (shc_list_fn)native_hook(b, SHC_LIST, (void *)shc_list);
+    if (shc_orig_nav) shc_orig_model = (shc_model_fn)native_hook(b, SHC_MODEL, SHC_DETOUR(model));
+    if (shc_orig_model) shc_orig_sidebar = (shc_sidebar_fn)native_hook(b, SHC_SIDEBAR, SHC_DETOUR(sidebar));
+    int ready = shc_orig_sidebar != NULL;
+#if SHC_BY_VISIBLE
+    if (ready) shc_orig_visible = (shc_visible_fn)native_hook(b, SHC_VISIBLE, SHC_DETOUR(visible));
+    ready = shc_orig_visible != NULL;
+#endif
+    if (ready) shc_orig_list = (shc_list_fn)native_hook(b, SHC_LIST, SHC_DETOUR(list));
     if (shc_orig_list) LOG(SHC_NAME ": hooked the channel list\n");
     else fprintf(stderr, "[oncord] " SHC_NAME ": couldn't hook the channel list, off\n");
 }

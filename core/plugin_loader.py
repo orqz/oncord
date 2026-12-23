@@ -148,7 +148,8 @@ class ActivePlugins:
     def with_hook(self, fn):
         if fn not in self._hooks:
             having = [p for p in self.plugins if hasattr(p, fn)]
-            self._hooks[fn] = sorted(having, key=lambda p: getattr(p, "RUN_LAST", False))
+            order = lambda p: getattr(p, "RUN_LAST", False) - getattr(p, "RUN_FIRST", False)  # noqa: E731
+            self._hooks[fn] = sorted(having, key=order)
         return self._hooks[fn]
 
     def for_event(self, event):

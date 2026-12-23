@@ -33,6 +33,7 @@ enum {
     MB_NODE_ADD,
     MB_TEXT_SET,
     MB_TEXT_HSLA,
+    MB_BOUNDS,                 // redraw.h's RD_BOUNDS_AT
     MB_NFN
 };
 enum {
@@ -124,6 +125,16 @@ static void mb_bar_drawn(void) {
 
 static struct cr_table *mb_names;          // message id -> the label of its own_label button
 
+// In a narrow chat the bar would be cut off on its left. How many of our buttons fit: Phoenix has four of its own
+// besides the quick reactions, each is MB_EACH wide, and MB_AROUND is the bar's padding and its distance from the edge.
+#define MB_EACH 28
+#define MB_AROUND 48
+static int mb_fit(float width, int quick) {
+    int n = (int)((width - MB_AROUND) / MB_EACH) - 4 - quick;
+    return width <= 0 || n > MB_MAX ? MB_MAX : n > 0 ? n
+                                                     : 0;
+}
+
 static void *mb_first_hook(void *node, const uint8_t *shown, void *const **ctx_at) {
     void *const *ctx = ctx_at ? *ctx_at : NULL;
     const uint64_t *id = ctx ? ctx[2] : NULL;
@@ -133,7 +144,9 @@ static void *mb_first_hook(void *node, const uint8_t *shown, void *const **ctx_a
     }
     if (node && id && *id && native_on(mb_gate) && me_count(ME_BUTTON, *id, 0)) {
         int n = 0, may_send = ((const uint8_t *)ctx[0])[CP_PROPS_REPLY] != 0;   // "Reply" is there
-        for (size_t i = 0; i < me_n && n < MB_MAX; i++) {
+        int quick = native_on("MoreQuickReactions") ? native_setting_int("MoreQuickReactions", "reactionCount", 5, 1, 20) : 3;
+        int room = mb_fit(rd_width(mb_window), quick);
+        for (size_t i = 0; i < me_n && n < room; i++) {
             struct me_entry *e = &me_list[i];
             if (e->kind != ME_BUTTON || (e->needs_send && !may_send) || !me_applies(e, *id)) continue;
             if (e->icon == 0xffff && e->icon_name && icon_list() && icon_list()[0]) e->icon = icon_named(e->icon_name, 0xffff);

@@ -34,7 +34,7 @@ enum {
 
 #include "profile.addr.h"
 
-#define PF_MAX 6            // plugins with a section
+#define PF_MAX 8            // plugins with a section
 #define PF_MAX_ITEMS 64
 #define PF_VIEW 8           // redraw.h's slots: 8 the popout, 9 the DM sidebar's, 10 the full profile
 #define PF_MSG 0xa000       // our buttons: VIEW_MSG + PF_MSG + plugin * PF_MAX_ITEMS + item

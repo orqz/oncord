@@ -41,6 +41,9 @@ assert kinds.count("button") == dialogs.MAX_BUTTONS == number(dialog_h, "DL_MAX_
 first = lines[0][1]
 dialogs.show("P", "again")
 assert file.read_text(encoding="utf-8").split("\t")[1] != first, "each opening has its own number"
+assert "\nonce\t" not in file.read_text(encoding="utf-8")
+dialogs.show("P", "Sure?", buttons=[("Yes", "yes"), ("No", "")], once=True)
+assert "\nonce\t1\n" in file.read_text(encoding="utf-8") and '"once"' in dialog_h
 assert file.name in dialog_h
 # as many plugins as call dl_add() and pf_add()
 uses = {"dl_add(": 0, "pf_add(": 0}

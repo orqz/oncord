@@ -9,6 +9,7 @@ from helpers import FakeApi  # noqa: E402
 
 from parity_common import P, answer, dispatch, menu, set_setting, turn_on  # noqa: E402
 
+import discord_users  # noqa: E402
 import oncord_api  # noqa: E402
 
 
@@ -109,6 +110,17 @@ def test_parity_view_icons():
     newest = next(reversed(pl.member_avatars))
     dispatch("GUILD_MEMBER_UPDATE", dict(member(newest), guild_id="3"))  # took it off
     assert newest not in pl.member_avatars
+
+    # someone changed with EditUsers: the pictures Discord has, as nobody else can open the made-up ones
+    turn_on(N, "EditUsers")
+    oncord_api.save_config("EditUsers", {"users": {"600": {"avatarUrl": "https://example.invalid/a.png"}}})
+    bot = {"id": "600", "username": "bot", "avatar": "real", "bot": True}
+    discord_users.learn(bot)
+    changed = dispatch("GUILD_MEMBERS_CHUNK", {"guild_id": "3", "members": [{**member(600), "roles": [], "user": bot}]})
+    made_up = changed["members"][0]["avatar"]
+    assert made_up and changed["members"][0]["user"]["avatar"] == made_up
+    assert not pl.has_server_avatar("600") and pl.users["600"]["avatar"] == "real"
+    assert not menu("user", N, "avatar", "600", "3") and "/avatars/600/real." in links[-1], links
     print("ViewIcons ok")
 
 

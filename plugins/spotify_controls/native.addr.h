@@ -2,7 +2,6 @@
 // SpotifyControls: panel.h's table, as in call_timer/native.addr.h, which says how each was found
 
 enum {
-    SC_NFN = PANEL_NFN,
     SC_NODE_STYLE = PANEL_WAIT + 1,   // node -> &mut StyleRefinement, as in oneko.addr.h
     SC_TEXT_NEW,                      // for boxes.h, as in in_app_notices/native.addr.h
     SC_TEXT_INTO_ANY,
@@ -10,6 +9,7 @@ enum {
     SC_NODE_DATA,                     // &node -> its data, what SC_NODE_STYLE calls first
     SC_NODE_RARE,                     // that data -> &mut its rare fields, made if it has none
     SC_IS_OVER,                       // (a hitbox's id, window) -> is the pointer on it
+    SC_NFN
 };
 enum { SC_NDATA };
 
@@ -65,6 +65,7 @@ static const struct native_build SC_BUILDS[] = {
         [PANEL_BUTTON_NEW]    = {0x39f3e, 0x40, 0x531ce078266a2dcc},
         [PANEL_BUTTON_CLICK]  = {0x785cab5, 0x40, 0xde14383258e2182f},
         [PANEL_BUTTON_RENDER] = {0xaed2b60, 0x40, 0x966eeb61e2212060},
+        [PANEL_WAIT]          = NOT_HERE,   // Linux only
         [SC_NODE_STYLE]       = {0x7947d3f, 0x7d, 0x3ae37d0a47d64b44},
         [SC_TEXT_NEW]         = {0xb0ee790, 0x159, 0xef9df3ffb8fcd472},
         [SC_TEXT_INTO_ANY]    = {0xb4b53a0, 0x40, 0x9aae3d5c6560257d},
@@ -96,6 +97,7 @@ static const struct native_build SC_BUILDS[] = {
         [PANEL_BUTTON_NEW]    = {0x105d2cd9c, 0x40, 0x1b2aa0a124985696},
         [PANEL_BUTTON_CLICK]  = {0x105e1e7a0, 0x40, 0x821c4b155b93a458},
         [PANEL_BUTTON_RENDER] = {0x109c994c0, 0x40, 0xe5da6c322012ba1a},
+        [PANEL_WAIT]          = NOT_HERE,   // Linux only
         [SC_NODE_STYLE]       = {0x105e987a0, 0x9c, 0x8de5ce92f50e181c},
         [SC_TEXT_NEW]         = {0x109fafbf8, 0x134, 0x544e16941d994b9b},
         [SC_TEXT_INTO_ANY]    = {0x10a2536a4, 0x40, 0x3788fdf466798796},

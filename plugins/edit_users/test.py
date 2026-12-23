@@ -357,7 +357,35 @@ def test_edit_users_server_pictures():
         assert eu.on_cdn(SimpleNamespace(path=f"/guilds/3/users/9/avatars/{h}.webp?size=80")) is None
         eu.on_command("reset 6")
         shown, back = (d for e, d in pushed if e == "GUILD_MEMBER_UPDATE")
-        assert shown["avatar"] == h and back["avatar"] == theirs
+        assert shown["avatar"] == h and back["avatar"] == (theirs or "real")
+
+    # changed in an earlier start: messages are loaded with the chosen picture, and undoing gives the bot its own
+    # as its server picture, which Discord has under another address
+    def undone(own):
+        eu.changed_bots.clear()
+        eu.members.clear()
+        discord_users.learn({**bot, "avatar": own})
+        eu.save({"6": {"avatarUrl": "https://example.invalid/a.png"}})
+        loaded = [{"id": "41", "channel_id": "5", "author": {**bot, "avatar": own}}]
+        loaded = answer("/api/v9/channels/5/messages", loaded)
+        assert loaded[0]["author"]["avatar"] == h
+        eu.note_member("3", bot, {**member, "avatar": None})  # what opening the window learns
+        pushed.clear()
+        eu.on_command("reset 6")
+        back = dict(pushed)["GUILD_MEMBER_UPDATE"]
+        assert back["user"]["avatar"] == own
+        # and what Discord sends about it later doesn't bring the chosen one back
+        later = {"guild_id": "3", "members": [{**member, "avatar": None, "user": {**bot, "avatar": own}}]}
+        assert dispatch("GUILD_MEMBERS_CHUNK", later)["members"][0]["avatar"] == back["avatar"]
+        req = SimpleNamespace(path=f"/guilds/3/users/6/avatars/{back['avatar']}.webp?size=80")
+        assert eu.on_cdn(req) is None
+        return req.path
+
+    real = "a_" + "0" * 32
+    assert undone(real) == f"/avatars/6/{real}.webp?size=80"
+    assert undone(None) == "/embed/avatars/0.png"
+    known["avatar"], other = None, {"guild_id": "3", "members": [{**known, "avatar": None}]}
+    assert dispatch("GUILD_MEMBERS_CHUNK", other)["members"][0]["avatar"] is None, "only that bot"
 
     # not seen yet: opening the window asks once, as opening their profile does
     eu.members.clear()

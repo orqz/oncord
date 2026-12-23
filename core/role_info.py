@@ -95,6 +95,13 @@ def on_dispatch(event, data):
     menu_update("role", *(r["id"] for r in roles if isinstance(r, dict) and r.get("id")))
 
 
+def on_switch(on):
+    """The roles seen while the plugin was off. The ones with an icon come last, as the menus keep the newest answers."""
+    if on:
+        roles = [r for g in oncord_guilds.guild_ids() for r in oncord_guilds.roles(g).values()]
+        menu_update("role", *(r["id"] for r in sorted(roles, key=lambda r: bool(r["icon"] or r["unicode_emoji"]))))
+
+
 def on_response(req, data):
     """Learn from a profile answer for a server that the member's roles belong to it."""
     if not isinstance(data, dict) or not PROFILE.match(req.oncord_path):

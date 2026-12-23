@@ -10,12 +10,14 @@ or when you changed one. One row per plugin, then longer steps for a few.
 
 | Plugin | What to do, and what must be seen | Needs |
 |---|---|---|
+| AccountPanelServerProfile | Open a server, right-click your avatar or name at the bottom left: your profile in that server opens (roles, "Edit Profile"). Again: it closes. A left click opens your usual card. In your DMs both do what they always did, and the microphone's and the cog's menus are as before. With "Swap the clicks" on, left and right change places. |  |
+| AddAttachments | Point at a message of yours: an arrow up beside the smiley, "Add Files". Click it and pick two small files in the system's window, which must open in front of Discord and have the keyboard: type a file name straight away, nothing lands in the chat. A dialog names both: "Cancel" does nothing. Again, and "Add 2 Files": both are on the message, and what it had before is still there. The same from its menu, oncord ▸ "Add Files". A file over your limit: a notice says it's too large, and the message stays as it was. No button on other people's messages. | **acts**: uploads, edits your message |
 | AlwaysAnimate | Restart. An animated emoji moves without hovering it. Turn on Avatars and Server icons, restart: they move in chat, the member list and the server list with the mouse elsewhere. Server banners: still moving 10 seconds after opening the server, and stops within 5 when switched off. | someone with an animated avatar/emoji, a server with an animated icon and banner |
 | AlwaysExpandRoles | Restart. Open the profile of someone with many roles: every role shows, no "+N". |  |
 | AlwaysTrust | Restart. Click a link to a site you never opened (no "are you sure"); a `steam://` link still asks. |  |
 | AnonymiseFileNames | Add two files: each has a face with glasses beside the bin. Click the first one's: an ID card, and its tooltip says "Give It a Random Name". Send: the first keeps its name, the second gets a random one. | **acts**: uploads |
 | AutoDndWhilePlaying | Changes your status when a game starts. | **acts**: changes status |
-| BetterFolders | Open a server folder, then another: the first closes. | two server folders |
+| BetterFolders | Open a server folder: its servers show in a bar beside the list, which doesn't move. Click one, right-click one, scroll. Open another folder: the first closes. Turn the bar off in the settings: the folder is open in the list. | two server folders |
 | BetterGifAltText | Read-only check: hover a GIF someone sent after it's on; its description is its name or tags. Your own GIFs only change when you send one. | someone sends a GIF |
 | BetterGifPicker | Open the GIF picker (GIFs tab, or Ctrl+G): it opens on Favorites; Back goes to the front page. |  |
 | BetterRoleContext | Right-click a role mention, or a role in a profile: "Copy Role Colour" and "Open Role Icon" (only on a role with an icon) are in the menu itself. Paste the colour somewhere local. | a role mention or a profile with roles |
@@ -106,6 +108,7 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | PinDMs | Right-click a DM: oncord ▸ "Add to Important": within a second it's at the top, under that title. More below. | two DMs |
 | PlainFolderIcon | Restart. Closed server folders show a plain folder. | a server folder |
 | PlatformIndicators | Names in the member list, friends and DMs show device icons (desktop/mobile/web); so do authors' names in chat (Messages), not bots or oncord. |  |
+| PreviewMessage | Type `**hi** @someone :smile:` in the chat bar: an eye shows left of the gift. Click it: your message shows in the chat with "Only you can see this", the text stays in the chat bar and you can type on. Clear the box: the eye goes. Also in a DM and a thread. |  |
 | QuickCSS | Themes page, Single colours: pick a colour for Chat, "Reset All Colours". Edit CSS File, save: colours change within a second. |  |
 | QuickMention | Mouse on a message: the @ button, the mention is in the chat bar. Clear it. No button where you may not write. |  |
 | QuickReply | Ctrl+↑ in a channel: reply to the last message starts, more Ctrl+↑ go up; Ctrl+↓ walks back. Wait 5 s in between. Ctrl+Shift+↑: your newest message opens for editing. The same after scrolling and in another channel; in an empty channel nothing happens. Esc, don't send. |  |
@@ -115,6 +118,7 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | ReplyTimestamp | A reply shows when the replied-to message was sent. | a reply in chat |
 | RevealSpoilers | Spoilers show already open. | a message with a spoiler |
 | ReverseImageSearch | Right-click a picture: "Search for This Picture" ▸ lists the engines; each opens that picture there. With two pictures in a message, it's the one you clicked. | a message with a picture |
+| ReviewDB | Click someone: "User Reviews" with "See Reviews" at the end of the small profile. Click it: the profile closes when you move the mouse and a window lists the reviews. Scroll, "Read More", Next, Previous, Escape. Right-click a person and a server: "View Reviews" is in the menu itself. "Write a Review" opens reviewdb.mantikafasi.dev in the browser. |  |
 | RoleColorEverywhere | In their role's colour: a mention, people below a voice channel, "X is typing", the headings of roles in the member list, the names in View Reactions and in a poll's votes. Each has its switch. | people with a coloured role |
 | SecretRingToneEnabler | Restart. An incoming call rings with the secret tone. | another person calls |
 | SendTimestamps | Click the clock left of the gift in the chat bar: a window with this month opens. Pick a day, write `7 pm`, pick a format and click Insert: the timestamp is in the chat bar and you can go on writing. Also try Copy, Escape, Enter and the arrows. A time like `` `18:00` `` in backticks still arrives as a timestamp. | **acts**: sends |
@@ -147,6 +151,7 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | ViewRaw | Mouse on a message: the <> button. A message only you see has the data as a file; open it large, then dismiss it. Right-click a person, server or role: oncord ▸ "Copy Raw Data". |  |
 | VoiceChatDoubleClick | Single-click a voice channel: nothing; double-click: you join. | voice channel |
 | VoiceDownload | Mouse on a voice message: the download button, the audio opens in the browser. | a voice message |
+| VoiceMessages | Click the + in the chat bar (with BetterUploadButton: Shift-click): "Send Voice Message" is last, and missing in a channel where you may not. Record: a red dot, bars that move with your voice, the time. Stop, Listen: you hear it. A click beside the window while recording, and before you sent it: nothing. Escape while recording: the window is gone and the system shows the microphone as free. Record, minimize Discord, wait 5 s: it stopped. macOS asks for the microphone the first time. Send in a DM with yourself in it: it plays there and on a phone, with bars and the right length. No `voice-message-*.tmp` is left in `~/.config/oncord`. | **acts**: sends a message |
 | VolumeBooster | Restart. In a call, right-click someone and set User Volume to 200 %, then 400 %: clearly louder. Close and open the menu: still 400 %. Rejoin: still loud. The same with a stream's volume. Wait a few seconds after a change: `oncord.log` says the volume stays on this PC and Discord gets 200%, and the menu still says 400 %, also after a restart. | voice call with someone, a stream with sound |
 | WhoReacted | Reactions show the reactors' faces right away, also on a message shown right after a restart. Somebody reacting adds their face. | a message with reactions |
 | XSOverlay | With XSOverlay running, notifications appear in VR. | XSOverlay (VR) |
@@ -200,7 +205,7 @@ Nothing here is sent to Discord.
 
 ## ShowHiddenChannels
 
-So far only checked against a made-up server. With `ONCORD_DEBUG=1` the log (Windows: `dll.log`) says "ShowHiddenChannels:
+So far only checked against a made-up server, and never run on macOS. With `ONCORD_DEBUG=1` the log (Windows: `dll.log`) says "ShowHiddenChannels:
 hooked the channel list". Watch `oncord.log` for "a hidden channel, not sent".
 
 1. Switch it on, restart, open a server where some channels are hidden from you. They are in the list, in their

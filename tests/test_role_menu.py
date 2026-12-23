@@ -156,6 +156,17 @@ role_info.on_dispatch("GUILD_CREATE", {"id": "6", "roles": [{"id": "77"}]})
 role_info.menu_update = kept
 assert asked == [("role", "75", "76"), ("role", "77")], asked
 
+# switched on later: asks for the roles that were seen while it was off, those with an icon last
+for name in ("BetterRoleContext", "BetterRoleDot"):
+    asked = []
+    role_info.menu_update = lambda menu, *ids: asked.append((menu, *ids))
+    P[name].on_switch(False)
+    assert not asked
+    P[name].on_switch(True)
+    assert asked[0][0] == "role" and {"70", "73", "74"} <= set(asked[0]), asked
+    assert asked[0].index("73") < asked[0].index("70"), asked
+role_info.menu_update = kept
+
 # the native half
 p = check_native.native_plugins()["context_menu_api"]
 for osname in ("linux", "windows"):

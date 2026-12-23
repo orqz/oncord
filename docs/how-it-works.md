@@ -58,6 +58,7 @@ Phoenix. They check its bytes first and stay off when those don't match.
 | `role_info.py` | a role's server, colours and icon |
 | `pictures.py` | pictures from elsewhere, for a plugin's `on_cdn` |
 | `desktop.py` | notifications, opening links, the clipboard |
+| `file_picker.py` | the system's open-file window |
 | oncord's own screens | |
 | `oncord_native.py` | the files shared with the page inside Phoenix ([native-ipc.md](native-ipc.md)) |
 | `settings_page.py` | oncord's own options and the page's buttons |

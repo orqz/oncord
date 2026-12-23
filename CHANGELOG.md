@@ -6,30 +6,30 @@ edit that file, then run the script.
 
 ## [v0.2.4](https://github.com/orqz/oncord/releases/tag/v0.2.4)
 
-- New buttons on messages for Translate, QuickMention, HideMedia, ViewRaw and more
+- New plugins VoiceMessages, in the menu of the chat bar's +, and PreviewMessage, an eye
+- New plugin AddAttachments, for messages you already sent
+- New plugins ReviewDB, what people wrote about someone, and AccountPanelServerProfile
+- New buttons on messages for Translate, QuickMention, HideMedia, DeArrow and more
 - Translate shows the translation under the message, and can translate what you send
+- AlwaysAnimate can keep avatars, icons and banners moving. BetterFolders has its own bar
 - SpotifyControls: drag the progress bar, and click the song, artist or album to open it
-- EditUsers has a window to change someone's name, picture and colour, only for you
+- EditUsers, ServerInfo, ViewIcons and FriendInvites open a window of their own
 - Profiles show linked accounts, permissions and the group chats you share
-- ServerInfo, ViewIcons and FriendInvites open a window instead of a notice
 - UserVoiceShow marks people in voice in the member list, and names the channel in profiles
 - IrcColors colours the member list, and RoleColorEverywhere names in voice and reactions
 - SendTimestamps has a button in the chat bar, with a window to pick date, time and format
-- GameActivityToggle has a button beside the microphone, or above it if there's no room
+- JumpToTop has a button at the top of a channel, GameActivityToggle one by the microphone
+- StickerPaste shows the sticker above the chat bar. ShowHiddenChannels works on macOS
 - Menu entries are where you'd look for them, also for pictures, emojis and marked text
-- JumpToTop has a button at the top of a channel
 - ServerListIndicators and ReadAllNotifications show under the Home button
-- CustomCommands lists your commands, with buttons to add, edit and delete them
-- VcNarrator lists your voices, IgnoreActivities your games, and BetterSearch its filters
+- CustomCommands, VcNarrator, IgnoreActivities and BetterSearch have lists to click in
 - FakeProfileThemes makes the text for your bio, and BetterSessions names your devices
 - MentionAvatars has round pictures and role icons. HideMedia hides stickers too
-- ShowHiddenThings puts a red clock after the names of people who are timed out
-- ExpressionManager copies an emoji to the server you pick, from the emoji's menu
-- Click a role's dot in a profile to copy its colour, with BetterRoleDot
-- DeArrow has a button for the original title. ImageFilename shows names in a tooltip
-- BiggerStreamPreview opens the picture in Discord's own viewer
-- NewGuildSettings also works for servers you're already in
+- ShowHiddenThings marks people who are timed out. A click on a role's dot copies its colour
+- ImageFilename has a tooltip, and BiggerStreamPreview opens in Discord's own viewer
+- ExpressionManager copies to a server you pick. NewGuildSettings works in old servers too
 - The Updater shows what's new in the version that waits for a restart
+- Fixed: a click in BetterUploadButton's menu could also open the file picker
 
 ## [v0.2.3](https://github.com/orqz/oncord/releases/tag/v0.2.3)
 
