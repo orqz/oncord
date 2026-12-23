@@ -455,3 +455,13 @@ def voice_of(uid):
     """(server id, or None for a DM call, channel id), or None."""
     with _lock:
         return voice.get(_id(uid))
+
+
+def voice_counts():
+    """{server id: people in the voice channels that you can open}"""
+    counts = {}
+    with _lock:
+        for gid, cid in voice.values():
+            if gid and not (channels.get(cid) or {}).get("hidden"):
+                counts[gid] = counts.get(gid, 0) + 1
+    return counts

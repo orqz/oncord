@@ -24,6 +24,7 @@
 #include "../../plugins/in_app_notices/native.c"
 #include "../../plugins/irc_colors/native.c"
 #include "../../plugins/loading_quotes/native.c"
+#include "../../plugins/member_count/native.c"
 #include "../../plugins/mention_avatars/native.c"
 #include "../../plugins/message_click_actions/native.c"
 #include "../../plugins/message_latency/native.c"
