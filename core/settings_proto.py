@@ -57,6 +57,15 @@ def fields(data):
     return out
 
 
+def placed(data, base=0):
+    out, at = [], base
+    for raw, kind, value, head in fields(data) or []:
+        start = at + (len(raw) - len(value) if kind == BYTES else len(head))
+        out.append((_read_varint(head, 0)[0] >> 3, kind, value, start))
+        at += len(raw)
+    return out
+
+
 def _spellings(ids):
     """The ids in every encoding they can have: fixed64, varint and text."""
     return [s for i in ids for s in (struct.pack("<Q", i), _varint(i), str(i).encode())]

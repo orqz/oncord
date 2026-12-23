@@ -18,6 +18,7 @@ import oncord_api
 import open_channel
 import phoenix_access
 import plugin_loader
+import volumes
 from injector import running_loop
 from logs import log, where
 from settings_store import debug
@@ -62,6 +63,7 @@ def request(flow):
         flow.response = res
         return
     open_channel.on_request(req)
+    volumes.on_request(req)
     request_plugins(flow, req, plugin_loader.active().with_hook("on_request"))
 
 
@@ -154,6 +156,7 @@ def response(flow):
     _add_connection_switches(flow)
     _open_phoenix(flow)
     _learn_people(flow)
+    _own_volumes(flow)
     _response_plugins(flow)
 
 
@@ -187,6 +190,18 @@ def _add_connection_switches(flow):
                 flow.response.text = json.dumps(conns)
         except Exception:
             log.exception("could not add oncord switches to Connections")
+
+
+def _own_volumes(flow):
+    """Volumes above 200% in the synced settings (core/volumes.py)."""
+    path = getattr(flow.request, "oncord_path", None)
+    if path and volumes.PATH.fullmatch(path) and flow.response and flow.response.status_code < 300:
+        try:
+            data = flow.response.json()
+            if volumes.on_answer(path, data):
+                _write_answer(flow.response, data)
+        except Exception:
+            log.exception("could not read the volumes in your settings")
 
 
 def _open_phoenix(flow):

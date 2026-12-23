@@ -3,16 +3,24 @@
 import threading
 import time
 
-from oncord_api import config, define_settings, notify, presence_of, resend_presence, save_config
+from oncord_api import (
+    config,
+    define_settings,
+    menu_update,
+    my_id,
+    notify,
+    presence_of,
+    resend_presence,
+    save_config,
+    user_menu,
+)
 
 NAME = "CustomIdle"
 DESCRIPTION = "Changes when you show as idle, and can keep you idle after you come back"
 SETUP = "set the minutes in its settings"
 CATEGORY = "Utility"
 PHOENIX_IDLE_MINUTES = 10  # Discord's own idle time
-BACK_ONLINE_MESSAGE = (
-    "You're back, but others still see you as idle. To go online, turn off Stay idle in Custom Idle's settings."
-)
+BACK_ONLINE_MESSAGE = "You're back, but others still see you as idle. To go online, right-click your name: Exit Idle."
 
 SETTINGS = define_settings(
     NAME,
@@ -37,7 +45,7 @@ _last_status = "online"  # your status before Phoenix made you idle
 _timer = None
 _allow_idle = False  # the timeout ran out: idle goes through
 _held = False  # you came back, but remainInIdle keeps you idle
-_idle = {}
+_since = 0  # when you left, from the idle presence we let through
 
 
 def _migrate():
@@ -51,7 +59,16 @@ def _migrate():
 
 
 def auto_idle(p):
-    return p.get("status") == "idle" and (p.get("afk") is True or bool(p.get("since")))
+    """Idle because you left, not because you picked it."""
+    return p.get("status") == "idle" and _last_status != "idle" and (p.get("afk") is True or bool(p.get("since")))
+
+
+def _hold(on):
+    """Start or stop keeping you idle. Exit Idle shows in your menu meanwhile."""
+    global _held
+    if on != _held:
+        _held = on
+        menu_update("user", my_id())
 
 
 def _let_idle():
@@ -69,10 +86,10 @@ def _stop_timer():
 
 
 def _reset():
-    global _allow_idle, _held
+    global _allow_idle
     _stop_timer()
     _allow_idle = False
-    _held = False
+    _hold(False)
 
 
 def exit_idle():
@@ -81,8 +98,20 @@ def exit_idle():
         resend_presence()
 
 
+def on_switch(_on):
+    _reset()
+
+
+def menu_exit(_user_id, _guild_id):
+    exit_idle()
+    return "You'll show as online again in a moment."
+
+
+user_menu(NAME, "exit", "Exit Idle", menu_exit, when=lambda user_id: _held and user_id == my_id())
+
+
 def on_send(op, d):
-    global _last_status, _timer, _allow_idle, _held
+    global _last_status, _timer, _allow_idle, _since
     p = presence_of(op, d)
     if not p:
         return False
@@ -90,33 +119,28 @@ def on_send(op, d):
         _reset()
     _migrate()
     if auto_idle(p):
-        _held = False
-        if _allow_idle:
-            _idle.update(status="idle", since=p.get("since") or int(time.time() * 1000), afk=p.get("afk", True))
-            return False
+        _hold(False)
         minutes = SETTINGS.store.idleTimeout
-        if minutes > 0:
-            delay = minutes - PHOENIX_IDLE_MINUTES
-            if delay <= 0:
-                _allow_idle = True
-                _idle.update(status="idle", since=p.get("since") or int(time.time() * 1000), afk=p.get("afk", True))
-                return False
-            if _timer is None:
-                _timer = threading.Timer(delay * 60, _let_idle)
-                _timer.daemon = True
-                _timer.start()
+        delay = minutes - PHOENIX_IDLE_MINUTES
+        if minutes > 0 and delay <= 0:
+            _allow_idle = True
+        if _allow_idle:
+            _since = p.get("since") or int(time.time() * 1000)
+            return False
+        if minutes > 0 and _timer is None:
+            _timer = threading.Timer(delay * 60, _let_idle)
+            _timer.daemon = True
+            _timer.start()
         p["status"] = _last_status
-        p["afk"] = False
         p["since"] = 0
         return True
     # not idle from being away: you're back, or you picked a status
     if _allow_idle and SETTINGS.store.remainInIdle and p.get("status") == _last_status:
         if not _held:
-            _held = True
+            _hold(True)
             notify(BACK_ONLINE_MESSAGE)
         p["status"] = "idle"
-        p["since"] = _idle.get("since") or int(time.time() * 1000)
-        p["afk"] = _idle.get("afk", True)
+        p["since"] = _since
         return True
     if p.get("status") in ("online", "dnd", "idle", "invisible"):
         _last_status = p["status"]

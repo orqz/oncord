@@ -514,7 +514,7 @@ def test_plugins():
     set_plugin_setting("CustomIdle", "idleTimeout", 0)
     phoenix_sends(3, pres("dnd"))
     away = phoenix_sends(3, pres("idle", afk=True, since=123))
-    assert away["status"] == "dnd" and away["afk"] is False and away["since"] == 0, away
+    assert away["status"] == "dnd" and away["afk"] is True and away["since"] == 0, away
     assert phoenix_sends(3, pres("idle"))["status"] == "idle", "picking Idle yourself still works"
     set_plugin_setting("CustomIdle", "idleTimeout", 30)
     P["CustomIdle"]._allow_idle = True

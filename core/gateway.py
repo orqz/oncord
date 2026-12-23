@@ -16,6 +16,7 @@ import open_channel
 import phoenix_access
 import plugin_loader
 import presence
+import volumes
 from gateway_codec import GatewayStream, supported
 from logs import log
 from settings_store import debug
@@ -122,6 +123,10 @@ def _dispatch(event, d):
         log.exception("could not bring the waiting messages up to date with %s", event)
     if event == "READY":
         changed = _on_ready(d)
+    try:
+        changed |= volumes.on_dispatch(event, d)
+    except Exception:
+        log.exception("could not read the volumes in %s", event)
     for p in plugin_loader.active().for_event(event):
         result = plugin_loader.call(p, "on_dispatch", event, d)
         if result is oncord_api.DROP:
@@ -182,7 +187,7 @@ def on_client_message(msg):
     wanted = oncord_api.presence_of(op, d)
     if wanted is not None:
         presence.from_phoenix(wanted)
-    if presence.apply_send(op, d):
+    if presence.apply_send(op, d) | volumes.on_send(op, d):
         msg.content = injector.compact(payload)
     sent = oncord_api.presence_of(op, d)
     if sent is not None:

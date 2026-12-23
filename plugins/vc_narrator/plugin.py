@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import collections
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -8,14 +10,36 @@ import threading
 import unicodedata
 
 import oncord_guilds
+import plugin_loader  # still loading plugins at this point: use it only inside functions
+from logs import log, what
 from oncord_api import define_settings, my_id, notify, users_in, walk
 
 NAME = "VcNarrator"
 DESCRIPTION = "Reads out who joins, leaves or moves in your voice channel"
 LABEL = "Voice Narrator"
 CATEGORY = "Voice"
+DOCS_NOTE = "Needs the free program espeak-ng, or spd-say on Linux"
 SPEAKERS = ("spd-say", "espeak-ng", "espeak")
+# where installers put them without telling PATH
+PLACES = {
+    "nt": (r"C:\Program Files\eSpeak NG", r"C:\Program Files (x86)\eSpeak NG"),
+    "posix": ("/opt/homebrew/bin", "/usr/local/bin"),
+}
 STAGE = 13
+MOST_WAITING = 3  # sentences
+LONGEST = 20  # seconds for one sentence; a speech program that hangs is ended
+
+
+def speaker():
+    for name in SPEAKERS:
+        found = shutil.which(name) or shutil.which(name, path=os.pathsep.join(PLACES.get(os.name, ())))
+        if found:
+            return found
+    return None
+
+
+if speaker() is None:
+    SETUP = "install the free program espeak-ng"
 
 SETTINGS = define_settings(
     NAME,
@@ -143,8 +167,11 @@ def ask_channel(cid, then=None):
 
 def announce(kind, cid, names):
     template = SETTINGS.get(kind + "Message")
+    mine = me["channel"]
 
     def go():
+        if me["channel"] != mine or not plugin_loader.is_on(NAME):
+            return  # you left while Discord was asked for the name
         say(fill(template, names, channel(cid)["name"]))
 
     if "{{CHANNEL}}" in template and not channel(cid)["name"]:
@@ -209,15 +236,15 @@ def fill(template, names, channel_name):
 
 
 def command(text, program=None):
-    program = program or next((p for p in SPEAKERS if shutil.which(p)), None)
+    program = program or speaker()
     if program is None:
         return None
     s = SETTINGS.store
     volume = min(max(float(s.volume), 0.0), 1.0)
     rate = min(max(float(s.rate), 0.1), 10.0)
-    if program == "spd-say":
+    if os.path.basename(program) == "spd-say":
         # our rate is 0.1..10 (1 = normal), spd-say's is -100..100 (0 = normal): a log scale
-        argv = ["spd-say", "-r", str(round(100 * math.log10(rate))), "-i", str(round(200 * volume - 100))]
+        argv = [program, "--wait", "-r", str(round(100 * math.log10(rate))), "-i", str(round(200 * volume - 100))]
         if s.voice:
             argv += ["-y", s.voice]
         return argv + ["--", text]
@@ -227,7 +254,13 @@ def command(text, program=None):
     return argv + ["--", text]
 
 
+_lines = collections.deque(maxlen=MOST_WAITING)
+_talk = {"thread": None, "process": None}
+_talk_lock = threading.Lock()
+
+
 def say(text):
+    """Speak the text once it's its turn. False if it can't be said."""
     global _warned
     if not text:
         return False
@@ -235,10 +268,54 @@ def say(text):
     if argv is None:
         if not _warned:
             _warned = True
-            notify("VcNarrator needs a speech program: install `espeak-ng` (or speech-dispatcher).")
+            notify("Voice Narrator can't speak yet. Install the free program espeak-ng.")
         return False
-    subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    with _talk_lock:
+        _lines.append(argv)
+        if _talk["thread"] is None:
+            _talk["thread"] = threading.Thread(target=_speak, daemon=True, name="oncord-vcnarrator-voice")
+            _talk["thread"].start()
     return True
+
+
+def _speak():
+    """Say the waiting lines one after the other, then end."""
+    while True:
+        with _talk_lock:
+            _talk["process"] = None
+            if not _lines:
+                _talk["thread"] = None
+                return
+            try:
+                process = _talk["process"] = subprocess.Popen(
+                    _lines.popleft(),
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+            except OSError as e:
+                log.warning("VcNarrator: the speech program didn't start: %s", what(e))
+                continue
+        try:
+            process.wait(LONGEST)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def hush():
+    """Stop talking and forget what was waiting."""
+    with _talk_lock:
+        _lines.clear()
+        if _talk["process"] is not None:
+            _talk["process"].terminate()
+
+
+def on_switch(on):
+    if not on:
+        hush()
 
 
 MOVEMENTS = {(False, True): "join", (True, False): "leave", (True, True): "move"}  # (was in a channel, is in one)
@@ -263,6 +340,8 @@ def i_moved(data):
     me["mute"], me["deaf"] = bool(data.get("self_mute")), bool(data.get("self_deaf"))
     before, after = me["channel"], data.get("channel_id")
     me["channel"] = after
+    if before != after:
+        hush()  # that was about the channel you left
     if after and channel(after)["type"] is None:
         ask_channel(after)  # is it a stage?
     moved(before, after, names_of(data["user_id"], data.get("guild_id")) if SETTINGS.store.sayOwnName else {})

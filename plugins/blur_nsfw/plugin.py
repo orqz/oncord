@@ -7,11 +7,14 @@ import threading
 import time
 
 import oncord_guilds
+from files import write_atomic
+from logs import log, what
 from oncord_api import (
     APART_LISTS,
     MESSAGE_LISTS,
     Lookups,
     api,
+    data_dir,
     define_settings,
     hold,
     id_list,
@@ -41,17 +44,54 @@ SETTINGS = define_settings(
 IS_SPOILER = 1 << 3
 CHANNELS = re.compile(r"^/guilds/(\d+)/channels$|^/channels/(\d+)$")
 THREADS = (10, 11, 12)
+HISTORY = re.compile(r"^/channels/(\d+)/messages$")
 KEEP = 300
 RETRY = 60  # seconds until a channel is asked for again after a failure
+FILE = data_dir() / "blur-nsfw.json"
+KEEP_ANSWERS = 3000
+CHECK_AGAIN = 7 * 24 * 3600  # seconds
+SETTLE = 0.3  # seconds Phoenix gets to take a message in before it's sent a changed one
 
 nsfw = {}  # channel id -> True / False
 parent = {}  # thread id -> parent channel id
-asked = set()
-failed = {}
+asked = set()  # being asked for now
+failed = {}  # channel id -> when it may be asked for again
 dms = set()  # DMs and group DMs: never NSFW, never asked for
-waiting = collections.defaultdict(list)
-lock = threading.Lock()
+answers = {}  # channel id -> [nsfw or None, parent id or None, when Discord said so], also in FILE
+waiting = collections.defaultdict(dict)  # channel id -> {message id: (message, its own attachments, blurred?, when)}
+lock = threading.RLock()
 lookups = Lookups(lock)
+
+
+def load():
+    try:
+        for cid, (state, above, when) in json.loads(FILE.read_text(encoding="utf-8")).items():
+            answers[cid] = [state, above, float(when)]
+            if state is not None:
+                nsfw[cid] = bool(state)
+            if above:
+                parent[cid] = str(above)
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, TypeError, AttributeError) as e:
+        log.warning("BlurNSFW: could not read %s: %s", FILE.name, what(e))
+
+
+def keep(cid, when):
+    """Remember what is known about this channel for the next start."""
+    with lock:
+        answers.pop(cid, None)
+        answers[cid] = [nsfw.get(cid), parent.get(cid), when]
+        while len(answers) > KEEP_ANSWERS:
+            del answers[next(iter(answers))]
+        text = json.dumps(answers)
+        try:
+            write_atomic(FILE, text)
+        except OSError as e:
+            log.warning("BlurNSFW: could not write %s: %s", FILE.name, what(e))
+
+
+load()
 
 
 def note(c):
@@ -64,7 +104,13 @@ def note(c):
         parent[cid] = str(c["parent_id"])
     if "nsfw" in c:
         nsfw[cid] = bool(c["nsfw"])
+        if cid in answers and answers[cid][0] != nsfw[cid]:
+            keep(cid, time.time())
     return False
+
+
+def is_dm(cid):
+    return cid in dms or (oncord_guilds.channel(cid) or {}).get("type") in (1, 3)
 
 
 def is_nsfw(cid):
@@ -77,10 +123,13 @@ def is_nsfw(cid):
 
 
 def blurred(cid):
-    state = is_nsfw(cid)
-    if state is None:
-        state = cid not in dms and failed.get(cid, 0) > time.monotonic()
-    return state and not ignored(cid)
+    return is_nsfw(cid) is not False and not ignored(cid)
+
+
+def outdated(cid):
+    """Is what we know only an old answer?"""
+    known_since = [answers[c][2] for c in (cid, parent.get(cid)) if c in answers]
+    return bool(known_since) and time.time() - min(known_since) > CHECK_AGAIN
 
 
 def ignored(cid):
@@ -102,68 +151,106 @@ def spoil(msg):
     return changed
 
 
-def ask_later(cid, msg):
+def ask(cid, first=False):
+    """Have the channel looked up in the background."""
     with lock:
-        if len(waiting[cid]) < KEEP:
-            out = json.loads(json.dumps(msg))
-            out.pop("reactions", None)
-            waiting[cid].append(out)
-        if cid in asked:
+        if cid in asked or failed.get(cid, 0) > time.monotonic():
             return
         asked.add(cid)
-        lookups.add(cid)
+        lookups.add(cid, first)
         lookups.start(resolve, "oncord-blurnsfw")
 
 
 def resolve(cid):
     status, ch = api("GET", f"/channels/{cid}")
+    now = time.time()
     if status == 200 and isinstance(ch, dict):
         note(ch)
-        if ch.get("parent_id") and ch.get("type") in THREADS and str(ch["parent_id"]) not in nsfw:
-            s2, p = api("GET", f"/channels/{ch['parent_id']}")
-            if s2 == 200:
+        above = str(ch["parent_id"]) if ch.get("parent_id") and ch.get("type") in THREADS else None
+        if above and (above not in nsfw or outdated(above)):
+            s2, p = api("GET", f"/channels/{above}")
+            if s2 == 200 and isinstance(p, dict):
                 note(p)
+                nsfw.setdefault(above, False)
+                keep(above, now)
         if ch.get("type") not in THREADS:
             nsfw.setdefault(cid, False)  # Discord answered and says nothing about it
+        if is_nsfw(cid) is not None:
+            keep(cid, now)
+    else:
+        ch = None
     with lock:
-        if is_nsfw(cid) is None:
+        asked.discard(cid)
+        if ch is None or is_nsfw(cid) is None or outdated(cid):
             failed[cid] = time.monotonic() + RETRY
-            asked.discard(cid)
-        msgs = waiting.pop(cid, [])
-    seen = ch if status == 200 and isinstance(ch, dict) else oncord_guilds.channel(cid) or {}
-    gid = seen.get("guild_id")
-    if blurred(cid):
-        for m in msgs:
-            if gid:
-                m.setdefault("guild_id", gid)  # Phoenix ignores a server message's update without it
-            if spoil(m):
-                send_event("MESSAGE_UPDATE", m)
+            return  # what waits stays blurred, until another try gets an answer
+        msgs = waiting.pop(cid, {}).values()
+    show_again(cid, msgs, ch.get("guild_id") or (oncord_guilds.channel(cid) or {}).get("guild_id"))
+
+
+def show_again(cid, msgs, gid):
+    """Send Phoenix the messages that are blurred and shouldn't be, or the other way round."""
+    want = blurred(cid)
+    for msg, attachments, is_blurred, when in list(msgs):
+        if is_blurred == want:
+            continue
+        time.sleep(max(0.0, when + SETTLE - time.monotonic()))
+        m = dict(copied(msg), attachments=attachments)
+        m.pop("reactions", None)
+        if gid:
+            m.setdefault("guild_id", gid)  # Phoenix ignores a server message's update without it
+        if want:
+            spoil(m)
+        send_event("MESSAGE_UPDATE", m)
+
+
+def copied(data):
+    return json.loads(json.dumps(data))
 
 
 def known(cid):
     with lock:
-        return is_nsfw(cid) is not None or cid not in waiting
+        return is_nsfw(cid) is not None or cid not in asked
 
 
 def spoil_held(msgs):
+    """For pins and search, which take no MESSAGE_UPDATE: waits a moment for
+    the channels, then blurs what is NSFW or still unknown."""
     hold(lookups, [str(m["channel_id"]) for m in msgs], resolve, known)
     changed = False
     for m in msgs:
-        cid = str(m["channel_id"])
-        if blurred(cid) or (is_nsfw(cid) is None and cid in waiting and not ignored(cid)):
+        if blurred(str(m["channel_id"])):
             changed |= spoil(m)
     return changed
 
 
-def handle(msg, guild_hint=None):
-    if not msg.get("attachments") or not msg.get("channel_id"):
-        return False
+def handle(msg):
+    """A message in a server channel."""
     cid = str(msg["channel_id"])
-    if blurred(cid):
-        return spoil(msg)
-    if is_nsfw(cid) is None and (msg.get("guild_id") or guild_hint):
-        ask_later(cid, msg)
-    return False
+    with lock:
+        blur = blurred(cid)
+        if (is_nsfw(cid) is None or outdated(cid)) and not ignored(cid):
+            if len(waiting[cid]) < KEEP or msg.get("id") in waiting[cid]:
+                # the message itself, so that what plugins after this one change stays changed
+                waiting[cid][msg.get("id")] = (msg, copied(msg["attachments"]), blur, time.monotonic())
+            ask(cid)
+    return spoil(msg) if blur else False
+
+
+def pictures(msg):
+    return bool(msg.get("attachments") and msg.get("channel_id"))
+
+
+def on_switch(on):
+    if on:  # channels may have changed while we weren't looking
+        for answer in answers.values():
+            answer[2] = 0
+
+
+def on_request(req):
+    m = HISTORY.match(req.oncord_path) if req.method == "GET" else None
+    if m and is_nsfw(m[1]) is None and not ignored(m[1]) and (oncord_guilds.channel(m[1]) or {}).get("guild_id"):
+        ask(m[1], first=True)
 
 
 def on_dispatch(event, data):
@@ -174,7 +261,11 @@ def on_dispatch(event, data):
     elif event in ("CHANNEL_CREATE", "CHANNEL_UPDATE", "THREAD_CREATE", "THREAD_UPDATE"):
         note(data)
     elif event in ("MESSAGE_CREATE", "MESSAGE_UPDATE"):
-        return handle(data)
+        # without a server it's a DM, which is never NSFW
+        return pictures(data) and bool(data.get("guild_id") or is_nsfw(str(data["channel_id"]))) and handle(data)
+    elif event == "MESSAGE_DELETE":
+        with lock:
+            waiting.get(str(data.get("channel_id")), {}).pop(data.get("id"), None)
     return False
 
 
@@ -188,12 +279,18 @@ def on_response(req, data):
     m = MESSAGE_LISTS.match(path)
     if not m:
         return False
-    hint = m.group(1) is None or m.group(1) not in dms
-    msgs = top_messages(data)
-    changed = False
+    # history doesn't say whether the channel is in a server, so everything counts that isn't a known DM
+    msgs = [msg for msg in top_messages(data) if pictures(msg) and not is_dm(str(msg["channel_id"]))]
+    if not APART_LISTS.match(path):
+        return any([handle(msg) for msg in msgs])
+    changed, pending = False, []
     for msg in msgs:
-        changed |= handle(msg, guild_hint=hint)
-    pending = [msg for msg in msgs if msg.get("attachments") and is_nsfw(str(msg["channel_id"])) is None]
-    if pending and APART_LISTS.match(path):
+        cid = str(msg["channel_id"])
+        if is_nsfw(cid) is None and not ignored(cid):
+            ask(cid)
+            pending.append(msg)
+        elif blurred(cid):
+            changed |= spoil(msg)
+    if pending:
         return later(lambda: spoil_held(pending) or changed)
     return changed
