@@ -39,10 +39,24 @@ static const struct native_build SR_BUILDS[] = {
      .patch = {
         {0x134a2330, FROM(0x73, 0x4c), TO(0x66, 0x90)},     // jae call_ringing -> nop
      }},
+    {"2.0.102170",
+     .fn = {
+        [SR_PICK] = {0x134a238c, 0x390, 0x49da3507be5c0b99},   // the whole function
+     },
+     .patch = {
+        {0x134a2670, FROM(0x73, 0x4c), TO(0x66, 0x90)},     // jae call_ringing -> nop
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {
         [SR_PICK] = {0x9b7cd40, 0x36c, 0x0b8ef26ff2ba1c92},    // the whole function
+     },
+     .patch = {
+        {0x9b7d045, FROM(0x73, 0x4c), TO(0x66, 0x90)},      // jae call_ringing -> nop
+     }},
+    {"2.0.102170",
+     .fn = {
+        [SR_PICK] = {0x9b7cd40, 0x36c, 0xf7437e4e0e73d934},    // the whole function
      },
      .patch = {
         {0x9b7d045, FROM(0x73, 0x4c), TO(0x66, 0x90)},      // jae call_ringing -> nop
@@ -54,6 +68,13 @@ static const struct native_build SR_BUILDS[] = {
      },
      .patch = {
         {0x1084d2c30, FROM(A64(0x540001c2)), TO(A64(0xd503201f))},   // b.hs call_ringing -> nop
+     }},
+    {"2.0.102170",
+     .fn = {
+        [SR_PICK] = {0x1084d2994, 0x378, 0xfe9d5c170714ec95},  // the whole function
+     },
+     .patch = {
+        {0x1084d2c54, FROM(A64(0x540001c2)), TO(A64(0xd503201f))},   // b.hs call_ringing -> nop
      }},
 #endif
     {0},

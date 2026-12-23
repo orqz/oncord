@@ -28,6 +28,18 @@ static const struct native_build UAZ_BUILDS[] = {
         {0x120daf2f, FROM(0x00, 0x00, 0x00, 0x40), TO(0x00, 0x00, 0x80, 0x40)},   // movabs rax at 0x120daf29: high half 2.0 -> 4.0
         {0x190af3c1, FROM(0x23, 0xe3, 0x88, 0xe8), TO(0x13, 0x05, 0x89, 0xe8)},   // movss xmm4, [2.0] at 0x190af3bd -> [4.0]
      }},
+    {"2.0.102170",
+     .fn = {
+        [UAZ_SLIDER] = {0x120db22c, 0x237, 0x51b034712dae8a4a},
+        [UAZ_SET_ZOOM] = {0x190af8d1, 0x107, 0x0a0a29305755bc67},
+     },
+     .data = {
+        [UAZ_FOUR] = {0x193f9e8, 0x4, 0x4b72b67f9c5cec35},   // 4.0 (rodata)
+     },
+     .patch = {
+        {0x120db26f, FROM(0x00, 0x00, 0x00, 0x40), TO(0x00, 0x00, 0x80, 0x40)},
+        {0x190af8e1, FROM(0x13, 0xdf, 0x88, 0xe8), TO(0x03, 0x01, 0x89, 0xe8)},
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {
@@ -41,6 +53,18 @@ static const struct native_build UAZ_BUILDS[] = {
         {0x911fc6c, FROM(0x00, 0x00, 0x00, 0x40), TO(0x00, 0x00, 0x80, 0x40)},    // movabs rax at 0x911fc66: high half 2.0 -> 4.0
         {0xf3abc98, FROM(0xe4, 0x44, 0xd6, 0x04), TO(0x44, 0x1a, 0xd6, 0x04)},    // movss xmm4, [2.0] at 0xf3abc94 -> [4.0]
      }},
+    {"2.0.102170",
+     .fn = {
+        [UAZ_SLIDER] = {0x911fc19, 0x1e7, 0x838d0b4aef98cbd5},
+        [UAZ_SET_ZOOM] = {0xf3beacb, 0x121, 0x0bf8692a5ee52ac1},
+     },
+     .data = {
+        [UAZ_FOUR] = {0x141126f0, 0x4, 0x4b72b67f9c5cec35},   // 4.0 (.rdata)
+     },
+     .patch = {
+        {0x911fc6c, FROM(0x00, 0x00, 0x00, 0x40), TO(0x00, 0x00, 0x80, 0x40)},
+        {0xf3beae8, FROM(0xa4, 0x66, 0xd5, 0x04), TO(0x04, 0x3c, 0xd5, 0x04)},
+     }},
 #elif NATIVE_MAC
     {"2.0.101989",
      .fn = {
@@ -50,6 +74,15 @@ static const struct native_build UAZ_BUILDS[] = {
      .patch = {
         {0x10739e048, FROM(A64(0xf2e80008)), TO(A64(0xf2e81008))},   // movk x8, #0x4000, lsl #48 -> #0x4080: 2.0 -> 4.0
         {0x10d30f19c, FROM(A64(0x1e201001)), TO(A64(0x1e221001))},   // fmov s1, #2.0 -> #4.0
+     }},
+    {"2.0.102170",
+     .fn = {
+        [UAZ_SLIDER] = {0x10739e004, 0x230, 0xebd3f59cf641f46f},
+        [UAZ_SET_ZOOM] = {0x10d30fbd0, 0xb0, 0xf000d1636a676e0f},
+     },
+     .patch = {
+        {0x10739e048, FROM(A64(0xf2e80008)), TO(A64(0xf2e81008))},   // movk x8, #0x4000, lsl #48 -> #0x4080: 2.0 -> 4.0
+        {0x10d30fbdc, FROM(A64(0x1e201001)), TO(A64(0x1e221001))},   // fmov s1, #2.0 -> #4.0
      }},
 #endif
     {0},

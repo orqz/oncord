@@ -226,7 +226,10 @@ def rows(text, pre):
     ]
 
 
-assert rows(chat, "PIC") == rows(ump, "UMP") and len(rows(chat, "PIC")) == 33, (rows(chat, "PIC"), rows(ump, "UMP"))
+assert rows(chat, "PIC") == rows(ump, "UMP") and len(rows(chat, "PIC")) == 11 * chat.count('{"2.'), (
+    rows(chat, "PIC"),
+    rows(ump, "UMP"),
+)
 assert '#include "../plugins/platform_indicators/native.chat.c"' in (ROOT / "preload" / "oncord_native.c").read_text(
     encoding="utf-8"
 )

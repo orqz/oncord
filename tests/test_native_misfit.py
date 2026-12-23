@@ -27,7 +27,7 @@ for where, r, t in every:
     assert t["away"] <= elsewhere - set(t["fn"]), f"{where}: NOT_HERE for {t['away'] - elsewhere}"
 
 # the check itself: a row that goes missing is found, in a table with one that isn't there on purpose
-[(where, r, t)] = [x for x in every if x[1]["name"] == "VoiceMessages" and x[0].endswith("windows")]
+where, r, t = next(x for x in every if x[1]["name"] == "VoiceMessages" and x[0].endswith("windows"))
 assert t["away"] == {"DL_WAIT"} and r["fn"][-1] == "VM_DESTROY", (t["away"], r["fn"])
 for name, gone in (("DL_WAIT", "away"), ("VM_DESTROY", "fn"), ("CP_DROP", "fn")):
     less = copy.deepcopy(t)

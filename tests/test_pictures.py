@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from parity_common import P, oncord, oncord_api, tflow, turn_on, tutils
 
 import pictures
+import plugin_loader
 
 PNG = b"\x89PNG\r\n\x1a\nrest"
 
@@ -166,7 +167,72 @@ def test_other_hosts_stay_refused():
     assert f.response.status_code == 403
 
 
+ICON = "/icons/300000000000000001/00000000000000000000000000def001.webp"
+MOVING = "/icons/300000000000000003/a_00000000000000000000000000def003.webp"
+
+
+def doubled(icon, inner="?size=48.webp", outer="?size=32", host="https://cdn.discordapp.com"):
+    return icon.rpartition("/")[0] + "/" + host + icon + inner + outer
+
+
+def asked_for(path, host="cdn.discordapp.com"):
+    f = flow(path, host)
+    oncord.request(f)
+    assert f.request.host == host and f.request.host_header.split(":")[0] == host
+    return f.request.path
+
+
+def test_doubled_server_icons():
+    """What Phoenix 2.0.101989 and 2.0.102170 ask for in the sticker window."""
+    seen = (
+        "/icons/300000000000000001/https://cdn.discordapp.com/icons/300000000000000001/"
+        "00000000000000000000000000def001.webp?size=48.webp?size=32"
+    )
+    assert doubled(ICON) == seen
+    assert asked_for(seen) == ICON + "?size=32"
+    assert asked_for(doubled(MOVING)) == MOVING + "?size=32"
+    assert asked_for(doubled(MOVING, outer="?size=64&animated=true")) == MOVING + "?size=64&animated=true"
+    assert asked_for(doubled(ICON, outer="")) == ICON + "?size=48"
+
+
+def test_other_addresses_stay():
+    other = ICON.replace("300000000000000001", "300000000000000002")
+    for path in (
+        ICON + "?size=32",
+        MOVING + "?size=80&quality=lossless&animated=true",
+        "/icons/300000000000000001/https://cdn.discordapp.com" + other + "?size=48.webp?size=32",  # another server's
+        doubled(ICON, host="https://example.com"),
+        doubled(ICON, host="https://cdn.discordapp.com.example.com"),
+        doubled(ICON, host="https://cdn.discordapp.com@example.com"),
+        doubled(ICON, host="http://cdn.discordapp.com"),
+        doubled(ICON, inner=""),
+        doubled(ICON, inner="?size=48.svg"),
+        doubled(ICON, outer="?size=32&next=https://example.com"),
+        doubled(ICON, outer="?size=32/../../x"),
+        doubled(ICON.replace("def001", "def001/../x")),
+        doubled(ICON.replace("/icons/", "/avatars/")),
+        "/emojis/555000000000000001.webp?size=96",
+        "/stickers/810000000000000201.webp?size=240&quality=lossless",
+    ):
+        assert asked_for(path) == path, path
+    assert asked_for(doubled(ICON), "media.discordapp.net") == doubled(ICON)  # only the server that has the icons
+
+
+def test_plugins_get_the_repaired_address():
+    seen, before = [], plugin_loader.active
+    plugin = SimpleNamespace(NAME="A", on_cdn=lambda req: seen.append(req.path))
+    plugin_loader.active = lambda: SimpleNamespace(with_hook=lambda _hook: [plugin])
+    try:
+        asked_for(doubled(ICON))
+    finally:
+        plugin_loader.active = before
+    assert seen == [ICON + "?size=32"]
+
+
 if __name__ == "__main__":
+    test_doubled_server_icons()
+    test_other_addresses_stay()
+    test_plugins_get_the_repaired_address()
     test_other_hosts_stay_refused()
     test_slow_servers_hold_nothing_up()
     test_failures_are_remembered()

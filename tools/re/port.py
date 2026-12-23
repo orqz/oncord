@@ -4,6 +4,7 @@
     python -I tools/re/port.py OLD NEW                      # report only
     python -I tools/re/port.py OLD NEW --write              # and add the entries that are sure
     python -I tools/re/port.py OLD NEW --write --checked PinDMs,Oneko   # also these, after a look
+    python -I tools/re/port.py OLD NEW --write --found 0x1234=0x1300    # functions you found yourself: OLD=NEW,...
 
 OLD is the Phoenix program of a build the tables know, NEW the new one, both for the same OS: discord-phoenix (Linux),
 Discord.exe (Windows) or Discord (macOS, arm64). It goes through oncord's own table and every native plugin's.
@@ -123,7 +124,7 @@ def report(porter, every=False, out=print):
         out("\noncord's own table isn't done. Until it is, no native plugin runs on the new build.")
 
 
-def port(old, new, root, version=None, write=False, checked=(), every=False, out=print):
+def port(old, new, root, version=None, write=False, checked=(), every=False, out=print, found=()):
     old, new = Binary(old), Binary(new)
     if old.os != new.os:
         raise SystemExit(f"OLD is for {old.os} and NEW for {new.os}")
@@ -140,6 +141,8 @@ def port(old, new, root, version=None, write=False, checked=(), every=False, out
         raise SystemExit(f"NEW is {known} too: there's nothing to write")
     porter = Porter(root, Matcher(old, new), known, version)
     porter.collect()
+    for a, b in found:
+        porter.m.by_hand(a, b)
     porter.solve()
     names = {t.name for t in porter.tables}
     if set(checked) - names:
@@ -157,12 +160,14 @@ def main():
     p.add_argument("new")
     p.add_argument("--write", action="store_true")
     p.add_argument("--checked", default="", metavar="NAME,NAME")
+    p.add_argument("--found", default="", metavar="OLD=NEW,OLD=NEW")
     p.add_argument("--version")
     p.add_argument("--root", default=HERE.parent.parent, type=Path)
     p.add_argument("--all", action="store_true")
     a = p.parse_args()
     began = time.monotonic()
-    port(a.old, a.new, a.root, a.version, a.write, [n for n in a.checked.split(",") if n], a.all)
+    found = [tuple(int(x, 16) for x in pair.split("=")) for pair in a.found.split(",") if pair]
+    port(a.old, a.new, a.root, a.version, a.write, [n for n in a.checked.split(",") if n], a.all, found=found)
     print(f"\n{time.monotonic() - began:.0f} seconds")
 
 

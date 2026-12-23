@@ -197,10 +197,13 @@ class Porter:
         return code, data
 
     def fixed(self, path):
-        """#defines that are addresses in the program: one value for every build, which nothing checks."""
+        """#defines and arrays with addresses in the program: one value for every build, which nothing checks. A
+        number with a suffix (0xc4c9ceu) is a colour or the like, not an address."""
         _, plain = self.load(path)
-        for m in re.finditer(r"^#define (\w+)[ \t]+(\S.*)$", plain, re.M):
-            for x in re.findall(HEX, m.group(2)):
+        found = list(re.finditer(r"^#define (\w+)[ \t]+(\S.*)$", plain, re.M))
+        found += re.finditer(r"^static const \w+ (\w+)\[\w*\] = \{([^{}]*)\};", plain, re.M)
+        for m in found:
+            for x in re.findall(rf"{HEX}\b", m.group(2)):
                 if int(x, 16) >= 0x100000 and self.old.section_of(int(x, 16)):
                     yield m.group(1), int(x, 16)
                     break
@@ -244,7 +247,7 @@ class Porter:
             self.patches(t, plain, rf"\{{({HEX}),\s*(?=FROM\()", ("FROM", "TO"))
             for name, old in self.fixed(t.path):
                 if name not in {i.name for i in t.items}:
-                    why = "a #define that every build shares, so a new entry would use the old address"
+                    why = "a value that every build shares, so a new entry would use the old address"
                     t.items.append(Item(name, old, Place(NOT_FOUND, None, why, near=self.shared(old))))
         if t.name == "oncord":
             if ROW.search(plain):
@@ -376,7 +379,9 @@ class Porter:
             p = self.place(at, len(before))
             name = f"patch at {at:#x}"
             if p.kind != NOT_FOUND:
-                got = self.found_there(before, at, p.addr), self.moved(after, at, p.addr, t)
+                got = self.within(before, after, at, p.addr, t)
+                if got is None:
+                    got = self.found_there(before, at, p.addr), self.moved(after, at, p.addr, t)
                 if got[0] is None:
                     p = Place(
                         NOT_FOUND, None, "the bytes there aren't the ones to change", near=((p.addr, "the patch"),)
@@ -393,6 +398,41 @@ class Porter:
                     t.edits.append(Edit(c + 1, d, to_text(got[1], word)))
                     self.doubt(t, name, at, 0, p)
             t.items.append(Item(name, at, p))
+
+    def within(self, before, after, at, there, t):
+        """(before, after) of a patch that cuts into an address, as only the function around it can tell: one that
+        the patch keeps is the new code's, an x86-64 one that it replaces is where that thing is now. None if no
+        address is in it."""
+        b = self.old.bounds(at)
+        if b is None or self.old.index(b[0]) is None:
+            return None
+        fn, off = self.old.function(*b), at - b[0]
+        now = self.new.read(there, len(before))
+        refs = [r for r in fn.refs if r.at < off + len(before) and off < r.at + 4]
+        if not refs or len(now) != len(before) != len(after):
+            return None
+        out, free = bytearray(after), bytearray(len(before))
+        for r in refs:
+            k = r.at - off
+            if k < 0 or k + 4 > len(before):
+                return None
+            target = self.new.target(there - off, r)
+            if target is None or self.m.alike(r.target, self.new, target) is False:
+                return None, None
+            if before[k : k + 4] == after[k : k + 4]:
+                out[k : k + 4] = now[k : k + 4]
+            elif r.kind == "rel":
+                thing = at + k + r.extra + struct.unpack_from("<i", after, k)[0]
+                p = next((i.place for i in t.items if i.old == thing), None) or self.place(thing)
+                if p.kind == NOT_FOUND:
+                    return now, None
+                struct.pack_into("<i", out, k, p.addr - (there + k + r.extra))
+            else:
+                return None
+            free[k : k + 4] = b"\1" * 4
+        if any(x != y and not f for x, y, f in zip(before, now, free, strict=True)):
+            return None, None
+        return now, bytes(out)
 
     def found_there(self, code, at, there):
         """The new bytes at `there` if they're the same instructions, using the same things. Else None."""

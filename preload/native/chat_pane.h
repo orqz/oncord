@@ -133,11 +133,27 @@ static int cp_have_pane;
 // Told after a message's row was built, with its buttons (QuickReply).
 typedef void (*cp_row_cb)(uint64_t id, int edit, int reply);
 static cp_row_cb cp_on_row;
+// The messages drawn lately whose hover bar has neither Reply nor Edit: you can't write in their channel.
+#define CP_SHUT 256
+static uint64_t cp_shut[CP_SHUT];
 // Told when the pane's handle was found, while cp_row (or 0) is drawn.
 static void (*cp_on_pane)(void);
 static long long cp_last_row, cp_last_scan;   // when a row was drawn / the stack searched
 
 // Messages
+
+static int cp_shut_at(uint64_t message) {
+    for (int i = 0; message && i < CP_SHUT; i++)
+        if (cp_shut[i] == message) return i;
+    return -1;
+}
+static int cp_is_shut(uint64_t message) { return cp_shut_at(message) >= 0; }
+static void cp_note_shut(uint64_t message, int shut) {
+    static size_t next;
+    int i = cp_shut_at(message);
+    if (shut && i < 0) cp_shut[next++ % CP_SHUT] = message;
+    if (!shut && i >= 0) cp_shut[i] = 0;
+}
 
 // A row's props (MessageRow's own input), or NULL if it holds something else.
 static const uint8_t *cp_row_props(const uint8_t *row) {
@@ -396,6 +412,8 @@ static void *CP_ABI cp_row_hook(CP_PARAMS) {
     cp_row = id;
     cp_row_bar = 0;
     if (id) {
+        uint8_t may[2];
+        if (mem_read(may, props + CP_PROPS_EDIT, 2)) cp_note_shut(id, !may[0] && !may[1]);
         cp_last_row = oncord_now_ms();
         // look for the pane's handle here too, at most once a second: QuickReply needs it before
         // any hover

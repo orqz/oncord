@@ -22,6 +22,7 @@ assert set(check_native.native_plugins()["account_panel_server_profile"]["os"]) 
 
 src = (ROOT / "plugins" / "account_panel_server_profile" / "native.c").read_text(encoding="utf-8")
 pane = (ROOT / "preload" / "native" / "chat_pane.h").read_text(encoding="utf-8")
+card = (ROOT / "preload" / "native" / "person_card.h").read_text(encoding="utf-8")
 defines = "".join(
     line + "\n"
     for text, names in ((pane, ("CP_TAG_MOUSE", "CP_MOUSE_", "CP_LEFT")), (src, ("AP ", "AP_RIGHT")))
@@ -39,13 +40,13 @@ code = (
 #define CP_KEY_PLATFORM 0
 """
     + defines
-    + struct(src, "ap_click")
+    + struct(card, "pc_click")
     + """
 static int ap_over, ap_pressed, swap, server, on = 1, opened;
 static uint64_t ap_me(void) { return 42; }
 static int native_on(const char *n) { (void)n; return on; }
 static int native_setting_on(const char *p, const char *k, int d) { (void)p, (void)k, (void)d; return swap; }
-static int ap_run(struct ap_click *k, void *app) { (void)app; if (server && k->me) opened++; return server; }
+static int ap_run(struct pc_click *k, void *app) { (void)app; if (server && k->person) opened++; return server; }
 """
     + function(src, "ap_event")
     + """

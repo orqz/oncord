@@ -11,7 +11,200 @@ import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from parity_common import P, answer, dispatch, sent, turn_on
+from parity_common import P, answer, dispatch, sent, set_setting, turn_on
+
+
+def person(i):
+    return {"id": str(i), "username": f"p{i}", "avatar": "a"}
+
+
+def reaction(name, count, burst=0):
+    details = {"burst": burst, "normal": count - burst}
+    return {"emoji": {"id": None, "name": name}, "count": count, "count_details": details}
+
+
+def numbers(wr, react, rows, on_screen, asked, USERS):
+    """The number after the avatars, as people react and take it back."""
+    path = "/api/v9/channels/9/messages?limit=50"
+
+    def shows(mid, key="a"):
+        """(who has an avatar, the number)"""
+        got = rows().get((mid, key), [])
+        more = got.pop() if len(got) % 3 else ""
+        return got[2::3], more
+
+    def msg(mid, *reactions):
+        return {"id": mid, "channel_id": "9", "content": "hi", "author": {"id": "1"}, "reactions": list(reactions)}
+
+    def add(uid, **more):
+        react("MESSAGE_REACTION_ADD", str(uid), **{"message_id": "20", "emoji": {"id": None, "name": "a"}, **more})
+
+    def remove(uid, **more):
+        react("MESSAGE_REACTION_REMOVE", str(uid), **{"message_id": "20", "emoji": {"id": None, "name": "a"}, **more})
+
+    USERS["a"] = [person(i) for i in range(11, 16)]
+    five = ["11", "12", "13", "14", "15"]
+    answer(path, [msg("20", reaction("a", 8))])
+    on_screen(("20", "a", "9"))
+    assert shows("20") == (five, "+3")
+    n = len(asked)
+    add(70)
+    assert shows("20") == (five, "+4")
+    add(70)  # the same event again
+    assert shows("20") == (five, "+4")
+    remove(70)
+    remove(70)
+    assert shows("20") == (five, "+3")
+    add(70)
+    remove(70)
+    assert shows("20") == (five, "+3")
+    remove(12)  # one with an avatar: nobody is asked who the others are
+    assert shows("20") == (["11", "13", "14", "15"], "+3")
+    add(42, member={"user": person(42)})  # you
+    assert shows("20") == (["11", "13", "14", "15", "42"], "+3")
+    remove(42)
+    assert shows("20") == (["11", "13", "14", "15"], "+3")
+    # a super reaction of someone who reacted already counts too, and has no second avatar
+    add(11, type=1, burst=True)
+    assert shows("20") == (["11", "13", "14", "15"], "+3")
+    remove(11)
+    assert shows("20") == (["11", "13", "14", "15"], "+3")
+    remove(11, type=1, burst=True)
+    assert shows("20") == (["13", "14", "15"], "+3")
+    # a list has the last word, and writes the new number by itself
+    answer(path, [msg("20", reaction("a", 150))])
+    assert shows("20") == (["13", "14", "15"], "+99")
+    answer(path, [msg("20", reaction("a", 103))])
+    assert shows("20") == (["13", "14", "15"], "+99")
+    remove(80)
+    remove(81)
+    assert shows("20") == (["13", "14", "15"], "+98")
+    assert len(asked) == n, asked[n:]
+    # fewer than have an avatar: asked again
+    answer(path, [msg("20", reaction("a", 2))])
+    assert shows("20") == ([], "")
+    USERS["a"] = [person(13), person(16)]
+    on_screen(("20", "a", "9"))
+    assert shows("20") == (["13", "16"], "") and len(asked) == n + 1
+    # gone from the message
+    answer(path, [msg("20")])
+    assert shows("20") == ([], "")
+    add(17, member={"user": person(17)})
+    assert wr.counts[("20", "a")] == 1
+    remove(17)
+    assert ("20", "a") not in wr.counts and "a" not in wr.variety["20"]
+
+    # Discord names fewer people than it counts (deleted accounts): no number for those
+    USERS["b"] = [person(11), person(12)]
+    answer(path, [msg("21", reaction("b", 3))])
+    on_screen(("21", "b", "9"))
+    assert shows("21", "b") == (["11", "12"], "")
+    add(71, message_id="21", emoji={"id": None, "name": "b"})
+    assert shows("21", "b") == (["11", "12"], "+1")
+
+    # both kinds
+    real = wr.api
+    wr.api = lambda method, p: (200, [person(12)]) if "type=1" in p else real(method, p)
+    answer(path, [msg("22", reaction("b", 3, burst=1))])
+    on_screen(("22", "b", "9"))
+    assert shows("22", "b") == (["11", "12"], "") and wr.users[("22", "b")][1][3] == (0, 1)
+    wr.api = real
+
+    # a new message: the events count from 0
+    dispatch("MESSAGE_CREATE", {"id": "23", "channel_id": "9", "content": "new"})
+    for uid in range(30, 38):
+        add(uid, message_id="23")
+    assert wr.counts[("23", "a")] == 8
+    USERS["a"] = [person(i) for i in range(30, 35)]
+    on_screen(("23", "a", "9"))
+    assert shows("23") == (["30", "31", "32", "33", "34"], "+3")
+
+    # while it's asked for, one of them takes it back and another one reacts
+    def slow(method, p):
+        remove(30, message_id="24")
+        add(50, message_id="24")
+        return real(method, p)
+
+    answer(path, [msg("24", reaction("a", 7))])
+    wr.api = slow
+    on_screen(("24", "a", "9"))
+    assert shows("24") == (["31", "32", "33", "34"], "+3")
+    wr.api = real
+
+    # all of an emoji's reactions removed, then one again
+    dispatch(
+        "MESSAGE_REACTION_REMOVE_EMOJI", {"channel_id": "9", "message_id": "24", "emoji": {"id": None, "name": "a"}}
+    )
+    add(51, message_id="24")
+    assert wr.counts[("24", "a")] == 1
+    dispatch("MESSAGE_REACTION_REMOVE_ALL", {"channel_id": "9", "message_id": "24"})
+    assert not [k for d in (wr.users, wr.counts, wr.latest, wr.kinds) for k in d if k[0] == "24"]
+
+
+def settings(wr, react, rows, on_screen, asked, USERS):
+    """What a setting hides goes, comes back, and isn't asked for."""
+    NAME = wr.NAME
+    path = "/api/v9/channels/9/messages?limit=50"
+    USERS["c"] = [person(i) for i in range(11, 16)]
+    for name in "defg":
+        USERS[name] = [person(11), person(12)]
+
+    def msg(mid, *names):
+        return {
+            "id": mid,
+            "channel_id": "9",
+            "content": "hi",
+            "author": {"id": "1"},
+            "reactions": [reaction(n, 6 if n == "c" else 2) for n in names],
+        }
+
+    def shown():
+        time.sleep(wr.POLL * 3)  # the watcher sees the setting
+        return {k for k in rows() if k[0] in ("40", "41")}
+
+    answer(path, [msg("40", "c", "d"), msg("41", *"cdef")])
+    everything = {("40", "c"), ("40", "d"), ("41", "c"), ("41", "d")}
+    on_screen(*[(m, e, "9") for m, e in sorted(everything)])
+    assert shown() == everything
+    set_setting(NAME, "reactorLimit", 5)
+    assert shown() == {("40", "d"), ("41", "d")}
+    set_setting(NAME, "reactionLimit", 3)
+    assert shown() == {("40", "d")}
+    n = len(asked)
+    on_screen(("41", "e", "9"), ("41", "c", "9"), ("40", "c", "9"))
+    time.sleep(0.2)
+    assert len(asked) == n, asked[n:]
+    # someone takes it back: few enough now
+    react("MESSAGE_REACTION_REMOVE", "15", message_id="40", emoji={"id": None, "name": "c"})
+    assert shown() == {("40", "c"), ("40", "d")}
+    set_setting(NAME, "reactorLimit", 0)
+    set_setting(NAME, "reactionLimit", 99)  # 10 at most
+    assert shown() == everything and wr.rules()[:2] == (10, 0)
+    set_setting(NAME, "reactionLimit", 0)
+    assert wr.rules()[0] == 1 and not shown()
+    set_setting(NAME, "reactionLimit", 8)
+    assert shown() == everything
+    assert len(asked) == n, asked[n:]
+
+    # blocked people, with NoBlockedMessages
+    turn_on(NAME, "NoBlockedMessages")
+    assert shown() == everything
+    dispatch("RELATIONSHIP_ADD", {"id": "11", "type": 2})
+    time.sleep(wr.POLL * 3)
+    assert rows()[("41", "d")][2::3] == ["12"] and rows()[("41", "c")][2::3] + rows()[("41", "c")][-1:] == [
+        "12",
+        "13",
+        "14",
+        "15",
+        "+1",
+    ]
+    dispatch("RELATIONSHIP_ADD", {"id": "12", "type": 2})
+    time.sleep(wr.POLL * 3)
+    assert ("41", "d") not in rows()  # nobody left to show
+    on_screen(("41", "d", "9"))
+    assert len(asked) == n, asked[n:]
+    turn_on(NAME)
+    assert shown() == everything
 
 
 def test_parity_who_reacted():
@@ -79,10 +272,12 @@ def test_parity_who_reacted():
     assert r[("5", "❤️")] == [
         "https://cdn.discordapp.com/avatars/1/abc.webp?size=80&quality=lossless",
         "ann",
+        "1",
         f"https://cdn.discordapp.com/embed/avatars/{(2 >> 22) % 6}.png",
         "bob by",
+        "2",
     ], r
-    assert r[("5", "77")] == ["https://cdn.discordapp.com/avatars/3/def.webp?size=80&quality=lossless", "Cy"]
+    assert r[("5", "77")] == ["https://cdn.discordapp.com/avatars/3/def.webp?size=80&quality=lossless", "Cy", "3"]
     assert any("/reactions/pog%3A77?limit=5&type=1" in p for p in asked), asked  # a super reaction: both kinds
 
     assert not [d for e, d in sent if e == "MESSAGE_UPDATE"]
@@ -109,9 +304,9 @@ def test_parity_who_reacted():
 
     n = len(asked)
     react("MESSAGE_REACTION_ADD", "4", member={"user": {"id": "4", "username": "dee", "avatar": "ghi"}})
-    assert rows()[("5", "❤️")][1::2] == ["ann", "bob by", "dee"]
+    assert rows()[("5", "❤️")][1::3] == ["ann", "bob by", "dee"]
     react("MESSAGE_REACTION_REMOVE", "1")
-    assert rows()[("5", "❤️")][1::2] == ["bob by", "dee"]
+    assert rows()[("5", "❤️")][1::3] == ["bob by", "dee"]
     react("MESSAGE_REACTION_ADD", "999", message_id="123456", channel_id="99")  # elsewhere, never on screen
     react("MESSAGE_REACTION_REMOVE", "999", message_id="6", channel_id="8")
     time.sleep(0.3)
@@ -132,6 +327,9 @@ def test_parity_who_reacted():
     assert ("5", "77") not in r and ("5", "❤️") in r
     dispatch("MESSAGE_REACTION_REMOVE_ALL", {"channel_id": "9", "message_id": "5"})
     assert not [k for k in rows() if k[0] == "5"]
+    numbers(wr, react, rows, on_screen, asked, USERS)
+    settings(wr, react, rows, on_screen, asked, USERS)
+
     # switched off: the requests file isn't looked at any more
     looks = []
     wr.read_requests = lambda: looks.append(1)

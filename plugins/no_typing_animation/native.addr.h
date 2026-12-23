@@ -18,6 +18,13 @@ static const struct native_build NTA_BUILDS[] = {
      .patch = {
         {0x150c9e95, FROM(0x75, 0x31), TO(0xeb, 0x31)},            // cmp dword [state], 1; jne still -> jmp still
      }},
+    {"2.0.102170",
+     .fn = {
+        [NTA_DOT] = {0x150ca1b0, 0x1e0, 0xae4cd84a1e3c7fd8},       // the whole function
+     },
+     .patch = {
+        {0x150ca1d5, FROM(0x75, 0x31), TO(0xeb, 0x31)},            // cmp dword [state], 1; jne still -> jmp still
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {
@@ -26,10 +33,24 @@ static const struct native_build NTA_BUILDS[] = {
      .patch = {
         {0xaffe02e, FROM(0x75, 0x24), TO(0xeb, 0x24)},             // cmp dword [state], 1; jne still -> jmp still
      }},
+    {"2.0.102170",
+     .fn = {
+        [NTA_DOT] = {0xaffdfe0, 0x1fa, 0xe7b9f1a4e0d96bd0},        // the whole function
+     },
+     .patch = {
+        {0xaffe02e, FROM(0x75, 0x24), TO(0xeb, 0x24)},             // cmp dword [state], 1; jne still -> jmp still
+     }},
 #elif NATIVE_MAC
     {"2.0.101989",
      .fn = {
         [NTA_DOT] = {0x109d28d68, 0x174, 0x540b51ef6c735775},      // the whole function
+     },
+     .patch = {
+        {0x109d28da8, FROM(A64(0x34000109)), TO(A64(0x14000008))},   // ldr w9, [state]; cbz w9, still -> b still
+     }},
+    {"2.0.102170",
+     .fn = {
+        [NTA_DOT] = {0x109d28d68, 0x174, 0xd8d2869036bac4c5},      // the whole function
      },
      .patch = {
         {0x109d28da8, FROM(A64(0x34000109)), TO(A64(0x14000008))},   // ldr w9, [state]; cbz w9, still -> b still

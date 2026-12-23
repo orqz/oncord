@@ -167,6 +167,9 @@ static int start_known_build(void) {
     install_reactors();
     install_palette();
     native_plugins_install();
+#ifdef HAVE_REACTION_SLOT_START
+    install_reactor_clicks();
+#endif
     if (!has(B, PHX_RENDER, NVIEW)) {
         fprintf(stderr, "[oncord] native page: not ported to Phoenix %s yet, page off\n", B->version);
         return 0;

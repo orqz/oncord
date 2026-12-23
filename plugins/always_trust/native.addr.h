@@ -28,6 +28,16 @@ static const struct native_build AT_BUILDS[] = {
         // file: jmp out with 0x4f -> jmp to the blocked-domain check
         {0x1738b795, FROM(0xe9, 0xbb, 0x00, 0x00, 0x00), TO(0xe9, 0x7e, 0x00, 0x00, 0x00)},
      }},
+    {"2.0.102170",
+     .fn = {
+        [AT_CLASSIFY] = {0x1738b7cc, 0xef0, 0x29cb6c463af0b65d},    // the whole function
+     },
+     .patch = {
+        // domain: mov rsi, [rsp+0x28] (on to the 0x4d question) -> jmp open
+        {0x1738c303, FROM(0x48, 0x8b, 0x74, 0x24, 0x28), TO(0xe9, 0x8d, 0xf8, 0xff, 0xff)},
+        // file: jmp out with 0x4f -> jmp to the blocked-domain check
+        {0x1738bad5, FROM(0xe9, 0xbb, 0x00, 0x00, 0x00), TO(0xe9, 0x7e, 0x00, 0x00, 0x00)},
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {
@@ -39,10 +49,30 @@ static const struct native_build AT_BUILDS[] = {
         // file: jmp out with 0x4f -> jmp to the blocked-domain check (the next instruction)
         {0x10c2bd3e, FROM(0xeb, 0x48), TO(0xeb, 0x00)},
      }},
+    {"2.0.102170",
+     .fn = {
+        [AT_CLASSIFY] = {0x10c31329, 0xf88, 0xef3aac9fe90854a4},    // the whole function
+     },
+     .patch = {
+        // domain: mov rdx, [rbp+0x328] (on to the 0x4d question) -> jmp open; xchg ax, ax
+        {0x10c31f3c, FROM(0x48, 0x8b, 0x95, 0x28, 0x03, 0x00, 0x00), TO(0xe9, 0x67, 0xf9, 0xff, 0xff, 0x66, 0x90)},
+        // file: jmp out with 0x4f -> jmp to the blocked-domain check (the next instruction)
+        {0x10c3185e, FROM(0xeb, 0x48), TO(0xeb, 0x00)},
+     }},
 #elif NATIVE_MAC
     {"2.0.101989",
      .fn = {
         [AT_CLASSIFY] = {0x10b73b27c, 0xdf4, 0x00fb649aee9d14d3},   // the whole function
+     },
+     .patch = {
+        // domain: tbnz w0, #0, open (a trusted site) -> b open
+        {0x10b73bce0, FROM(A64(0x3707d580)), TO(A64(0x17fffeac))},
+        // file: b out with 0x4f -> b to the blocked-domain check (the next instruction)
+        {0x10b73b730, FROM(A64(0x14000019)), TO(A64(0x14000001))},
+     }},
+    {"2.0.102170",
+     .fn = {
+        [AT_CLASSIFY] = {0x10b73b27c, 0xdf4, 0xffa59bc46ecebd74},   // the whole function
      },
      .patch = {
         // domain: tbnz w0, #0, open (a trusted site) -> b open

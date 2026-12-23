@@ -23,7 +23,7 @@ from pictures import Pictures
 from settings_store import debug
 
 NAME = "Decor"
-DESCRIPTION = "Shows the avatar decorations people chose at Decor"
+DESCRIPTION = "Shows avatar decorations from Decor, which gets the IDs of people you see"
 CATEGORY = "Profiles"
 
 API = "https://decor.fieryflames.dev/api/users?ids="

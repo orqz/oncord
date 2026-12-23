@@ -5,6 +5,8 @@ import json
 import pathlib
 import sys
 import tempfile
+import threading
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from mitmproxy.test import tflow, tutils
@@ -124,21 +126,49 @@ def test_badges():
     fetched.clear()
     naps = []
 
-    def nap(seconds):
-        naps.append(seconds)
-        assert len(naps) < 3
-        if len(naps) == 2:
-            oncord.CONFIG.write_text(json.dumps({"plugins": {"OncordBadges": False}}))
+    class Wake:
+        def wait(self, seconds):
+            naps.append(seconds)
+            assert len(naps) < 3
+            if len(naps) == 2:
+                oncord.CONFIG.write_text(json.dumps({"plugins": {"OncordBadges": False}}))
 
-    real_sleep, ob.time.sleep = ob.time.sleep, nap
+        def clear(self):
+            pass
+
+    keep, ob._wake, ob.MIN_AGE = (ob._wake, ob.MIN_AGE), Wake(), 0
     try:
         ob._loop()
     finally:
-        ob.time.sleep = real_sleep
+        ob._wake, ob.MIN_AGE = keep
     assert naps == [ob.REFRESH] * 2 and fetched == [ob.LIST_URL] * 2 and not ob._started
 
     print("badges ok")
 
 
+def test_new_list_when_discord_reloads():
+    """The proxy outlives Discord: a reload has to bring the new list, not wait for the next hour."""
+    ob = P["OncordBadges"]
+    turn_on("OncordBadges")
+    got = threading.Semaphore(0)
+    keep = ob.refresh, ob.MIN_AGE, ob._started
+    ob.refresh, ob.MIN_AGE, ob._started = got.release, 0.05, True  # _started: only the thread here
+    ob._wake.clear()
+    threading.Thread(target=ob._loop, daemon=True).start()
+    assert got.acquire(timeout=5), "no first download"
+    ob.on_dispatch("MESSAGE_CREATE", {})
+    assert not got.acquire(timeout=0.3), "downloaded for a message"
+    ob.on_dispatch("READY", {})
+    assert got.acquire(timeout=5), "not downloaded when Discord reloaded"
+    oncord.CONFIG.write_text(json.dumps({"plugins": {"OncordBadges": False}}))
+    ob._wake.set()  # ends the thread
+    end = time.time() + 5
+    while ob._started and time.time() < end:
+        time.sleep(0.02)
+    assert not ob._started
+    ob.refresh, ob.MIN_AGE, ob._started = keep
+
+
 if __name__ == "__main__":
     test_badges()
+    test_new_list_when_discord_reloads()

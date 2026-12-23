@@ -21,6 +21,14 @@ static const struct native_build FEF_BUILDS[] = {
      .start = {
         [FEF_SEARCH] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x68),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x68
      }},
+    {"2.0.102170",
+     .fn = {
+        [FEF_SEARCH] = {0x182bfe06, 0x40, 0x07c570bea95bdc17},
+        [FEF_DROP]   = {0x18297855, 0x40, 0xaf3239f062db988d},
+     },
+     .start = {
+        [FEF_SEARCH] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x68),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x68
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {
@@ -30,11 +38,27 @@ static const struct native_build FEF_BUILDS[] = {
      .start = {
         [FEF_SEARCH] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0xc8, 0x00, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rsi, rdi, rbx; sub rsp, 0xc8
      }},
+    {"2.0.102170",
+     .fn = {
+        [FEF_SEARCH] = {0xfbd41cb, 0x40, 0xa179b1472d9f316e},
+        [FEF_DROP]   = {0xe893272, 0x40, 0xd534c5521930c514},
+     },
+     .start = {
+        [FEF_SEARCH] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0xc8, 0x00, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rsi, rdi, rbx; sub rsp, 0xc8
+     }},
 #elif NATIVE_MAC
     {"2.0.101989",
      .fn = {
         [FEF_SEARCH] = {0x10c6ab8fc, 0x40, 0x7fe7f60374c43962},
         [FEF_DROP]   = {0x10c6c9808, 0x40, 0x97f4beae1d15c21c},
+     },
+     .start = {
+        [FEF_SEARCH] = START(A64(0xd10343ff), A64(0xa9076ffc), A64(0xa90867fa), A64(0xa9095ff8)),   // sub sp, sp, #0xd0; stp x28, x27 / x26, x25 / x24, x23
+     }},
+    {"2.0.102170",
+     .fn = {
+        [FEF_SEARCH] = {0x10c6ac33c, 0x40, 0x7fe7f60374c43962},
+        [FEF_DROP]   = {0x10c6ca248, 0x40, 0x97f4beae1d15c21c},
      },
      .start = {
         [FEF_SEARCH] = START(A64(0xd10343ff), A64(0xa9076ffc), A64(0xa90867fa), A64(0xa9095ff8)),   // sub sp, sp, #0xd0; stp x28, x27 / x26, x25 / x24, x23

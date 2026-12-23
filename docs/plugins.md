@@ -162,7 +162,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **AlwaysExpandRoles** | Opens profiles with the full list of roles | [alwaysExpandRoles](https://github.com/Vendicated/Vencord/tree/main/src/plugins/alwaysExpandRoles) | native, restart |
 | **CopyUserURLs** | Copies the link to someone's profile. Right-click a person | [copyUserURLs](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyUserURLs) |  |
 | **CustomRPC** | Shows an activity of your own making on your profile | [customRPC](https://github.com/Vendicated/Vencord/tree/main/src/plugins/customRPC) | first give the activity a name in its settings |
-| **Decor** | Shows the avatar decorations people chose at Decor | [decor](https://github.com/Vendicated/Vencord/tree/main/src/plugins/decor) |  |
+| **Decor** | Shows avatar decorations from Decor, which gets the IDs of people you see | [decor](https://github.com/Vendicated/Vencord/tree/main/src/plugins/decor) |  |
 | **EditUsers** | Gives other people a name, picture and colour that only you see. Right-click a person, then oncord | [editUsers](https://github.com/Vendicated/Vencord/tree/main/src/plugins/editUsers) | native |
 | **FakeProfileThemes** | Shows the theme colours other people hide in their bio, without Nitro | [fakeProfileThemes](https://github.com/Vendicated/Vencord/tree/main/src/plugins/fakeProfileThemes) |  |
 | **MusicRichPresence** | Shows the music you scrobble as your activity | [musicRichPresence](https://github.com/Vendicated/Vencord/tree/main/src/plugins/musicRichPresence) | first fill in your application ID, username and API key in its settings |

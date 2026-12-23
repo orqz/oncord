@@ -97,6 +97,91 @@ static const struct build BUILDS[] = {
     }, 0x11a3e9b58, 0x11a445cc0, 0x3e8, 0x1b0 - 0x1540, 0x11a10f140, 0xd8 - 0x1540, 0x11a19cca0,
        0x119ff8ff8, 752, 0x3c910ae453de414f,   // QuickCSS: the colour tokens' names (the same 752 as Linux, Windows)
        0x11a990508},   // and the built-in themes: what the only `n * 0xc28` lookups index
+    {"2.0.102170", {
+        [TRANSLATE]      = {0x10a19c0d4, 0x5ec, 0x40a9764f44c3ecde},
+        [RUST_ALLOC]     = {0x105063058, 0x70,  0x4b093a0992eee73d},
+        [PAGE_SELECTED]  = {0x1090c84c8, 0x10,  0xdb234eb83f0ef993},
+        [SIDEBAR_ROW]    = {0x10021feac, 0x40,  0x4b4e97513a410031},  // its start only
+        [SIDEBAR_LOGOUT] = {0x1001b40ec, 0x94,  0x7a2a5fcbd17ff66a},  // the Log Out step: its frame offsets
+        [VEC_GROW]       = {0x100265d7c, 0x30,  0x2f219142c0995753},
+        [PHX_RENDER]     = {0x105ea71f8, 0x40,  0x94d2e580005dbcc2},  // (these: their start only)
+        [SIDEBAR_RENDER] = {0x1001b141c, 0x50,  0x81bada185630e8c3},  // keeps the settings state at sp+0xd8
+        [NODE_NEW]       = {0x109cec8a0, 0x40,  0x111ed971e538fa15},
+        [NODE_ADD]       = {0x105d39c08, 0x40,  0xc912413243726f0f},
+        [NODE_FLEX]      = {0x105eab678, 0x40,  0xa7a11b7a0e321028},
+        [NODE_COL]       = {0x105eabb00, 0x40,  0x460d54a4c5392ddf},
+        [NODE_GAP]       = {0x105ddfc90, 0x40,  0x7a60789b40716d4b},
+        [REM]            = {0x10a729540, 0x30,  0x4c31a413ff0b5bbe},
+        [TITLE_TEXT]     = {0x105d92c74, 0x88,  0xd845437025c22afb},
+        [DESC_TEXT]      = {0x105d92c00, 0x74,  0xeae546e46223c214},
+        [SWITCH_ROW]     = {0x105d95274, 0x40,  0xeb609b669eb12978},
+        [SETTING_WRAP]   = {0x105e861b8, 0x40,  0xfeb714ef49160f05},
+        [GROUP]          = {0x105d9287c, 0xb4,  0xbfb75c1f4c72abf5},  // one of its copies, all alike
+        [MSG_RC]         = {0x105e2eba4, 0xac,  0x00876dc03f20aa3a},
+        [PHX_MSG]        = {0x105de7d7c, 0x6c,  0x5e83dda0e99e05a5},
+        [PHX_MSG2]       = {0x105e0ddb4, 0x8c,  0x2539afd4539e2b80},
+        [SVG_RENDER]     = {0x10ab3a8b0, 0x40,  0x27722345a0155038},
+        [STR_OF]         = {0x10ab87f04, 0x3c,  0x3358b26630209de8},
+        [THEME]          = {0x10a182034, 0x40,  0xffabe069c4edc3b7},
+        // device icons (PlatformIndicators)
+        [NAME_RENDER]    = {0x1095efd24, 0x40,  0xd92af31eb9c4a941},  // (these: their start only)
+        [NAME_VIEW]      = {0x109628f80, 0x40,  0x8668388d40734262},
+        [ICON_RENDER]    = {0x10a1224c0, 0x40,  0x60a6c4a7d694b877},
+        [CHILDREN_PUSH]  = {0x10aae4288, 0x40,  0x32f4104fabdccfa0},
+        [DIV_INTO_ANY]   = {0x10aa696f4, 0x40,  0x48fbfd1dbe0d028d},
+        [DIV_NEW]        = {0x10ab67214, 0x150, 0xe7c57fc5e1ceaece},  // takes no Location here
+        [DIV_FLEX]       = {0x10ab831f0, 0x68,  0x510918837348869d},
+        [DIV_FLEX_COL]   = {0x10ab835d8, 0x9c,  0x97224c40b65a6a66},
+        // CI's showcase (ONCORD_NATIVE_SHOWCASE)
+        [LOGIN_FORM]     = {0x106d356f8, 0x40,  0xc81e283fa5fb22a3},  // (these: their start only)
+        [LOGIN_MSG]      = {0x106de5144, 0x40,  0xc019d4400c4afa93},
+        [QR_COLUMN]      = {0x106d3763c, 0x40,  0x4fefe4c6ca836b44},
+        [NODE_FULL]      = {0x106e276f4, 0x70,  0xe7cb3e58697515d6},
+        // WhoReacted (found from Linux's, see below)
+        [REACTION_SLOT]  = {0x10235da3c, 0x40,  0x0ed518c823f426a3},  // (these: their start only)
+        [PILL_CONTENTS]  = {0x1066a2194, 0x40,  0xb86ed338cae6778b},
+        [NODE_IMAGE]     = {0x109b4d61c, 0x40,  0xd4963ea090367bdb},
+        [NODE_PUSH]      = {0x10916a5d4, 0x40,  0x1340cddc43c5cd15},
+        [NODE_MARGIN_LEFT]={0x105ddf924, 0x40,  0x809aa2cd21812299},
+        [CURRENT_VIEW]   = {0x10aa0160c, 0x18,  0x2cf2b9f06475a2b9},  // as quick_reply's QR_VIEW
+        // QuickCSS: as on Linux
+        [SYNC_THEMES]    = {0x109f20188, 0x40,  0x077e00f13f3913f1},
+        [REFRESH]        = {0x10a9e6d94, 0x40,  0x21bf2f190b3deee6},
+        [PAGE_SCROLL]    = {0x1001170e8, 0x40,  0xc87aa45ab66e1d1d},   // as on Linux
+        // the page's look (all or none, see have_looks()): found from Linux's, see below
+        [TEXT_STYLE]     = {0x105eabd60, 0x40,  0x6f86b6bad106c8f8},  // (these: their start only)
+        [TEXT_COLOR]     = {0x105eabcb0, 0x40,  0x7790f9de78de29fc},
+        [TEXT_SET]       = {0x105d39fcc, 0x40,  0x9f74ed5e191cafef},
+        [DIVIDER]        = {0x105d91e7c, 0x40,  0x5de6cf4c47e9002c},
+        [BG]             = {0x105eabf9c, 0x40,  0x7dd7e62397af5f44},
+        [BORDER_1]       = {0x105eabaac, 0x40,  0xeb9c41ecac52aafa},
+        [BORDER_COLOR]   = {0x105eabd08, 0x40,  0x56fe16e41693f637},
+        [ROUNDED]        = {0x105de0054, 0x40,  0x4fabb62347652032},
+        [PAD]            = {0x105ddf794, 0x40,  0x20ffe05c6b2c6e6e},
+        [SIZE]           = {0x105ddfdb0, 0x40,  0x664331f56fbfb302},
+        [FLEX_WRAP]      = {0x105eabc0c, 0x40,  0x61a396a0de4b5679},
+        [ITEMS_CENTER]   = {0x105eab308, 0x40,  0xc4050beb7ce6bbaf},
+        [ITEMS_START]    = {0x105eab268, 0x40,  0xd7d52b9668c81647},
+        [FLEX_1]         = {0x105eab6c8, 0x40,  0x3e61f5094bb4f0f5},
+        [FLEX_NONE]      = {0x105eabb9c, 0x40,  0x66a786049083d624},
+        [BUTTON_NEW]     = {0x105d2cd9c, 0x40,  0x1b2aa0a124985696},  // out in x8
+        [BUTTON_CLICK]   = {0x105e1e7a0, 0x40,  0xc54e89616cd26171},  // out in x8
+        [BUTTON_RENDER]  = {0x109c994c0, 0x40,  0xe5da6c322012ba1a},
+        [NODE_ID]        = {0x105d3860c, 0x40,  0xc999dd81f1a3ab38},
+        [MIN_W]          = {0x105de0398, 0x40,  0x533459c10d0893d4},
+        [OVERFLOW_HIDDEN]= {0x105eab5cc, 0x40,  0x3d2ff742eb1eb677},
+        [JUSTIFY_CENTER] = {0x105eab52c, 0x40,  0xc7b0a5fa9d109f2b},
+        [SVG_NEW_STR]    = {0x109b4d304, 0x40,  0xcdffc9b2bb645395},  // out in x8
+        [FLEX_ROW]       = {0x105eac39c, 0x40,  0xb16bda1181ad6fb8},
+        [SVG_CHILD]      = {0x109a5a9a4, 0x40,  0x235aab0e47e5e295},
+        [APP_NOTIFY]     = {0x10a9e8e0c, 0x40,  0x52321b65838ca427},  // as in_app_notices.addr.h's
+        // the Plugins search box (the sign-in form's email field)
+        [INPUT_NEW]      = {0x106d8bf98, 0x40,  0x676ee2806352b57b},  // out in x8
+        [INPUT_RENDER]   = {0x106e069a0, 0x40,  0x4d3077af4529ea97},  // out in x8
+        [INPUT_NODE]     = {0x106dc4074, 0x40,  0x6f48b084751aa2f1},
+    }, 0x11a3e9b58, 0x11a445cc0, 0x3e8, 0x1b0 - 0x1540, 0x11a10f140, 0xd8 - 0x1540, 0x11a19cca0,
+       0x119ff8ff8, 752, 0x3c910ae453de414f,   // QuickCSS: the colour tokens' names (the same 752 as Linux, Windows)
+       0x11a994508},
 };
 
 // WhoReacted, found as on Linux:
@@ -135,6 +220,7 @@ static const struct build BUILDS[] = {
 // numbers after the vtable's first word (a pointer).
 static const struct { const char *version; struct fn after_drop; } INPUT_MSG_TWINS[] = {
     {"2.0.101989", {0x11a197ea0, 0x10, 0xa0339eff55d6ad4d}},
+    {"2.0.102170", {0x11a197ea0, 0x10, 0xa0339eff55d6ad4d}},
 };
 static uintptr_t input_msg_twin(void);   // the running build's (native_mac.c)
 #define INPUT_MSG_VTABLE_TWIN input_msg_twin()
@@ -143,6 +229,7 @@ static uintptr_t input_msg_twin(void);   // the running build's (native_mac.c)
 // length, ... movk x2 = the key's hash
 static const struct { const char *version; struct fn site; } PAGE_NAMES[] = {
     {"2.0.101989", {0x1090c858c, 0x34, 0x3a6bf8435a4a5498}},
+    {"2.0.102170", {0x1090c858c, 0x34, 0x35d6d3ac4639f5f8}},
 };
 
 // The first 4 instructions of each hooked function, which move to a trampoline: no adr, adrp,

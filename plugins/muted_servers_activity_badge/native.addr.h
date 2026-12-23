@@ -23,6 +23,13 @@ static const struct native_build MSAB_BUILDS[] = {
      .patch = {
         {0x16482ae1, FROM(0x84, 0xc0), TO(0x30, 0xc0)},   // test al, al -> xor al, al: the jne to the empty answer never jumps
      }},
+    {"2.0.102170",
+     .fn = {
+        [MSAB_SUMMARY] = {0x16482c4b, 0xdff, 0xf2c9e8ade8719fe4},   // the whole function
+     },
+     .patch = {
+        {0x16482e21, FROM(0x84, 0xc0), TO(0x30, 0xc0)},   // test al, al -> xor al, al: the jne to the empty answer never jumps
+     }},
 #elif NATIVE_WINDOWS
     // tooltip 0x263c4a0; check 0xcd9a350; summary calls it at 0xeb296d5
     {"2.0.101989",
@@ -31,6 +38,13 @@ static const struct native_build MSAB_BUILDS[] = {
      },
      .patch = {
         {0xeb29709, FROM(0x84, 0xc0), TO(0x30, 0xc0)},    // test al, al -> xor al, al
+     }},
+    {"2.0.102170",
+     .fn = {
+        [MSAB_SUMMARY] = {0xeb4a16d, 0xc89, 0x76530145e417d45e},    // the whole function
+     },
+     .patch = {
+        {0xeb4a359, FROM(0x84, 0xc0), TO(0x30, 0xc0)},    // test al, al -> xor al, al
      }},
 #elif NATIVE_MAC
     // tooltip 0x101bd124c; check 0x10e1fd718 (also reached through the branch
@@ -41,6 +55,13 @@ static const struct native_build MSAB_BUILDS[] = {
      },
      .patch = {
         {0x10a913710, FROM(A64(0x360000e0)), TO(A64(0x14000007))},   // tbz w0, #0, 0x10a91372c -> b 0x10a91372c: always "not muted"
+     }},
+    {"2.0.102170",
+     .fn = {
+        [MSAB_SUMMARY] = {0x10a9135ac, 0x95c, 0x0ecf77d54a71ae56},  // the whole function
+     },
+     .patch = {
+        {0x10a913710, FROM(A64(0x360000e0)), TO(A64(0x14000007))},
      }},
 #endif
     {0},

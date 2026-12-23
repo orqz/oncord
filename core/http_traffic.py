@@ -34,6 +34,14 @@ API_HOSTS = {"discord.com", "ptb.discord.com", "canary.discord.com"}
 CDN_HOST = "cdn.discordapp.com"
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 
+# A bug of Phoenix's (2.0.101989, 2.0.102170): its sticker window puts a server icon's whole address where only the
+# icon's name belongs, and the picture server answers 404.
+DOUBLED_ICON = re.compile(
+    r"/icons/(\d+)/https://cdn\.discordapp\.com(/icons/\1/(?:a_)?[0-9a-f]+\.(?:webp|png|gif|jpg))"
+    r"\?(size=\d+)\.(?:webp|png|gif|jpg)(?:\?(size=\d+(?:&(?:animated|quality)=\w+)*))?",
+    re.ASCII,
+)
+
 
 def request(flow):
     """mitmproxy hook: a request from Phoenix, before it is sent."""
@@ -43,6 +51,8 @@ def request(flow):
         return
     req = flow.request
     if req.host not in API_HOSTS:
+        if req.host == CDN_HOST:
+            _repair_icon(req)
         ours = req.host == CDN_HOST and req.path.startswith("/oncord/")
         if ours and req.path.startswith("/oncord/user/"):
             _menu_picture(flow, req)
@@ -102,6 +112,14 @@ def _send_to_asked_host(flow):
         flow.request.host = asked.split(":")[0].lower()
         flow.request.port = 443
         flow.request.scheme = "https"
+
+
+def _repair_icon(req):
+    """Asks for the address inside a doubled one, in the size that Phoenix wants."""
+    doubled = DOUBLED_ICON.fullmatch(req.path)
+    if doubled:
+        _, icon, size, wanted = doubled.groups()
+        req.path = f"{icon}?{wanted or size}"
 
 
 def _own_picture(req):

@@ -6,6 +6,7 @@ Your own profile is left alone: its editor is filled from the same data and coul
 """
 
 import re
+import time
 
 from oncord_api import copy_text, define_settings, notify, someone_else, walk
 
@@ -21,9 +22,18 @@ def hidden_text(primary, accent):
     return " " + f"[#{primary},#{accent}]".translate(TO_HIDDEN)
 
 
+_copied = [float("-inf")]
+
+
+def bio_button():
+    # said here too: the settings are in front of the notice. It stays until the page is next written
+    return [("copy", "Copied. Copy Again" if time.monotonic() - _copied[0] < 5 else "Copy Text for My Bio")]
+
+
 def copy_for_bio(_value):
     s = SETTINGS.store
     if copy_text(hidden_text(s.primary, s.accent)):
+        _copied[0] = time.monotonic()
         notify("Copied. Paste it at the end of your bio and save: you can't see it, but it's there.")
     else:
         notify("Couldn't reach the clipboard.")
@@ -55,7 +65,7 @@ SETTINGS = define_settings(
             "type": "button",
             "label": "Text for your bio",
             "description": "An invisible text with both colours, to paste at the end of your bio",
-            "options": [("copy", "Copy Text for My Bio")],
+            "options": bio_button,
             "on_click": copy_for_bio,
         },
     },

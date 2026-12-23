@@ -68,7 +68,9 @@ def test_parity_fake_profile_themes():
     set_setting("FakeProfileThemes", "primary", "#0a0B0c")
     set_setting("FakeProfileThemes", "accent", "fff")
     assert not copied
+    assert ft.bio_button() == [("copy", "Copy Text for My Bio")]
     set_setting("FakeProfileThemes", "bio", "copy")
+    assert ft.bio_button() == [("copy", "Copied. Copy Again")]
     assert ft.decode("me" + copied[0]) == [0x0A0B0C, 0xFFFFFF] and len(said) == 1
     assert copied[0][0] == " " and [chr(ord(c) - 0xE0000) for c in copied[0][1:]] == list("[#0a0b0c,#ffffff]")
     assert ft.SETTINGS.store.bio == ""

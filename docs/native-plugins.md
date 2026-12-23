@@ -162,6 +162,7 @@ needs from the example's `native.addr.h`. `profile.h` and `dialog.h` have a tabl
 | `chat_pane.h` | starting a reply or an edit, mouse and key events in the chat | MessageClickActions, QuickReply |
 | `profile.h` | sections in a person's profile | ShowConnections, MutualGroupDMs |
 | `dialog.h` | a dialog in the middle of the window | ServerInfo, ViewIcons, and EditUsers with text fields of its own. `dl_show()` puts a box you draw yourself there: VoiceMessages. Call `dl_own_window()` when such a window opens and closes: dialogs wait meanwhile |
+| `person_card.h` | opening someone's small profile at a point. AccountPanelServerProfile has its addresses | WhoReacted |
 | `node_host.h` | Phoenix's nodes, with buttons, where it builds elements | used by those two |
 | `text_colour.h` | the colour of a text | PinDMs |
 | `boxes.h` | building rows of boxes, texts and icons in Discord's colours | MemberCount |
@@ -317,15 +318,17 @@ fit. It changes nothing in the repo: the steps below are still yours.
    old and new code, and the offsets in the plugin's `native.c`. If they still fit, run it again with `--checked NAME,NAME`.
    If one moved, give it a value per build first.
 4. **BY HAND**: something wasn't found. The list has the old address, the nearest candidates and a hint. Find it as above
-   and add the entry. Until then the plugin stays off. The table called `oncord` comes first: without it no plugin runs.
+   and add the entry, or run it again with `--found OLD=NEW,OLD=NEW` for functions you found: it writes the rest. Until
+   then the plugin stays off. The table called `oncord` comes first: without it no plugin runs.
 5. `python -I -X utf8 tests/check_native.py NEW` checks every entry against the program.
 6. Build oncord and try the plugins in the new Phoenix. The same code can still get a struct with other fields, if only code
    that oncord doesn't name writes them. No tool here sees that.
 
 You can run step 2 again at any time: it leaves alone what already has an entry for the new build.
 
-An address belongs in a table, never in a `#define`: one that every build shares would be wrong in the next, and
-`port.py` keeps that plugin out.
+An address belongs in a table, never in a `#define` or an array of its own: one that every build shares would be wrong in
+the next, and `port.py` keeps that plugin out. A place inside a function can be a row too (`BF_WIDE1` in BetterFolders). Give
+a `#define` that only looks like an address, such as a colour, a `u` at the end.
 
 oncord's own tables are `preload/core/builds_linux.h`, `windows/native_builds.h` and `macos/native_builds.h`. If a function
 there doesn't fit, oncord leaves that Phoenix alone. Phoenix's developer and staff pages are never touched.

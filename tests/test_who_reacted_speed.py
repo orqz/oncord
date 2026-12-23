@@ -214,9 +214,9 @@ def test_who_reacted_speed():
     wait_idle()
     assert paths(n) == ["/channels/100/messages/61/reactions/w?limit=5&type=0"], paths(n)
 
-    # 7. more than MANY different reactions: none are asked for, known or after the messages around it
+    # 7. more than reactionLimit (8) different reactions: none are asked for, known or after the messages around it
     n = len(asked)
-    names = [chr(97 + i) for i in range(wr.MANY + 1)]
+    names = [chr(97 + i) for i in range(9)]
     wr.remember(react("70", *names))
     MSGS["300"] = [react("71", *names, cid="300"), react("72", *names[:-1], cid="300")]
     request_lines(("70", "a", "100"), ("71", "a", "300"), ("72", "a", "300"))

@@ -33,7 +33,8 @@ LIST_URL = SITE + "/badges.json"
 ICON_URL = SITE + "/badges/{}"  # + one of KINDS
 KINDS = (".png", ".webp")
 PREFIX = "oncord_"  # Discord's icon names are hashes; ours can't clash with them
-REFRESH = 4 * 3600
+REFRESH = 3600
+MIN_AGE = 60  # seconds: Discord started or reloaded sooner than this after a download asks for no new one
 DATA = data_dir()
 CACHE = DATA / "badges.json"
 ICONS = DATA / "badges"
@@ -45,6 +46,7 @@ badges = {}  # user id -> [badge, ...] (oncord's format)
 pictures = Pictures(keep=64)  # by icon name
 _started = False
 _lock = threading.Lock()
+_wake = threading.Event()
 
 
 def fetch(url, timeout=8):
@@ -105,7 +107,9 @@ def _loop():
             refresh()
         except Exception:
             log.exception("OncordBadges: refreshing the list failed")
-        time.sleep(REFRESH)
+        time.sleep(MIN_AGE)
+        _wake.wait(REFRESH - MIN_AGE)
+        _wake.clear()
     _started = False  # off: the next event once it's on starts it again
 
 
@@ -131,6 +135,8 @@ def discord_badge(b):
 
 def on_dispatch(event, data):
     start()
+    if event == "READY":  # Discord started or reloaded, and this proxy may have been up for days
+        _wake.set()
     return False
 
 

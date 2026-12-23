@@ -18,6 +18,13 @@ static const struct native_build NMUP_BUILDS[] = {
         // lea rdi, [rsp+0x38] (the link parse) -> jmp 0x1960a1e2 (out = None; return)
         {0x1960a17b, FROM(0x48, 0x8d, 0x7c, 0x24, 0x38), TO(0xeb, 0x65, 0x90, 0x90, 0x90)},
      }},
+    {"2.0.102170",
+     .fn = {
+        [NMUP_CB] = {0x1960a670, 0x1b0, 0x9626d38699a0e314},        // the whole callback
+     },
+     .patch = {
+        {0x1960a69b, FROM(0x48, 0x8d, 0x7c, 0x24, 0x38), TO(0xeb, 0x65, 0x90, 0x90, 0x90)},
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {
@@ -27,6 +34,13 @@ static const struct native_build NMUP_BUILDS[] = {
         // mov r8, rdx (the link parse) -> jmp 0x115e2148 (out = None; return)
         {0x115e20db, FROM(0x49, 0x89, 0xd0), TO(0xeb, 0x6b, 0x90)},
      }},
+    {"2.0.102170",
+     .fn = {
+        [NMUP_CB] = {0x11704ed0, 0x13c, 0x864a67db83ead3e6},        // the whole callback
+     },
+     .patch = {
+        {0x11704f0b, FROM(0x49, 0x89, 0xd0), TO(0xeb, 0x6b, 0x90)},
+     }},
 #elif NATIVE_MAC
     {"2.0.101989",
      .fn = {
@@ -35,6 +49,13 @@ static const struct native_build NMUP_BUILDS[] = {
      .patch = {
         // sub x8, x29, #0x40; bl parse -> mov x8, #-1; b 0x10d73d47c (str x8, [out]; return)
         {0x10d73d41c, FROM(A64(0xd10103a8), A64(0x97ffdc32)), TO(A64(0x92800008), A64(0x14000017))},
+     }},
+    {"2.0.102170",
+     .fn = {
+        [NMUP_CB] = {0x10d73de2c, 0x180, 0x15daf8d52571b268},       // the whole callback
+     },
+     .patch = {
+        {0x10d73de5c, FROM(A64(0xd10103a8), A64(0x97ffdc32)), TO(A64(0x92800008), A64(0x14000017))},
      }},
 #endif
     {0},

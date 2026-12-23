@@ -88,6 +88,8 @@ def program(new):
         f["added2"] = body("added2", 7)
     f["twin_b"] = body("twin", 3)
     f["user_b"] = using("user_b", "twin_b")
+    f["far"] = using("far", "text_two")
+    f["four"] = using("four", "text_four")
     f["patched"] = body("patched")
     f["lost"] = body("other" if new else "lost", 20)
     f["offset"] = using("offset", "text_offset")
@@ -98,7 +100,14 @@ def program(new):
     if new:
         f["copied_too"] = body("copied")  # nobody calls either
     texts = {"text_new": "a text that is only in the new one"} if new else {}
-    return f, {**texts, "text_offset": "a text that only one function uses", "text_moved": "short"}
+    return f, {
+        **texts,
+        "text_offset": "a text that only one function uses",
+        "text_moved": "short",
+        "text_two": "2.00",
+        "text_four": "4.00",
+        "end": "." * 40,
+    }
 
 
 HEADER = """// The rows of %(name)s.
@@ -135,7 +144,17 @@ def test_port():
         plugin(
             "text", "moved_text", more=f", .data = {{[FN] = {{{was['text_moved']:#x}, 0x5, 0x{fnv1a(b'short'):016x}}}}}"
         )
+        # a patch of only the address in an instruction: it reads another text then
+        lea = was["far"] + sum(len(p) for p in body("far")[:5]) + 3
+        far = [", ".join(f"0x{x:02x}" for x in struct.pack("<i", was[w] - lea - 4)) for w in ("text_two", "text_four")]
+        plugin(
+            "far",
+            "far",
+            more=f", .data = {{[FN] = {{{was['text_four']:#x}, 0x5, 0x{fnv1a(b'4.00' + bytes(1)):016x}}}}}"
+            f", .patch = {{{{{lea:#x}, FROM({far[0]}), TO({far[1]})}}}}",
+        )
         plugin("shared", "plain", define=f"#define SHARED {was['patched']:#x}\n")
+        plugin("listed", "plain", define=f"static const uint64_t LISTED[] = {{\n    {was['patched']:#x},\n}};\n")
 
         def run(matcher, version, accept=()):
             p = Porter(tmp, matcher, "1.0.0", version)
@@ -151,7 +170,7 @@ def test_port():
 
         tables, done = run(Matcher(old, new), "2.0.0")
         kind = {n: t.items[0].place.kind for n, t in tables.items()}
-        assert done == ["patched", "plain", "text", "twin_a", "twin_b"], done
+        assert done == ["far", "patched", "plain", "text", "twin_a", "twin_b"], done
         assert kind["plain"] == kind["patched"] == EXACT
         assert kind["twin_a"] == kind["twin_b"] == EVIDENCE, "told apart by their callers"
         assert kind["copied"] == kind["lost"] == NOT_FOUND
@@ -169,15 +188,24 @@ def test_port():
             assert row in entry(name), (name, entry(name))
         assert f"{{{now['patched'] + 6:#x}, FROM({change}), TO(0x90)}}" in entry("patched")
         assert f"{{{now['text_moved']:#x}, 0x5," in entry("text")
-        assert not any(entry(n) for n in ("copied", "lost", "offset", "shared"))
+        lea = now["far"] + lea - was["far"]
+        far = [", ".join(f"0x{x:02x}" for x in struct.pack("<i", now[w] - lea - 4)) for w in ("text_two", "text_four")]
+        assert f"{{{lea:#x}, FROM({far[0]}), TO({far[1]})}}" in entry("far"), entry("far")
+        assert not any(entry(n) for n in ("copied", "lost", "offset", "shared", "listed"))
 
         tables, done = run(Matcher(old, new), "2.0.0", ["offset", "lost", "copied"])
         assert done == ["offset"], "what's missing isn't written even when named, and nothing is written twice"
         assert f"{{{now['offset']:#x}, 0x20," in entry("offset")
 
+        m = Matcher(old, new)
+        m.by_hand(was["copied"], now["copied"])
+        assert run(m, "2.0.0")[1] == ["copied"], "one that a person found"
+
         tables, _ = run(Matcher(old, old), None)
         for name, t in tables.items():
-            assert name == "shared" or all(i.place.addr == i.old for i in t.items), f"{name}: the same program twice"
+            assert name in ("shared", "listed") or all(i.place.addr == i.old for i in t.items), (
+                f"{name}: the same program twice"
+            )
 
 
 if __name__ == "__main__":

@@ -24,6 +24,18 @@ static const struct native_build FSC_BUILDS[] = {
      .start = {
         [FSC_BUILD] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x38, 0x0a, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0xa38
      }},
+    {"2.0.102170",
+     .fn = {
+        [FSC_BUILD]     = {0xb642ed9,  0x40,  0x1f1681d180ada911},
+        [FSC_PROPS]     = {0x1403dee6, 0x40,  0xa56e3d62f3087d4c},
+        [FSC_WITH_ID]   = {0x11ac6eb6, 0x40,  0xd366bd0b65860ad5},
+        [FSC_WITH_ICON] = {0x11d9f961, 0x40,  0xad8c7765ed9604b3},
+        [FSC_GROW]      = {0x11da62e0, 0x40,  0xc8d504238cdc901e},
+        [FSC_CORE]      = {0xe73232d,  0x8f,  0x71e85902c8b26d8d},   // whole
+     },
+     .start = {
+        [FSC_BUILD] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x38, 0x0a, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0xa38
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {
@@ -37,6 +49,18 @@ static const struct native_build FSC_BUILDS[] = {
      .start = {
         [FSC_BUILD] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0xa8, 0x0a, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rsi, rdi, rbx; sub rsp, 0xaa8
      }},
+    {"2.0.102170",
+     .fn = {
+        [FSC_BUILD]     = {0xa22d30,   0x40,  0xe552e023b833f9b4},
+        [FSC_PROPS]     = {0xa0c6b23,  0x40,  0xcb070d5ef96b60a2},
+        [FSC_WITH_ID]   = {0x8b5f315,  0x40,  0x5653e879488cb3ea},
+        [FSC_WITH_ICON] = {0x8d054f2,  0x40,  0x59706a9f3fbd602c},
+        [FSC_GROW]      = {0x8a33990,  0x40,  0xd77e9a5b644fecd9},
+        [FSC_CORE]      = {0x633fe06,  0x80,  0x8630290942a0d30b},   // whole
+     },
+     .start = {
+        [FSC_BUILD] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0xa8, 0x0a, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rsi, rdi, rbx; sub rsp, 0xaa8
+     }},
 #elif NATIVE_MAC
     {"2.0.101989",
      .fn = {
@@ -46,6 +70,18 @@ static const struct native_build FSC_BUILDS[] = {
         [FSC_WITH_ICON] = {0x1071ff8b4, 0x40,  0x93de941a96164d92},
         [FSC_GROW]      = {0x107202248, 0x30,  0xae255ae524e0fdb1},   // whole
         [FSC_CORE]      = {0x103859110, 0x90,  0x489834279dcb6db7},   // whole
+     },
+     .start = {
+        [FSC_BUILD] = START(A64(0xa9ba6ffc), A64(0xa90167fa), A64(0xa9025ff8), A64(0xa90357f6)),   // stp x28, x27, [sp, #-0x60]!; stp x26, x25 / x24, x23 / x22, x21
+     }},
+    {"2.0.102170",
+     .fn = {
+        [FSC_BUILD]     = {0x10078bea8, 0x40,  0xc981a3c7c9364618},
+        [FSC_PROPS]     = {0x10921bcb4, 0x40,  0xab557b54df9b3244},
+        [FSC_WITH_ID]   = {0x107097a74, 0x40,  0x229d5758919f7091},
+        [FSC_WITH_ICON] = {0x1071ff8b4, 0x40,  0x93de941a96164d92},
+        [FSC_GROW]      = {0x107202248, 0x30,  0xdbcc824015d13bc2},   // whole
+        [FSC_CORE]      = {0x103859110, 0x90,  0x763cead97a0a3fc0},   // whole
      },
      .start = {
         [FSC_BUILD] = START(A64(0xa9ba6ffc), A64(0xa90167fa), A64(0xa9025ff8), A64(0xa90357f6)),   // stp x28, x27, [sp, #-0x60]!; stp x26, x25 / x24, x23 / x22, x21

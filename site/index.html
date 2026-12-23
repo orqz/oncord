@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=1223A">
+<link rel="stylesheet" href="style.css?v=1223B">
 </head>
 <body>
 <div class="clouds" id="clouds" aria-hidden="true">
@@ -32,7 +32,7 @@
 
 <header class="top">
   <a class="mark" href="/"><picture><source srcset="assets/logo.svg" media="(prefers-reduced-motion: reduce)"><img src="assets/logo-moving.webp" alt="" width="30" height="30"></picture><span>on<b>cord</b></span></a>
-  <nav>
+  <nav id="nav">
     <a href="/" aria-current="page">Home</a>
     <a href="plugins/">Plugins</a>
     <a href="vencord/">Vencord</a>
@@ -40,8 +40,9 @@
     <a href="https://oncord.dev/discord">Discord</a>
     <a href="https://x.com/oncordapp">Twitter</a>
     <a href="https://github.com/orqz/oncord">GitHub</a>
-    <a class="get" href="#install">Install</a>
   </nav>
+  <a class="get" href="#install">Install</a>
+  <button class="menu" id="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav"><span></span></button>
 </header>
 
 <main>
@@ -60,9 +61,9 @@
     </div>
     <div class="shots">
       <div class="strip" id="strip" tabindex="0" role="region" aria-label="Pictures of oncord">
-        <img src="assets/shot-chat.webp" data-bunny="wave" alt="Your chat, with a few plugins on" width="1600" height="1000">
-        <img src="assets/shot-themes.webp" data-bunny="hype" alt="The same chat in other colours" width="1600" height="1000" loading="lazy">
-        <img src="assets/shot-dms.webp" data-bunny="vibe" alt="DMs in groups, and Spotify" width="1600" height="1000" loading="lazy">
+        <picture><source srcset="assets/shot-chat-small.webp" media="(max-width: 620px)" width="520" height="560"><img src="assets/shot-chat.webp" data-bunny="wave" alt="Your chat, with a few plugins on" width="1600" height="1000"></picture>
+        <picture><source srcset="assets/shot-themes-small.webp" media="(max-width: 620px)" width="520" height="560"><img src="assets/shot-themes.webp" data-bunny="hype" alt="The same chat in other colours" width="1600" height="1000" loading="lazy"></picture>
+        <picture><source srcset="assets/shot-dms-small.webp" media="(max-width: 620px)" width="520" height="560"><img src="assets/shot-dms.webp" data-bunny="vibe" alt="DMs in groups, and Spotify" width="1600" height="1000" loading="lazy"></picture>
       </div>
       <button class="prev" id="prev" type="button" aria-label="Previous picture">←</button>
       <button class="next" id="next" type="button" aria-label="Next picture">→</button>
@@ -76,7 +77,7 @@
       <p class="label">settings → oncord → plugins</p>
       <p class="lead">oncord gets its own section in Discord's settings. Turn on what you like, most of it works right away.</p>
     </div>
-    <img src="assets/shot-settings.webp" alt="oncord's plugins in Discord's settings" width="1500" height="991" loading="lazy">
+    <picture><source srcset="assets/shot-settings-small.webp" media="(max-width: 620px)" width="484" height="575"><img src="assets/shot-settings.webp" alt="oncord's plugins in Discord's settings" width="1500" height="991" loading="lazy"></picture>
   </section>
 
   <section id="plugins">
@@ -125,8 +126,8 @@
 
 <footer>
   <p>oncord isn't affiliated with Discord or Vencord. Client mods are against Discord's rules, so if you really care about your account, use an alt.</p>
-  <p><a href="plugins/">All plugins</a> · <a href="install/">How to install</a> · <a href="vencord/">Vencord on Phoenix</a> · <a href="safety/">Can I get banned?</a></p>
-  <p><a href="https://github.com/orqz/oncord">GitHub</a> · <a href="https://oncord.dev/discord">Discord</a> · <a href="https://x.com/oncordapp">Twitter</a> · <a href="https://github.com/orqz/oncord/releases">Releases</a> · <a href="https://github.com/orqz/oncord/blob/main/LICENSE">GPL-3.0</a></p>
+  <p class="links"><a href="plugins/">All plugins</a> <i>·</i> <a href="install/">How to install</a> <i>·</i> <a href="vencord/">Vencord on Phoenix</a> <i>·</i> <a href="safety/">Can I get banned?</a></p>
+  <p class="links"><a href="https://github.com/orqz/oncord">GitHub</a> <i>·</i> <a href="https://oncord.dev/discord">Discord</a> <i>·</i> <a href="https://x.com/oncordapp">Twitter</a> <i>·</i> <a href="https://github.com/orqz/oncord/releases">Releases</a> <i>·</i> <a href="https://github.com/orqz/oncord/blob/main/LICENSE">GPL-3.0</a></p>
 </footer>
 
 <script>
@@ -137,7 +138,7 @@
   });
   // the pictures: arrows, and which one is showing
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const strip = document.getElementById("strip"), shots = [...strip.children];
+  const strip = document.getElementById("strip"), shots = [...strip.querySelectorAll("img")];
   const at = () => Math.round(strip.scrollLeft / strip.clientWidth);
   const go = n => strip.scrollTo({ left: (n + shots.length) % shots.length * strip.clientWidth });
   const show = () => {
@@ -164,6 +165,6 @@
     .catch(() => {});
 })();
 </script>
-<script src="clouds.js?v=1223A"></script>
+<script src="clouds.js?v=1223B"></script>
 </body>
 </html>

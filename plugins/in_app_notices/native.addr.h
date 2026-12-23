@@ -69,6 +69,30 @@ static const struct native_build IAN_BUILDS[] = {
         [IAN_AUTH_PAGE] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x38, 0x02, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x238
         [IAN_WAIT] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x53, 0x48, 0x83, 0xec, 0x18, 0x48, 0x89, 0xf3, 0x49, 0x89, 0xfe),   // push rbp, r15, r14, rbx; sub rsp, 0x18; mov rbx, rsi; mov r14, rdi
      }},
+    {"2.0.102170",
+     .fn = {
+        [IAN_OVERLAYS]      = {0x11d6061e, 0x40,  0x418829492f88fd55},
+        [IAN_DIV_NEW]       = {0x1671b6e0, 0x40,  0x1b924889bd0f4e09},
+        [IAN_DIV_INTO_ANY]  = {0x164f8fb0, 0x40,  0x792f79cac22cc95d},
+        [IAN_CHILDREN_PUSH] = {0x165bbf60, 0x40,  0x5efcd8ff4eda605d},
+        [IAN_RUST_ALLOC]    = {0xfde4486,  0x40,  0xccd45e204307697f},
+        [IAN_RUST_DEALLOC]  = {0xfde44e5,  0x2d,  0x72c977ff183f9949},   // the whole function
+        [IAN_DIV_FLEX]      = {0x16760460, 0x40,  0xda61070049169708},
+        [IAN_TEXT_NEW]      = {0x15249400, 0x180, 0xcb8e6179f3f22366},   // the whole function
+        [IAN_TEXT_INTO_ANY] = {0x1571b2d0, 0x40,  0x1d5fb18c6034bbfe},
+        [IAN_STYLE_DEBUG]   = {0x16748af0, 0xab0, 0xd058a45804870bfa},   // the whole function
+        [IAN_TEXT_DEBUG]    = {0x16731dd0, 0x3e0, 0xd376649656deca7f},   // the whole function
+        [IAN_APP_NOTIFY]    = {0x166a28c0, 0x40,  0x4baa27acc4c3e513},
+        [IAN_THEME]         = {0x155a4940, 0x40,  0xcb6af36edca8fdf5},
+        [IAN_AUTH_PAGE]     = {0x1195d300, 0x40,  0xc665849bb9053535},
+        [IAN_NODE_STYLE]    = {0xb107d02,  0x7a,  0xfbdeebf5bc4e650e},   // the whole function
+        [IAN_WAIT]          = {0x189efe6a, 0x40,  0x8606e28c191b5e47},   // as call_timer/native.addr.h's PANEL_WAIT
+     },
+     .start = {
+        [IAN_OVERLAYS] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x78, 0x09, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x978
+        [IAN_AUTH_PAGE] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x38, 0x02, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x238
+        [IAN_WAIT] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x53, 0x48, 0x83, 0xec, 0x18, 0x48, 0x89, 0xf3, 0x49, 0x89, 0xfe),   // push rbp, r15, r14, rbx; sub rsp, 0x18; mov rbx, rsi; mov r14, rdi
+     }},
 #elif NATIVE_WINDOWS
     // OVERLAYS is called with scope 0xff by 0x89e7b76, 0x89e7e2c and 0x8a52acc, with 2 by
     // 0x2103150; window and cx come on the stack ([rsp + 0x28], [rsp + 0x30]). AUTH_PAGE's other
@@ -90,6 +114,28 @@ static const struct native_build IAN_BUILDS[] = {
         [IAN_THEME]         = {0xb6d8f80,  0x40,  0xefc8c75ac6525d97},
         [IAN_AUTH_PAGE]     = {0x866a040,  0x40,  0xb4414a423dac358b},
         [IAN_NODE_STYLE]    = {0x7947d3f,  0x7d,  0x3ae37d0a47d64b44},   // the whole function
+     },
+     .start = {
+        [IAN_AUTH_PAGE] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0x78, 0x02, 0x00, 0x00),   // push rbp, r15, r14, rsi, rdi, rbx; sub rsp, 0x278
+        [IAN_OVERLAYS] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0x48, 0x0a, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rsi, rdi, rbx; sub rsp, 0xa48
+     }},
+    {"2.0.102170",
+     .fn = {
+        [IAN_OVERLAYS]      = {0x89e80df,  0x40,  0x9bb0155d1f2a8a5c},
+        [IAN_DIV_NEW]       = {0xcfd6e10,  0x40,  0xfe8912e3a5fcc855},
+        [IAN_DIV_INTO_ANY]  = {0xce9ff60,  0x40,  0x58adea3311d657ed},
+        [IAN_CHILDREN_PUSH] = {0xcf3b220,  0x40,  0x7e69a9ac728349a3},
+        [IAN_RUST_ALLOC]    = {0x69901c0,  0x40,  0xaa833bbcb3650326},
+        [IAN_RUST_DEALLOC]  = {0x6990220,  0x40,  0xe683296a838c7a67},
+        [IAN_DIV_FLEX]      = {0xcfff490,  0x40,  0xdf49cea621af69cd},
+        [IAN_TEXT_NEW]      = {0xb0ee790,  0x159, 0x617700eb9decff53},   // the whole function
+        [IAN_TEXT_INTO_ANY] = {0xb4b53a0,  0x40,  0xb79bd9113c04f9b5},
+        [IAN_STYLE_DEBUG]   = {0xcff1770,  0xb69, 0xd468e4f7265dcfe5},   // the whole function
+        [IAN_TEXT_DEBUG]    = {0xcfe26e0,  0x41c, 0xf95632f9cfc82d68},   // the whole function
+        [IAN_APP_NOTIFY]    = {0xb929330,  0x40,  0x8e002300204e6eb8},
+        [IAN_THEME]         = {0xb6d8f80,  0x40,  0xefc8c75ac6525d97},
+        [IAN_AUTH_PAGE]     = {0x866a040,  0x40,  0xb4414a423dac358b},
+        [IAN_NODE_STYLE]    = {0x7947d3f,  0x7d,  0xd9200f3f07180cbc},   // the whole function
      },
      .start = {
         [IAN_AUTH_PAGE] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0x78, 0x02, 0x00, 0x00),   // push rbp, r15, r14, rsi, rdi, rbx; sub rsp, 0x278
@@ -121,6 +167,31 @@ static const struct native_build IAN_BUILDS[] = {
         [IAN_THEME]         = {0x10a182034, 0x40,  0xb2ee76f4536da967},
         [IAN_AUTH_PAGE]     = {0x106ce61e4, 0x40,  0xc6319ac2ca48c573},
         [IAN_NODE_STYLE]    = {0x105e987a0, 0x9c,  0x8de5ce92f50e181c},   // the whole function
+        [IAN_NTEXT_STYLE]   = {0x105eabd60, 0x40,  0x6f86b6bad106c8f8},
+        [IAN_NTEXT_COLOR]   = {0x105eabcb0, 0x40,  0x7790f9de78de29fc},
+        [IAN_NTEXT_SET]     = {0x105d39fcc, 0x40,  0x9f74ed5e191cafef},
+     },
+     .start = {
+        [IAN_OVERLAYS] = START(A64(0x6db923e9), A64(0xa9016ffc), A64(0xa90267fa), A64(0xa9035ff8)),   // stp d9, d8, [sp, #-0x70]!; stp x28, x27 / x26, x25 / x24, x23
+        [IAN_AUTH_PAGE] = START(A64(0xa9bb6ffc), A64(0xa9015ff8), A64(0xa90257f6), A64(0xa9034ff4)),   // stp x28, x27, [sp, #-0x50]!; stp x24, x23 / x22, x21 / x20, x19
+     }},
+    {"2.0.102170",
+     .fn = {
+        [IAN_OVERLAYS]      = {0x106faaa9c, 0x40,  0x5751312807ff122c},
+        [IAN_DIV_NEW]       = {0x10ab67214, 0x150, 0xe7c57fc5e1ceaece},
+        [IAN_DIV_INTO_ANY]  = {0x10aa696f4, 0x40,  0x48fbfd1dbe0d028d},
+        [IAN_CHILDREN_PUSH] = {0x10aae4288, 0x40,  0x32f4104fabdccfa0},
+        [IAN_RUST_ALLOC]    = {0x105063058, 0x70,  0x4b093a0992eee73d},   // the whole function
+        [IAN_RUST_DEALLOC]  = {0x1050630c8, 0x4c,  0x7679fd45eb4f62b3},   // the whole function
+        [IAN_DIV_FLEX]      = {0x10ab831f0, 0x68,  0x510918837348869d},
+        [IAN_TEXT_NEW]      = {0x109fafbf8, 0x134, 0xfe081d1243915a08},   // the whole function
+        [IAN_TEXT_INTO_ANY] = {0x10a2536a4, 0x40,  0xb03a143ae556de33},
+        [IAN_STYLE_DEBUG]   = {0x10aa3e2fc, 0xa20, 0xf579aacef6e596c8},   // the whole function
+        [IAN_TEXT_DEBUG]    = {0x10aa33270, 0x3dc, 0xca3d5aad618c4aa7},   // the whole function
+        [IAN_APP_NOTIFY]    = {0x10a9e8e0c, 0x40,  0x52321b65838ca427},
+        [IAN_THEME]         = {0x10a182034, 0x40,  0xffabe069c4edc3b7},
+        [IAN_AUTH_PAGE]     = {0x106ce61e4, 0x40,  0x18f07de592704df3},
+        [IAN_NODE_STYLE]    = {0x105e987a0, 0x9c,  0xbd1174aff46e6498},   // the whole function
         [IAN_NTEXT_STYLE]   = {0x105eabd60, 0x40,  0x6f86b6bad106c8f8},
         [IAN_NTEXT_COLOR]   = {0x105eabcb0, 0x40,  0x7790f9de78de29fc},
         [IAN_NTEXT_SET]     = {0x105d39fcc, 0x40,  0x9f74ed5e191cafef},

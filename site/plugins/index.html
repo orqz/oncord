@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../style.css?v=1223A">
+<link rel="stylesheet" href="../style.css?v=1223B">
 </head>
 <body>
 <div class="clouds" id="clouds" aria-hidden="true">
@@ -32,7 +32,7 @@
 
 <header class="top">
   <a class="mark" href="../"><picture><source srcset="../assets/logo.svg" media="(prefers-reduced-motion: reduce)"><img src="../assets/logo-moving.webp" alt="" width="30" height="30"></picture><span>on<b>cord</b></span></a>
-  <nav>
+  <nav id="nav">
     <a href="../">Home</a>
     <a href="../plugins/" aria-current="page">Plugins</a>
     <a href="../vencord/">Vencord</a>
@@ -40,8 +40,9 @@
     <a href="https://oncord.dev/discord">Discord</a>
     <a href="https://x.com/oncordapp">Twitter</a>
     <a href="https://github.com/orqz/oncord">GitHub</a>
-    <a class="get" href="../install/">Install</a>
   </nav>
+  <a class="get" href="../install/">Install</a>
+  <button class="menu" id="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav"><span></span></button>
 </header>
 
 <main class="page">
@@ -195,7 +196,7 @@
 <dt id="AlwaysExpandRoles">AlwaysExpandRoles</dt><dd>Opens profiles with the full list of roles.</dd>
 <dt id="CopyUserURLs">CopyUserURLs</dt><dd>Copies the link to someone's profile.</dd>
 <dt id="CustomRPC">CustomRPC</dt><dd>Shows an activity of your own making on your profile.</dd>
-<dt id="Decor">Decor</dt><dd>Shows the avatar decorations people chose at Decor.</dd>
+<dt id="Decor">Decor</dt><dd>Shows avatar decorations from Decor, which gets the IDs of people you see.</dd>
 <dt id="EditUsers">EditUsers</dt><dd>Gives other people a name, picture and colour that only you see.</dd>
 <dt id="FakeProfileThemes">FakeProfileThemes</dt><dd>Shows the theme colours other people hide in their bio, without Nitro.</dd>
 <dt id="MusicRichPresence">MusicRichPresence</dt><dd>Shows the music you scrobble as your activity.</dd>
@@ -240,8 +241,8 @@
 
 <footer>
   <p>oncord isn't affiliated with Discord or Vencord. Client mods are against Discord's rules, so if you really care about your account, use an alt.</p>
-  <p><a href="../plugins/">All plugins</a> · <a href="../install/">How to install</a> · <a href="../vencord/">Vencord on Phoenix</a> · <a href="../safety/">Can I get banned?</a></p>
-  <p><a href="https://github.com/orqz/oncord">GitHub</a> · <a href="https://oncord.dev/discord">Discord</a> · <a href="https://x.com/oncordapp">Twitter</a> · <a href="https://github.com/orqz/oncord/releases">Releases</a> · <a href="https://github.com/orqz/oncord/blob/main/LICENSE">GPL-3.0</a></p>
+  <p class="links"><a href="../plugins/">All plugins</a> <i>·</i> <a href="../install/">How to install</a> <i>·</i> <a href="../vencord/">Vencord on Phoenix</a> <i>·</i> <a href="../safety/">Can I get banned?</a></p>
+  <p class="links"><a href="https://github.com/orqz/oncord">GitHub</a> <i>·</i> <a href="https://oncord.dev/discord">Discord</a> <i>·</i> <a href="https://x.com/oncordapp">Twitter</a> <i>·</i> <a href="https://github.com/orqz/oncord/releases">Releases</a> <i>·</i> <a href="https://github.com/orqz/oncord/blob/main/LICENSE">GPL-3.0</a></p>
 </footer>
 
 <script>
@@ -262,6 +263,6 @@ document.getElementById("search").addEventListener("input", e => {
   document.getElementById("none").hidden = any;
 });
 </script>
-<script src="../clouds.js?v=1223A"></script>
+<script src="../clouds.js?v=1223B"></script>
 </body>
 </html>

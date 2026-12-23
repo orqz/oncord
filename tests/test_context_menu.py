@@ -380,7 +380,9 @@ mac = addr.split("#elif NATIVE_MAC")[1]
 assert all(f"[{n}]" in mac for n in ("CM_USER", "CM_ROWS", "CM_SROWS", "CM_SELECT", "CM_SBUILD", "CM_SSUB")), (
     "macOS table"
 )
-assert len(re.findall(r"\[CMD_\w+_SITE\]\s*=\s*\{0x[0-9a-f]+,\s*0x4,", mac)) == 4, "a site is one bl"
+assert len(re.findall(r"\[CMD_\w+_SITE\]\s*=\s*\{0x[0-9a-f]+,\s*0x4,", mac)) == 4 * mac.count('{"2.'), (
+    "a site is one bl"
+)
 assert all(f"[{n}]" in mac for n in ("CM_RMENU", "CM_RPROFILE", "CM_RDEPLOY")), "macOS: the role menu"
 for n in ("rows", "srows", "sbuild", "ssub", "select", "gmenu", "rmenu"):
     assert f"ME_X8_STUB(oncord_cm_{n}_stub, cm_{n});" in c, n

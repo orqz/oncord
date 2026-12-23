@@ -36,15 +36,16 @@ main, .top, footer { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 }
 .mark picture { display: flex; }
 .mark b { color: var(--link); font-weight: inherit; }
-.top nav { display: flex; align-items: center; gap: 28px; }
+.top nav { display: flex; align-items: center; gap: 28px; margin-left: auto; }
 .top nav a { color: #c4c4c8; text-decoration: none; font-size: 16px; font-weight: 500; }
 .top nav a:hover, .top nav [aria-current] { color: #fff; }
-.top nav a:not(.get) { background: linear-gradient(var(--link), var(--link)) 0 100% / 0 2px no-repeat; padding: 3px 0; transition: background-size 0.25s, color 0.25s; }
-.top nav a:not(.get):hover, .top nav [aria-current]:not(.get) { background-size: 100% 2px; }
+.top nav a { background: linear-gradient(var(--link), var(--link)) 0 100% / 0 2px no-repeat; padding: 3px 0; transition: background-size 0.25s, color 0.25s; }
+.top nav a:hover, .top nav [aria-current] { background-size: 100% 2px; }
 .button, .prev, .next { transition: background 0.2s, transform 0.2s; }
 .button:hover { transform: translateY(-2px); }
-.top nav .get { background: var(--blue); color: #fff; font-weight: 600; padding: 8px 18px; border-radius: 8px; }
-.top nav .get:hover { background: #5356ff; }
+.top .get { background: var(--blue); color: #fff; font-size: 16px; font-weight: 600; text-decoration: none; padding: 8px 18px; border-radius: 8px; margin-left: 28px; transition: background 0.2s; }
+.menu { display: none; }
+.top .get:hover { background: #5356ff; }
 
 section { padding: 56px 0; border-top: 1px solid var(--rule); }
 .dm { border-top: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 48px; align-items: center; }
@@ -53,6 +54,7 @@ section { padding: 56px 0; border-top: 1px solid var(--rule); }
 .hero { border-top: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 48px; align-items: center; position: relative; z-index: 1; }
 .shots { position: relative; min-width: 0; }
 .strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none; border: 1px solid var(--rule); border-radius: 12px; }
+.strip picture, .dm picture { display: contents; }
 .strip::-webkit-scrollbar { display: none; }
 .strip img { flex: 0 0 100%; width: 100%; height: auto; scroll-snap-align: start; }
 .prev, .next { position: absolute; bottom: 0; right: 0; width: 44px; height: 40px; border: 0; border-radius: 8px; background: var(--blue); color: #fff; font: 20px/1 var(--sans); cursor: pointer; }
@@ -146,6 +148,7 @@ footer { padding-top: 40px; padding-bottom: 230px; border-top: 1px solid var(--r
 footer p { margin: 0 0 8px; }
 footer a { color: var(--muted); }
 footer a:hover { color: var(--text); }
+.links i { font-style: normal; }
 
 /* desktops: everything scales up, the plugin list goes two-wide */
 @media (min-width: 1000px) {
@@ -154,7 +157,8 @@ footer a:hover { color: var(--text); }
   .mark { font-size: 20px; }
   .mark img { width: 38px; height: 38px; }
   .top nav { gap: 34px; }
-  .top nav a { font-size: 17px; }
+  .top nav a, .top .get { font-size: 17px; }
+  .top .get { margin-left: 34px; }
   section { padding: 88px 0; }
   .hero { padding-top: 40px; padding-bottom: 210px; min-height: calc(100vh - 110px); }
   h2 { font-size: 36px; }
@@ -197,16 +201,6 @@ footer a:hover { color: var(--text); }
 }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 
-/* small screens: a short menu, the footer has the rest */
-@media (max-width: 860px) {
-  .top nav { gap: 18px; }
-  .top nav a { font-size: 15px; }
-  .top nav a:not(:nth-child(1), :nth-child(2), :nth-child(5), .get) { display: none; }
-  .top nav .get { padding: 7px 14px; }
-}
-@media (max-width: 460px) { .top nav a:nth-child(5) { display: none; } }
-@media (max-width: 350px) { .top nav a:nth-child(1) { display: none; } }
-
 /* the pages next to the main one */
 .page { padding-top: 40px; padding-bottom: 80px; }
 .page h1 { max-width: 900px; }
@@ -227,3 +221,44 @@ footer a:hover { color: var(--text); }
 .search:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
 .list dt { overflow-wrap: anywhere; }
 [hidden] { display: none !important; }
+
+/* small screens: the links go into a menu */
+@media (max-width: 860px) {
+  .top { position: relative; z-index: 2; padding-top: 16px; padding-bottom: 16px; }
+  .top .get { margin-left: auto; padding: 9px 18px; }
+  .menu { display: grid; place-items: center; width: 44px; height: 44px; margin: 0 -10px 0 6px; padding: 0; border: 0; background: none; cursor: pointer; }
+  .menu span, .menu span::before, .menu span::after { display: block; width: 22px; height: 2px; border-radius: 1px; background: var(--text); transition: transform 0.2s, background 0.2s; }
+  .menu span::before, .menu span::after { content: ""; }
+  .menu span::before { transform: translateY(-7px); }
+  .menu span::after { transform: translateY(5px); }
+  .menu[aria-expanded="true"] span { background: transparent; }
+  .menu[aria-expanded="true"] span::before { transform: translateY(1px) rotate(45deg); }
+  .menu[aria-expanded="true"] span::after { transform: translateY(-1px) rotate(-45deg); }
+  .top nav { display: none; position: absolute; inset: 100% 24px auto; padding: 8px; background: #0b0a1a; border: 1px solid #38365a; border-radius: 12px; box-shadow: 0 16px 40px #000a; }
+  .top nav.open { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+  .top nav a, .top nav a:hover, .top nav [aria-current] { padding: 12px 14px; background: none; }
+  .top nav [aria-current] { color: var(--link); }
+}
+
+/* phones */
+@media (max-width: 620px) {
+  section { padding: 44px 0; }
+  .hero { padding-top: 16px; padding-bottom: 28px; gap: 36px; }
+  .page { padding-top: 20px; padding-bottom: 32px; }
+  .page h2 { margin-top: 40px; }
+  .clouds { height: 130px; }
+  .back, .front { height: 90px; background-size: 360px 90px; }
+  .bunnies { bottom: 12px; }
+  .command { flex-direction: column; }
+  .command pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .copy { min-height: 46px; }
+  .cols .button, .page .actions .button { display: block; text-align: center; }
+  .page .actions .button { width: 100%; }
+  .link { padding: 8px 0; }
+  .prev, .next { height: 44px; }
+  .caption { height: 44px; }
+  footer { padding-top: 28px; padding-bottom: 150px; font-size: 15px; }
+  .links { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
+  .links a { padding: 10px 0; }
+  .links i { display: none; }
+}

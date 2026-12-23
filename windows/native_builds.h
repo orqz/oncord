@@ -85,6 +85,88 @@ static const struct build BUILDS[] = {
     }, 0x17522b50, 0x20565890, 0x3e8, 0x1d20 - 0xc10, 0x170dbe50, 0x1d58 - 0xc10, 0x171e0588,
        0x147a0be8, 752, 0x3c910ae453de414f,   // QuickCSS: the colour tokens' names
        0x205627e8},   // and the built-in themes: what the only `n * 0xc28` lookups index
+    {"2.0.102170", {
+        [TRANSLATE]      = {0xb37fcb0,  0x40,  0xd449c936ccb95bcf},
+        [RUST_ALLOC]     = {0x69901c0,  0x5d,  0xf85e35a0dd99e02f},
+        [PAGE_SELECTED]  = {0xa0a0d1e,  0x12,  0x789d4388ced57845},
+        [SIDEBAR_ROW]    = {0x2095c9,   0x40,  0xec589afdc38b85d6},  // its start only
+        [SIDEBAR_LOGOUT] = {0x175ffd,   0x128, 0xba70d299cd58c7a1},
+        [VEC_GROW]       = {0x25f600,   0x30,  0x316d071efd1e55ea},
+        [THEME]          = {0xb6d8f80,  0x40,  0xefc8c75ac6525d97},  // (these: their start only)
+        [PHX_RENDER]     = {0x76c8bce,  0x40,  0x8d4ae0924f4b0c1a},
+        [SIDEBAR_RENDER] = {0x17299a,   0x40,  0x4686d2375569fae5},
+        [NODE_NEW]       = {0xaf97d60,  0x40,  0x3bc2fe7ee96c7dc8},
+        [NODE_ADD]       = {0x7726ae9,  0x40,  0x5e4bbf6f98442a78},
+        [NODE_FLEX]      = {0x795aa5b,  0x33,  0x796260f7b6e4e831},
+        [NODE_COL]       = {0x795af75,  0x33,  0x95d62456f13197f7},
+        [NODE_GAP]       = {0xd78e4,    0x4e,  0x7505feba06890135},
+        [REM]            = {0xd3bdc98,  0x23,  0xed036b867be94e1e},
+        [TITLE_TEXT]     = {0x7797350,  0x40,  0x016b3691c355a205},
+        [DESC_TEXT]      = {0x77972af,  0x40,  0xaeb0120e67de6abe},
+        [SWITCH_ROW]     = {0x779a756,  0x40,  0x4cd4c4187c4ec39c},
+        [SETTING_WRAP]   = {0x79255ec,  0x40,  0xd3bebfc3c1e95e1d},
+        [GROUP]          = {0x779717a,  0x40,  0x8baad3d0b07dcee5},
+        [MSG_RC]         = {0x787160e,  0x40,  0x5c8709de266b6c28},
+        [PHX_MSG]        = {0x7817960,  0x40,  0xc37dbe21a69cd1ae},
+        [PHX_MSG2]       = {0x7848920,  0x40,  0x140250cda65695e5},
+        [SVG_RENDER]     = {0xcfa4d20,  0x40,  0xf12c23ad815d5d38},
+        [STR_OF]         = {0xed714e0,  0x38,  0xce237d71c70d71ea},
+        [LOGIN_FORM]     = {0x86c3812,  0x40,  0xebb81793fd463d30},  // (these: their start only)
+        [LOGIN_MSG]      = {0x87c19d0,  0x40,  0x143049538a2d8b60},
+        [NODE_FULL]      = {0x8821b15,  0x65,  0xe15e96785a983c30},
+        [TEXT_STYLE]     = {0x795b216,  0x40,  0x118a6bf6974b9261},  // (these: their start only)
+        [TEXT_COLOR]     = {0x795b14a,  0x40,  0x262503cbea77cecd},
+        [TEXT_SET]       = {0x772706e,  0x40,  0x7ef169944164316e},
+        [DIVIDER]        = {0x7795ee7,  0x40,  0x5d13bcb8b462fa20},
+        [BG]             = {0x795b663, 0x40,  0x3bd08c5697be79e4},
+        [BORDER_1]       = {0x795af16, 0x40,  0x9a14842f6227a47e},
+        [BORDER_COLOR]   = {0x795b1b0, 0x40,  0x5e8f3eb1994d1706},
+        [ROUNDED]        = {0x780ee57, 0x40,  0x4438e0a7659dfc87},
+        [PAD]            = {0x780e405, 0x40,  0x00722a0c54918d01},
+        [SIZE]           = {0x780eb35, 0x40,  0xe21311a91cc4e871},
+        [FLEX_WRAP]      = {0x795b097, 0x33,  0x07abe9f6df135f4c},
+        [ITEMS_CENTER]   = {0x795a697, 0x33,  0xed810419e70cacb0},
+        [ITEMS_START]    = {0x795a5f5, 0x33,  0x32b4dd83c36f9303},
+        [FLEX_1]         = {0x795aaac, 0x40,  0x61b2178e9d0ca69d},
+        [FLEX_NONE]      = {0x795b017, 0x40,  0x9447c8d941b26c92},
+        [BUTTON_NEW]     = {0x39f3e,   0x40,  0x195c2f79aa8a219d},
+        [BUTTON_CLICK]   = {0x785cab5, 0x40,  0x0a966190f5fe8857},
+        [BUTTON_RENDER]  = {0xaed2b60, 0x40,  0x966eeb61e2212060},
+        [NODE_ID]        = {0x441c0,   0x40,  0x35aae34cb58827b8},
+        [MIN_W]          = {0x780f234, 0x40,  0x1feea712a40b0393},
+        [OVERFLOW_HIDDEN]= {0x795a9a8, 0x40,  0xdf9c2dc165efa1ff},
+        [JUSTIFY_CENTER] = {0x795a906, 0x33,  0x1f5db7e99beeef32},
+        [SVG_NEW_STR]    = {0xacbe8d0, 0x40,  0xe2d72c48ed877135},
+        [FLEX_ROW]       = {0x795bae7, 0x33,  0x799dfb15a6898bff},
+        [SVG_CHILD]      = {0xab55d10, 0x40,  0xd80dacac5619a248},
+        [APP_NOTIFY]     = {0xb929330, 0x40,  0x8e002300204e6eb8},
+        [INPUT_NEW]      = {0x874e8ec, 0x40,  0xa10eb1e2d0e8afba},
+        [INPUT_RENDER]   = {0x87efcf7, 0x40,  0x04691e72774f4acb},
+        [INPUT_NODE]     = {0x8788a3a, 0x40,  0x4b2e66be09394ec4},
+        // device icons (PlatformIndicators)
+        [DIV_NEW]        = {0xcfd6e10,  0x16f, 0xefc4310357a617bc},
+        [DIV_INTO_ANY]   = {0xce9ff60,  0x197, 0xfefbd58cf1b2b9b0},
+        [NAME_RENDER]    = {0xa4444ad,  0x40,  0x71cc9e7951d3be4e},  // its start only
+        [ICON_RENDER]    = {0xb2cbe00,  0x40,  0x7fe3f2b8c0903ae8},  // its start only
+        [NAME_VIEW]      = {0xe7ee0cb,  0x40,  0x475b1190520326bc},  // its start only
+        [CHILDREN_PUSH]  = {0xcf3b220,  0x1ed, 0x32037421a6cd8eb3},
+        [DIV_FLEX]       = {0xcfff490,  0x6d,  0x3013d6a687f09312},
+        [DIV_FLEX_COL]   = {0xcfff830,  0x6d,  0x9e5780216c0d7a4e},
+        [QR_COLUMN]      = {0x86c73a6,  0x40,  0x91080fd96f65dc54},  // its start only
+        // WhoReacted
+        [REACTION_SLOT]  = {0x30b7311,  0x40,  0xe74ba59515558b34},  // (these: their start only)
+        [PILL_CONTENTS]  = {0x7e7baf6,  0x40,  0xe4830986b10fbc1f},
+        [NODE_IMAGE]     = {0xacbede0,  0x40,  0xe04fa0dfbd2abfd8},
+        [NODE_PUSH]      = {0x81f5b99,  0x40,  0xf2505aa379e08a84},
+        [NODE_MARGIN_LEFT]={0xa0609e3,  0x40,  0x7f6edb496516b594},
+        [CURRENT_VIEW]   = {0xb95b2a0,  0x24,  0x503022cb43082a6d},  // as quick_reply's QR_VIEW
+        // QuickCSS: as on Linux
+        [SYNC_THEMES]    = {0xb72a920,  0x40,  0x105abcac099384ca},
+        [REFRESH]        = {0xb9268b0,  0x40,  0x8a43c333fa0d240c},
+        [PAGE_SCROLL]    = {0x97d0d,   0x40,  0xbdfc6328f8792a48},   // as on Linux
+    }, 0x17527b60, 0x2056b6e0, 0x3e8, 0x1d20 - 0xc10, 0x170e0e60, 0x1d58 - 0xc10, 0x171e5598,
+       0x147a5bf8, 752, 0x3c910ae453de414f,   // QuickCSS: the colour tokens' names
+       0x20568638},
 };
 
 // THEME's first bytes, up to its first call, which the trampoline makes again (hook_call)

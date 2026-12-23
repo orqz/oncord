@@ -157,7 +157,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [voiceDownload](https://github.com/Vendicated/Vencord/tree/main/src/plugins/voiceDownload) | VoiceDownload | data | The button is over the message, not on the player. |
 | [voiceMessages](https://github.com/Vendicated/Vencord/tree/main/src/plugins/voiceMessages) | VoiceMessages | native | Records only, no sending of an audio file you have. With your system's microphone, not the one chosen in Discord. Never as a reply. |
 | [volumeBooster](https://github.com/Vendicated/Vencord/tree/main/src/plugins/volumeBooster) | VolumeBooster | native | Up to 400%, for people and streams. After a restart. Discord is told 200% at most. |
-| [whoReacted](https://github.com/Vendicated/Vencord/tree/main/src/plugins/whoReacted) | WhoReacted | native | The same. |
+| [whoReacted](https://github.com/Vendicated/Vencord/tree/main/src/plugins/whoReacted) | WhoReacted | native | Asks for 5 people per reaction, not 100, so the limit on people goes by Discord's count. The number after the avatars stops at 99. |
 | [xsOverlay](https://github.com/Vendicated/Vencord/tree/main/src/plugins/xsOverlay) | XSOverlay | data | The same. |
 
 ## More about some of them

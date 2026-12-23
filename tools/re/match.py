@@ -453,6 +453,14 @@ class Matcher:
                 need += [addr for addr, _t in self.texts(self.old.function(s))[:12]]
         self.need_sites(need)
 
+    def by_hand(self, start, there):
+        """A person found the function at `start` again, at `there`."""
+        if self.old.index(start) is None or self.new.index(there) is None:
+            raise SystemExit(f"{start:#x}={there:#x}: no function starts there")
+        same = bool(self.same(self.new, self.old.function(start), [there]))
+        self._quick[start] = None
+        self._found[start] = Place(EVIDENCE, there, "found by hand", changed=not same)
+
     def function(self, start, again=False):
         """The Place of the old function that starts there."""
         if start not in self._found or (again and self._found[start].kind == NOT_FOUND):

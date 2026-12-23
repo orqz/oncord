@@ -5,11 +5,11 @@
 // Nothing here guesses a pointer:
 // - where the mouse is: a box over the avatar and name (mouse.h) that only listens. Phoenix tells it about each
 //   move, and whether anything is above it.
-// - the workspace: a Context keeps its view's handle, and the overlay list (overlay.h) is built with the
-//   workspace's. The handle's TypeId and ref counts are checked, and Phoenix borrows the view itself (view.h).
+// - the workspace, which opens it: person_card.h.
 // - the server: Phoenix's own question to the workspace. No open server: the clicks stay as they are.
 
 #include "../../preload/native/mouse.h"
+#include "../../preload/native/person_card.h"
 #include "native.addr.h"
 
 #define AP "AccountPanelServerProfile"
@@ -18,12 +18,8 @@
 #define AP_S_POSITION 0x275     // u8: 1 absolute
 
 typedef void *(*ap_trigger_fn)(void *node, void *a, void *b, void *c);
-typedef void (*ap_open_fn)(void *workspace, uint64_t user, uint64_t has_channel, uint64_t channel, float x, float y, void *window, void **cx);
 static ap_trigger_fn ap_orig_trigger;
-static struct view_rows ap_rows = {NULL, AP_UPGRADE, AP_DROP, AP_UPDATE};
 static struct cr_table *ap_file;
-static uint8_t ap_workspace[CP_HANDLE] __attribute__((aligned(8)));
-static int ap_have_workspace;
 static int ap_over;             // the last move of the mouse ended on the avatar or name
 static int ap_pressed;          // the button that went down there, 0 none
 
@@ -51,31 +47,7 @@ static void *ap_trigger(void *node, void *a, void *b, void *c) {
     return ADD(trigger, ear);
 }
 
-static void ap_overlays(struct ov_vec *v, void *window, void **cx) {
-    (void)v;
-    (void)window;
-    const uint8_t *handle = (const uint8_t *)(cx + 1);
-    ap_have_workspace = cx && !memcmp(handle + 16, NATIVE_DATA(ap_rows.b, AP_TYPE), 16) && cp_handle_ok(handle);
-    if (ap_have_workspace) memcpy(ap_workspace, handle, CP_HANDLE);
-}
-
-struct ap_click {
-    uint64_t me;                // 0: only ask if a server is open
-    float at[2];
-    void *window;
-    int server;
-};
-static void ap_go(void *data, uint8_t *workspace, void **cx) {
-    struct ap_click *k = data;
-    k->server = view_id(NATIVE_AT(ap_rows.b, AP_GUILD), workspace, cx[0]) != 0;
-    if (k->server && k->me) ((ap_open_fn)NATIVE_AT(ap_rows.b, AP_OPEN))(workspace, k->me, 0, 0, k->at[0], k->at[1], k->window, cx);
-}
-static int ap_run(struct ap_click *k, void *app) {
-    if (!ap_have_workspace || !cp_handle_ok(ap_workspace)) return 0;
-    return view_update(&ap_rows, app, ap_workspace, NATIVE_DATA(ap_rows.b, AP_TYPE), (const char *)NATIVE_DATA(ap_rows.b, AP_NAME),
-               AP_NAME_LEN, ap_go, k) &&
-        k->server;
-}
+static int ap_run(struct pc_click *k, void *app) { return pc_run(k, app) && k->server; }
 
 static uint64_t ap_me(void) {
     cr_reload(ap_file);
@@ -94,7 +66,7 @@ static int ap_event(void *window, uint8_t *event, void *app) {
     if (*button != CP_LEFT && *button != AP_RIGHT) return 0;
     int swap = native_setting_on(AP, "prioritizeServerProfile", 0), was = *button;
     if (tag == CP_TAG_MOUSE_DOWN) {
-        struct ap_click ask = {.window = window};
+        struct pc_click ask = {.window = window};
         ap_pressed = 0;
         if (!ap_over || !native_on(AP) || !ap_me() || !ap_run(&ask, app)) return 0;
         ap_pressed = was;
@@ -104,7 +76,7 @@ static int ap_event(void *window, uint8_t *event, void *app) {
     }
     if (swap) *button = was == CP_LEFT ? AP_RIGHT : CP_LEFT;
     if (tag == CP_TAG_MOUSE_DOWN || !ap_over || was != (swap ? CP_LEFT : AP_RIGHT)) return 0;
-    struct ap_click go = {.me = ap_me(), .window = window};
+    struct pc_click go = {.person = ap_me(), .window = window};
     memcpy(go.at, event + CP_MOUSE_AT, sizeof go.at);
     int opened = ap_run(&go, app);
     LOG(AP ": %s\n", opened ? "opened" : "no server is open");
@@ -112,11 +84,11 @@ static int ap_event(void *window, uint8_t *event, void *app) {
 }
 
 static void ap_install(const struct native_build *b) {
-    ap_rows.b = b;
+    const struct pc_rows card = {{b, AP_UPGRADE, AP_DROP, AP_UPDATE}, AP_TYPE, AP_NAME, AP_GUILD, AP_OPEN, AP_NAME_LEN};
     ap_file = cr_table("native-account-panel.txt");
     cr_styles(b, AP_NODE_STYLE);
     if (!bx_use(b, AP_TEXT_NEW, AP_TEXT_INTO_ANY, AP_STYLE_DEBUG) && !ms_use(b, AP_NODE_DATA, AP_NODE_RARE, AP_IS_OVER) &&
-        !cp_install(b, ap_event) && !ov_on_list(b, AP_OVERLAYS, ap_overlays))
+        !cp_install(b, ap_event) && !pc_use(&card, AP_OVERLAYS))
         ap_orig_trigger = (ap_trigger_fn)native_hook(b, AP_TRIGGER, (void *)ap_trigger);
     LOG(AP ": %s\n", ap_orig_trigger ? "hooked" : "couldn't hook");
 }

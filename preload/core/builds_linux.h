@@ -83,6 +83,86 @@ static const struct build BUILDS[] = {
     }, 0x1ab2c0e8, 0x1b567a68, 0x3e8, 0x38 - 0xcc0, 0x1aea0e38, 0x18 - 0xcc0, 0x1af01cb0,
        0x1adfcdc0, 752, 0x3c910ae453de414f,   // QuickCSS: the colour tokens' names (the same 752 as Windows)
        0x1b92d750},   // and the built-in themes: what the only `n * 0xc28` lookups index
+    {"2.0.102170", {
+        [TRANSLATE]      = {0x155fd8e0, 0x760, 0x6bf651087d18339c},
+        [RUST_ALLOC]     = {0xfde4486,  0x5f,  0x23259bdd980962bb},
+        [PAGE_SELECTED]  = {0x14002ae6, 0xf,   0x768b7bc6c5200803},
+        [SIDEBAR_ROW]    = {0xaff9034,  0x40,  0xd78352c61182d037},  // its start only
+        [SIDEBAR_LOGOUT] = {0xb0c9fee,  0xeb,  0x3c2b181948b80565},
+        [VEC_GROW]       = {0xb0ab5c0,  0x30,  0x300301f8539c2095},
+        [PHX_RENDER]     = {0x10bd5036, 0x40,  0x98808ba711d24532},  // its start only
+        [SIDEBAR_RENDER] = {0xb0c6410,  0x40,  0xe9af42a1d4531c11},  // its start only
+        [NODE_NEW]       = {0x14fee2a0, 0x40,  0xa73426692cefa81d},  // its start only
+        [NODE_ADD]       = {0x10947005, 0x40,  0x8632e6e6711bc43f},  // (these: their start only)
+        [NODE_FLEX]      = {0x10c0bfd6, 0x40,  0x5fe902bb5da3e1e4},
+        [NODE_COL]       = {0x10c0c419, 0x40,  0x7ba3c3783b9d22a7},
+        [NODE_GAP]       = {0x10a5c8dc, 0x40,  0x209b754ca7d4cbd8},
+        [REM]            = {0x1627eabf, 0x2b,  0xddd3282bdb002c98},
+        [TITLE_TEXT]     = {0x109f95db, 0x40,  0x459ee5c5e54eda2c},
+        [DESC_TEXT]      = {0x109f956d, 0x40,  0xb459c968f903cbef},
+        [SWITCH_ROW]     = {0x109fbccc, 0x40,  0x0e717ebb2df2340a},
+        [SETTING_WRAP]   = {0x10b6e70a, 0x40,  0xc6c14921dd5117f8},
+        [GROUP]          = {0x109f94ab, 0x40,  0x1c82aa8d822bffb2},
+        [MSG_RC]         = {0x10aff60c, 0x40,  0x0e23e2f9c1347ef1},
+        [PHX_MSG]        = {0x10a705b8, 0x40,  0xd7d7f35988b9c881},
+        [PHX_MSG2]       = {0x10ab8335, 0x40,  0xab8b8140f701a4a7},
+        [SVG_RENDER]     = {0x165ef850, 0x40,  0x828cf6288fe244e4},
+        [STR_OF]         = {0x16764220, 0x40,  0x0d18841d0bb31dab},
+        [DIV_NEW]        = {0x1671b6e0, 0x170, 0x3dea232d79028300},
+        [DIV_INTO_ANY]   = {0x164f8fb0, 0x1d0, 0xc69ff9e60338ae2d},
+        [NAME_RENDER]    = {0x1498d12c, 0x40,  0x446d04cb65ad96f5},  // its start only
+        [ICON_RENDER]    = {0x1551b270, 0x40,  0x0949a12c4b51cebf},  // its start only
+        [THEME]          = {0x155a4940, 0x40,  0xcb6af36edca8fdf5},  // its start only
+        [NAME_VIEW]      = {0x14992782, 0x40,  0x59411e6da22fe647},  // its start only
+        [CHILDREN_PUSH]  = {0x165bbf60, 0x200, 0x2e1b480cde739be3},
+        [DIV_FLEX]       = {0x16760460, 0x80,  0x6898e3e32c1f03b6},
+        [DIV_FLEX_COL]   = {0x16760780, 0x80,  0xc2b294e40f5b5596},
+        [LOGIN_FORM]     = {0x119e458a, 0x40,  0x28467873eaa66714},  // (these: their start only)
+        [LOGIN_MSG]      = {0x119a5698, 0x40,  0x436e58792950e49f},
+        [NODE_FULL]      = {0x11a604ee, 0x5a,  0x4bae694380e7fc1c},
+        [QR_COLUMN]      = {0x119e6b7d, 0x40,  0x7bb7c4a4b6cbd2b2},  // its start only
+        [TEXT_STYLE]     = {0x10c0c63f, 0x40,  0xf4131dfe75f1d21b},  // (these: their start only)
+        [TEXT_COLOR]     = {0x10c0c5af, 0x40,  0x18e167dc0e04b4ee},
+        [TEXT_SET]       = {0x109473ca, 0x40,  0x3f97a8198c2b950d},
+        [DIVIDER]        = {0x109f8a2f, 0x40,  0xbd0b3ff59f19908f},
+        [BG]             = {0x10c0c8a2, 0x40,  0x13697fa34de225e8},
+        [BORDER_1]       = {0x10c0c3c7, 0x40,  0x5a3052f281e79a3c},
+        [BORDER_COLOR]   = {0x10c0c5f7, 0x40,  0x04771644fd8a737a},
+        [ROUNDED]        = {0x10a5cc74, 0x40,  0x469102c8ce8d703f},
+        [PAD]            = {0x10a5c425, 0x40,  0x52bd53274ce3a333},
+        [SIZE]           = {0x10a5c9eb, 0x40,  0xa24a3030a2e3af5a},
+        [FLEX_WRAP]      = {0x10c0c516, 0x40,  0xf138e30eb4b7bfd3},
+        [ITEMS_CENTER]   = {0x10c0bcb1, 0x40,  0xd93954d362a8988b},
+        [ITEMS_START]    = {0x10c0bc29, 0x40,  0xa7020bfe945c840a},
+        [FLEX_1]         = {0x10c0c01a, 0x40,  0xff8cdd1c03c80672},
+        [FLEX_NONE]      = {0x10c0c4a1, 0x40,  0xaf2143355d7a2027},
+        [BUTTON_NEW]     = {0x10936acd, 0x40,  0x8644a59eba02b299},
+        [BUTTON_CLICK]   = {0x10ad894f, 0x40,  0xc0d617b42e477df0},
+        [BUTTON_RENDER]  = {0x14f302a0, 0x40,  0x4beda793358eba92},
+        [NODE_ID]        = {0x1094575f, 0x40,  0xfb88e7d85ed0e14c},
+        [MIN_W]          = {0x10a5cf98, 0x40,  0xf1f723649a9d91bd},
+        [OVERFLOW_HIDDEN]= {0x10c0bf3c, 0x40,  0x8b4bac884864ef68},
+        [JUSTIFY_CENTER] = {0x10c0beb4, 0x40,  0x9cdadc5495ddba13},
+        [SVG_NEW_STR]    = {0x14b37c40, 0x40,  0xde5cbb3d71a41893},
+        [FLEX_ROW]       = {0x10c0cc3a, 0x40,  0x069360c7cd5363e8},
+        [SVG_CHILD]      = {0x149b1e30, 0x40,  0x5ab4243eedd7db98},
+        [APP_NOTIFY]     = {0x166a28c0, 0x40,  0x4baa27acc4c3e513},
+        [INPUT_NEW]      = {0x11917733, 0x40,  0x4d4a5c6fceffb420},
+        [INPUT_RENDER]   = {0x119f4e63, 0x40,  0x9970f4e96ab3c5c3},
+        [INPUT_NODE]     = {0x11973bf9, 0x40,  0x2e11c0f75d0469d4},
+        [REACTION_SLOT]  = {0xd20a049,  0x40,  0xec353060caf9ccc3},  // (these: their start only)
+        [PILL_CONTENTS]  = {0x1121bf61, 0x40,  0x7650d0d9ded540a8},
+        [NODE_IMAGE]     = {0x14b37fe0, 0x40,  0x501e2320b1aa46a6},
+        [NODE_PUSH]      = {0x13eadad8, 0x40,  0x27f995ecc5e6bd78},
+        [NODE_MARGIN_LEFT]={0x10a5c5af, 0x40,  0xef27a491ef31a1e9},
+        [CURRENT_VIEW]   = {0x166d4e20, 0x1c,  0x4047ff86d3beee3a},  // as quick_reply's QR_VIEW
+        // QuickCSS: Phoenix's "app-wide redraw" (that text) calls REFRESH, its callers SYNC_THEMES just before
+        [SYNC_THEMES]    = {0x155f9400, 0x40, 0x6348e89dc6d39569},
+        [REFRESH]        = {0x16696d50, 0x40, 0xd462a3b9120a6926},
+        [PAGE_SCROLL]    = {0xafd955e, 0x40, 0x52d68341579e6ba7},   // the code with "us-panel-room" and "us-panel-bottom" whose caller has "us-page"
+    }, 0x1ab2c5e8, 0x1b567f68, 0x3e8, 0x38 - 0xcc0, 0x1aea1338, 0x18 - 0xcc0, 0x1af021b0,
+       0x1adfd2c0, 752, 0x3c910ae453de414f,   // QuickCSS: the colour tokens' names (the same 752 as Windows)
+       0x1b92dc50},
 };
 // WhoReacted (2.0.101989): the first bytes of the two hooked functions (pushes and moves only, no rip).
 #define HAVE_REACTION_SLOT_START
@@ -104,4 +184,5 @@ static const uint8_t THEME_START[12] = {        // push r15, r14, rbx; sub rsp, 
 // The page-name list's "Phoenix", from its lea to the end of the key's hash (ui/page_title.c)
 static const struct { const char *version; struct fn site; } PAGE_NAMES[] = {
     {"2.0.101989", {0x14002863, 0x36, 0xeaacb5a037d2850d}},
+    {"2.0.102170", {0x14002ba3, 0x36, 0xb01504cc86dd9ae4}},
 };

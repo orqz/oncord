@@ -18,6 +18,13 @@ static const struct native_build IL_BUILDS[] = {
      .patch = {
         {0x19631fa8, FROM(0x0f, 0x85), TO(0x90, 0xe9)},    // jne false -> nop; jmp false
      }},
+    {"2.0.102170",
+     .fn = {
+        [IL_ONLY_LINK] = {0x196324c0, 0xa0, 0xbf0cf03d51150d91},    // the whole function
+     },
+     .patch = {
+        {0x196324c8, FROM(0x0f, 0x85), TO(0x90, 0xe9)},    // jne false -> nop; jmp false
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {
@@ -26,6 +33,13 @@ static const struct native_build IL_BUILDS[] = {
      .patch = {
         {0xe83e70a, FROM(0x0f, 0x85), TO(0x90, 0xe9)},     // jne false -> nop; jmp false
      }},
+    {"2.0.102170",
+     .fn = {
+        [IL_ONLY_LINK] = {0xe85f350, 0xa7, 0x7e476b327fbfea68},     // the whole function
+     },
+     .patch = {
+        {0xe85f35a, FROM(0x0f, 0x85), TO(0x90, 0xe9)},     // jne false -> nop; jmp false
+     }},
 #elif NATIVE_MAC
     {"2.0.101989",
      .fn = {
@@ -33,6 +47,13 @@ static const struct native_build IL_BUILDS[] = {
      },
      .patch = {
         {0x10d6e204c, FROM(A64(0x54000561)), TO(A64(0x1400002b))},  // b.ne false -> b false
+     }},
+    {"2.0.102170",
+     .fn = {
+        [IL_ONLY_LINK] = {0x10d6e2a7c, 0x108, 0xcbfdd6727c5576c4},  // the whole function
+     },
+     .patch = {
+        {0x10d6e2a8c, FROM(A64(0x54000561)), TO(A64(0x1400002b))},  // b.ne false -> b false
      }},
 #endif
     {0},

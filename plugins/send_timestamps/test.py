@@ -6,6 +6,7 @@ import os
 import pathlib
 import random
 import sys
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from datetime import date, datetime, timedelta
@@ -142,11 +143,10 @@ def test_window():
         assert run(CODE, "r", text) == "no", text
 
     zone = os.environ.get("TZ")
-    os.environ["TZ"] = "Europe/Athens"
-    try:
-        import time
-
+    if hasattr(time, "tzset"):  # not on Windows, which uses the computer's own zone
+        os.environ["TZ"] = "Europe/Athens"
         time.tzset()
+    try:
         for days in random.Random(4).sample(range(20000), 12):
             d = date(2000, 1, 1) + timedelta(days)
             at = datetime(d.year, d.month, d.day, 18, 5)
@@ -165,8 +165,9 @@ def test_window():
                 "in 2 hours",
             ]
     finally:
-        os.environ.pop("TZ") if zone is None else os.environ.update(TZ=zone)
-        time.tzset()
+        if hasattr(time, "tzset"):
+            os.environ.pop("TZ") if zone is None else os.environ.update(TZ=zone)
+            time.tzset()
 
     for seconds, want in {"30": "now", "-90": "a minute ago", "3600": "in an hour", "-172800": "2 days ago"}.items():
         assert run(CODE, "l", "2026", "1", "1", "0", "0", seconds).endswith("|" + want)

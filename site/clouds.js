@@ -1,5 +1,12 @@
-// The clouds of every page.
+// The menu and the clouds of every page.
 (() => {
+  const menu = document.getElementById("menu"), nav = document.getElementById("nav");
+  const open = (on) => { nav.classList.toggle("open", on); menu.setAttribute("aria-expanded", on); };
+  menu.addEventListener("click", () => open(!nav.classList.contains("open")));
+  document.addEventListener("click", (e) => { if (!e.target.closest(".top")) open(false); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && nav.classList.contains("open")) { open(false); menu.focus(); }
+  });
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const moods = ["wave", "cool", "vibe", "love", "lol", "party", "sleep", "nom", "wink", "hype", "dance", "bruh"];
   const folder = new URL("assets/bunnies/", document.currentScript.src).href;

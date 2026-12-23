@@ -9,8 +9,9 @@ Phoenix ──► oncord's library ──► mitmproxy + core/oncord.py ──�
 1. A library is loaded into Phoenix: `preload/oncord_preload.c` with `LD_PRELOAD` on Linux, `windows/oncord_win.c` by
    `windows/inject.c`, `macos/oncord_mac.c` with `DYLD_INSERT_LIBRARIES`. It hooks two calls that every connection makes:
    `getaddrinfo` (discord.com becomes the fake address 127.77.0.1) and `connect` (that address becomes the oncord proxy). Voice
-   and the updater are left alone. Images (cdn.discordapp.com) go through the proxy too, unchanged, so that it can answer for
-   oncord's own avatar and plugins' pictures. `ONCORD_CDN=0` turns that off.
+   and the updater are left alone. Images (cdn.discordapp.com) go through the proxy too, so that it can answer for
+   oncord's own avatar and plugins' pictures. It also corrects the addresses of the sticker window's server icons, which
+   Phoenix gets wrong. `ONCORD_CDN=0` turns that off.
 2. The proxy (mitmproxy in reverse mode) decrypts the traffic. Only Phoenix trusts its certificate, your system's trust store
    isn't changed. On Linux the launcher sets `SSL_CERT_FILE`, which Phoenix's TLS library (rustls) reads. On Windows and macOS the
    library accepts the proxy's certificates itself when Phoenix asks the system about them.

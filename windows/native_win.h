@@ -126,6 +126,7 @@ static const struct {
     uint32_t text;
 } PAGE_NAMES[] = {
     {"2.0.101989", {0xa0a0deb, 0x3d, 0xea25e0360b57a9f4}, 0x174b69fe},
+    {"2.0.102170", {0xa0a0deb, 0x3d, 0x05a3a67acabf7754}, 0x174bba0e},
 };
 
 static void rename_page(void) {

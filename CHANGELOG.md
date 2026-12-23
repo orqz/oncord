@@ -7,7 +7,7 @@ edit that file, then run the script.
 ## [v0.2.4](https://github.com/orqz/oncord/releases/tag/v0.2.4)
 
 - New plugins VoiceMessages, in the menu of the chat bar's +, and PreviewMessage, an eye
-- New plugin AddAttachments, for messages you already sent
+- New plugin AddAttachments, for messages you already sent. HideMedia hides stickers too
 - New plugins ReviewDB, what people wrote about someone, and AccountPanelServerProfile
 - New buttons on messages for Translate, QuickMention, HideMedia, DeArrow and more
 - Translate shows the translation under the message, and can translate what you send
@@ -24,12 +24,12 @@ edit that file, then run the script.
 - ServerListIndicators and ReadAllNotifications show under the Home button
 - CustomCommands, VcNarrator, IgnoreActivities and BetterSearch have lists to click in
 - FakeProfileThemes makes the text for your bio, and BetterSessions names your devices
-- MentionAvatars has round pictures and role icons. HideMedia hides stickers too
+- MentionAvatars has round pictures and role icons. WhoReacted's are bigger, and clickable
 - ShowHiddenThings marks people who are timed out. A click on a role's dot copies its colour
 - ImageFilename has a tooltip, and BiggerStreamPreview opens in Discord's own viewer
 - ExpressionManager copies to a server you pick. NewGuildSettings works in old servers too
 - The Updater shows what's new in the version that waits for a restart
-- Fixed: a click in BetterUploadButton's menu could also open the file picker
+- Fixed: no server icons in the sticker window, and BetterUploadButton's extra file picker
 
 ## [v0.2.3](https://github.com/orqz/oncord/releases/tag/v0.2.3)
 

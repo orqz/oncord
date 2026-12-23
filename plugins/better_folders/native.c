@@ -110,8 +110,8 @@ __attribute__((noinline)) static float bar_width(void) {
     uint64_t back = (uint64_t)((uintptr_t)RAW(__builtin_return_address(0)) - base);
     float w = bar_one_width();
     if (bar_wide)
-        for (size_t i = 0; i < sizeof BF_WIDE / sizeof *BF_WIDE; i++)
-            if (BF_WIDE[i] == back) return 2 * w;
+        for (int i = BF_WIDE1; i <= BF_WIDE6; i++)
+            if (bf_b->fn[i].addr == back) return 2 * w;
     return w;
 }
 
@@ -329,8 +329,8 @@ static void bar_beside(void *out, uint8_t *rail, void *window, void **cx) {
 
 // 0 when the bar can be shown. Otherwise the list stays Phoenix's.
 static int bar_install(const struct native_build *b) {
-    for (size_t i = 0; i < sizeof BF_WIDE / sizeof *BF_WIDE; i++)
-        if (!bar_calls_width(BF_WIDE[i])) return -1;
+    for (int i = BF_WIDE1; i <= BF_WIDE6; i++)
+        if (!bar_calls_width(b->fn[i].addr)) return -1;
     uint8_t *width = (uint8_t *)(base + b->fn[BF_WIDTH].addr);
     bar_density_key = bar_find_key(width);
     if (rail_use(b, BF_WAIT)) return -1;
