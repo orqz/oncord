@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows the file names of a message's pictures, from its menu.
+"""Shows the file names of a message's pictures: rest the mouse on the picture button over the message, or use its menu.
 Tenor, Giphy and Imgur GIFs show the whole link, as their file names say nothing."""
 
 from urllib.parse import unquote, urlsplit
@@ -7,16 +7,18 @@ from urllib.parse import unquote, urlsplit
 from oncord_api import (
     Recent,
     api,
+    button_name,
     define_settings,
     menu_update,
+    message_button,
     message_menu,
     watch_messages,
 )
 
 NAME = "ImageFilename"
-DESCRIPTION = "Tells you the file names of a message's pictures"
+DESCRIPTION = "Shows the file names of a message's pictures in a tooltip"
 CATEGORY = "Chat"
-HOW = "Right-click the message, then oncord"
+HOW = None
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(
@@ -96,10 +98,13 @@ def names(cid, mid):
 
 def note(msg):
     mid = str(msg["id"])
-    has_images[mid] = bool(picture_names(msg))
+    lines = picture_names(msg)
+    has_images[mid] = bool(lines)
+    button_name(mid, ", ".join(lines))
     menu_update("message", mid)
 
 
 EVENTS, on_dispatch, on_response = watch_messages(note)
 
+message_button(NAME, "names", "Picture Names", names, icon="ImageFile", own_label=True)
 message_menu(NAME, "names", "Show Picture Names", names, icon="ImageFile", when=has_images.get)

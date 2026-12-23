@@ -56,7 +56,7 @@ message list, or a timer.
 | Plugin | Endpoint(s) |
 | --- | --- |
 | ReadAllNotifications | on the yes to its question: `POST /read-states/ack-bulk`, 100 channels per request (what Discord's own "Mark as read" sends). Nothing is asked for. |
-| ValidUser | the message menu's "Show Mention Names": `find_user()`, `GET /users/{id}/profile` for people the proxy hasn't seen, 5 per click, refusals remembered. A click on the mention needs no request of ours: they have a stand-in user, so Phoenix asks for that profile itself. The stand-ins are taken out of its member requests (op 8) |
+| ValidUser | the message menu's "Show Mention Names": `find_user()`, `GET /users/{id}/profile` for people the proxy hasn't seen, 5 per click, refusals remembered. The mouse resting 300 ms on a message with such a mention asks for one person, never for a message that is only drawn. A click on the mention needs no request of ours: they have a stand-in user, so Phoenix asks for that profile itself. The stand-ins are taken out of its member requests (op 8) |
 | UserVoiceShow | through `oncord_guilds`: `GET /channels/{c}` and `GET /users/@me/guilds` when the channel's / server's name isn't known |
 | ExpressionManager | the message menu's "Clone Emojis Into This Server": `GET` a message, `GET /channels/{c}` and `GET /guilds/{g}/emojis` (to skip emojis the server has), `GET /users/@me/guilds` if the server's name isn't known. On the yes to its question: `POST /guilds/{g}/emojis` (one per emoji named in the question, 10 at most, spaced by the limiter) |
 | FavoriteEmojiFirst | `GET /users/@me/settings-proto/2` (what Phoenix sends when the emoji picker opens), once, when you switch it on and the proxy doesn't know your favourites. When you switch it off, only if an older oncord left scores behind; at most every 30 s until it worked |
@@ -64,10 +64,11 @@ message list, or a timer.
 | FriendInvites | `POST /users/@me/invites`, `DELETE /users/@me/invites` |
 | ShowHiddenChannels | through `oncord_guilds`, on a click on a hidden channel or "Hidden Channels" in the server's menu: the server's roles or name if they aren't known |
 | PauseInvitesForever | `GET /users/@me/guilds` for the question, only if the server's name isn't known. On the yes, or "Allow Invites Again": `GET /guilds/{g}`, `PATCH /guilds/{g}` (features) |
-| SpotifyControls | `GET /users/@me/connections`, `GET …/spotify/{id}/access-token` (cached 50 min), then api.spotify.com, on a click only. The cover comes from i.scdn.co, Spotify's picture server |
+| SpotifyControls | `GET /users/@me/connections`, `GET …/spotify/{id}/access-token` (cached 50 min), then api.spotify.com, on a click only: the state before and after a button, one `PUT …/seek` when you let go of the progress bar, one `GET /v1/tracks/{id}` for the first click on a song's album or artist. The cover comes from i.scdn.co, Spotify's picture server |
 | SpotifyShareCommands (`.album`, `.artist` sent while the activity has no ids) | through SpotifyControls' token: `GET /users/@me/connections`, `GET …/spotify/{id}/access-token` (cached 50 min), then `GET api.spotify.com/v1/tracks/{id}`, once per track (remembered) |
 | PermissionsViewer, ServerInfo, MemberCount, ViewIcons, ShowConnections, ShowHiddenThings, BiggerStreamPreview, JumpToTop, ViewRaw, PetPet | reads only (their menu entries): `GET /guilds/{g}[?with_counts]`, `/guilds/{g}/members/{u}`, `/channels/{c}`, `/users/{u}/profile` (through `find_user()` / `fetch_profile()`), `/streams/{key}/preview`, `/channels/{c}/messages?after=0&limit=1`, `/guilds/{g}/roles` |
-| CopyEmojiMarkdown, CopyFileContents, HideMedia, ImageFilename, ReplaceGoogleSearch, ReverseImageSearch, Translate, VoiceDownload | `GET /channels/{c}/messages?limit=1&around={m}` (the message you pointed at). HideMedia also `GET /channels/{c}` if the message doesn't name its server |
+| JumpToTop | its button: one per click, and Phoenix sends it itself: `GET /channels/{c}/messages?limit=30&around={c}`, as its own Jump To Top does. Nothing to draw the button. |
+| CopyEmojiMarkdown, CopyFileContents, HideMedia, ImageFilename, ReplaceGoogleSearch, ReverseImageSearch, Translate, VoiceDownload | `GET /channels/{c}/messages?limit=1&around={m}` (the message whose button or menu entry you clicked). HideMedia also `GET /channels/{c}` if the message doesn't name its server |
 
 ### Core
 

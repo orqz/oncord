@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Replaces the titles and thumbnails of YouTube embeds with DeArrow's (dearrow.ajay.app).
-A video not asked about yet goes through as it is, and the message is sent to Phoenix again later."""
+A video not asked about yet goes through as it is, and the message is sent to Phoenix again later. A button on the
+message switches between DeArrow's title and the original."""
 
 import json
 import re
@@ -9,7 +10,16 @@ import time
 import urllib.error
 
 from logs import log
-from oncord_api import OpenLookups, Recent, define_settings, download, send_event
+from oncord_api import (
+    MessageCopies,
+    OpenLookups,
+    Recent,
+    define_settings,
+    download,
+    menu_update,
+    message_button,
+    send_event,
+)
 
 NAME = "Dearrow"
 DESCRIPTION = "Replaces YouTube titles and thumbnails, and sends the video IDs to DeArrow"
@@ -42,8 +52,10 @@ MESSAGES = re.compile(r"^/channels/\d+/messages$")
 KEEP = 2000
 PAUSE = 120  # seconds without asking after DeArrow fails
 
+swapped = Recent(KEEP)  # ids of messages that show the opposite of "Replace right away"
 answers = Recent(KEEP)  # video id -> (title or None, thumbnail url or None)
 lock = threading.Lock()
+originals = MessageCopies(lock)  # messages with a YouTube preview, as Discord sent them
 lookups = OpenLookups(NAME, lock)
 
 
@@ -97,17 +109,67 @@ def apply(msg):
     return changed
 
 
+def videos(msg):
+    return [vid for vid in map(video_of, msg.get("embeds") or []) if vid]
+
+
+def is_replaced(mid):
+    return SETTINGS.store.dearrowByDefault != (mid in swapped)
+
+
+def can_restore(mid):
+    msg = originals.get(mid)
+    return bool(msg and is_replaced(mid) and any(any(answers.get(vid) or ()) for vid in videos(msg)))
+
+
+def can_replace(mid):
+    return mid in originals and not is_replaced(mid)
+
+
 def see(msg):
     """Change what we can now. DeArrow is asked about the rest while the channel is open."""
-    if not isinstance(msg, dict) or not SETTINGS.store.dearrowByDefault:
+    if not isinstance(msg, dict) or not msg.get("id") or not msg.get("channel_id") or not videos(msg):
         return False
+    mid = str(msg["id"])
+    changed = False
     with lock:
-        for e in msg.get("embeds") or []:
-            vid = video_of(e)
-            if vid and vid not in answers and msg.get("id") and msg.get("channel_id"):
-                lookups.add(vid, msg)
-        changed = apply(msg)
+        originals.put(msg)
+        if is_replaced(mid):
+            for vid in videos(msg):
+                if vid not in answers:
+                    lookups.add(vid, msg)
+            changed = apply(msg)
+    menu_update("button", mid)
     return changed
+
+
+def switch(_cid, mid):
+    """The button: the originals of one message's videos, or DeArrow's titles and thumbnails again."""
+    with lock:
+        if mid not in originals:
+            return "Open the channel again first."
+        msg = json.loads(json.dumps(originals[mid]))
+    if not is_replaced(mid):
+        for vid in videos(msg):
+            if vid not in answers:
+                try:
+                    answer = lookup(vid)
+                except (OSError, ValueError, LookupError, TypeError) as e:
+                    return f"DeArrow didn't answer ({e.__class__.__name__})."
+                with lock:
+                    answers[vid] = answer
+        with lock:
+            if not apply(msg):
+                return "DeArrow has nothing else for that video."
+    if swapped.pop(mid, None) is None:
+        swapped[mid] = True
+    menu_update("button", mid)
+    send_event("MESSAGE_UPDATE", msg)
+    return None
+
+
+message_button(NAME, "original", "Show Original Title", switch, icon="Undo", when=can_restore)
+message_button(NAME, "replace", "Show DeArrow Title", switch, icon="Redo", when=can_replace)
 
 
 def worker():
@@ -123,7 +185,9 @@ def worker():
             continue
         with lock:
             answers[vid] = answer
-            redo = [m for m in lookups.done(vid) if apply(m)]
+            waited = lookups.done(vid)
+            redo = [m for m in waited if is_replaced(str(m["id"])) and apply(m)]
+        menu_update("button", *(m["id"] for m in waited))
         for m in redo:
             send_event("MESSAGE_UPDATE", m)
         time.sleep(0.2)
@@ -145,3 +209,11 @@ def on_response(req, data):
             changed |= see(m)
         return changed
     return False
+
+
+def on_resend(event, data):
+    """A copy that another plugin sends again, such as HideMedia's with the media back."""
+    if not is_replaced(str(data.get("id"))):
+        return False
+    with lock:
+        return apply(data)

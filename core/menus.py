@@ -16,18 +16,28 @@ from discord_api import user_action
 from host import api_hooks, log_line, notify
 from logs import what
 
-MENUS = ("message", "user", "server", "role", "group")
+MENUS = ("message", "user", "server", "role", "group", "button", "hover")  # the last two: messages, but not menus
 _menu = {}  # (menu, plugin, action) -> {"label", "icon", "handler", "when", "unknown", "unless"}
 _answers = {}  # (menu, plugin, action) -> {id: True/False}, newest last
 MENU_KEEP = 5000  # answers kept per entry
 ASK_FOR = 30.0  # seconds a question of ask_menu() stays open
 _asked = {}  # (menu, plugin, action) -> (id, the Ask, time.monotonic() it ends); one question per entry
-_PLACES = {"message": "message", "user": "person", "server": "server", "role": "role", "group": "group chat"}
+_PLACES = {
+    "message": "message",
+    "user": "person",
+    "server": "server",
+    "role": "role",
+    "group": "group chat",
+    "button": "message",
+    "hover": "message",
+}
 _menu_lock = threading.Lock()
 _MENU_WORD = re.compile(r"^[A-Za-z0-9_.-]{1,40}$")
 
 
-def _add_entry(menu, plugin, action, label, handler, icon, when=None, shown_unknown=False, unless=None, last=False):
+def _add_entry(
+    menu, plugin, action, label, handler, icon, when=None, shown_unknown=False, unless=None, last=False, needs=""
+):
     if (
         not _MENU_WORD.match(str(plugin))
         or not _MENU_WORD.match(str(action))
@@ -48,6 +58,7 @@ def _add_entry(menu, plugin, action, label, handler, icon, when=None, shown_unkn
             "unknown": bool(shown_unknown),
             "unless": str(unless or ""),
             "last": last,
+            "needs": needs,
         }
         _answers.pop(key, None)
     api_hooks["menu_changed"]()
@@ -60,6 +71,24 @@ def message_menu(plugin, action, label, handler, icon="", when=None, shown_unkno
     icon is a Phoenix icon name; an unknown one shows none. when(message_id), shown_unknown: see the module.
     """
     _add_entry("message", plugin, action, label, handler, icon, when, shown_unknown)
+
+
+def message_button(
+    plugin, action, label, handler, icon, when=None, shown_unknown=False, needs_send=False, own_label=False
+):
+    """Add a button to the bar that shows over a message, before Add Reaction. Same arguments as message_menu(); label is
+    its tooltip. A button is only its icon, so icon has to be one Phoenix has. For a button that switches something, add
+    two with opposite when()s. needs_send: only where you may write. own_label: the tooltip is what button_name() set for
+    the message, and there is no button without it.
+    """
+    needs = "names" if own_label else "send" if needs_send else ""
+    _add_entry("button", plugin, action, label, handler, icon, when, shown_unknown, needs=needs)
+
+
+def message_hover(plugin, action, handler, when):
+    """Call handler(channel_id, message_id) once the mouse has rested on a message for which when(message_id) is True. For
+    what a message needs only when someone looks at it, such as a lookup."""
+    _add_entry("hover", plugin, action, "hover", handler, "", when)
 
 
 def user_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=False):
@@ -153,7 +182,7 @@ def role_guild(role_id):
 
 
 def menu_entries():
-    """[(plugin, action, label, icon, menu, when, unless)], the "Yes" entries of ask_menu() last so they
+    """[(plugin, action, label, icon, menu, when, unless[, needs])], the "Yes" entries of ask_menu() last so they
     never push another one down. when: "" (always shown), "hide" (unless its answer is True) or "show"
     (unless it is False)."""
     with _menu_lock:
@@ -166,6 +195,7 @@ def menu_entries():
                 m,
                 "" if e["when"] is None else "show" if e["unknown"] else "hide",
                 e["unless"],
+                *([e["needs"]] if e["needs"] else []),
             )
             for (m, p, a), e in sorted(_menu.items(), key=lambda entry: entry[1]["last"])
         ]
@@ -231,9 +261,13 @@ def menu_click(menu, plugin, action, a, b, wait=False):
     with _menu_lock:
         entry = _menu.get((str(menu), str(plugin), str(action)))
     a, b = str(a), str(b)
+    if menu in ("button", "hover") and a == "0":  # the bar doesn't know its channel
+        import open_channel  # it imports oncord_api's modules, which import this one
+
+        a = open_channel.channel_of(b) or open_channel.current() or "0"
     if entry is None or not a.isdigit() or not b.isdigit() or a == "0":
         return None
-    if menu == "message":
+    if menu in ("message", "button", "hover"):
         if b == "0":
             return None
         args = (a, b)

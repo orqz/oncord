@@ -8,7 +8,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
 import check_native
-from native_c import NATIVE, defines, function, run
+from native_c import NATIVE, defines, function, run, struct
 
 
 def test_native_quick_mention():
@@ -31,6 +31,7 @@ def test_native_quick_mention():
         assert t["data"]["QM_PANE_NAME"][1] == 0x2E, osname
     src = (NATIVE.parent.parent / "plugins" / "quick_mention" / "native.c").read_text(encoding="utf-8")
     comp = (NATIVE / "composer.h").read_text(encoding="utf-8")
+    view = (NATIVE / "view.h").read_text(encoding="utf-8")
     py = (ROOT / "plugins" / "quick_mention" / "plugin.py").read_text(encoding="utf-8")
     assert 'native_on("QuickMention")' in src and "NATIVE = True" in py and "RESTART_NEEDED = False" in py
     assert "return 0;                                   // the event goes on" in src, "never takes an event"
@@ -73,11 +74,15 @@ def test_native_quick_mention():
     struct qm_request { unsigned long long seq; long long at; char text[QM_TEXT_MAX]; };
     %(parse)s
     %(take)s
-    struct qm_job { const struct native_build *b; const char *text; size_t len; int typed; };
-    typedef void (CP_ABI *qm_upgrade_fn)(uint8_t out[CP_HANDLE], const uint8_t *weak);
-    typedef void (CP_ABI *qm_drop_fn)(uint8_t *entity);
-    typedef void (CP_ABI *qm_update_fn)(void *app, uint8_t *entity, const char *name, size_t len, void *closure,
-                                        const void *vtable);
+    %(view_rows)s
+    typedef void (*view_fn)(void *data, uint8_t *view, void **cx);
+    %(view_job)s
+    typedef void (CP_ABI *view_upgrade_fn)(uint8_t out[CP_HANDLE], const uint8_t *weak);
+    typedef void (CP_ABI *view_drop_fn)(uint8_t *entity);
+    typedef void (CP_ABI *view_update_fn)(void *app, uint8_t *entity, const char *name, size_t len, void *closure,
+                                            const void *vtable);
+    %(rows)s
+    %(job)s
     /* stand-ins */
     static const uint8_t PANE_TYPE[16] = "chat-pane-type!", OTHER_TYPE[16] = "something-else!";
     static uint8_t pane_obj[0x100]; static int pane_gone, wrong_type, drops;
@@ -100,11 +105,13 @@ def test_native_quick_mention():
     static void insert_cb(void) {}
     static char names[0x80];
     static struct native_build B;
-    static const struct native_build *qm_b = &B;
+    %(view_call)s
+    %(view_update)s
     %(call)s
-    static const uintptr_t qm_vtable[5] = {0, sizeof(struct qm_job), 8, 0, 0};
-    static uintptr_t qm_vt[5];
     %(type)s
+    static struct composer_rows qm_rows = {{&B, QM_UPGRADE, QM_ENTITY_DROP, QM_UPDATE}, QM_INSERT,
+                                           CP_PANE_TYPE, QM_PANE_NAME, QM_EDITOR_NAME, QM_VTABLE, QM_EDITOR};
+    %(qm_type)s
     int main(void) {
         memcpy(names, "PANE_NAME_PLACEHOLDER_OF_LENGTH_0x2e__________", 0x2e);
         B.fn[QM_UPGRADE].addr = (uintptr_t)upgrade; B.fn[QM_ENTITY_DROP].addr = (uintptr_t)drop_entity;
@@ -113,8 +120,7 @@ def test_native_quick_mention():
         B.data[CP_PANE_TYPE].addr = (uintptr_t)PANE_TYPE;
         B.data[QM_VTABLE].addr = (uintptr_t)vtable_words; B.data[QM_EDITOR].addr = (uintptr_t)EDITOR;
         vtable_words[1] = 0x18; vtable_words[2] = 8; vtable_words[4] = (uintptr_t)insert_cb;
-        memcpy(qm_vt, qm_vtable, sizeof qm_vt); qm_vt[4] = (uintptr_t)qm_call;
-        cp_pane[0] = 0x5a;
+        cp_pane[0] = 0x5a; memcpy(cp_pane + 16, PANE_TYPE, 16);
         struct qm_request r; unsigned long long last = 0;
         const char *lines[] = {"5\t1000\t<@123> \n", "x\t1000\t<@1> ", "6\t1000\t<@12a> ", "7\t1000\t@everyone ",
                                "8\t1000\t<@1>", "9\t1000\t<@123> <@4> "};
@@ -142,8 +148,15 @@ def test_native_quick_mention():
         "insert": function(comp, "composer_insert"),
         "parse": function(src, "qm_parse"),
         "take": function(src, "qm_take"),
-        "call": function(src, "qm_call"),
-        "type": function(src, "qm_type"),
+        "rows": struct(comp, "composer_rows"),
+        "job": struct(comp, "composer_job"),
+        "view_rows": struct(view, "view_rows"),
+        "view_job": struct(view, "view_job"),
+        "view_call": function(view, "view_call"),
+        "view_update": function(view, "view_update"),
+        "call": function(comp, "composer_job_run"),
+        "type": function(comp, "composer_type"),
+        "qm_type": function(src, "qm_type"),
     }
     out = run(code)
     if out is None:

@@ -13,11 +13,15 @@ static int smsg_fill(struct chat_button *b) {
                                                                                               : "Your messages are silent";
     return 1;
 }
-static void smsg_click(void) { cb_switch_click(&smsg_switch); }
+static void smsg_click(void *app, const uint8_t *pane) {
+    (void)app;
+    (void)pane;
+    cb_switch_click(&smsg_switch);
+}
 static void smsg_tick(void) { cb_switch_tick(&smsg_switch); }
 
 static void smsg_install(const struct native_build *b) {
-    if (cb_add(b, "SilentMessages", smsg_fill, smsg_click)) {
+    if (cb_add(b, "SilentMessages", smsg_fill, smsg_click, CB_WAIT)) {
         LOG("SilentMessages: no button in the chat bar\n");
         return;
     }

@@ -156,6 +156,7 @@ needs from the example's `native.addr.h`.
 | `chat_pane.h` | starting a reply or an edit, mouse and key events in the chat | MessageClickActions, QuickReply |
 | `text_colour.h` | the colour of a text | PinDMs |
 | `boxes.h` | building rows of boxes, texts and icons in Discord's colours | MemberCount |
+| `mouse.h` | boxes in the user panel, clicks and drags in them | SpotifyControls |
 | `member_list.h` | a line above the member list | MemberCount |
 | `menu_entries.h` | right-click menus | from Python: `oncord_api.message_menu()` and the like |
 
@@ -207,6 +208,14 @@ style with `bx_len`, `bx_side`, `bx_fill` and `bx_border`: lengths are pixels at
 `bx_text`, `bx_icon` and `bx_add`, then hand the box to Phoenix with `bx_done(box, any)`. Finish each box once.
 `bx_colour(cx, "text-muted", otherwise)` is a colour of the current theme. Call `bx_use()` first.
 
+### Mouse
+
+For boxes in a view of Phoenix's own nodes (the user panel), and boxes that hear the mouse: `mouse.h`. `ms_node(node, draw, which)`
+makes a new node show the box that `draw(box, which)` builds. Phoenix calls it after your function returned, so copy what it needs.
+`ms_listen(box, hear, which)` tells `hear` when the left button goes down on the box, and about each move and release
+in the window, so a drag may leave the box. `over` says if the pointer is on it, `along` how far across. Set
+`style[MS_CURSOR] = MS_HAND` for the hand. Call `ms_use()` first.
+
 ### Member list
 
 `ml_on_top(b, I_ROUTE, I_TOP, fn)`: `fn(any, place, cx)` makes a line above the member list of a server, a channel or a thread.
@@ -214,10 +223,12 @@ It runs each time the list is drawn, so only read what's ready. `ml_redraw()` dr
 
 ### Chat bar
 
-`cb_add(b, "MyPlugin", fill, click)` puts an icon in the chat bar. `fill` says how it looks each time the bar is drawn: one of
-Phoenix's icons (or one of ours, `preload/ui/svg.c`), a tooltip, and `on` for the white look. Set `narrow` only if it has to stay
-when the bar is narrow. No button shows where you can't write. `cb_redraw()` draws the bar again. For a button that is one of
-the plugin's switches use `struct cb_switch`: its click calls the plugin's `on_command("on")` or `("off")`.
+`cb_add(b, "MyPlugin", fill, click, CB_WAIT)` puts an icon in the chat bar (`-1` instead of `CB_WAIT` if the plugin has no tick).
+`fill` says how it looks each time the bar is drawn: one of Phoenix's icons (or one of ours, `preload/ui/svg.c`), a tooltip, and
+`on` for the white look. Set `narrow` only if it has to stay when the bar is narrow. No button shows where you can't write.
+`click` gets the app and the handle of the chat, for `composer_type()` (`composer.h`); the keyboard is back in the message box
+by then. `cb_redraw()` draws the bar again. For a button that is one of the plugin's switches use `struct cb_switch`: its click
+calls the plugin's `on_command("on")` or `("off")`.
 
 ## A new Phoenix build
 

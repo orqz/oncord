@@ -43,6 +43,7 @@ RENAMED = {
     "CopyEmojiMarkdown": "Copy Emoji Codes",
     "CopyUserURLs": "Copy Profile Links",
     "CustomRPC": "Custom Activity",
+    "MessageButtonsAPI": "Message Buttons",
     "MessageMenuAPI": "Message Menus",
     "MusicRichPresence": "Music Activity",
     "NewGuildSettings": "New Server Settings",

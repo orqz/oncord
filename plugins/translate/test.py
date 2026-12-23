@@ -9,7 +9,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from helpers import METHOD_PATH, FakeApi  # noqa: E402
 
-from parity_common import P, menu, set_setting, turn_on
+from parity_common import P, dispatch, menu, set_setting, shows, turn_on
 
 import oncord_api
 
@@ -96,6 +96,24 @@ def test_parity_translate():
     assert translate("24") == "That message has no text."
     tr.google = boom
     assert "Couldn't translate" in translate()
+
+    # under the message, where Phoenix can show it: the button then takes it away
+    tr.google = fake_google
+    notes = {}
+    tr.message_note = lambda _p, mid, text, foot="": notes.update({mid: (text, foot)}) or True
+    msg = {"id": "22", "channel_id": "11", "content": "hola", "author": {"id": "7"}}
+    dispatch("MESSAGE_CREATE", msg)
+    assert shows("button", "Translate", "translate", "22") and not shows("button", "Translate", "hide", "22")
+    assert menu("button", "Translate", "translate", "0", "22") is None
+    assert notes["22"] == ("[de] hola", "Translated from Spanish")
+    assert shows("button", "Translate", "hide", "22") and not shows("button", "Translate", "translate", "22")
+    menu("button", "Translate", "hide", "0", "22")
+    assert notes["22"][0] is None and shows("button", "Translate", "translate", "22")
+    translate()
+    dispatch("MESSAGE_UPDATE", dict(msg, content="edited"))
+    assert notes["22"][0] is None, "an edit takes the old translation away"
+    dispatch("MESSAGE_CREATE", dict(msg, id="25", content=""))
+    assert not shows("button", "Translate", "translate", "25")
     print("Translate ok")
 
 

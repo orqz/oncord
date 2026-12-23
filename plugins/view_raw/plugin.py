@@ -1,16 +1,32 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Adds "Copy Raw Data" to the menus of messages, people, servers and roles.
+"""A button on messages that shows their raw data, and "Copy Raw Data" in the menus of messages, people, servers and
+roles.
+
+Phoenix has no window a plugin could fill. It does have a viewer for text files, so the data is shown as a file on a
+message that only this PC has.
 Private fields (SENSITIVE) are left out."""
 
 import json
 
-from oncord_api import api, copy_text, fetch_message, message_menu, role_menu, server_menu, user_menu
+from oncord_api import (
+    api,
+    copy_text,
+    fetch_message,
+    local_file,
+    local_message,
+    message_button,
+    message_menu,
+    role_menu,
+    send_event,
+    server_menu,
+    user_menu,
+)
 
 NAME = "ViewRaw"
-DESCRIPTION = "Copies the raw data of messages, people, servers and roles"
+DESCRIPTION = "Shows the raw data of messages, and copies that of people, servers and roles"
 LABEL = "Copy Raw Data"
 CATEGORY = "Developer"
-HOW = "Right-click one of them, then oncord"
+HOW = None
 RESTART_NEEDED = False
 
 SENSITIVE = (
@@ -43,11 +59,26 @@ def get(path):
     return data, None
 
 
+def pretty(data):
+    return json.dumps(strip(data), indent=4, sort_keys=True, ensure_ascii=False)
+
+
+def view(cid, mid):
+    data, problem = fetch_message(cid, mid)
+    if problem:
+        return problem
+    msg = local_message(cid, "The raw data of a message. Only you see this.")
+    if data.get("content"):
+        local_file(msg, "content.txt", str(data["content"]))
+    local_file(msg, f"message-{mid}.json", pretty(data))
+    send_event("MESSAGE_CREATE", msg)
+    return None
+
+
 def copied(data, problem):
     if problem:
         return problem
-    text = json.dumps(strip(data), indent=4, sort_keys=True, ensure_ascii=False)
-    return "Copied the raw data." if copy_text(text) else "Couldn't reach the clipboard."
+    return "Copied the raw data." if copy_text(pretty(data)) else "Couldn't reach the clipboard."
 
 
 def copy_role(gid, role_id):
@@ -58,6 +89,7 @@ def copy_role(gid, role_id):
     return copied(role, problem or (None if role else "No such role."))
 
 
+message_button(NAME, "view", "View Raw", view, icon="AngleBrackets")
 message_menu(NAME, "copy", "Copy Raw Data", lambda cid, mid: copied(*fetch_message(cid, mid)), icon="Copy")
 user_menu(NAME, "copy", "Copy Raw Data", lambda uid, gid: copied(*get(f"/users/{uid}/profile")))
 server_menu(NAME, "copy", "Copy Raw Data", lambda gid: copied(*get(f"/guilds/{gid}")))

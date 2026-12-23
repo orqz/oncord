@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Adds "Get Voice Message File" to a voice message's menu, which opens its .ogg in your browser. Same idea
-as Vencord's voiceDownload.
+"""A download button on voice messages, also in their menu, which opens the .ogg in your browser.
 Discord signs these links, so the message is fetched again each time to get a fresh one."""
 
 from oncord_api import (
@@ -8,6 +7,7 @@ from oncord_api import (
     Recent,
     fetch_message,
     menu_update,
+    message_button,
     message_menu,
     open_link,
     watch_messages,
@@ -16,7 +16,7 @@ from oncord_api import (
 NAME = "VoiceDownload"
 DESCRIPTION = "Downloads voice messages as audio files"
 CATEGORY = "Voice"
-HOW = "Right-click the message, then oncord"
+HOW = None
 RESTART_NEEDED = False
 
 is_voice = Recent(5000)  # message id -> whether it is a voice message
@@ -47,11 +47,15 @@ def note(msg):
     mid = str(msg["id"])
     is_voice[mid] = bool(voice_files(msg))
     menu_update("message", mid)
+    menu_update("button", mid)
 
 
 EVENTS, on_dispatch, on_response = watch_messages(note)
 
 
+message_button(
+    NAME, "download", "Get Voice Message File", menu_download, icon="Download", when=lambda mid: is_voice.get(mid)
+)
 message_menu(
     NAME, "download", "Get Voice Message File", menu_download, icon="Download", when=lambda mid: is_voice.get(mid)
 )

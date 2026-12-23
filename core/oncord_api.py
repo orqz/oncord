@@ -64,6 +64,8 @@ from menus import (  # noqa: F401
     menu_entries,
     menu_update,
     menu_when_lines,
+    message_button,
+    message_hover,
     message_menu,
     message_menu_click,
     message_menu_entries,
@@ -73,6 +75,7 @@ from menus import (  # noqa: F401
     server_menu,
     user_menu,
 )
+from message_notes import button_name, message_note  # noqa: F401
 from open_channel import MessageCopies, OpenLookups  # noqa: F401
 from paths import cache_dir, data_dir  # noqa: F401
 from plugin_settings import PluginSettings, define_settings  # noqa: F401
@@ -222,6 +225,24 @@ def local_message(channel_id, content, nonce=None):
         msg["nonce"] = nonce
     local_only.ours(msg["id"])
     return msg
+
+
+def local_file(msg, name, text):
+    """Attach a text file to a local_message(). Phoenix shows it in its viewer and loads it from oncord."""
+    fid = new_id(next(_counter) & 0xFFF)
+    body = text.encode()
+    url = f"{CDN}/attachments/{msg['channel_id']}/{fid}/{name}"
+    local_only.keep_file(fid, body)
+    msg["attachments"].append(
+        {
+            "id": fid,
+            "filename": name,
+            "size": len(body),
+            "url": url,
+            "proxy_url": url.replace(CDN, "https://media.discordapp.net"),
+            "content_type": "text/plain; charset=utf-8",
+        }
+    )
 
 
 def open_link(url):

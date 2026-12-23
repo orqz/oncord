@@ -11,11 +11,15 @@ static int styp_fill(struct chat_button *b) {
     b->tip = b->on ? "Your typing is hidden" : "Hide your typing";
     return 1;
 }
-static void styp_click(void) { cb_switch_click(&styp_switch); }
+static void styp_click(void *app, const uint8_t *pane) {
+    (void)app;
+    (void)pane;
+    cb_switch_click(&styp_switch);
+}
 static void styp_tick(void) { cb_switch_tick(&styp_switch); }
 
 static void styp_install(const struct native_build *b) {
-    if (cb_add(b, "SilentTyping", styp_fill, styp_click)) {
+    if (cb_add(b, "SilentTyping", styp_fill, styp_click, CB_WAIT)) {
         LOG("SilentTyping: no button in the chat bar\n");
         return;
     }

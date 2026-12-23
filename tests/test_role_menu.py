@@ -39,7 +39,7 @@ def click(plugin, action, role, guild):
 
 
 # the entries
-entries = {(p, a, m): (label, when, unless) for p, a, label, _i, m, when, unless in oncord_api.menu_entries()}
+entries = {(p, a, m): (label, when, unless) for p, a, label, _i, m, when, unless, *_ in oncord_api.menu_entries()}
 # one "Copy Role Colour" with both on: BetterRoleContext's hides while BetterRoleDot is on
 assert entries[("BetterRoleContext", "colour", "role")] == ("Copy Role Colour", "show", "BetterRoleDot")
 assert entries[("BetterRoleContext", "icon", "role")] == ("Open Role Icon", "show", "")

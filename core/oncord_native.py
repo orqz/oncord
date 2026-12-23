@@ -33,7 +33,7 @@ hooks = {
     "set_plugin_setting": lambda plugin, key, value: None,
     "plugin_action": lambda plugin, command: None,
     "action": lambda name: None,  # a button on the page: "*name"
-    "menu_entries": list,  # -> [(plugin, action, label, icon[, menu[, when[, unless]]])]
+    "menu_entries": list,  # -> [(plugin, action, label, icon[, menu[, when[, unless[, needs]]]])]
     "menu_when_lines": list,  # -> [(plugin, action, menu, id)]: native-menu-when.txt
     "menu_click": lambda plugin, action, a, b, menu="message": None,  # "?..." lines
 }
@@ -225,8 +225,10 @@ def write_menu():
         when = entry[5] if len(entry) > 5 else ""
         unless = entry[6] if len(entry) > 6 else ""
         fields = [plugin, action, label, icon or ""]
-        if unless:
+        needs = entry[7] if len(entry) > 7 else ""
+        if unless or needs:
             fields += [menu, when if when in ("hide", "show") else "", unless]
+            fields += [needs] if needs else []
         elif when in ("hide", "show"):
             fields += [menu, when]
         elif menu != "message":
@@ -303,7 +305,9 @@ def _apply(line, names, options):
         hooks["action"](fields[0].strip())
         return True
     if kind == MENU_CLICK and (
-        len(fields) == 4 or len(fields) == 5 and fields[4].strip() in ("user", "server", "role", "group")
+        len(fields) == 4
+        or len(fields) == 5
+        and fields[4].strip() in ("user", "server", "role", "group", "button", "hover")
     ):
         hooks["menu_click"](*fields[:2], *(f.strip() for f in fields[2:]))
         return False

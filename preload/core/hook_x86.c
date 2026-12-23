@@ -92,5 +92,25 @@ static void *hook_call(uint8_t *fn, const uint8_t *expect, size_t n, void *detou
     __builtin___clear_cache((char *)fn, (char *)fn + n + len);
     return t;
 }
+
+// The same for a function whose first bytes end before a conditional jump (0f 8x rel32). The
+// trampoline makes the jump too: over the jump back to fn, to one that goes where Phoenix's went.
+__attribute__((unused)) static void *hook_branch(uint8_t *fn, const uint8_t *expect, size_t n, void *detour) {
+    if (n < 8 || n > 64 || memcmp(fn, expect, n) || fn[n] != 0x0f || (fn[n + 1] & 0xf0) != 0x80) return NULL;
+    uint8_t *next = fn + n + 6;
+    uint8_t *t = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (t == MAP_FAILED) return NULL;
+    memcpy(t, fn, n + 2);
+    int32_t over = 14, to = *(int32_t *)(fn + n + 2);
+    memcpy(t + n + 2, &over, 4);
+    write_jump(t + n + 6, next);
+    write_jump(t + n + 20, next + to);
+    if (mprotect(t, 4096, PROT_READ | PROT_EXEC) || make_writable(fn, n + 6, 1)) return NULL;
+    write_jump(fn, detour);
+    memset(fn + 14, 0xcc, n + 6 - 14);   // int3: never reached
+    make_writable(fn, n + 6, 0);
+    __builtin___clear_cache((char *)fn, (char *)fn + n + 6);
+    return t;
+}
 #endif
 #endif

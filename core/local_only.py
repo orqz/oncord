@@ -17,9 +17,11 @@ import settings_proto
 from host import OLD_CHAT_ID, ONCORD_USER_ID
 from logs import log, where
 
+KEEP_FILES = 20
 GONE = object()
 KEEP = 20000
 MAX_UPLOAD = 1 << 20
+_files = {}  # id -> the bytes of a file on one of our messages, newest last
 _messages = {}  # ids of oncord's messages and their files, newest last
 
 _NUMBER = re.compile(rb"(?<!\d)\d{17,20}(?!\d)")
@@ -32,6 +34,7 @@ BATCHES = re.compile(
 # paging: here an id is only a point in time
 _PAGE = re.compile(r"/channels/\d+/messages")
 _PAGE_FROM = ("before", "after", "around")
+_FILE = re.compile(r"/attachments/\d+/(\d+)/")
 # requests that create something: Phoenix waits for the result, so these fail
 _MAKES = re.compile(r"/channels/\d+/messages|/users/@me/channels|/channels/\d+/(messages/\d+/)?threads")
 
@@ -40,6 +43,20 @@ def ours(message_id):
     _messages[str(message_id)] = True
     while len(_messages) > KEEP:
         _messages.pop(next(iter(_messages)), None)
+
+
+def keep_file(file_id, data):
+    ours(file_id)
+    _files[str(file_id)] = data
+    while len(_files) > KEEP_FILES:
+        _files.pop(next(iter(_files)), None)
+
+
+def file_answer(path):
+    """The answer to a request for one of our files; None if it isn't one we still have."""
+    m = _FILE.match(path)
+    data = _files.get(m.group(1)) if m else None
+    return data if data is None else http.Response.make(200, data, {"content-type": "text/plain; charset=utf-8"})
 
 
 def is_ours(value):

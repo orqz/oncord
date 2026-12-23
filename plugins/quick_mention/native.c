@@ -46,52 +46,15 @@ static int qm_take(const struct qm_request *r, unsigned long long *last, long lo
     return r->at <= now + 2 && now - r->at <= QM_FRESH;
 }
 
-// What the pane update's callback gets.
-struct qm_job {
-    const struct native_build *b;
-    const char *text;
-    size_t len;
-    int typed;
-};
-
-typedef void(CP_ABI *qm_upgrade_fn)(uint8_t out[CP_HANDLE], const uint8_t *weak);
-typedef void(CP_ABI *qm_drop_fn)(uint8_t *entity);
-typedef void(CP_ABI *qm_update_fn)(void *app, uint8_t *entity, const char *name, size_t len, void *closure,
-    const void *vtable);
-
-// Called by Phoenix's update with the pane borrowed: (closure, the pane, its Any vtable, the App)
-static void CP_ABI qm_call(void *closure, uint8_t *pane, const uintptr_t *any, void *app) {
-    struct qm_job *job = closure;
-    uint8_t type[16];
-    cp_type_of(any[3], type, pane);
-    if (memcmp(type, NATIVE_DATA(job->b, CP_PANE_TYPE), 16)) return;
-    job->typed = composer_insert(job->b, QM_UPDATE, QM_INSERT, QM_EDITOR_NAME, QM_VTABLE, QM_EDITOR,
-        app, pane, job->text, job->len);
-}
-
-// The closure's vtable as Phoenix's update reads it: drop, size, align, then the call at +0x20
-static const uintptr_t qm_vtable[5] = {0, sizeof(struct qm_job), 8, 0, 0};
-static uintptr_t qm_vt[5];
-
-static const struct native_build *qm_b;
+static struct composer_rows qm_rows = {{NULL, QM_UPGRADE, QM_ENTITY_DROP, QM_UPDATE}, QM_INSERT,
+    CP_PANE_TYPE, QM_PANE_NAME, QM_EDITOR_NAME, QM_VTABLE, QM_EDITOR};
 static unsigned long long qm_last;
 static long long qm_checked;
 static struct timespec qm_mtime;
 static char qm_path[512];
 
-// Types `text` into the chat pane. 1 if Phoenix ran the insert.
 static int qm_type(void *app, const char *text) {
-    if (!cp_have_pane || !cp_handle_ok(cp_pane)) return 0;
-    uint8_t entity[CP_HANDLE] __attribute__((aligned(16)));
-    CALL_OUT((qm_upgrade_fn)NATIVE_AT(qm_b, QM_UPGRADE), entity, cp_pane);   // macOS: through x8
-    uint32_t some;
-    memcpy(&some, entity, 4);
-    if (!some) return 0;                        // the pane is gone
-    struct qm_job job = {qm_b, text, strlen(text), 0};
-    ((qm_update_fn)NATIVE_AT(qm_b, QM_UPDATE))(app, entity, (const char *)NATIVE_DATA(qm_b, QM_PANE_NAME), 0x2e,
-        &job, qm_vt);
-    ((qm_drop_fn)NATIVE_AT(qm_b, QM_ENTITY_DROP))(entity);
-    return job.typed;
+    return cp_have_pane && cp_handle_ok(cp_pane) && composer_type(&qm_rows, app, cp_pane, text);
 }
 
 static int qm_event(void *window, uint8_t *event, void *app) {
@@ -118,9 +81,7 @@ static int qm_event(void *window, uint8_t *event, void *app) {
 }
 
 static void qm_install(const struct native_build *b) {
-    memcpy(qm_vt, qm_vtable, sizeof qm_vt);
-    qm_vt[4] = (uintptr_t)RAW((void *)qm_call);   // Phoenix calls it with a plain blr
-    qm_b = b;
+    qm_rows.view.b = b;
     cr_path(qm_path, sizeof qm_path, "native-quick-mention.txt");
     // a request left from before this start is never acted on
     struct stat st;

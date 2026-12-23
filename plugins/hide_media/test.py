@@ -7,7 +7,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from helpers import PATH, FakeApi, message  # noqa: E402
 
-from parity_common import P, answer, dispatch, menu, sent, turn_on  # noqa: E402
+from parity_common import P, answer, dispatch, menu, sent, shows, turn_on  # noqa: E402
 
 import oncord_api  # noqa: E402
 
@@ -49,7 +49,9 @@ def test_parity_hide_media():
     assert h.hidden() == []
     dispatch("MESSAGE_CREATE", msg(guild_id=G))  # seen: no request needed later
     n = len(sent)
+    assert shows("button", N, "hide", M) and not shows("button", N, "show", M) and not shows("button", N, "hide", "1")
     assert menu("message", N, "toggle", C, M) is None and h.hidden() == [M] and not asked
+    assert shows("button", N, "show", M) and not shows("button", N, "hide", M)
     e, up = sent[n]
     assert e == "MESSAGE_UPDATE" and up["id"] == M and up["guild_id"] == G and "reactions" not in up
     assert up["attachments"] == [] and up["embeds"] == [] and up["sticker_items"] == [] and up["components"] == []

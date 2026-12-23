@@ -40,12 +40,12 @@ its defaults unless this page says otherwise.
 | [ContextMenuAPI](https://github.com/Vendicated/Vencord/blob/main/src/plugins/_api/contextMenu.ts) | ContextMenuAPI | native | The menus of people, servers, roles and group chats. |
 | [ContextMenuAPI](https://github.com/Vendicated/Vencord/blob/main/src/plugins/_api/contextMenu.ts) | MessageMenuAPI | native | The menu of a message. |
 | [copyEmojiMarkdown](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyEmojiMarkdown) | CopyEmojiMarkdown | data | For a whole message, from its menu; an emoji has no menu of its own. |
-| [copyFileContents](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyFileContents) | CopyFileContents | data | From the message's menu, instead of a button. |
+| [copyFileContents](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyFileContents) | CopyFileContents | data | The button is over the message, not on the file. |
 | [copyUserURLs](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyUserURLs) | CopyUserURLs | data | The same. |
 | [customCommands](https://github.com/Vendicated/Vencord/tree/main/src/plugins/customCommands) | CustomCommands | data | Written in the settings and sent with a dot; no suggestions while you type. |
 | [customIdle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/customIdle) | CustomIdle | data | Can't make you idle sooner than Phoenix does. |
 | [customRPC](https://github.com/Vendicated/Vencord/tree/main/src/plugins/customRPC) | CustomRPC | data | No preview of the activity. |
-| [dearrow](https://github.com/Vendicated/Vencord/tree/main/src/plugins/dearrow) | Dearrow | data | No button to switch back to the original title. |
+| [dearrow](https://github.com/Vendicated/Vencord/tree/main/src/plugins/dearrow) | Dearrow | data | The button is over the message, not on the video. |
 | [decor](https://github.com/Vendicated/Vencord/tree/main/src/plugins/decor) | Decor | data | Shows decorations; you choose yours on Decor's site. |
 | [disableCallIdle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/disableCallIdle) | DisableCallIdle | native | The same. |
 | [dontRoundMyTimestamps](https://github.com/Vendicated/Vencord/tree/main/src/plugins/dontRoundMyTimestamps) | DontRoundMyTimestamps | native | The same. |
@@ -61,15 +61,15 @@ its defaults unless this page says otherwise.
 | [gifPaste](https://github.com/Vendicated/Vencord/tree/main/src/plugins/gifPaste) | GifPaste | native | The same. |
 | [gifProviderSwitcher](https://github.com/Vendicated/Vencord/tree/main/src/plugins/gifProviderSwitcher) | GifProviderSwitcher | data | Giphy only, with your own key; set in the settings, not in the picker. |
 | [greetStickerPicker](https://github.com/Vendicated/Vencord/tree/main/src/plugins/greetStickerPicker) | GreetStickerPicker | data | You choose the sticker beforehand. |
-| [hideAttachments](https://github.com/Vendicated/Vencord/tree/main/src/plugins/hideAttachments) | HideMedia | native | From the message's menu; no button over the message. |
+| [hideAttachments](https://github.com/Vendicated/Vencord/tree/main/src/plugins/hideAttachments) | HideMedia | native | The same. |
 | [ignoreActivities](https://github.com/Vendicated/Vencord/tree/main/src/plugins/ignoreActivities) | IgnoreActivities | data | You write the names of the games in its settings. |
 | [iLoveSpam](https://github.com/Vendicated/Vencord/tree/main/src/plugins/iLoveSpam) | ILoveSpam | data | The same. |
-| [imageFilename](https://github.com/Vendicated/Vencord/tree/main/src/plugins/imageFilename) | ImageFilename | data | From the message's menu; no tooltip. |
+| [imageFilename](https://github.com/Vendicated/Vencord/tree/main/src/plugins/imageFilename) | ImageFilename | data | The tooltip is on a button over the message, not on the picture. |
 | [imageLink](https://github.com/Vendicated/Vencord/tree/main/src/plugins/imageLink) | ImageLink | native | The same. |
 | imageZoom | — | built in | A click zooms in the picture viewer. No lens. |
 | implicitRelationships | — | not in oncord | Needs a list in the Friends tab. |
 | [ircColors](https://github.com/Vendicated/Vencord/tree/main/src/plugins/ircColors) | IrcColors | native | Names in chat, not in the member list. |
-| [jumpToTop](https://github.com/Vendicated/Vencord/tree/main/src/plugins/jumpToTop) | JumpToTop | data | Copies the link, from a message's menu; no button in the header. |
+| [jumpToTop](https://github.com/Vendicated/Vencord/tree/main/src/plugins/jumpToTop) | JumpToTop | native | Same button, before the pins. A message's menu also copies the link. |
 | keepCurrentChannel | — | built in | Phoenix remembers the channel per account. |
 | [loadingQuotes](https://github.com/Vendicated/Vencord/tree/main/src/plugins/loadingQuotes) | LoadingQuotes | native | oncord's own lines and yours. No event lines. Phoenix shows its connecting screen only when it has to wait: after signing in, or on a slow connection. |
 | [memberCount](https://github.com/Vendicated/Vencord/tree/main/src/plugins/memberCount) | MemberCount | native | Above the member list, threads included. In a server icon's tooltip the online count is missing until you opened the server. No tooltips on the counts. Also in the server's menu. |
@@ -78,6 +78,7 @@ its defaults unless this page says otherwise.
 | [messageLatency](https://github.com/Vendicated/Vencord/tree/main/src/plugins/messageLatency) | MessageLatency | native | The same. |
 | [messageLinkEmbeds](https://github.com/Vendicated/Vencord/tree/main/src/plugins/messageLinkEmbeds) | MessageLinkEmbeds | data | The same. |
 | [messageLogger](https://github.com/Vendicated/Vencord/tree/main/src/plugins/messageLogger) | MessageLogger | native | Icons and embeds of a deleted message keep their colours. |
+| [MessagePopoverAPI](https://github.com/Vendicated/Vencord/blob/main/src/plugins/_api/messagePopover.ts) | MessageButtonsAPI | native | The same place. Also draws plugins' texts under messages. |
 | [moreQuickReactions](https://github.com/Vendicated/Vencord/tree/main/src/plugins/moreQuickReactions) | MoreQuickReactions | native | The same. |
 | [musicRichPresence](https://github.com/Vendicated/Vencord/tree/main/src/plugins/musicRichPresence) | MusicRichPresence | data | Last.fm and ListenBrainz, with your own keys where they are needed. |
 | [mutedServersActivityBadge](https://github.com/Vendicated/Vencord/tree/main/src/plugins/mutedServersActivityBadge) | MutedServersActivityBadge | native | The same. |
@@ -108,7 +109,7 @@ its defaults unless this page says otherwise.
 | [plainFolderIcon](https://github.com/Vendicated/Vencord/tree/main/src/plugins/plainFolderIcon) | PlainFolderIcon | native | The same. |
 | [platformIndicators](https://github.com/Vendicated/Vencord/tree/main/src/plugins/platformIndicators) | PlatformIndicators | native | Drawn next to names; no VR icon. |
 | previewMessage | — | not in oncord | oncord can't read what you have typed in the chat bar. |
-| [quickMention](https://github.com/Vendicated/Vencord/tree/main/src/plugins/quickMention) | QuickMention | native | In the message's menu instead of a button. |
+| [quickMention](https://github.com/Vendicated/Vencord/tree/main/src/plugins/quickMention) | QuickMention | native | The same. |
 | [quickReply](https://github.com/Vendicated/Vencord/tree/main/src/plugins/quickReply) | QuickReply | native | The same. |
 | [readAllNotificationsButton](https://github.com/Vendicated/Vencord/tree/main/src/plugins/readAllNotificationsButton) | ReadAllNotifications | data | From a server's menu instead of a button, after a question. |
 | [relationshipNotifier](https://github.com/Vendicated/Vencord/tree/main/src/plugins/relationshipNotifier) | RelationshipNotifier | data | The same. |
@@ -119,7 +120,7 @@ its defaults unless this page says otherwise.
 | reviewDB | — | not in oncord | Needs a part of the profile. |
 | [roleColorEverywhere](https://github.com/Vendicated/Vencord/tree/main/src/plugins/roleColorEverywhere) | RoleColorEverywhere | native | Mentions in chat; not voice users or member list headings. |
 | [secretRingTone](https://github.com/Vendicated/Vencord/tree/main/src/plugins/secretRingTone) | SecretRingToneEnabler | native | The same. |
-| [sendTimestamps](https://github.com/Vendicated/Vencord/tree/main/src/plugins/sendTimestamps) | SendTimestamps | data | No date picker. |
+| [sendTimestamps](https://github.com/Vendicated/Vencord/tree/main/src/plugins/sendTimestamps) | SendTimestamps | native | The button types the next full hour for you to change; no date picker. |
 | [serverInfo](https://github.com/Vendicated/Vencord/tree/main/src/plugins/serverInfo) | ServerInfo | data | From the server's menu, in a notice. |
 | [serverListIndicators](https://github.com/Vendicated/Vencord/tree/main/src/plugins/serverListIndicators) | ServerListIndicators | native | Above your account instead of in the server list. |
 | shikiCodeblocks | — | built in | Phoenix colours code itself, with a copy button. Shiki's themes aren't offered. |
@@ -132,12 +133,12 @@ its defaults unless this page says otherwise.
 | [silentMessageToggle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/silentMessageToggle) | SilentMessages | native | The same. |
 | [silentTyping](https://github.com/Vendicated/Vencord/tree/main/src/plugins/silentTyping) | SilentTyping | native | The same. |
 | sortFriendRequests | — | built in | Phoenix lists the newest first. |
-| [spotifyControls](https://github.com/Vendicated/Vencord/tree/main/src/plugins/spotifyControls) | SpotifyControls | native | Same layout. The progress bar can't be dragged, and the titles aren't links. |
+| [spotifyControls](https://github.com/Vendicated/Vencord/tree/main/src/plugins/spotifyControls) | SpotifyControls | native | Same layout. Click or drag in the progress bar, and the song, artists and album are links. The small player has neither, there's no volume slider, and a right-click doesn't copy a link. |
 | [spotifyShareCommands](https://github.com/Vendicated/Vencord/tree/main/src/plugins/spotifyShareCommands) | SpotifyShareCommands | data | The same. |
 | [stickerPaste](https://github.com/Vendicated/Vencord/tree/main/src/plugins/stickerPaste) | StickerPaste | data | The sticker waits for your next message, without being shown in the chat bar. |
 | [superReactionTweaks](https://github.com/Vendicated/Vencord/tree/main/src/plugins/superReactionTweaks) | NoSuperReactions | data | The other way round: sends normal reactions. |
 | [textReplace](https://github.com/Vendicated/Vencord/tree/main/src/plugins/textReplace) | TextReplace | data | You write the rules in its settings, on one line. No new regex rules. |
-| [translate](https://github.com/Vendicated/Vencord/tree/main/src/plugins/translate) | Translate | data | From the message's menu, in a notice. |
+| [translate](https://github.com/Vendicated/Vencord/tree/main/src/plugins/translate) | Translate | data | The same button; the translation under the message goes away with the button, not with a link in it. No button in the chat bar. |
 | [typingIndicator](https://github.com/Vendicated/Vencord/tree/main/src/plugins/typingIndicator) | TypingIndicator | native | Dots, no faces. |
 | [typingTweaks](https://github.com/Vendicated/Vencord/tree/main/src/plugins/typingTweaks) | TypingTweaks | native | The wording; no avatars or colours. |
 | [unindent](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unindent) | Unindent | data | The same. |
@@ -147,12 +148,12 @@ its defaults unless this page says otherwise.
 | [userVoiceShow](https://github.com/Vendicated/Vencord/tree/main/src/plugins/userVoiceShow) | UserVoiceShow | data | From the person's menu, in a notice. |
 | [usrbg](https://github.com/Vendicated/Vencord/tree/main/src/plugins/usrbg) | USRBG | data | The same. |
 | [validReply](https://github.com/Vendicated/Vencord/tree/main/src/plugins/validReply) | ValidReply | data | The same. |
-| [validUser](https://github.com/Vendicated/Vencord/tree/main/src/plugins/validUser) | ValidUser | data | On a click on the mention or in the message's menu, not on hover. |
+| [validUser](https://github.com/Vendicated/Vencord/tree/main/src/plugins/validUser) | ValidUser | data | Looks up one person when the mouse rests on the message, not on the mention itself. |
 | [vcDoubleClick](https://github.com/Vendicated/Vencord/tree/main/src/plugins/vcDoubleClick) | VoiceChatDoubleClick | native | The same. |
 | [vcNarrator](https://github.com/Vendicated/Vencord/tree/main/src/plugins/vcNarrator) | VcNarrator | data | Uses your system's speech program instead of a browser voice. |
 | [viewIcons](https://github.com/Vendicated/Vencord/tree/main/src/plugins/viewIcons) | ViewIcons | data | From menus, opened in the browser. |
-| [viewRaw](https://github.com/Vendicated/Vencord/tree/main/src/plugins/viewRaw) | ViewRaw | data | Copies the data, from menus. |
-| [voiceDownload](https://github.com/Vendicated/Vencord/tree/main/src/plugins/voiceDownload) | VoiceDownload | data | From the message's menu. |
+| [viewRaw](https://github.com/Vendicated/Vencord/tree/main/src/plugins/viewRaw) | ViewRaw | data | The button shows the data as a file on a message only you see, as Phoenix has no window for it. |
+| [voiceDownload](https://github.com/Vendicated/Vencord/tree/main/src/plugins/voiceDownload) | VoiceDownload | data | The button is over the message, not on the player. |
 | voiceMessages | — | not in oncord | Needs a way to record, or to pick a file. |
 | [volumeBooster](https://github.com/Vendicated/Vencord/tree/main/src/plugins/volumeBooster) | VolumeBooster | native | Up to 400%, for people and streams. After a restart. Discord is told 200% at most. |
 | [whoReacted](https://github.com/Vendicated/Vencord/tree/main/src/plugins/whoReacted) | WhoReacted | native | The same. |

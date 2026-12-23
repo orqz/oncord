@@ -16,6 +16,8 @@
 #ifndef ONCORD_COMPOSER_H
 #define ONCORD_COMPOSER_H
 
+#include "view.h"
+
 #define COMPOSER_NAME_LEN 0x36
 
 struct composer_string {
@@ -64,6 +66,34 @@ static int composer_insert(const struct native_build *b, int i_update, int i_ins
     ((composer_update_fn)NATIVE_AT(b, i_update))(app, entity, (const char *)NATIVE_DATA(b, i_name),
         COMPOSER_NAME_LEN, closure, (const void *)(base + vtable));
     return done;
+}
+
+// The same, for who has the pane's handle and not the pane. Needs the rows
+// of view.h too (copy them from quick_mention/native.addr.h):
+struct composer_rows {
+    struct view_rows view;
+    int insert;                                       // fn
+    int pane_type, pane_name, editor_name, vtable, editor;   // data
+};
+struct composer_job {
+    const struct composer_rows *r;
+    const char *text;
+    int typed;
+};
+static void composer_job_run(void *data, uint8_t *pane, void **cx) {
+    struct composer_job *job = data;
+    const struct composer_rows *r = job->r;
+    job->typed = composer_insert(r->view.b, r->view.update, r->insert, r->editor_name, r->vtable, r->editor,
+        cx[0], pane, job->text, strlen(job->text));
+}
+
+// Types `text` into the chat pane. 1 if Phoenix ran the insert.
+static int composer_type(const struct composer_rows *r, void *app, const uint8_t *pane, const char *text) {
+    struct composer_job job = {r, text, 0};
+    const struct native_build *b = r->view.b;
+    view_update(&r->view, app, pane, NATIVE_DATA(b, r->pane_type), (const char *)NATIVE_DATA(b, r->pane_name),
+        0x2e, composer_job_run, &job);
+    return job.typed;
 }
 
 #endif

@@ -28,6 +28,8 @@ class Stub:
 
 
 py = {}
+SHARED = "".join(h.read_text(encoding="utf-8") for h in (ROOT / "preload/native").glob("*.h"))
+
 for path in (ROOT / "plugins").glob("*/plugin.py"):
     consts = {}
     for node in ast.parse(path.read_text(encoding="utf-8")).body:
@@ -71,8 +73,8 @@ for stem, p in plugins.items():
                 if osname == "mac":
                     assert len(b) == 16, f"{where}: {name}: arm64 hooks move exactly 16 bytes, not {len(b)}"
                 else:
-                    # hook_call() moves the call after these bytes too (5 or 6 more)
-                    least = 9 if f"hook_call(NATIVE_AT(b, {name})" in p["code"] else 14
+                    # hook_call() and hook_branch() move the call or jump after these bytes too (5 or 6 more)
+                    least = 9 if re.search(rf"hook_(call|branch)\(NATIVE_AT\(b, {name}\)", p["code"] + SHARED) else 14
                     assert len(b) >= least, f"{where}: {name}: too few bytes to move for a hook: {len(b)}"
             for addr, frm, to in t["patch"]:
                 assert frm and len(frm) == len(to), f"{where}: patch at {addr:#x}: FROM and TO differ in length"

@@ -32,12 +32,12 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | ColorSighted | Restart. Status dots are plain circles (no moon/minus shapes). |  |
 | ContextMenuAPI | Right-click a person, a server icon, a role mention: an "oncord ▸" row lists the entries of plugins that are on. |  |
 | CopyEmojiMarkdown | Right-click a message with a custom emoji: oncord ▸ "Copy Emoji Codes"; paste locally. | a message with a custom emoji |
-| CopyFileContents | Right-click a message with a text attachment: oncord ▸ "Copy File Text"; paste locally. | a message with a .txt file |
+| CopyFileContents | Mouse on a message with a text file: the copy button; paste locally. | a message with a .txt file |
 | CopyUserURLs | Right-click a person: oncord ▸ "Copy Profile Link"; paste locally. |  |
 | CustomCommands | Write `hi = Hello there` in its settings, then send `.hi`: it arrives as `Hello there` (a `.` because "/" opens Discord's own command picker). | **acts**: sends |
 | CustomIdle | Changes when you go idle (your status). With Stay idle on, come back after being idle: a notice says you're still idle, and right-clicking yourself has Exit Idle. | **acts**: changes status |
 | CustomRPC | Shows an activity on your profile to others. | **acts**: changes presence |
-| Dearrow | A YouTube link in the chat you have open shows the DeArrow title/thumbnail, also after switching to another chat and back. | a YouTube link in chat |
+| Dearrow | A YouTube link in the chat you have open shows the DeArrow title/thumbnail. Mouse on it: the arrow button brings the original back, and DeArrow's again. | a YouTube link in chat |
 | Decor | Someone with a Decor decoration shows it on their avatar. | someone using Decor |
 | DisableCallIdle | Stay alone and silent in a voice channel past the idle timeout: you aren't moved or disconnected. | voice call (long wait) |
 | DontRoundMyTimestamps | Restart. Relative times show whole units ("7 years" for 7.6). |  |
@@ -54,14 +54,14 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | GifProviderSwitcher | With your own Giphy key set, the GIF picker fills from Giphy. | an API key |
 | GreetStickerPicker | Using it sends a sticker. | **acts**: sends |
 | HideActivities | People's games/music vanish from the member list and profiles. | someone with an activity |
-| HideMedia | Right-click a message with a picture: oncord ▸ "Hide / Show Media": media gone, "media hidden" after the name. Again: back. | a message with media |
+| HideMedia | Mouse on a message with a picture: the crossed eye. Media gone, "Media hidden" in its place. The eye brings it back. | a message with media |
 | IgnoreActivities | Keeps a game off your profile (changes presence). | **acts**: changes your account |
 | ILoveSpam | A message Discord flagged as spam shows normally. | a spam-flagged message (rare) |
-| ImageFilename | Right-click a message with pictures: oncord ▸ "Show Picture Names". | a message with pictures |
+| ImageFilename | Mouse on a message with pictures: rest on the picture button, its tooltip is the file name. | a message with pictures |
 | ImageLink | Restart. A message that is only a picture link shows the link text too. | such a message |
 | InAppNotices | Switch any RESTART plugin: a banner bottom-right says to restart. |  |
 | IrcColors | Names in chat get distinct colours. |  |
-| JumpToTop | Right-click a message: oncord ▸ "Copy Link to First Message"; paste locally. |  |
+| JumpToTop | Click the arrow at the top of a long channel, left of the pins: it goes to the first message. The same in a DM and a thread. Right-click a message: oncord ▸ "Copy Link to First Message"; paste locally. |  |
 | KeywordNotify | Put a word in its settings; when someone writes it, a notice says who and where. | someone writes the word |
 | LoadingQuotes | Sign out and in, or restart on a very slow connection: under "Did you know" is an oncord line. A normal restart shows no such screen. |  |
 | MemberCount | Open a server with the member list showing: online, all members and people in voice stand above it, in a private channel and a thread with that list's own online count. A server icon's tooltip has the numbers under the name. Switch it off: both go. Right-click a server: oncord ▸ "Count Members": a notice with total and online. |  |
@@ -70,6 +70,7 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | MessageLatency | A message that arrived late shows "Ns late" after the name. | a slow sender (rare) |
 | MessageLinkEmbeds | A message link in the chat you have open shows the linked message under it, also after switching to another chat and back. | a message link in chat |
 | MessageLogger | When someone deletes or edits a message, the old text stays visible: a deleted one in red, an old version darker. **Delete style** Red overlay: the next deleted message has a red row and normal text. **Collapse deleted**: the next ones fold into "1 deleted message", then "2 deleted messages"; a click shows them. Right-click it: oncord ▸ "Message Edit History", "Toggle Deleted Highlight", "Clear Message History". Reply to a deleted one: a notice, nothing is sent. | someone deletes/edits |
+| MessageButtonsAPI | Mouse on any message: plugins' buttons stand before Add Reaction, each with a tooltip. Discord's own still work. |  |
 | MessageMenuAPI | Right-click any message: "oncord ▸" lists the message-menu entries of plugins that are on. |  |
 | MoreQuickReactions | Restart. Hover a message: more quick reactions offered. Don't click one. |  |
 | MusicRichPresence | Shows your scrobbles as your activity. | **acts**: changes presence |
@@ -106,7 +107,7 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | PlainFolderIcon | Restart. Closed server folders show a plain folder. | a server folder |
 | PlatformIndicators | Names in the member list, friends and DMs show device icons (desktop/mobile/web); so do authors' names in chat (Messages), not bots or oncord. |  |
 | QuickCSS | Themes page, Single colours: pick a colour for Chat, "Reset All Colours". Edit CSS File, save: colours change within a second. |  |
-| QuickMention | Right-click someone's message: oncord ▸ "Mention", move the mouse: `<@id> ` in the chat bar. Clear it. |  |
+| QuickMention | Mouse on a message: the @ button, the mention is in the chat bar. Clear it. No button where you may not write. |  |
 | QuickReply | Ctrl+↑ in a channel: reply to the last message starts, more Ctrl+↑ go up; Ctrl+↓ walks back. Wait 5 s in between. Ctrl+Shift+↑: your newest message opens for editing. The same after scrolling and in another channel; in an empty channel nothing happens. Esc, don't send. |  |
 | ReadAllNotifications | Right-click a server: oncord ▸ "Mark All Servers as Read" says how many channels. "Yes, Mark ..." clears their unread marks. | **acts** on the yes: changes read state |
 | RelationshipNotifier | Tells you when a friend removes you or you're removed from a server. | another person, or **acts**: leaves a server |
@@ -116,7 +117,7 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | ReverseImageSearch | Right-click a message with a picture: oncord ▸ "Search for This Picture" opens the engine set in its settings. | a message with a picture |
 | RoleColorEverywhere | Mentions show in the person's role colour. | a mention of someone with a coloured role |
 | SecretRingToneEnabler | Restart. An incoming call rings with the secret tone. | another person calls |
-| SendTimestamps | Send ``at `18:30` ``: it arrives with a timestamp. | **acts**: sends |
+| SendTimestamps | Click the clock left of the gift in the chat bar: it types the next full hour, like `` `18:00` ``, and you can go on writing. Send: it arrives with a timestamp. | **acts**: sends |
 | ServerInfo | Right-click a server: oncord ▸ "Server Info": a notice with the main facts. |  |
 | ServerListIndicators | A line above your account: online friends / servers count. |  |
 | ShowConnections | Right-click a person: oncord ▸ "Show Connections": a notice names the linked accounts. |  |
@@ -126,11 +127,11 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | ShowTimeoutDuration | A timed-out person's name shows "until HH:MM". | someone timed out |
 | SilentMessages | Click the bell left of the gift in the chat bar: it's white and crossed out, its tooltip says "Your next message is silent". The message you send arrives without a notification, and the bell is grey again. | **acts**: sends |
 | SilentTyping | The keyboard in the chat bar is white and crossed out. Type without sending while another person watches: they don't see you typing. Click the keyboard, type more: now they do. Clear the box, click it again. | another person |
-| SpotifyControls | Play something in Spotify: a player above your account with the cover, title, artist, album, progress and five buttons. Pressing a button controls Spotify (local playback, fine). | Spotify |
+| SpotifyControls | Play something in Spotify: a player above your account with the cover, title, artist, album, progress and five buttons. Pressing a button controls Spotify (local playback, fine). Drag in the progress bar: the time follows, and the song goes on there when you let go. A click on the song, an artist or the album opens its page. | Spotify |
 | SpotifyShareCommands | With Spotify playing, send `.track so good` somewhere: it arrives as `so good` and the track's link. | **acts**: sends |
 | StickerPaste | Pick a sticker: it waits for your next message instead of sending. | **acts**: sends |
 | TextReplace | Write `brb => be right back` in its settings, then send `brb`: it arrives as `be right back`. | **acts**: sends |
-| Translate | Right-click a message: oncord ▸ "Translate": a notice with the translation. |  |
+| Translate | Mouse on a message: the button with two letters. The translation shows in grey under it, the button takes it away. |  |
 | TypingIndicator | Someone types in a visible channel: `name •••`, gone ~10 s after. Same-named channels in two servers: only the right one. | another person types |
 | TypingTweaks | With 4+ people typing in the open chat: "**A**, **B**, and **N others** are typing...", names in bold. | 4+ people typing |
 | Unindent | An indented code block in chat shows without the extra indent (incoming). | a code block |
@@ -140,12 +141,12 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | UserVoiceShow | Right-click a person: oncord ▸ "Find Voice Channel": a notice names it. | someone in voice |
 | USRBG | Restart. A profile with a USRBG banner shows it. | a USRBG user |
 | ValidReply | A reply to an old message shows the original, not "could not be loaded", also in a new reply that comes in while you look, and the first time it's in search results (`has:sticker`) or pins. | such a reply |
-| ValidUser | An unknown mention stays as it is by itself. Click it: its profile opens and the name appears in the message. On another: right-click the message, oncord ▸ "Show Mention Names". | such a mention |
+| ValidUser | Rest the mouse on a message with an unknown mention: the name appears. With two of them: move away and back for the second. | such a mention |
 | VcNarrator | Join a voice channel: your join is spoken; others joining too, one after the other. Leave while it talks: it stops and only says that you left. Windows and macOS use their own voice and no window flashes up. On Linux without a speech program: a notice names espeak-ng. | voice call |
 | ViewIcons | Right-click a person: oncord ▸ "Open Avatar"; a server: "Open Server Icon"; opens in the browser. |  |
-| ViewRaw | Right-click a message, person, server or role: oncord ▸ "Copy Raw Data"; paste locally: JSON. |  |
+| ViewRaw | Mouse on a message: the <> button. A message only you see has the data as a file; open it large, then dismiss it. Right-click a person, server or role: oncord ▸ "Copy Raw Data". |  |
 | VoiceChatDoubleClick | Single-click a voice channel: nothing; double-click: you join. | voice channel |
-| VoiceDownload | Right-click a voice message: oncord ▸ "Get Voice Message File": the audio opens in the browser. | a voice message |
+| VoiceDownload | Mouse on a voice message: the download button, the audio opens in the browser. | a voice message |
 | VolumeBooster | Restart. In a call, right-click someone and set User Volume to 200 %, then 400 %: clearly louder. Close and open the menu: still 400 %. Rejoin: still loud. The same with a stream's volume. Wait a few seconds after a change: `oncord.log` says the volume stays on this PC and Discord gets 200%, and the menu still says 400 %, also after a restart. | voice call with someone, a stream with sound |
 | WhoReacted | Reactions show the reactors' faces right away, also on a message shown right after a restart. Somebody reacting adds their face. | a message with reactions |
 | XSOverlay | With XSOverlay running, notifications appear in VR. | XSOverlay (VR) |

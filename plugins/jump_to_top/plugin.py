@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Copies a link to the first message of a channel, from a message's menu.
+"""A button at the top of a channel that jumps to its first message (native.c), and a menu entry
+that copies a link to it.
 If Discord won't say which message is first, the link has the channel's own id: nothing in it is older."""
 
 from oncord_api import api, copy_text, message_menu
 
 NAME = "JumpToTop"
-DESCRIPTION = "Copies a link to the first message of a channel"
+DESCRIPTION = "Adds a button at the top of a channel that jumps to its first message"
 CATEGORY = "Chat"
-HOW = "Right-click any message there, then oncord"
+NATIVE = True  # the button at the top of a channel
+PARTLY_NATIVE = True
 RESTART_NEEDED = False
+HOW = None
 
 guild_of = {}  # channel id -> server id
 

@@ -29,11 +29,11 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **GifPaste** | Puts the GIF you pick in the chat bar instead of sending it | [gifPaste](https://github.com/Vendicated/Vencord/tree/main/src/plugins/gifPaste) | native |
 | **GifProviderSwitcher** | Fills the GIF picker from Giphy with your own API key | [gifProviderSwitcher](https://github.com/Vendicated/Vencord/tree/main/src/plugins/gifProviderSwitcher) | first add your API key in its settings |
 | **GreetStickerPicker** | Sends the welcome sticker you chose instead of a random one | [greetStickerPicker](https://github.com/Vendicated/Vencord/tree/main/src/plugins/greetStickerPicker) | first pick a sticker in its settings |
-| **HideMedia** | Hides the pictures, files and embeds of any message you choose. Right-click the message, then oncord | [hideAttachments](https://github.com/Vendicated/Vencord/tree/main/src/plugins/hideAttachments) | native |
+| **HideMedia** | Hides the pictures, files and embeds of any message you choose | [hideAttachments](https://github.com/Vendicated/Vencord/tree/main/src/plugins/hideAttachments) | native |
 | **ILoveSpam** | Shows messages that Discord hides as likely spam | [iLoveSpam](https://github.com/Vendicated/Vencord/tree/main/src/plugins/iLoveSpam) |  |
-| **ImageFilename** | Tells you the file names of a message's pictures. Right-click the message, then oncord | [imageFilename](https://github.com/Vendicated/Vencord/tree/main/src/plugins/imageFilename) |  |
+| **ImageFilename** | Shows the file names of a message's pictures in a tooltip | [imageFilename](https://github.com/Vendicated/Vencord/tree/main/src/plugins/imageFilename) |  |
 | **ImageLink** | Keeps the link of a picture visible when it's the whole message | [imageLink](https://github.com/Vendicated/Vencord/tree/main/src/plugins/imageLink) | native, restart |
-| **JumpToTop** | Copies a link to the first message of a channel. Right-click any message there, then oncord | [jumpToTop](https://github.com/Vendicated/Vencord/tree/main/src/plugins/jumpToTop) |  |
+| **JumpToTop** | Adds a button at the top of a channel that jumps to its first message | [jumpToTop](https://github.com/Vendicated/Vencord/tree/main/src/plugins/jumpToTop) | native |
 | **KeywordNotify** | Tells you when someone writes one of your keywords |  | first add your keywords in its settings |
 | **MentionAvatars** | Shows the person's avatar next to every mention of them | [mentionAvatars](https://github.com/Vendicated/Vencord/tree/main/src/plugins/mentionAvatars) | native |
 | **MessageClickActions** | Starts an edit or a reply when you double click a message | [messageClickActions](https://github.com/Vendicated/Vencord/tree/main/src/plugins/messageClickActions) | native |
@@ -53,23 +53,23 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **OnePingPerDM** | Pings once per DM until you read it | [onePingPerDM](https://github.com/Vendicated/Vencord/tree/main/src/plugins/onePingPerDM) |  |
 | **petpet** | Makes a GIF of a hand petting someone's avatar. Right-click a person, then oncord | [petpet](https://github.com/Vendicated/Vencord/tree/main/src/plugins/petpet) |  |
 | **PinDMs** | Sorts DMs into groups with a title, at the top of the DM list. Right-click a DM or group chat, then oncord | [pinDms](https://github.com/Vendicated/Vencord/tree/main/src/plugins/pinDms) | native |
-| **QuickMention** | Starts a mention of a message's author. Right-click a message, then oncord | [quickMention](https://github.com/Vendicated/Vencord/tree/main/src/plugins/quickMention) | native |
+| **QuickMention** | Starts a mention of a message's author with a button on it | [quickMention](https://github.com/Vendicated/Vencord/tree/main/src/plugins/quickMention) | native |
 | **QuickReply** | Starts replies and edits from the keyboard. Press Ctrl and Up to reply, and Shift with them to edit | [quickReply](https://github.com/Vendicated/Vencord/tree/main/src/plugins/quickReply) | native |
 | **ReplyTimestamp** | Shows when the message being replied to was sent | [replyTimestamp](https://github.com/Vendicated/Vencord/tree/main/src/plugins/replyTimestamp) | native |
 | **RevealSpoilers** | Shows other people's messages with their spoilers already open | [revealAllSpoilers](https://github.com/Vendicated/Vencord/tree/main/src/plugins/revealAllSpoilers) |  |
-| **SendTimestamps** | Turns times you write into timestamps for everyone's time zone. Write 18:30 between two backticks | [sendTimestamps](https://github.com/Vendicated/Vencord/tree/main/src/plugins/sendTimestamps) |  |
+| **SendTimestamps** | Turns times you write into timestamps for everyone's time zone | [sendTimestamps](https://github.com/Vendicated/Vencord/tree/main/src/plugins/sendTimestamps) | native |
 | **SilentMessages** | Sends your next message without a notification | [silentMessageToggle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/silentMessageToggle) | native, first click the bell in the chat bar |
 | **SpotifyShareCommands** | Sends what you're listening to when you type .track, .album or .artist | [spotifyShareCommands](https://github.com/Vendicated/Vencord/tree/main/src/plugins/spotifyShareCommands) | first connect Spotify to your Discord account |
 | **StickerPaste** | Puts the sticker you pick in the chat bar instead of sending it | [stickerPaste](https://github.com/Vendicated/Vencord/tree/main/src/plugins/stickerPaste) |  |
 | **TextReplace** | Replaces words in the messages you send by your own rules | [textReplace](https://github.com/Vendicated/Vencord/tree/main/src/plugins/textReplace) | first write your rules in its settings |
-| **Translate** | Translates a message into your language with Google Translate. Right-click a message, then oncord | [translate](https://github.com/Vendicated/Vencord/tree/main/src/plugins/translate) |  |
+| **Translate** | Translates a message into your language with Google Translate | [translate](https://github.com/Vendicated/Vencord/tree/main/src/plugins/translate) |  |
 | **TypingIndicator** | Shows dots on the channels where someone is typing | [typingIndicator](https://github.com/Vendicated/Vencord/tree/main/src/plugins/typingIndicator) | native |
 | **TypingTweaks** | Names the people who are typing instead of saying several are | [typingTweaks](https://github.com/Vendicated/Vencord/tree/main/src/plugins/typingTweaks) | native |
 | **Unindent** | Removes needless indentation from code blocks | [unindent](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unindent) |  |
 | **UnsuppressEmbeds** | Hides the link previews of a message, or brings them back. Right-click the message, then oncord | [unsuppressEmbeds](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unsuppressEmbeds) |  |
 | **UserMessagesPronouns** | Shows people's pronouns next to their name | [userMessagesPronouns](https://github.com/Vendicated/Vencord/tree/main/src/plugins/userMessagesPronouns) | native |
 | **ValidReply** | Fills in replies that Discord shows without their message | [validReply](https://github.com/Vendicated/Vencord/tree/main/src/plugins/validReply) |  |
-| **ValidUser** | Shows real names in unknown mentions, sometimes only after you click them | [validUser](https://github.com/Vendicated/Vencord/tree/main/src/plugins/validUser) |  |
+| **ValidUser** | Shows real names in unknown mentions when the mouse rests on the message | [validUser](https://github.com/Vendicated/Vencord/tree/main/src/plugins/validUser) |  |
 | **WhoReacted** | Shows who reacted, and sends Discord requests for that while you scroll | [whoReacted](https://github.com/Vendicated/Vencord/tree/main/src/plugins/whoReacted) | native |
 <!-- /gen -->
 
@@ -122,7 +122,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **UserVoiceShow** | Tells you which voice channel someone is in. Right-click a person, then oncord | [userVoiceShow](https://github.com/Vendicated/Vencord/tree/main/src/plugins/userVoiceShow) |  |
 | **VcNarrator** | Reads out who joins, leaves or moves in your voice channel. On Linux it needs spd-say or the free program espeak-ng | [vcNarrator](https://github.com/Vendicated/Vencord/tree/main/src/plugins/vcNarrator) |  |
 | **VoiceChatDoubleClick** | Waits for a double click before joining a voice channel | [vcDoubleClick](https://github.com/Vendicated/Vencord/tree/main/src/plugins/vcDoubleClick) | native |
-| **VoiceDownload** | Downloads voice messages as audio files. Right-click the message, then oncord | [voiceDownload](https://github.com/Vendicated/Vencord/tree/main/src/plugins/voiceDownload) |  |
+| **VoiceDownload** | Downloads voice messages as audio files | [voiceDownload](https://github.com/Vendicated/Vencord/tree/main/src/plugins/voiceDownload) |  |
 | **VolumeBooster** | Raises the volume of people and streams past 200% | [volumeBooster](https://github.com/Vendicated/Vencord/tree/main/src/plugins/volumeBooster) | native, restart |
 <!-- /gen -->
 
@@ -178,7 +178,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 |---|---|---|---|
 | **AlwaysTrust** | Opens web links without asking if you're sure | [alwaysTrust](https://github.com/Vendicated/Vencord/tree/main/src/plugins/alwaysTrust) | native, restart |
 | **AutoDndWhilePlaying** | Changes your status while a game runs and puts it back afterwards | [autoDndWhilePlaying](https://github.com/Vendicated/Vencord/tree/main/src/plugins/autoDndWhilePlaying.discordDesktop) |  |
-| **CopyFileContents** | Copies the text of files attached to messages loaded since you switched it on. Right-click the message, then oncord | [copyFileContents](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyFileContents) |  |
+| **CopyFileContents** | Copies the text of files attached to messages loaded since you switched it on | [copyFileContents](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyFileContents) |  |
 | **CustomIdle** | Changes when you show as idle, and can keep you idle after you come back | [customIdle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/customIdle) | first set the minutes in its settings |
 | **InAppNotices** | Shows oncord's notices as banners inside Discord |  | native, on by default |
 | **NotificationVolume** | Sets the volume of Discord's own sounds | [notificationVolume](https://github.com/Vendicated/Vencord/tree/main/src/plugins/notificationVolume) | native, first set the volume in its settings |
@@ -194,8 +194,9 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | Plugin | What it does | Vencord's | Notes |
 |---|---|---|---|
 | **ContextMenuAPI** | Lets plugins add entries to the menus of people, servers, roles and group chats | [ContextMenuAPI](https://github.com/Vendicated/Vencord/blob/main/src/plugins/_api/contextMenu.ts) | native, on by default |
+| **MessageButtonsAPI** | Lets plugins add buttons to messages and notes under them | [MessagePopoverAPI](https://github.com/Vendicated/Vencord/blob/main/src/plugins/_api/messagePopover.ts) | native, on by default |
 | **MessageMenuAPI** | Lets plugins add entries to the menu of a message | [ContextMenuAPI](https://github.com/Vendicated/Vencord/blob/main/src/plugins/_api/contextMenu.ts) | native, on by default |
-| **ViewRaw** | Copies the raw data of messages, people, servers and roles. Right-click one of them, then oncord | [viewRaw](https://github.com/Vendicated/Vencord/tree/main/src/plugins/viewRaw) |  |
+| **ViewRaw** | Shows the raw data of messages, and copies that of people, servers and roles | [viewRaw](https://github.com/Vendicated/Vencord/tree/main/src/plugins/viewRaw) |  |
 <!-- /gen -->
 
 ## What Phoenix already does
@@ -206,7 +207,7 @@ Discord shows some features only to some accounts, so an entry may be missing in
 You may not need these plugins:
 
 - CopyUserURLs: the ⋯ menu of a profile → Copy Profile Link. The plugin adds it to a person's right-click menu.
-- JumpToTop: right-click a channel → Jump To Top, or the bar of a forum post. The plugin adds it to a message's menu.
+- JumpToTop: right-click a channel → Jump To Top, or the bar of a forum post. The plugin adds a button to the top of every channel.
 - NoDisplayNameStyles: Settings → Accessibility → Display Name Styles.
 - ReadAllNotifications: Inbox → Unreads → Mark all as read, or Mark As Read on a server or folder. The plugin also does muted
   channels, threads and, if you want, DMs.

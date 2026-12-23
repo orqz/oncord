@@ -53,7 +53,7 @@ def click(plugin, action, a, b, menu):
 
 
 # registering
-entries = {(p, a, m): label for p, a, label, _icon, m, _when, _unless in oncord_api.menu_entries()}
+entries = {(p, a, m): label for p, a, label, _icon, m, *_ in oncord_api.menu_entries()}
 want = {
     ("ViewIcons", "avatar", "user"): "Open Avatar",
     ("ViewIcons", "banner", "user"): "Open Profile Banner",
@@ -93,6 +93,8 @@ assert "ExpressionManager\tclone\tClone Emojis Into This Server\tReactionPlus\tm
 assert "ViewIcons\tbanner\tOpen Profile Banner\t\tuser\tshow\n" in text, text
 for line in text.splitlines():
     f = line.split("\t")
+    if len(f) > 4 and f[4] in ("button", "hover"):  # tests/test_message_buttons.py
+        continue
     assert (
         len(f) == 4
         or (len(f) == 5 and f[4] in ("user", "server", "role", "group"))

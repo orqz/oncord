@@ -8,14 +8,17 @@ the newest message as read, and op 37 (whose member list it wants). A thread ope
 import json
 import re
 
-from discord_data import OpenedChannel, id_number, is_message
+from discord_data import MESSAGE_LISTS, OpenedChannel, id_number, is_message, top_messages  # noqa: F401
 from host import api_hooks
 from plugin_tools import Lookups, Recent
 
 ACK = re.compile(r"^/channels/(\d+)/messages/\d+/ack$")
 KEEP = 500  # messages waiting, per plugin
 
+SEEN = 10000  # messages whose channel is remembered
+
 _opened = OpenedChannel(typing=True)
+_channel_of = Recent(SEEN)  # message id -> its channel's id
 _state = {"beside": None}  # the channel next to an open thread
 _loaded = set()  # channels opened since the start
 _copies = []  # every MessageCopies
@@ -72,6 +75,22 @@ def on_request(req):
         _open(m.group(1))
 
 
+def _saw(msg):
+    if msg.get("id") and msg.get("channel_id"):
+        _channel_of[str(msg["id"])] = str(msg["channel_id"])
+
+
+def on_answer(data):
+    """The messages of a channel, pins or a search, from core/http_traffic.py."""
+    for msg in top_messages(data):
+        _saw(msg)
+
+
+def channel_of(message_id):
+    """The channel of a message Phoenix has on screen; None if it wasn't seen."""
+    return _channel_of.get(str(message_id))
+
+
 def on_send(op, d):
     """What Phoenix sends, from core/gateway.py. Several channels at once don't say which one is open."""
     servers = d.get("subscriptions") if op == 37 else None
@@ -90,6 +109,8 @@ def on_send(op, d):
 
 def on_dispatch(event, d):
     """Every event, before the plugins see it."""
+    if event == "MESSAGE_CREATE" and isinstance(d, dict):
+        _saw(d)
     if event in ("READY", "MESSAGE_UPDATE", "MESSAGE_DELETE") and isinstance(d, dict):
         for copies in _copies:
             copies.follow(event, d)

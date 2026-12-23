@@ -41,6 +41,12 @@ KEEP = (
 FILES = KEEP + (CORE / "files.c").read_text(encoding="utf-8")
 
 
+def struct(src, name):
+    """The text of `struct name {...};` in src."""
+    i = src.index(f"struct {name} {{")
+    return src[i : src.index("\n};", i) + 3]
+
+
 def defines(src, *names):
     """The #define lines of src for names."""
     return "\n".join(re.search(r"^#define " + n + r"\b.*$", src, re.M).group(0) for n in names)

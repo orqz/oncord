@@ -117,6 +117,17 @@ def test_parity_valid_user():
     assert menu("message", N, "names", "5", "9") is None
     assert [d["mentions"][0]["username"] for _e, d in sent[n:]] == ["cee"]
 
+    # the mouse rests on a message: one person, and never twice
+    D, F = "777777777777777777", "888888888888888888"
+    oncord_api.api = FakeApi({f"/users/{D}/profile": (200, {"user": {"id": D, "username": "dee"}})}, asked, record=PATH)
+    dispatch("MESSAGE_CREATE", dict(text, id="10", content=f"<@{D}> <@{F}>", embeds=[], mentions=[]))
+    k = len(asked)
+    assert shows("hover", N, "names", "10")
+    menu("hover", N, "names", "0", "10")
+    assert asked[k:] == [f"/users/{D}/profile"], asked[k:]
+    dispatch("MESSAGE_CREATE", dict(text, id="11", content=f"<@{D}>", embeds=[], mentions=[]))
+    assert not shows("hover", N, "names", "11")
+
     # known now: at once, also in search
     found = answer("/api/v9/guilds/9/messages/search?content=a", {"messages": [[dict(text, id="8", mentions=[])]]})
     assert B in [u["id"] for u in found["messages"][0][0]["mentions"]]

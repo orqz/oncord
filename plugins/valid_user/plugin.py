@@ -17,6 +17,7 @@ from oncord_api import (
     find_user,
     known_user,
     menu_update,
+    message_hover,
     message_menu,
     my_id,
     send_event,
@@ -25,13 +26,13 @@ from oncord_api import (
 )
 
 NAME = "ValidUser"
-DESCRIPTION = "Shows real names in unknown mentions, sometimes only after you click them"
+DESCRIPTION = "Shows real names in unknown mentions when the mouse rests on the message"
 CATEGORY = "Chat"
 HOW = None  # it also shows by itself
 RESTART_NEEDED = False
 
 MENTION = re.compile(r"<@!?(\d{15,21})>")
-PER_CLICK = 5  # unknown people looked up per click
+PER_CLICK = 5  # unknown people looked up per click; one when the mouse rests on a message
 KEEP_USERS = 5000
 STAND_IN = {
     "username": "unknown-user",
@@ -69,6 +70,7 @@ def learn(u):
         if changed:
             send_event("MESSAGE_UPDATE", clickable(m, unknown))
         menu_update("message", m["id"])
+        menu_update("hover", m["id"])
 
 
 def text_of(msg):
@@ -124,6 +126,7 @@ def see(msg):
             for uid in unknown:
                 waiting[uid] = {*waiting.get(uid, ()), mid}
         menu_update("message", mid)
+        menu_update("hover", mid)
         msg["mentions"] = clickable(msg, unknown)["mentions"]
     return changed or bool(unknown)
 
@@ -135,10 +138,10 @@ def nameless(mid):
         return [uid for uid in missing(msg) if uid not in failed] if msg else []
 
 
-def show_names(_channel_id, message_id):
+def show_names(_channel_id, message_id, most=PER_CLICK):
     """A click in the message's menu: look up the people it mentions."""
     hidden = 0
-    for uid in nameless(message_id)[:PER_CLICK]:
+    for uid in nameless(message_id)[:most]:
         user, status, _answer = find_user(uid)
         if user:
             learn(user)
@@ -148,9 +151,16 @@ def show_names(_channel_id, message_id):
         else:
             return "Discord didn't answer. Try again in a moment."
     menu_update("message", message_id)
+    menu_update("hover", message_id)
     return "Discord doesn't say who that is." if hidden else None
 
 
+def on_hover(channel_id, message_id):
+    """The mouse rests on the message. Phoenix doesn't say on which mention, so the first one without a name."""
+    show_names(channel_id, message_id, most=1)
+
+
+message_hover(NAME, "names", on_hover, when=lambda mid: bool(nameless(mid)))
 message_menu(NAME, "names", "Show Mention Names", show_names, icon="At", when=lambda mid: bool(nameless(mid)))
 
 

@@ -138,7 +138,7 @@ def test_group_chats():
     turn_on("PinDMs")
     ready(channels=[dm(A), dm(B)])
     # its menu needs no READY that names the chat: all but "Remove" shows unless told otherwise
-    when = {a: w for p, a, _l, _i, m, w, _u in menus.menu_entries() if p == "PinDMs" and m == "group"}
+    when = {a: w for p, a, _l, _i, m, w, *_ in menus.menu_entries() if p == "PinDMs" and m == "group"}
     assert when == {"add0": "show", "add1": "show", "new": "", "remove": "hide"}
 
     assert menu("group", "PinDMs", "add0", G) is None

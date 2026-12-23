@@ -17,12 +17,14 @@ enum {
     ME_SERVER,
     ME_ROLE,
     ME_GROUP,
+    ME_BUTTON,                    // not menus: a button on a message, and what runs when the mouse
+    ME_HOVER,                     // rests on one (message_bar.h)
     ME_KINDS
 };
-static const char *const ME_KIND[ME_KINDS] = {"message", "user", "server", "role", "group"};
+static const char *const ME_KIND[ME_KINDS] = {"message", "user", "server", "role", "group", "button", "hover"};
 
-#define ME_MAX 96                 // entries read at most, for all menus together
-#define ME_SLOTS 96
+#define ME_MAX 128                // entries read at most, for all menus together
+#define ME_SLOTS 128
 
 enum {
     ME_ALWAYS,
@@ -34,6 +36,8 @@ struct me_entry {
     const char *plugin, *action, *label, *id, *icon_name, *unless;
     uint16_t icon;                // 0xffff: none, or not looked up yet
     int kind, slot, when;
+    int needs_send;               // a button that shows only where you may write
+    int own_label;                // a button whose label is the message's line in native-button-names.txt
 };
 static struct me_entry me_list[ME_MAX];
 static size_t me_n;
@@ -72,8 +76,8 @@ static void me_reload(void) {
     size_t cap = 0;
     while (me_n < ME_MAX && getline(&line, &cap, f) > 0) {
         line[strcspn(line, "\r\n")] = 0;
-        char *field[7] = {line, NULL, NULL, NULL, NULL, NULL, NULL};
-        for (int k = 1; k < 7; k++) {
+        char *field[8] = {line, NULL, NULL, NULL, NULL, NULL, NULL, NULL};
+        for (int k = 1; k < 8; k++) {
             char *tab = field[k - 1] ? strchr(field[k - 1], '\t') : NULL;
             if (!tab) break;
             *tab = 0;
@@ -94,6 +98,8 @@ static void me_reload(void) {
         e->id = kept(id);
         e->icon_name = field[3] && *field[3] ? kept(field[3]) : NULL;
         e->unless = field[6] && *field[6] ? kept(field[6]) : NULL;
+        e->needs_send = field[7] && !strcmp(field[7], "send");
+        e->own_label = field[7] && !strcmp(field[7], "names");
         e->icon = 0xffff;   // looked up when first shown (the icon list is made late)
         e->kind = kind;
         e->when = !field[5] ? ME_ALWAYS : !strcmp(field[5], "hide") ? ME_WHEN_HIDE
@@ -349,7 +355,7 @@ struct me_sub_rc {
     struct me_sub d;
 };
 
-static uint64_t me_id_of(int kind, uint64_t a, uint64_t b) { return kind == ME_MESSAGE ? b : a; }
+static uint64_t me_id_of(int kind, uint64_t a, uint64_t b) { return kind == ME_MESSAGE || kind >= ME_BUTTON ? b : a; }
 
 // Pushes `kind`'s entries that show for these ids onto v (items of `size` bytes, made by make()).
 // Returns how many.

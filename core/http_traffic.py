@@ -41,7 +41,7 @@ def request(flow):
         return
     req = flow.request
     if req.host not in API_HOSTS:
-        res = _own_picture(req) or _keep_home(req)
+        res = _own_picture(req) or local_only.file_answer(req.path) or _keep_home(req)
         if res is not None:
             flow.response = res
             return
@@ -182,11 +182,15 @@ def _learn_people(flow):
         or path is None
         or res.status_code >= 300
         or "json" not in res.headers.get("content-type", "")
-        or not discord_users.ANSWERS.match(path)
+        or not (discord_users.ANSWERS.match(path) or open_channel.MESSAGE_LISTS.match(path))
     ):
         return
     try:
-        discord_users.on_answer(path, res.json())
+        data = res.json()
+        if discord_users.ANSWERS.match(path):
+            discord_users.on_answer(path, data)
+        if open_channel.MESSAGE_LISTS.match(path):
+            open_channel.on_answer(data)
     except Exception:
         log.exception("could not note the people in %s", where(path))
 

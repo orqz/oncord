@@ -2,7 +2,8 @@
 """Turns times you write into Discord timestamps.
 
 `18:30`, `24:00`, `12:00 AM` or `0:13PM` in backticks becomes <t:UNIX:t>: that time today in your time zone, or tomorrow
-if it has passed. oncordShortTimestamps also turns <t:18:30> and <t:9:05:R> into today's timestamp, in edits too.
+if it has passed. The clock in the chat bar (native.c) types one for you to change. oncordShortTimestamps also turns
+<t:18:30> and <t:9:05:R> into today's timestamp, in edits too.
 """
 
 import re
@@ -13,7 +14,10 @@ from oncord_api import define_settings, json_body, outgoing_message, set_json_bo
 NAME = "SendTimestamps"
 DESCRIPTION = "Turns times you write into timestamps for everyone's time zone"
 CATEGORY = "Chat"
-HOW = "Write 18:30 between two backticks"
+NATIVE = True  # the button in the chat bar
+PARTLY_NATIVE = True
+RESTART_NEEDED = False
+HOW = None
 
 SETTINGS = define_settings(
     NAME,

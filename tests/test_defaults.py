@@ -54,7 +54,9 @@ def test_the_check_itself():
 
 def test_what_starts_on():
     on = {name for name, p in P.items() if getattr(p, "ENABLED_BY_DEFAULT", False)}
-    assert on == {"NoTrack", "OncordBadges", "InAppNotices", "ContextMenuAPI", "MessageMenuAPI"}, on
+    assert on == {"NoTrack", "OncordBadges", "InAppNotices", "ContextMenuAPI", "MessageMenuAPI", "MessageButtonsAPI"}, (
+        on
+    )
 
 
 def test_on_does_something():

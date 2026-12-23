@@ -17,7 +17,7 @@ ROOT = CORE.parent
 LEARNED = {
     "oncord_api": ("API_HEADERS", "API_BASE"),
     "account": ("me",),
-    "local_only": ("_messages",),
+    "local_only": ("_messages", "_files"),
     "oncord_guilds": ("guilds", "channels", "my_roles", "voice", "me", "gone"),
 }
 
@@ -56,6 +56,7 @@ import gateway_codec  # noqa: E402
 import http_traffic  # noqa: E402
 import injector  # noqa: E402
 import logs  # noqa: E402
+import message_notes  # noqa: E402
 import notices  # noqa: E402
 import oncord_api  # noqa: E402
 import oncord_guilds  # noqa: E402,F401
@@ -177,6 +178,7 @@ def start():
     """Start the background threads: the native page's files, themes and the updater."""
     paths.keep_private()
     oncord_api.hooks.update(menu_changed=oncord_native.write_menu, menu_when_changed=oncord_native.write_when)
+    message_notes.start()
     oncord_native.start(settings_store.settings_mtime)
     themes.start()
     updater.start()

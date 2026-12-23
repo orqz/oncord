@@ -13,6 +13,8 @@ spaces. "Whole" files are replaced in one step, so a reader never sees half of o
 | `native-ready` | proxy, once `native-state.txt` is its own | launchers: they delete it, start a proxy and wait for it (at most 10 s) before opening Discord, as mitmproxy opens its port before the addon has loaded |
 | `native-message-menu.txt` | proxy, whole | `preload/native/menu_entries.h` |
 | `native-menu-when.txt` | proxy, whole | `preload/native/menu_entries.h` |
+| `native-message-notes.txt` | proxy, whole (`core/message_notes.py`) | `preload/native/message_bar.h`: texts under messages, `message id⇥notes`. `\x1e` between two plugins' notes; in one, `\v` is a line break and `\f` comes before the small last line |
+| `native-button-names.txt` | proxy, whole (`core/message_notes.py`) | `preload/native/message_bar.h`: `message id⇥tooltip` of the button whose entry says `names` |
 | `native-notices.txt` | proxy, appended | `plugins/in_app_notices/native.c` |
 | `native-message-logger.txt` | proxy, whole | MessageLogger's drawing: a line per deleted or edited message, `message id⇥channel id⇥flags⇥number of old versions`. Flags: `d` deleted, `h` highlight switched off, `-` none |
 | `native-no-reply-mention-active` | `plugins/no_reply_mention/native.c` | proxy: Phoenix's pid while the reply bar starts as set, so replies are sent as the bar says; 0 if it couldn't be hooked |
@@ -84,13 +86,15 @@ Lines that fit none of these, or name a plugin that doesn't exist, are ignored.
 `native-message-menu.txt` lists the entries plugins added (`message_menu`, `user_menu`,
 `server_menu`, `role_menu`, `group_menu` in `core/menus.py`):
 
-    Plugin⇥action⇥label⇥icon[⇥menu[⇥hide|show|(empty)[⇥unless]]]
+    Plugin⇥action⇥label⇥icon[⇥menu[⇥hide|show|(empty)[⇥unless[⇥needs]]]]
 
 No fifth field means a message's menu. The sixth is there when the entry has a `when`
 condition: `hide` entries show only for the ids listed in `native-menu-when.txt`, `show`
 entries everywhere except for those. A seventh field, when there, names another plugin: the
 entry hides while that one is on (BetterRoleContext's "Copy Role Colour" gives way to
-BetterRoleDot's). That file has one line per id:
+BetterRoleDot's). The menu `button` is the bar over a message, and `hover` runs once the mouse
+has rested on the message. The eighth field is for buttons: `send` shows it only where you may
+write, `names` takes its tooltip from `native-button-names.txt`. `native-menu-when.txt` has one line per id:
 
     Plugin⇥action⇥menu⇥id
 

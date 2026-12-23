@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Hides the attachments, embeds, stickers and components of a message.
+"""A button on messages that hides their attachments, embeds, stickers and components, and shows them
+again.
 
 The ids are in settings.json. Every copy of such a message is stripped on its way to Phoenix, also what is forwarded in
-it. native.c draws "media hidden" after the author's name; a message drawn without its header has no label.
+it. "Media hidden" stands under such a message. Where Phoenix can't show that, native.c draws it after the author's name;
+a message drawn without its header has no label then.
 """
 
 import json
@@ -16,7 +18,10 @@ from oncord_api import (
     config,
     fetch_message,
     is_message,
+    menu_update,
+    message_button,
     message_menu,
+    message_note,
     save_config,
     send_event,
     walk,
@@ -25,7 +30,7 @@ from oncord_api import (
 NAME = "HideMedia"
 DESCRIPTION = "Hides the pictures, files and embeds of any message you choose"
 CATEGORY = "Chat"
-HOW = "Right-click the message, then oncord"
+HOW = None
 NATIVE = True
 PARTLY_NATIVE = True
 RESTART_NEEDED = False
@@ -35,12 +40,14 @@ MAX_HIDDEN = 1000  # past that the oldest is shown again
 
 seen = Recent(2000)  # message id -> untouched copy, to send again
 lock = threading.Lock()
+NOTE = "Media hidden"
 ROW_TEXT = "media hidden"  # not LABEL: that would be the plugin's own name
 COLOR = "949ba4"  # Discord's muted grey
 
 FILE = chat_rows.ChatFile("hide-media")
 FILE.option("color", COLOR)
-_labels = {"written": None}
+_labels = {"written": None, "notes": set()}
+with_media = Recent(5000)  # ids of messages that have something to hide
 
 
 def hidden():
@@ -48,14 +55,18 @@ def hidden():
 
 
 def write_labels():
-    """Write native-hide-media.txt, if the list changed."""
+    """Mark the hidden messages: a note under each, or native-hide-media.txt. Only if the list changed."""
     ids = hidden()
     with lock:
         if ids == _labels["written"]:
             return
         _labels["written"] = ids
+        gone = _labels["notes"] - set(ids)
+        _labels["notes"] = set(ids)
+    message_note(NAME, gone, None)
+    noted = message_note(NAME, ids, NOTE)
     FILE.clear()
-    for mid in ids:
+    for mid in [] if noted else ids:
         FILE.set(mid, ROW_TEXT)
     FILE.write()
 
@@ -79,6 +90,20 @@ def strip(msg):
     return changed
 
 
+def note(msg):
+    """Has it a button? An edit without the lists says nothing new."""
+    mid = str(msg["id"])
+    if has_media(msg):
+        with_media[mid] = True
+    elif "attachments" in msg:
+        with_media.pop(mid, None)
+    menu_update("button", mid)
+
+
+def can_hide(mid):
+    return mid in with_media and mid not in hidden()
+
+
 def remember(msg):
     with lock:
         seen[str(msg["id"])] = json.loads(json.dumps(msg))
@@ -91,6 +116,7 @@ def fix(node):
         if not is_message(d):
             return False
         remember(d)
+        note(d)
         return strip(d) if str(d["id"]) in ids else False
 
     return walk(node, fn)
@@ -148,6 +174,7 @@ def toggle(cid, mid):
     cfg["hidden"] = ids[-MAX_HIDDEN:]
     save_config(NAME, cfg)
     write_labels()
+    menu_update("button", mid)
     if not msg:
         done = "Media hidden." if hide else "Media shown."
         return done + " (Couldn't load the message: it changes when the channel is opened again.)"
@@ -161,4 +188,6 @@ def toggle(cid, mid):
     return None
 
 
+message_button(NAME, "hide", "Hide Media", toggle, icon="EyeSlash", when=can_hide)
+message_button(NAME, "show", "Show Media", toggle, icon="Eye", when=lambda mid: mid in hidden())
 message_menu(NAME, "toggle", "Hide / Show Media", toggle, icon="EyeSlash")

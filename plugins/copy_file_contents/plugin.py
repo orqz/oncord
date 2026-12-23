@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Copies the text of the files attached to a message."""
+"""A button on messages with text files that copies their text."""
 
 from logs import log, what
 from oncord_api import (
@@ -8,6 +8,7 @@ from oncord_api import (
     download,
     fetch_message,
     menu_update,
+    message_button,
     message_menu,
     watch_messages,
 )
@@ -15,7 +16,7 @@ from oncord_api import (
 NAME = "CopyFileContents"
 DESCRIPTION = "Copies the text of files attached to messages loaded since you switched it on"
 CATEGORY = "Utility"
-HOW = "Right-click the message, then oncord"
+HOW = None
 RESTART_NEEDED = False
 
 MAX_BYTES = 256 * 1024  # per file
@@ -82,9 +83,11 @@ def note(msg):
     mid = str(msg["id"])
     has_files[mid] = bool(text_files(msg))
     menu_update("message", mid)
+    menu_update("button", mid)
 
 
 EVENTS, on_dispatch, on_response = watch_messages(note)
 
 
+message_button(NAME, "copy", "Copy File Text", menu_copy, icon="Copy", when=lambda mid: has_files.get(mid))
 message_menu(NAME, "copy", "Copy File Text", menu_copy, icon="Copy", when=lambda mid: has_files.get(mid))

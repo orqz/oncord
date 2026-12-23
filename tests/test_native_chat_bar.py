@@ -44,13 +44,26 @@ static void where(int write, int narrow) {   /* which of the four buttons show *
     for (int i = 0; i < 4; i++) printf(" %d", cb_shows(i, &look, params));
     printf("\n");
 }
+/* the keyboard goes to `id`, the bar is drawn, and in the end one of our buttons is clicked */
+static uint64_t window[CB_WINDOW_FOCUS / 8 + 1];
+static void look(struct cb_view *v, uint64_t id) { window[CB_WINDOW_FOCUS / 8] = id; cb_note_focus(v, window); }
+static void click(struct cb_view *v, uint64_t id) { look(v, id); cb_focus_back(v, window, NULL); }
+static void focus(void *w, const uint64_t *id, void *app) { (void)app; memcpy((uint8_t *)w + CB_WINDOW_FOCUS, id, 8); printf(" to %d", (int)(*id >> 32)); }
+#define EL(n) ((uint64_t)(n) << 32 | 1)
 int main(void) {
+    cb_focus = focus;
+    static struct cb_view v;
+    click(&v, EL(5)); printf(" nothing before\n");
+    look(&v, EL(1)); look(&v, EL(1)); click(&v, EL(5)); click(&v, EL(5)); click(&v, EL(6));
+    look(&v, 0); click(&v, EL(6)); look(&v, EL(2)); click(&v, EL(5)); printf("\n");
+    cb_focus_back(&v, window, NULL); printf(" still there\n");
     static struct cb_switch s = {"X", "key", 0, 0, 0, 0};
-    uint64_t cx[2] = {(uint64_t)(uintptr_t)&s, 7};
+    uint64_t cx[5] = {(uint64_t)(uintptr_t)&s, 7};
     cb_note_view((void **)cx);
-    cb_note_view((void **)cx);                        /* the same bar once */
-    for (uint64_t id = 20; id < 26; id++) cx[1] = id, cb_note_view((void **)cx);
-    cx[1] = 23, cb_note_view((void **)cx);            /* drawn again: first */
+    printf("%d", cb_note_view((void **)cx));          /* the same bar has one place */
+    for (uint64_t id = 20; id < 27; id++) cx[1] = id, printf("%d", cb_note_view((void **)cx));
+    cx[1] = 7, printf(" %d", cb_note_view((void **)cx));
+    cx[1] = 30, printf(" %d\n", cb_note_view((void **)cx));   /* a ninth: where the oldest was */
     cb_redraw(); printf(" bars %d\n", drawn);
     printf("on %d\n", cb_switch_on(&s));
     cb_switch_click(&s); printf("%s, shows %d\n", asked, cb_switch_on(&s));
@@ -69,14 +82,18 @@ int main(void) {
     return 0;
 }
 """
-EXPECTED = """ 23.0 25.0 24.0 22.0 bars 4
+EXPECTED = """ nothing before
+ to 1 to 1 to 1 to 1 to 2
+ still there
+01234567 0 1
+ 7.0 30.0 21.0 22.0 23.0 24.0 25.0 26.0 bars 8
 on 0
 X on, shows 1
 still 1
 nobody answered 0
 answered 1 wanted 0
- 23.0 25.0 24.0 22.0 same: 0
- 23.0 25.0 24.0 22.0 off by itself: 4
+ 7.0 30.0 21.0 22.0 23.0 24.0 25.0 26.0 same: 0
+ 7.0 30.0 21.0 22.0 23.0 24.0 25.0 26.0 off by itself: 8
 write 1 narrow 0: 1 1 0 0
 write 1 narrow 1: 0 1 0 0
 write 0 narrow 0: 0 0 0 0
@@ -101,8 +118,9 @@ def test_switch_and_bars():
         part("typedef void (*cb_click_fn)", "\n"),
         part("static struct {\n    const char *name;", "cb_buttons[CB_MAX];\n"),
         part("static int cb_shows("),
-        part("#define CB_VIEWS", "static void cb_redraw(void) {"),
-        part("    for (int i = 0; i < CB_VIEWS; i++)"),
+        part("#define CB_WINDOW_FOCUS", "\n"),
+        "static void (*cb_focus)(void *window, const uint64_t *id, void *app);",
+        part("#define CB_VIEWS", "id[0], id[1]);\n    }\n}\n"),
         part("struct cb_hsla {", "};\n"),
         part("static struct cb_hsla cb_hsla("),
         part("struct cb_switch {", "};\n"),
