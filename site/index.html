@@ -15,12 +15,21 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=1223s">
 </head>
 <body>
+<div class="clouds" id="clouds" aria-hidden="true">
+  <div class="back"></div>
+  <div class="bunnies">
+    <picture><source srcset="assets/bunnies/sleep-still.webp" media="(prefers-reduced-motion: reduce)"><img src="assets/bunnies/sleep.webp" alt="" width="128" height="128"></picture>
+    <picture><source srcset="assets/bunnies/nom-still.webp" media="(prefers-reduced-motion: reduce)"><img src="assets/bunnies/nom.webp" alt="" width="128" height="128"></picture>
+    <picture><source srcset="assets/bunnies/party-still.webp" media="(prefers-reduced-motion: reduce)"><img src="assets/bunnies/party.webp" alt="" width="128" height="128"></picture>
+  </div>
+  <div class="front"></div>
+</div>
 
 <header class="top">
-  <a class="mark" href="/"><img src="assets/logo.svg" alt="" width="30" height="30"><span>on<b>cord</b></span></a>
+  <a class="mark" href="/"><picture><source srcset="assets/logo.svg" media="(prefers-reduced-motion: reduce)"><img src="assets/logo-moving.webp" alt="" width="30" height="30"></picture><span>on<b>cord</b></span></a>
   <nav>
     <a href="#plugins">Plugins</a>
     <a href="#install">Install</a>
@@ -32,21 +41,33 @@
 <main>
 
   <section class="hero">
-    <img class="bunny" src="assets/logo.svg" alt="oncord's logo: a bunny peeking over a chat bubble" width="340" height="340">
-    <p class="label">client mod for discord phoenix</p>
-    <h1>Discord Phoenix,<br>the way you want it.</h1>
-    <p class="lead">Phoenix is Discord's new native app. There's no web page inside it to patch, so Vencord can't reach it.
-      oncord works on the traffic between Phoenix and Discord instead, draws a few things inside the app itself, and comes with 139 plugins.</p>
-    <div class="actions">
-      <a class="button" id="download" href="https://github.com/orqz/oncord/releases/latest/download/oncord-installer.exe">Download for Windows</a>
-      <a class="link" href="https://github.com/orqz/oncord">Source on GitHub →</a>
-      <a class="link" href="https://oncord.dev/discord">Join the Discord →</a>
+    <div>
+      <p class="label">client mod for discord phoenix</p>
+      <h1>Discord Phoenix, <br>your way.</h1>
+      <p class="lead">Miss your Vencord plugins? Many of them work on Phoenix now.</p>
+      <p class="lead">A client mod for Discord's new app, with 139 plugins, themes and much more.</p>
+      <div class="actions">
+        <a class="button" id="download" href="https://github.com/orqz/oncord/releases/latest/download/oncord-installer.exe">Download for Windows</a>
+        <a class="link" href="https://github.com/orqz/oncord">Source on GitHub →</a>
+        <a class="link" href="https://oncord.dev/discord">Join the Discord →</a>
+      </div>
+      <div class="linux-cmd" id="linux-cmd" hidden>
+        <pre><code>curl -fsSL https://oncord.dev/install.sh | bash</code></pre>
+        <button class="copy" id="copy" type="button">Copy</button>
+      </div>
+      <p class="meta"><span id="version">Latest release</span> · <a href="#install" id="other">Other platforms</a> · GPL-3.0</p>
     </div>
-    <div class="linux-cmd" id="linux-cmd" hidden>
-      <pre><code>curl -fsSL https://oncord.dev/install.sh | bash</code></pre>
-      <button class="copy" id="copy" type="button">Copy</button>
+    <div class="shots">
+      <div class="strip" id="strip" tabindex="0" role="region" aria-label="Pictures of oncord">
+        <img src="assets/shot-chat.webp" data-bunny="wave" alt="Your chat, with a few plugins on" width="1600" height="1000">
+        <img src="assets/shot-themes.webp" data-bunny="hype" alt="The same chat in other colours" width="1600" height="1000" loading="lazy">
+        <img src="assets/shot-dms.webp" data-bunny="vibe" alt="DMs in groups, and Spotify" width="1600" height="1000" loading="lazy">
+      </div>
+      <button class="prev" id="prev" type="button" aria-label="Previous picture">←</button>
+      <button class="next" id="next" type="button" aria-label="Next picture">→</button>
+      <p class="caption"><span id="caption"></span><span id="count"></span></p>
+      <img class="bunny" id="bunny" src="assets/bunnies/wave-still.webp" alt="" width="128" height="128">
     </div>
-    <p class="meta"><span id="version">Latest release</span> · <a href="#install" id="other">Other platforms</a> · GPL-3.0</p>
   </section>
 
   <section class="dm">
@@ -57,12 +78,12 @@
       <p><span>PlatformIndicators</span><span class="sw">off</span></p>
       <p><span>CustomRPC</span><span class="sw">off</span></p>
     </div>
-    <p class="note">oncord adds its own section to Discord's Settings. Most features start off; switch on what you want. Most apply right away, a few ask for a restart.</p>
+    <p class="note">oncord gets its own section in Discord's settings. Turn on what you like, most of it works right away.</p>
   </section>
 
   <section id="plugins">
     <h2>Plugins</h2>
-    <p class="sub">All 139 plugins come built in. Most are ports of <a href="https://github.com/Vendicated/Vencord">Vencord</a> plugins. A few of them:</p>
+    <p class="sub">139 plugins, all built in. Many are ports of <a href="https://github.com/Vendicated/Vencord">Vencord's plugins</a>.</p>
     <dl class="list">
       <dt>MessageLogger</dt><dd>Keeps deleted messages and the earlier text of edited ones.</dd>
       <dt>SilentTyping</dt><dd>Hides from others that you're typing.</dd>
@@ -87,26 +108,24 @@
     <div class="cols">
       <div>
         <h3>Windows</h3>
-        <p>Download and run <a href="https://github.com/orqz/oncord/releases/latest/download/oncord-installer.exe"><b>oncord-installer.exe</b></a>, press <b>Install</b>, and open Discord as usual. To remove it, run it again and press <b>Uninstall</b>.</p>
+        <p><a href="https://github.com/orqz/oncord/releases/latest/download/oncord-installer.exe">Download the installer</a>, press <b>Install</b>, open Discord. Run it again to uninstall.</p>
       </div>
       <div>
-        <h3>Linux and macOS</h3>
-        <p>Run this, then open <b>oncord</b> from your app launcher:</p>
+        <h3>Linux and Mac</h3>
+        <p>Run this, then open <b>oncord</b>:</p>
 <pre><code>curl -fsSL https://oncord.dev/install.sh | bash</code></pre>
       </div>
     </div>
     <h3>What works where</h3>
-    <p class="note"><b>Windows and Linux on x86-64:</b> everything.</p>
-    <p class="note"><b>macOS on Apple silicon:</b> everything is built and tested automatically, but we haven't used it on a Mac of our own yet, so expect rough edges.</p>
-    <p class="note"><b>Windows and Linux on ARM64, and Intel Macs:</b> the plugins that work on Discord's data. Nothing is drawn inside the app, so there is no oncord section in Settings and no plugins that need one. Linux on ARM64 also needs Discord's development-channel Phoenix, the only one there is.</p>
-    <p class="note">oncord never edits Discord's files. Starting Discord the normal way gives you plain Discord.</p>
+    <p class="note"><b>Windows and Linux:</b> everything</p>
+    <p class="note"><b>Mac (Apple silicon):</b> should all work, but it's not tested much yet</p>
+    <p class="note"><b>ARM64 and Intel Macs:</b> only plugins that don't draw anything in Discord</p>
   </section>
 
 </main>
 
 <footer>
-  <p>Built on the work of <a href="https://vencord.dev">Vencord</a> and its plugin authors: most oncord plugins are ports of theirs.</p>
-  <p>oncord is not affiliated with Discord. Client mods are against Discord's Terms of Service, so use it on an account you're okay risking.</p>
+  <p>oncord isn't made by or connected to Discord. Client mods are against Discord's rules, so if you really care about your account, use an alt.</p>
   <p><a href="https://github.com/orqz/oncord">GitHub</a> · <a href="https://oncord.dev/discord">Discord</a> · <a href="https://github.com/orqz/oncord/releases">Releases</a> · <a href="https://github.com/orqz/oncord/blob/main/LICENSE">GPL-3.0</a></p>
 </footer>
 
@@ -130,6 +149,57 @@
     navigator.clipboard.writeText(cmd.querySelector("code").textContent);
     e.target.textContent = "Copied";
   });
+  // the pictures: arrows, and which one is showing
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const moods = ["wave", "cool", "vibe", "love", "lol", "party", "sleep", "nom", "wink", "hype", "dance", "bruh"];
+  const file = (mood) => `assets/bunnies/${mood}.webp`;
+  const strip = document.getElementById("strip"), shots = [...strip.children];
+  const at = () => Math.round(strip.scrollLeft / strip.clientWidth);
+  const go = n => strip.scrollTo({ left: (n + shots.length) % shots.length * strip.clientWidth });
+  const show = () => {
+    const shot = shots[at()], bunny = document.getElementById("bunny"), mood = shot.dataset.bunny;
+    document.getElementById("caption").textContent = shot.alt;
+    if (bunny.dataset.mood !== mood) {
+      bunny.dataset.mood = mood;
+      bunny.src = still ? `assets/bunnies/${mood}-still.webp` : file(mood);
+    }
+    document.getElementById("count").textContent = `${at() + 1} / ${shots.length}`;
+  };
+  document.getElementById("prev").addEventListener("click", () => go(at() - 1));
+  document.getElementById("next").addEventListener("click", () => go(at() + 1));
+  strip.addEventListener("keydown", e => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (step) { e.preventDefault(); go(at() + step); }
+  });
+  strip.addEventListener("scroll", show);
+  show();
+  // the clouds slide along as you scroll; the bunnies come up at the very end
+  const clouds = document.getElementById("clouds");
+  const slide = () => {
+    const left = document.documentElement.scrollHeight - innerHeight - scrollY;
+    clouds.classList.toggle("end-of-page", left < 8);
+    if (still) return;
+    clouds.querySelector(".back").style.marginLeft = `${-(scrollY * 0.25) % 720}px`;
+    clouds.querySelector(".front").style.marginLeft = `${-(scrollY * 0.5) % 720}px`;
+  };
+  addEventListener("scroll", slide, { passive: true });
+  addEventListener("resize", slide);
+  slide();
+  // every few seconds one bunny ducks into the clouds and another one comes up
+  let turn = 0;
+  const swap = async () => {
+    const row = clouds.querySelector(".bunnies");
+    if (document.hidden || getComputedStyle(row).transform !== "none") return;
+    const all = [...row.querySelectorAll("img")], one = all[turn++ % all.length];
+    const shown = [...all, document.getElementById("bunny")];
+    const free = moods.filter((mood) => !shown.some((img) => img.src.endsWith(file(mood))));
+    const next = new Image();
+    next.src = file(free[Math.floor(Math.random() * free.length)]);
+    try { await next.decode(); } catch { return; }
+    one.parentElement.classList.add("down");
+    setTimeout(() => { one.src = next.src; one.parentElement.classList.remove("down"); }, 450);
+  };
+  if (!still) setInterval(swap, 2500);
   // the real latest version, if GitHub answers
   fetch("https://api.github.com/repos/orqz/oncord/releases/latest")
     .then(r => r.ok ? r.json() : null)
