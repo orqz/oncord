@@ -21,6 +21,7 @@ static int oncord_tab, our_page = 40;
 static long open_plugin = -1;
 static uint8_t page_byte = 40;
 static uintptr_t oncord_page_byte;
+static int page_is_ours;
 static char got[32];
 static void *phoenix(const char *id, size_t n, void *node, uint32_t bar) {
     assert(bar == 1);
@@ -40,6 +41,8 @@ static const char *id(void) {
 int main(void) {
     assert(!strcmp(id(), "us-page"));   // Settings hasn't been open yet
     oncord_page_byte = (uintptr_t)&page_byte;
+    assert(!strcmp(id(), "us-page"));   // Discord's own page 16
+    page_is_ours = 1;
     assert(!strcmp(id(), "general"));
     oncord_tab = TAB_PLUGINS;
     assert(!strcmp(id(), "plugins"));

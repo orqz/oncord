@@ -27,7 +27,7 @@ DIR = oncord_native.DIR
 DIR.mkdir(parents=True, exist_ok=True)
 shown = []
 notices.show_notice = lambda title, body="", in_app_only=False, wait=0.0: shown.append((title, body)) or True
-LATER = "The rest works. Until then, switch plugins in Settings > Connections."
+LATER = "Until oncord's next update, switch plugins in Settings > Connected Apps."
 
 
 def phoenix(version, *off, page=True, pid=None):
@@ -98,21 +98,15 @@ def test_unknown_phoenix():
     phoenix("2.0.5", *native, "QuickCSS", "ClientTheme", page=False)
     assert not oncord_native.active() and not oncord_native.notices_active()
     switched_on("PinDMs", "Oneko", "CallTimer", "ClientTheme", "TypingTweaks", "GifPaste", "ClearURLs", "InAppNotices")
-    assert ready() == (
-        "oncord's page in Settings and these plugins are off until oncord's next update: "
-        "Call Timer, Client Theme, GIF Paste, Oneko, Pin DMs and 2 more. " + LATER
+    assert ready() == LATER + (
+        " Off until then: oncord's own page, Call Timer, Client Theme, GIF Paste, Oneko, Pin DMs and 2 more."
     )
     phoenix("2.0.6", *native, page=False)
     switched_on("PinDMs")
-    assert ready() == (
-        "oncord's page in Settings and this plugin are off until oncord's next update: Pin DMs. " + LATER
-    )
+    assert ready() == LATER + " Off until then: oncord's own page, Pin DMs."
     phoenix("2.0.7", *native, page=False)
     switched_on("ClearURLs")
-    assert ready() == (
-        "oncord's page in Settings is off until oncord's next update. Your plugins work. "
-        "Until then, switch them in Settings > Connections."
-    )
+    assert ready() == LATER + " oncord's own page is off."
 
 
 def test_themes():

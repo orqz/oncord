@@ -21,8 +21,12 @@ static void call_row(void *out, const char *id, size_t id_len, void *label, uint
 #endif
 }
 
+// The sidebar is a Vec of 0xa8-byte entries, top to bottom. The first dword is the kind: 0 a row, 2
+// a category heading, 3 a heading with no title, 7 a separator. A row has its id inline at +0x08 (a
+// length byte, then the text), its name at +0x20 and its click, a Box<dyn Fn>, at +0x50 (data) and +0x58 (vtable).
 #define ENTRY_SIZE 0xa8
 #define ENTRY_ID 0x08
+#define ENTRY_NAME 0x20
 #define ENTRY_CLICK 0x50
 enum {
     ROW = 0,
@@ -63,7 +67,14 @@ static struct dyn_vtable menu_vtable;   // Log Out's closure layout, our call, n
 // The settings state's page byte, found from the sidebar's render (oncord_row_seen)
 volatile uintptr_t oncord_page_byte;
 
+// Page 16 is oncord's or Discord's own: the title above it goes with it (Phoenix drops the space).
+static void name_page(int ours) {
+    page_is_ours = ours;
+    if (page_name) memcpy(page_name, ours ? "oncord " : "Phoenix", 7);
+}
+
 static void page_reset(void);   // page.c
+static void page_left(void);
 static void on_menu_click(uint64_t *tab, void *event, void *window, void *app) {
     if (!page_click_call || !oncord_page_byte || *tab >= NTABS) return;
     page_click_call(page_click, event, window, app);
@@ -72,7 +83,34 @@ static void on_menu_click(uint64_t *tab, void *event, void *window, void *app) {
     if (*page != PAGE_CONNECTED_APPS) return;   // that click did something else: leave it
     oncord_tab = (int)*tab;
     page_reset();
+    name_page(1);
     *page = (uint8_t)our_page;
+}
+
+// Discord's own "Phoenix" row, which some accounts have. From oncord's page the open page wouldn't change, so
+// it goes through another.
+static struct dyn_vtable own_vtable;
+static click_fn own_click;
+static void on_own_click(void *self, void *event, void *window, void *app) {
+    volatile uint8_t *page = (volatile uint8_t *)oncord_page_byte;
+    if (page && page_is_ours && *page == our_page) *page = PAGE_CONNECTED_APPS;
+    page_left();
+    own_click(self, event, window, app);
+}
+
+// That row keeps its name and id while oncord's page is open.
+static void own_row(uint8_t *e) {
+    struct dyn_vtable **vt = (struct dyn_vtable **)(e + ENTRY_CLICK + 8);
+    if (!*vt) return;
+    if (*vt != &own_vtable) {
+        own_click = (click_fn)CODE((*vt)->call);
+        own_vtable = **vt;
+        own_vtable.call = RAW(on_own_click);
+        *vt = &own_vtable;
+    }
+    static const char id[] = "\x0aus-Phoenix", name[] = "\x07Phoenix";   // small strings: the length, then the text
+    memcpy(e + ENTRY_ID, id, sizeof id - 1);
+    if (!memcmp(e + ENTRY_NAME, "\x06oncord", 7)) memcpy(e + ENTRY_NAME, name, sizeof name - 1);
 }
 
 static int entry_id_is(const uint8_t *e, const char *id) {
@@ -87,6 +125,10 @@ static void add_entries(struct entries *v) {
             const uint8_t *e = v->ptr + i * ENTRY_SIZE;
             LOG("sidebar %zu: kind %u id %.*s\n", i, *(const uint32_t *)e, e[ENTRY_ID] < 24 ? e[ENTRY_ID] : 0, e + ENTRY_ID + 1);
         }
+    for (size_t i = 0; i < v->len; i++) {
+        uint8_t *e = v->ptr + i * ENTRY_SIZE;
+        if (entry_id_is(e, "us-Phoenix") || entry_id_is(e, "us-oncord")) own_row(e);
+    }
     // the Connected Apps row's click, to borrow
     page_click_call = NULL;
     for (size_t i = 0; i < v->len; i++) {
@@ -126,7 +168,7 @@ static void add_entries(struct entries *v) {
         uint64_t closure[4] = {t, 0, 0, 0};
         text(label, TABS[t].label);
         call_row(add[1 + t], TABS[t].id, strlen(TABS[t].id), label, TABS[t].number,
-            last_page == our_page && oncord_tab == (int)t, 0, closure);
+            last_page == our_page && page_is_ours && oncord_tab == (int)t, 0, closure);
         struct dyn_vtable **vt = (struct dyn_vtable **)(add[1 + t] + ENTRY_CLICK + 8);
         if (!menu_vtable.call) {   // Log Out's layout, so Discord frees the box right
             menu_vtable = (struct dyn_vtable){NULL, (*vt)->size, (*vt)->align,
@@ -148,8 +190,10 @@ __attribute__((used, visibility("hidden"))) void oncord_row_seen(void *out, cons
     if (id_len == 9 && !memcmp(id, "us-logout", 9)) {
         if (B->logout_state) {   // the state can be a new one each time
             uint8_t *state = *(uint8_t **)((uint8_t *)out + B->logout_state);
+            int reopened = oncord_page_byte != (uintptr_t)(state + B->state_page);
             oncord_page_byte = (uintptr_t)(state + B->state_page);
             int page = *(volatile uint8_t *)oncord_page_byte;
+            if (page_is_ours && (page != our_page || reopened)) page_left();
             if (page != last_page) {
                 LOG("settings page %d\n", page);
                 last_page = page;

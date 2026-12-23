@@ -88,6 +88,12 @@ static void *svg_render_hook(void *out, void *self, void *params, const char *by
 }
 #define SVG_DETOUR svg_render_hook
 
+// The title above oncord's page, as in preload/ui/page_title.c. The site:
+//     lea  rax, [rip + "Phoenix"]      ; the English fallback
+//     ...  mov qword ptr [rcx+8], 7    ; its length
+//     lea  rdx, [rip + "PHOENIX"]      ; translation key
+//     movabs r9, hash                  ; the key's hash
+// Only this site uses that "Phoenix", so name_page() writes over it.
 static const struct {
     const char *version;
     struct fn site;
@@ -107,13 +113,11 @@ static void rename_page(void) {
             memcmp(name, "PhoenixPHOENIX", 14)) break;
         uint32_t old;
         if (!VirtualProtect(name, 7, 0x04 /* PAGE_READWRITE */, &old)) break;
-        memcpy(name, "oncord", 6);
-        VirtualProtect(name, 7, old, &old);
         if (make_writable(p, s->len, 1)) break;
-        p[0x13] = 6;
         p[0x35] ^= 0x6f;      // movabs r9, (another hash)
         make_writable(p, s->len, 0);
-        LOG("page title: oncord\n");
+        page_name = name;
+        LOG("page title: oncord's\n");
         return;
     }
     fprintf(stderr, "[oncord] native: page title not found, it says Phoenix\n");

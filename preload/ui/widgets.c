@@ -141,12 +141,18 @@ static void *view_button(const char *id, const char *label, int variant, const c
     return view_button_sized(LARGE, id, label, variant, icon, action, style);
 }
 
+// Rows of `per` equal columns, `gap` px apart, or one below the other when narrower than CELL_MIN; cells of a row
+// are equally high. Each sits in a box without padding, so all columns are equally wide.
+#define CELL_MIN 180
 static void *view_grid(void **cells, size_t n, size_t per, float gap) {
     void *g = GAP(COL(NEW()), gap);
     for (size_t i = 0; i < n; i += per) {
-        void *r = GAP(ROW(NEW()), gap);
-        for (size_t k = 0; k < per; k++)
-            r = ADD(r, DO(OVERFLOW_HIDDEN, F(MIN_W, DO(FLEX_1, i + k < n ? cells[i + k] : view_card(0, 0xffffff00, NULL)), 0)));
+        void *r = DO(FLEX_WRAP, GAP(ROW(NEW()), gap));
+        for (size_t k = 0; k < per; k++) {
+            void *box = F(MIN_W, DO(FLEX_1, ROW(NEW())), ZOOMED(CELL_MIN));
+            if (i + k < n) box = ADD(box, DO(OVERFLOW_HIDDEN, F(MIN_W, DO(FLEX_1, cells[i + k]), 0)));
+            r = ADD_FIXED(r, box);
+        }
         g = ADD(g, r);
     }
     return g;

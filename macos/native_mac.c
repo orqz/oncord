@@ -243,15 +243,14 @@ static void rename_page(void) {
     }
     uint32_t *p = (uint32_t *)(base + s->addr), w[12];
     // the text must be within adrp's reach (4 GB) of the code: ours, or a page near Phoenix
-    static const char ours[] = "oncord";
-    const char *name = ours;
+    static char ours[] = "Phoenix";
+    char *name = ours;
     intptr_t pages = (intptr_t)(((uintptr_t)name >> 12) - ((uintptr_t)p >> 12));
     if (pages >= (1 << 20) || pages < -(1 << 20)) {
         char *m = mmap((void *)((base + code_end + 0x100000) & ~(uintptr_t)0x3fff), 0x4000,
             PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
         if (m == MAP_FAILED) return;
         memcpy(m, ours, sizeof ours);
-        mprotect(m, 0x4000, PROT_READ);
         name = m;
         pages = (intptr_t)(((uintptr_t)name >> 12) - ((uintptr_t)p >> 12));
         if (pages >= (1 << 20) || pages < -(1 << 20)) return;
@@ -259,9 +258,10 @@ static void rename_page(void) {
     memcpy(w, p, sizeof w);
     w[0] = 0x90000009u | (uint32_t)(pages & 3) << 29 | (uint32_t)((pages >> 2) & 0x7ffff) << 5;  // adrp x9, name
     w[1] = 0x91000129u | (uint32_t)((uintptr_t)name & 0xfff) << 10;                              // add x9, x9, :lo12:name
-    w[2] = 0x52800000u | (uint32_t)(sizeof ours - 1) << 5 | 10;
     w[11] ^= 0x6f6eu << 5;                                                                         // movk x2, #(other), lsl #48
-    if (write_code(p, w, sizeof w) == 0) LOG("page title: oncord\n");
+    if (write_code(p, w, sizeof w)) return;
+    page_name = name;
+    LOG("page title: oncord's\n");
 }
 
 // CI only (tests/macos/smoke.sh, ONCORD_NATIVE_SELFTEST=1), as Settings can't open signed out:

@@ -25,7 +25,15 @@ static const struct {
 #define SKY_SLOWS_MS 3000
 static long long sky_until;
 static void sky_wake(void) { sky_until = oncord_now_ms() + SKY_MS; }
+// General's switch: off, the pictures never move.
+static int sky_still(void) {
+    const struct state_table *t = state_ui();
+    for (size_t i = 0; i < t->nop; i++)
+        if (!strcmp(t->op[i].name, "motion")) return !t->op[i].on;
+    return 0;
+}
 static long long sky_left(void) {
+    if (sky_still()) return 0;
     long long left = sky_until - oncord_now_ms();
     return left > 0 ? left : 0;
 }

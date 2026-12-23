@@ -53,6 +53,12 @@ def options():
             "Tells you the version and how many plugins are on when Discord starts",
             bool(data.get("load_notification", True)),
         ),
+        (
+            "motion",
+            "Moving bunny and clouds",
+            "Switch this off to keep the pictures on oncord's pages still",
+            bool(data.get("motion", True)),
+        ),
     ]
 
 
@@ -63,7 +69,7 @@ def set_option(key, on):
                 log.info("launcher: %s", line)
         except Exception as e:
             log.warning("launcher: couldn't %s: %s", "inject" if on else "uninject", e)
-    elif key in ("debug", "auto_update", "test_versions", "load_notification"):
+    elif key in ("debug", "auto_update", "test_versions", "load_notification", "motion"):
         settings_store.edit_settings(lambda data: data.update({key: on}))
     log.info("option %s turned %s", key, "on" if on else "off")
     if key == "auto_update" and on:

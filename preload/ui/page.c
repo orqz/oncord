@@ -78,12 +78,20 @@ static const char *edit_text = "";
 static const char *open_name, *edit_plugin, *edit_key;
 static int all_news;            // Updater: every change shows, not only the first few
 
+static const char *search = "";   // the Plugins search box's text
+
 // A click in the sidebar: the page starts again, without the plugin or picker that was open.
 static void page_reset(void) {
     open_plugin = -1;
     editing = -1;
     all_news = 0;
     sky_wake();
+}
+
+// Another page, or Settings was closed: the next visit starts without the search.
+static void page_left(void) {
+    name_page(0);
+    search = "";
 }
 
 static void page_load(void) {
@@ -135,8 +143,12 @@ static int next_choice(const char **p, char *value, size_t vn, char *label, size
     return 1;
 }
 
+#define NEWS_MS 3000
+static long long clicked_at = -NEWS_MS;
+
 static void take_msg(uint64_t *m) {
     sky_wake();
+    clicked_at = oncord_now_ms();
     size_t index = (uint32_t)m[0] - VIEW_MSG;
     size_t act = index - BUTTON_MSG;
     if (index >= BUTTON_MSG + ACT_BACK && index < BUTTON_MSG + ACT_END) {
@@ -181,6 +193,11 @@ static void take_msg(uint64_t *m) {
         return;
     }
     if (index >= BUTTON_MSG && index < BUTTON_MSG + NACTIONS) {
+#ifdef _WIN32
+        // Discord has the foreground now: without this, what the proxy opens (a folder, a link) stays behind it
+        extern int __attribute__((ms_abi)) AllowSetForegroundWindow(uint32_t);
+        AllowSetForegroundWindow(0xffffffff);   // ASFW_ANY
+#endif
         FILE *f = fopen(requests_path, "a");   // the proxy does it (core/oncord.py PAGE_ACTIONS)
         if (f) {
             fprintf(f, "*%s\n", ACTIONS[index - BUTTON_MSG]);
@@ -204,7 +221,6 @@ static void redraw_page(void *page, void *app) {
         ((void (*)(void *, uint32_t, uint32_t))at(APP_NOTIFY))(app, ((uint32_t *)page)[0], ((uint32_t *)page)[1]);
 }
 
-static const char *search = "";   // the Plugins search box's text
 
 // The search box's "text changed" message: in the Rc, after its counts, variant 0 = String {cap,
 // ptr, len}
@@ -520,11 +536,14 @@ static void *view_bare_switch(struct plugin p, const char *id, size_t index, voi
     return F(MIN_W, DO(FLEX_NONE, F(SIZE, out, ZOOMED(SWITCH_H))), ZOOMED(SWITCH_W));
 }
 
+// A card: a name, a button and a switch (which brings its own gap; both may be NULL), the
+// description under them. Without room for the longest words of a name, button and switch go below it.
 static void *view_switch_card(const char *name, const char *desc, void *button, void *sw, void *style) {
-    void *top = DO(ITEMS_CENTER, ROW(NEW()));
-    top = ADD(top, F(MIN_W, DO(FLEX_1, view_heading_as(name, CARD_LABEL_STYLE, style)), 0));
-    if (button) top = ADD(top, DO(FLEX_NONE, button));
-    if (sw) top = ((node2_fn)at(NODE_ADD))(top, sw);
+    void *top = DO(FLEX_WRAP, DO(ITEMS_CENTER, ROW(NEW()))), *right = DO(FLEX_NONE, DO(ITEMS_CENTER, ROW(NEW())));
+    top = ADD_FIXED(top, F(MIN_W, DO(FLEX_1, view_heading_as(name, CARD_LABEL_STYLE, style)), ZOOMED(100)));
+    if (button) right = ADD(right, DO(FLEX_NONE, button));
+    if (sw) right = ADD_FIXED(right, sw);
+    if (button || sw) top = ADD_FIXED(top, right);
     void *card = ADD(F(PAD, view_card(CARD, 0, style), 16), top);
     return desc[0] ? ADD(card, DESC(desc)) : card;
 }
@@ -708,14 +727,19 @@ static int is_beta(void) {
     return 0;
 }
 
+static int update_busy(void) {
+    int wait = update_wait();
+    const char *bunny = update_said("bunny");
+    return wait == UPDATE_CHECKS || wait == UPDATE_INSTALLS || !strcmp(bunny, "think") || !strcmp(bunny, "nom");
+}
+
 static void *view_update_strip(void *style) {
     int wait = update_wait();
     const char *bunny = update_said("bunny"), *title = update_said("title"), *hint = update_said("line"),
                *act = update_said("do"), *label = update_said("button");
     if (!nabout) bunny = "sleep", title = "oncord isn't running", hint = "Start Discord through oncord";
     else if (!title[0] && nabout > 1) title = about[1];   // a proxy that doesn't say
-    if (wait == UPDATE_CHECKS || wait == UPDATE_INSTALLS || !strcmp(bunny, "think") || !strcmp(bunny, "nom"))
-        sky_wake();   // the draws also show the news from the proxy
+    if (update_busy()) sky_wake();   // the draws also show the news from the proxy
     if (wait == UPDATE_CHECKS) bunny = "think", title = "Looking for updates\xe2\x80\xa6", hint = act = "";
     if (wait == UPDATE_INSTALLS) bunny = "nom", title = "Updating\xe2\x80\xa6", hint = "Discord restarts when it's done", act = "";
     if (wait == UPDATE_SILENT)
@@ -805,15 +829,21 @@ static void *view_page(void *cx) {
 static void keep_drifting(void **cx);   // ui/drift.c
 
 static int oncord_is_open(void) {
-    return oncord_page_byte && oncord_tab >= 0 && *(volatile uint8_t *)oncord_page_byte == our_page;
+    return page_is_ours && oncord_page_byte && *(volatile uint8_t *)oncord_page_byte == our_page;
 }
 
 // Does the page on screen have the sky?
 static int has_sky(void) { return oncord_tab != TAB_PLUGINS || open_plugin < 0; }
 
+// Is the proxy at work for the page? The moving sky's draws show its news, else a few plain ones do.
+static int news_due(void) {
+    if (oncord_now_ms() - clicked_at < NEWS_MS) return 1;
+    return oncord_tab == TAB_UPDATER && update_busy();
+}
+
 static void *phx_render_hook(void *page, void **cx) {
     if (oncord_is_open()) {
-        if ((has_sky() && sky_left()) || colours_settling()) keep_drifting(cx);
+        if ((has_sky() && sky_left()) || colours_settling() || (sky_still() && news_due())) keep_drifting(cx);
         return view_page(*cx);
     }
     return orig_phx_render(page, cx);
@@ -842,7 +872,7 @@ static void install_page_scroll(void) {
 // on oncord's page no Phoenix row is lit (add_entries lights ours).
 static uint32_t page_selected(uint32_t page) {
     uint8_t p = page & 0xff;
-    if (p == our_page) return 0xff;
+    if (p == our_page && page_is_ours) return 0xff;
     return (p & 0x1c) == 4 ? 1 : p;
 }
 

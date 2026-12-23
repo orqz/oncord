@@ -14,7 +14,7 @@ UI = ROOT / "preload" / "ui"
 STRIP = (UI / "strip.c").read_text(encoding="utf-8")
 PAGE = (UI / "page.c").read_text(encoding="utf-8")
 CODE = (
-    "#include <assert.h>\n#include <stdio.h>\n"
+    "#include <assert.h>\n#include <stdio.h>\n#include <string.h>\n"
     + defines((UI / "ui.h").read_text(encoding="utf-8"), "DRIFT_STEP_MS")
     + "\n"
     + defines(STRIP, "SKY_MS", "SKY_SLOWS_MS", "CLOUDS_TURN")
@@ -25,8 +25,13 @@ static long long now = 1000, sky_until;
 static long long oncord_now_ms(void) { return now; }
 static long open_plugin = 3, editing = 2;
 static int all_news = 1;
+struct plugin { const char *name; int on; };
+struct state_table { struct plugin *op; size_t nop; };
+static struct plugin option = {"motion", 1};
+static struct state_table table = {&option, 1};
+static const struct state_table *state_ui(void) { return &table; }
 """
-    + "\n".join(function(STRIP, name) for name in ("sky_wake", "sky_left", "clouds_move", "clouds_drift"))
+    + "\n".join(function(STRIP, name) for name in ("sky_wake", "sky_still", "sky_left", "clouds_move", "clouds_drift"))
     + "\n"
     + function(PAGE, "page_reset")
     + r"""
@@ -47,6 +52,12 @@ int main(void) {
     sky_wake();
     oncord_tab = TAB_PLUGINS;   // too much to draw again
     assert(draw(1) == draw(50));
+    oncord_tab = TAB_ONCORD;
+    option.on = 0;   // the switch on General
+    sky_wake();
+    assert(!sky_left() && draw(1) == draw(50));
+    table.nop = 0;   // an older proxy doesn't have it
+    assert(sky_left() && draw(1) != draw(50));
     puts("ok");
     return 0;
 }

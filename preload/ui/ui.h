@@ -3,7 +3,7 @@
 
 // Settings page numbers (Phoenix's order; tools/re/phx.py can list them).
 #define PAGE_CONNECTED_APPS 19   // its sidebar row's click is the one oncord's rows borrow
-#define PAGE_PHOENIX 16
+#define PAGE_PHOENIX 16   // Discord's "Phoenix" page, for some with a row of its own: oncord's lives here too
 
 static int our_page = PAGE_PHOENIX;
 // oncord's tabs, as its sidebar rows
@@ -17,6 +17,8 @@ enum {
 };
 static int oncord_tab = TAB_PLUGINS;   // which tab its page shows
 static int last_page = -1;       // the settings page on screen
+static int page_is_ours;         // page 16 was opened by oncord's row, not Discord's
+static char *page_name;          // what Phoenix calls page 16: 7 bytes that name_page() sets, or NULL
 static size_t max_rows = (size_t)-1;   // the most switches a page shows (fewer in the showcase)
 
 // Our click messages are SystemMsg with our own tag: VIEW_MSG + a plugin's index (OPTION + an

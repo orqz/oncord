@@ -20,6 +20,7 @@ def _solid(*tokens):
     return dict.fromkeys(tokens, _SOLID)
 
 
+STATES = ("default", "hover", "active")
 PARTS = {
     "chat": (
         "Chat",
@@ -59,6 +60,9 @@ PARTS = {
             "interactive-icon-active",
             "interactive-icon-hover",
             "redesign-channel-name-text",
+            *(f"control-secondary-{what}-{state}" for what in ("text", "icon") for state in STATES),  # grey buttons
+            "control-icon-only-icon-active",
+            "control-icon-only-icon-hover",
         ),
     ),
     "faded": (
@@ -74,6 +78,7 @@ PARTS = {
             "channel-icon",
             "chat-text-muted",
             "channel-text-area-placeholder",
+            "control-icon-only-icon-default",
             "input-placeholder-text-default",
             "interactive-text-default",
             "interactive-icon-default",

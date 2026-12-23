@@ -94,6 +94,9 @@ def test_sets():
         ):  # fmt: skip
             assert colours.contrast(c[text], c[behind]) >= least, (label, text, behind)
         assert palette()["control-primary-text-default"] == "ffffffff", label
+        # grey buttons are see-through: their words show on what is behind them
+        for token in ("text-default", "icon-default", "text-hover", "text-active"):
+            assert palette()[f"control-secondary-{token}"] == f"{c['text']:06x}ff", (label, token)
     click("chat\t000000")
     assert shown()["set"] == ""  # changed: no set any more
     click("buttons\tffff00")

@@ -169,6 +169,8 @@ def test_core_prompts():
     assert len(shown) == 1
     assert oncord.loaded_notification() is None
     # switched off: none
+    oncord.set_option("motion", False)
+    assert opts["motion"][1] is True and {k: v for k, _l, _d, v in oncord.options()}["motion"] is False
     oncord._loaded["done"] = False
     oncord.set_option("load_notification", False)
     assert json.loads(oncord.CONFIG.read_text(encoding="utf-8"))["load_notification"] is False

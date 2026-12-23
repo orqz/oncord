@@ -50,16 +50,11 @@ def text_for(names, page):
             return None
         which = "This oncord plugin is" if len(names) == 1 else "These oncord plugins are"
         return f"{which} off until oncord's next update: {shown}. The rest works."
+    # the way to the plugins first: Windows cuts a long notification off
+    how = "Until oncord's next update, switch plugins in Settings > Connected Apps."
     if not names:
-        return (
-            "oncord's page in Settings is off until oncord's next update. Your plugins work. "
-            "Until then, switch them in Settings > Connections."
-        )
-    which = "this plugin" if len(names) == 1 else "these plugins"
-    return (
-        f"oncord's page in Settings and {which} are off until oncord's next update: {shown}. "
-        "The rest works. Until then, switch plugins in Settings > Connections."
-    )
+        return how + " oncord's own page is off."
+    return f"{how} Off until then: oncord's own page, {shown}."
 
 
 def _told_file():

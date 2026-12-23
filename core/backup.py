@@ -217,11 +217,29 @@ def export_settings():
 PICK_TIMEOUT = 10 * 60  # seconds, then the window closes
 _picking = threading.Lock()
 
+# Base64, so the console code page can't mangle the path. The proxy has no window, so Windows would open the dialog
+# behind Discord. Its owner is a form nobody sees, but really shown: that has a taskbar button, and making it topmost
+# again lifts the dialog too, once that is up.
 _PICK_PS = r"""
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $top = New-Object System.Windows.Forms.Form
+$top.Text = 'Choose an oncord backup'
+$top.FormBorderStyle = 'None'
+$top.StartPosition = 'CenterScreen'
+$top.Size = New-Object System.Drawing.Size 1, 1
+$top.Opacity = 0
 $top.TopMost = $true
+$top.Show()
+$top.Activate()
+$lift = New-Object System.Windows.Forms.Timer
+$lift.Interval = 300
+$lift.add_Tick({
+    $top.TopMost = $false
+    $top.TopMost = $true
+    if (++$script:lifts -ge 10) { $lift.Stop() }
+})
+$lift.Start()
 $ask = New-Object System.Windows.Forms.OpenFileDialog
 $ask.Title = 'Choose an oncord backup'
 $ask.Filter = 'oncord backup (*.json)|*.json'

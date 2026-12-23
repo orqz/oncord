@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Lets oncord choose the title above page 16 in Phoenix's page-name list (name_page). Windows:
+// native_win.h, macOS: native_mac.c. The site, PAGE_NAMES in builds_linux.h:
+//     lea  rax, [rip + "Phoenix"]          ; the English fallback
+//     ...  mov qword ptr [r8 + 8], 7       ; its length
+//     lea  rsi, [rip + "PHOENIX"]          ; translation key
+//     movabs rcx, hash                     ; the key's hash   (+PAGE_NAME_HASH)
 
 // "Phoenix" shares its bytes with other text, so the lea gets our own string. With another hash
 // every translation misses, and our text shows in every language.
 #if !defined(_WIN32) && !defined(__APPLE__)
-#define PAGE_NAME_LEN 0x11
 #define PAGE_NAME_HASH 0x2e   // the hash's imm64
 
 // A page for our text above Phoenix's code, within +-2 GB of a rip-relative lea at `from`
@@ -24,22 +29,20 @@ static void rename_page(void) {
         if (s->addr < code_start || s->addr + s->len > code_end || fnv1a(p, s->len) != s->fnv) break;
         char *text = page_near((uintptr_t)p);
         if (!text) break;
-        memcpy(text, "oncord", 7);
-        mprotect(text, (size_t)sysconf(_SC_PAGESIZE), PROT_READ);
+        memcpy(text, "Phoenix", 7);
         intptr_t disp = (intptr_t)text - (intptr_t)(p + 7);
         if (disp != (int32_t)disp) break;
         int32_t d = (int32_t)disp;
-        uint32_t len = 6;
         uint64_t h;
         memcpy(&h, p + PAGE_NAME_HASH, 8);
         h ^= 0x6f6e636f72640000ull;   // a hash no translation has
         if (make_writable(p, s->len, 1)) break;
         memcpy(p + 3, &d, 4);
-        memcpy(p + PAGE_NAME_LEN, &len, 4);
         memcpy(p + PAGE_NAME_HASH, &h, 8);
         make_writable(p, s->len, 0);
         __builtin___clear_cache((char *)p, (char *)p + s->len);
-        LOG("page title: oncord\n");
+        page_name = text;
+        LOG("page title: oncord's\n");
         return;
     }
     fprintf(stderr, "[oncord] native: page title not found, it says Phoenix\n");

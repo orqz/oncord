@@ -6,6 +6,8 @@
 #define PAGE_VIEW 4        // redraw.h's slot: the settings page
 #define SIDEBAR_VIEW 5     // and its sidebar, a view of its own
 
+#define NEWS_STEP_MS 500   // still pictures, but news to wait for
+
 static void draw_page_again(void) {
     rd_redraw(PAGE_VIEW);
     if (colours_settling()) rd_redraw(SIDEBAR_VIEW);
@@ -17,7 +19,9 @@ static void keep_drifting(void **cx) {
     rd_start();
     rd_view(PAGE_VIEW, cx);
     // with still clouds: once more, when the bunny stops
-    rd_after(clouds_move() || colours_settling() ? DRIFT_STEP_MS : (int)sky_left(), draw_page_again);
+    int wait = sky_left() ? (int)sky_left() : NEWS_STEP_MS;
+    if ((clouds_move() && sky_left()) || colours_settling()) wait = DRIFT_STEP_MS;
+    rd_after(wait, draw_page_again);
 }
 
 #if !defined(__APPLE__) && !defined(_WIN32)   // macOS, Windows: in their native_builds.h
