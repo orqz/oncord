@@ -130,6 +130,7 @@ extern intptr_t __attribute__((ms_abi)) SendMessageW(HWND_, uint32_t, uintptr_t,
 extern int __attribute__((ms_abi)) InvalidateRect(HWND_, const struct rect_ *, int);
 
 static int palette_load(void);
+static void palette_apply(void);
 
 static int __attribute__((ms_abi)) palette_redraw_window(HWND_ h, intptr_t unused) {
     (void)unused;
@@ -149,11 +150,12 @@ static void __attribute__((ms_abi)) palette_tick(HWND_ h, uint32_t msg, uintptr_
     (void)msg;
     (void)id;
     (void)ms;
-    if (palette_load()) EnumThreadWindows(GetCurrentThreadId(), palette_redraw_window, 0);
+    if (!palette_load()) return;
+    palette_apply();
+    EnumThreadWindows(GetCurrentThreadId(), palette_redraw_window, 0);
 }
 
 // Called from the theme hook, so on the UI thread. 1 once the timer runs.
 static int palette_timer_start(void) {
     return SetTimer(NULL, 0, 1000, palette_tick) != 0;
 }
-#define HAVE_PALETTE_TIMER

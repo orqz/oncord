@@ -2,7 +2,7 @@
 
 #include "../../preload/native/chat_pane.h"
 
-enum { QR_LISTEN = CP_NFN, QR_CANCEL, QR_PLACE, QR_VIEW, QR_NFN };
+enum { QR_LISTEN = CP_NFN, QR_CANCEL, QR_PLACE, QR_VIEW, QR_ALONE, QR_ALONE_IN, QR_NFN };
 
 static const struct native_build QR_BUILDS[] = {
 #if NATIVE_LINUX
@@ -19,6 +19,8 @@ static const struct native_build QR_BUILDS[] = {
         [QR_CANCEL]   = {0xeb277f8, 0x40, 0xd1fa137f34a442c5},
         [QR_PLACE]    = {0x166f8400, 0x40, 0x54126f2e2e25e62e},
         [QR_VIEW]     = {0x166d4ae0, 0x1c, 0x4047ff86d3beee3a},
+        [QR_ALONE]    = {0x164c8b40, 0x230, 0xc8eb99bfe8017bb7},
+        [QR_ALONE_IN] = {0x165c2ac0, 0x240, 0x2a251a3b6bde5c00},
      },
      .start = {
         [CP_DISPATCH] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0xc8, 0x08, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x8c8
@@ -44,6 +46,8 @@ static const struct native_build QR_BUILDS[] = {
         [QR_CANCEL]   = {0x6253ce0, 0x40, 0x9400902e4219ffd8},
         [QR_PLACE]    = {0xb977f70, 0x40, 0xa0e5d19aab64e942},
         [QR_VIEW]     = {0xb95b2a0, 0x24, 0x503022cb43082a6d},
+        [QR_ALONE]    = {0xb8160a0, 0x1ee, 0xb76600777e91619a},
+        [QR_ALONE_IN] = {0xb888e10, 0x1c3, 0xd458253d5f79fd53},
      },
      .start = {
         [CP_DISPATCH] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0x38, 0x0a, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rsi, rdi, rbx; sub rsp, 0xa38
@@ -69,6 +73,8 @@ static const struct native_build QR_BUILDS[] = {
         [QR_CANCEL]   = {0x103d11c54, 0x40, 0x7c9ddbd7b40fae4c},
         [QR_PLACE]    = {0x10aa15104, 0x40, 0x2ef5cad70d7f8d2e},
         [QR_VIEW]     = {0x10aa0160c, 0x18, 0x2cf2b9f06475a2b9},
+        [QR_ALONE]    = {0x10a92ed2c, 0x1c0, 0xbe6ae0fe24496214},
+        [QR_ALONE_IN] = {0x10a984b18, 0x1e8, 0xc0de9a83ea627d32},
      },
      .start = {
         [CP_DISPATCH] = START(A64(0x6db923e9), A64(0xa9016ffc), A64(0xa90267fa), A64(0xa9035ff8)),   // stp d9, d8, [sp, #-0x70]!; stp x28, x27 / x26, x25 / x24, x23

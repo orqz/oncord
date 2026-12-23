@@ -167,8 +167,9 @@ code = (
 #include <stdint.h>
 #include <string.h>
 #define LOG(...) ((void)0)
-struct friend_patch { uintptr_t addr; uint8_t n; uint8_t from[8], to[8]; };
-static const struct friend_patch FRIEND_PATCH = {0x10, 4, {0x84, 0xc0, 0x74, 0x5d}, {0x84, 0xc0, 0x66, 0x90}};
+struct friend_patch { const char *version; uintptr_t addr; uint8_t n; uint8_t from[8], to[8]; };
+static const struct friend_patch FRIEND_PATCHES[] = {
+    {"1.0.0", 0x20, 4, {1}, {2}}, {"2.0.101989", 0x10, 4, {0x84, 0xc0, 0x74, 0x5d}, {0x84, 0xc0, 0x66, 0x90}}, {0}};
 static uint8_t image[0x40];
 static uintptr_t base, code_start = 0, code_end = sizeof image;
 static struct { const char *version; } build = {"2.0.101989"}, *B = &build;
@@ -181,7 +182,7 @@ static int friend_patched;
 static void show(void) { printf("%02x%02x%02x%02x/%d/%d ", image[0x10], image[0x11], image[0x12], image[0x13], friend_patched, writes); }
 int main(void) {
     base = (uintptr_t)image;
-    memcpy(image + 0x10, FRIEND_PATCH.from, 4);
+    memcpy(image + 0x10, FRIEND_PATCHES[1].from, 4);
     friend_rows_sync(0); show();             /* off from the start: nothing written */
     friend_rows_sync(1); show();             /* on: patched */
     friend_rows_sync(1); show();             /* again: nothing more */
@@ -189,7 +190,7 @@ int main(void) {
     image[0x13] = 0x5e;                      /* not what we expect: left alone, for good */
     friend_rows_sync(1); show();
     friend_rows_sync(0); friend_rows_sync(1); show();
-    memcpy(image + 0x10, FRIEND_PATCH.from, 4); friend_patched = 0; writes = 0;
+    memcpy(image + 0x10, FRIEND_PATCHES[1].from, 4); friend_patched = 0; writes = 0;
     build.version = "2.0.999999";            /* another build: never touched */
     friend_rows_sync(1); show();
     printf("\n");

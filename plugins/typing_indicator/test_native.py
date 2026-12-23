@@ -15,13 +15,14 @@ from parity_common import ME, P, dispatch, set_setting, turn_on  # noqa: E402
 
 p = check_native.native_plugins()["typing_indicator"]
 assert p["name"] == "TypingIndicator" and set(p["os"]) == {"linux", "windows", "mac"}, p["os"]
+HOOKS = {"TI_RENDER", "TI_BUILD", "TI_LABEL", "TI_LIST", "TI_ROW", "TI_REVS"}
 for osname, extra in (("linux", {"TI_WAIT"}), ("windows", set())):  # Windows ticks with a timer
     t = p["os"][osname]["2.0.101989"]
-    assert set(t["fn"]) == {"TI_RENDER", "TI_BUILD", "TI_LABEL", "TI_NOTIFY"} | extra, (osname, t["fn"])
-    assert set(t["start"]) == {"TI_RENDER", "TI_BUILD", "TI_LABEL"} | extra, osname
+    assert set(t["fn"]) == HOOKS | {"TI_NOTIFY", "TI_TOUCH"} | extra, (osname, t["fn"])
+    assert set(t["start"]) == HOOKS | extra, osname
     assert set(t["data"]) == {"TI_NAME_SITE"}, osname
 m = p["os"]["mac"]["2.0.101989"]  # macOS arm64: x8 stubs, and redraw.h's own tick
-assert set(m["fn"]) == {"TI_RENDER", "TI_BUILD", "TI_LABEL", "TI_NOTIFY"} and set(m["data"]) == {"TI_NAME_SITE"}, m
+assert set(m["fn"]) == HOOKS | {"TI_NOTIFY", "TI_TOUCH"} and set(m["data"]) == {"TI_NAME_SITE"}, m
 
 ti = P["TypingIndicator"]
 assert ti.NATIVE is True and ti.RESTART_NEEDED is False
@@ -96,8 +97,14 @@ static uintptr_t ti_name_site = 0x1234;
 static struct cr_table *ti_table;
 static void **ti_cx;
 static uint64_t ti_channel;
-struct ti_row { uint64_t channel; void *app; uint32_t lo, hi; uint8_t dots; };
+%(structs)s
 static struct ti_row ti_rows[TI_ROWS];
+static size_t ti_nstale;
+static struct ti_revs *ti_revs;
+static uint32_t ti_list_id[2];
+static void *ti_list_app;
+static size_t ti_item = (size_t)-1;
+static void rd_start(void) {}
 struct ti_arc { uint64_t fnv; size_t len; uint64_t *arc; };
 static struct ti_arc ti_arcs[TI_ARCS];
 static size_t ti_narcs;
@@ -126,6 +133,66 @@ static ti_build_fn ti_orig_build = fake_build;
 %(label)s
 %(build)s
 %(tick)s
+/* the other list: a view with the row numbers in it, and rows drawn from a struct */
+typedef void *(*ti_list_fn)(void *out, void *list, void *app, size_t i);
+typedef void *(*ti_row_fn)(const uint8_t *row, void *a, void *b, void *c, void *d, void *e, void *f);
+typedef struct ti_revs *(*ti_revs_fn)(const uint32_t *view, void *app);
+static struct { uint8_t before[TI_VIEW_REVS]; struct ti_revs revs; } view;
+static uint8_t rows[2][TI_ROW_SIZE];
+static struct ti_rev numbers[2] = {{900, 1}, {901, 2}};
+static void touch(void *list, const uint64_t *which, size_t n) {
+    printf("again %%d %%llu %%zu\n", list == (void *)&view, (unsigned long long)which[0], n);
+}
+static ti_touch_fn ti_touch = touch;
+static struct ti_revs *fake_revs(const uint32_t *v, void *app) { (void)v; (void)app; return &view.revs; }
+static ti_revs_fn ti_orig_revs = fake_revs;
+static void *fake_row(const uint8_t *row, void *a, void *b, void *c, void *d, void *e, void *f) {
+    const uint8_t *name = row + TI_ROW_NAME;
+    size_t len = name[0];
+    const char *text = (const char *)name + 1;
+    if (len >= TI_STATIC) text = *(const char *const *)(name + 8) + (len == TI_SHARED) * 16, len = *(const size_t *)(name + 16);
+    printf("row %%.*s copy %%d args %%d\n", (int)len, text, row != rows[0] && row != rows[1],
+           a == (void *)1 && b == (void *)2 && c == (void *)3 && d == (void *)4 && e == (void *)5 && f == (void *)6);
+    return (void *)7;
+}
+static ti_row_fn ti_orig_row = fake_row;
+%(text_row)s
+static void *fake_list(void *out, void *list, void *app, size_t i) {
+    (void)list, (void)app;
+    ti_text_row(rows[i], (void *)1, (void *)2, (void *)3, (void *)4, (void *)5, (void *)6);
+    return out;
+}
+static ti_list_fn ti_orig_list = fake_list;
+%(list)s
+%(list_revs)s
+static void text_rows(struct cr_table *t) {
+    const uint32_t id[2] = {61, 5};
+    const char *name = "a-channel-name-that-is-long-enough";
+    void *app = (void *)0x88;
+    view.revs = (struct ti_revs){2, numbers, 2};
+    for (uint64_t i = 0; i < 2; i++) {
+        uint64_t channel = 700 + i;
+        memcpy(rows[i] + TI_ROW_ID, &channel, 8);
+    }
+    memcpy(rows[0] + TI_ROW_NAME, "\6random", 7);             /* short: in the struct */
+    size_t len = strlen(name);
+    rows[1][TI_ROW_NAME] = TI_STATIC;
+    memcpy(rows[1] + TI_ROW_NAME + 8, &name, 8);
+    memcpy(rows[1] + TI_ROW_NAME + 16, &len, 8);
+    on = 1;
+    t->typing = 1;
+    ti_list_revs(id, app);
+    ti_list(NULL, NULL, app, 0);
+    ti_list(NULL, NULL, app, 1);
+    for (uint64_t channel = 700; channel < 703; channel++) {   /* the first, the second, none */
+        t->typing = channel;
+        ti_tick();
+        ti_list_revs(id, app);
+        ti_list_revs(id, app);
+        for (size_t i = 0; i < 2; i++) ti_list(NULL, NULL, app, i);
+    }
+    printf("own name %%.*s\n", 6, rows[0] + TI_ROW_NAME + 1);
+}
 int main(void) {
     struct cr_table t = {555};
     ti_table = &t;
@@ -152,12 +219,16 @@ int main(void) {
     ti_tick();
     printf("off %%d\n", notified);
     printf("arcs %%zu\n", ti_narcs);
+    memset(ti_rows, 0, sizeof ti_rows);
+    text_rows(&t);
     return 0;
 }
 """
 code = HARNESS % {
-    "defs": defines(src, "TI_NAME", "TI_DOTS", "TI_ROWS", "TI_ARCS", "TI_FOREVER"),
-    "props": defines(addr, "TI_PROPS_ID"),
+    "defs": defines(src, "TI_NAME", "TI_DOTS", "TI_ROWS", "TI_ARCS", "TI_FOREVER", "TI_LONG", "TI_STATIC", "TI_SHARED"),
+    "props": defines(addr, "TI_PROPS_ID", "TI_VIEW_REVS", "TI_ROW_NAME", "TI_ROW_ID", "TI_ROW_SIZE"),
+    "structs": src[src.index("struct ti_rev {") : src.index("typedef struct ti_revs *(*ti_revs_fn)")]
+    + src[src.index("struct ti_row {") : src.index("static struct ti_row ti_rows[TI_ROWS];")],
     "slot": function(src, "ti_slot"),
     "row": function(src, "ti_row"),
     "typing": function(src, "ti_typing"),
@@ -166,6 +237,9 @@ code = HARNESS % {
     "label": function(src, "ti_label"),
     "build": function(src, "ti_build"),
     "tick": function(src, "ti_tick"),
+    "text_row": function(src, "ti_dot_name") + "\n" + function(src, "ti_text_row"),
+    "list": function(src, "ti_list"),
+    "list_revs": function(src, "ti_list_revs"),
 }
 out = run(code)
 if out is None:
@@ -182,5 +256,25 @@ assert got[:4] == [
 assert got[4:7] == ["label general 2", "caller's arc 2", "label general 2"], got  # 556: nobody typing
 assert got[7] == "tick1 0", got  # nothing changed: no redraw
 assert sorted(got[8:10]) == ["notify 41", "notify 42"] and got[10] == "tick2 2", got  # each changed row once
-assert got[11:] == ["notify 42", "off 3", "arcs 1"], got  # switched off: 556's dots go; one Arc made
+assert got[11:14] == ["notify 42", "off 3", "arcs 1"], got  # switched off: 556's dots go; one Arc made
+long = "a-channel-name-that-is-long-enough"
+plain = ["row random copy 0 args 1", f"row {long} copy 0 args 1"]
+dots = ["row random \u2022\u2022\u2022 copy 1 args 1", f"row \u2022\u2022\u2022 {long} copy 1 args 1"]
+assert got[14:] == [
+    *plain,
+    "notify 61",  # the first row's channel: the list's view, and that row made again once
+    "again 1 0 1",
+    dots[0],
+    plain[1],
+    "notify 61",  # over to the second: both change
+    "notify 61",
+    "again 1 0 1",
+    "again 1 1 1",
+    plain[0],
+    dots[1],  # a long name's end is cut off, so its dots go in front
+    "notify 61",
+    "again 1 1 1",
+    *plain,
+    "own name random",  # Phoenix's own row is never written to
+], got[14:]
 print("TypingIndicator ok")

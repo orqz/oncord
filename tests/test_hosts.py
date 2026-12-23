@@ -77,7 +77,7 @@ def test_banner_moves():
         float(re.search(rf"#define {name} ([\d.]+)", page)[1])
         for name in ("BANNER_HEIGHT", "BANNER_CLOUDS", "CLOUDS_TURN")
     )
-    assert tiles * height / 2 - turn >= 740 / 2
+    assert tiles * height - turn >= 740  # the page's width at most
 
 
 def test_hosts():

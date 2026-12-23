@@ -44,20 +44,21 @@ def test_native_quick_mention():
     #define RAW(p) ((void *)(p))
     static uintptr_t base;
     struct native_fn { uintptr_t addr; size_t len; uint64_t fnv; };
-    struct native_build { struct native_fn fn[16]; struct native_fn data[4]; };
+    struct native_build { struct native_fn fn[16]; struct native_fn data[8]; };
     #define NATIVE_AT(b, i) ((void *)(base + (b)->fn[i].addr))
     #define NATIVE_DATA(b, i) ((const void *)(base + (b)->data[i].addr))
     enum { CP_PANE_TYPE, CP_ROW_TYPE, CP_NDATA };
     enum { QM_UPGRADE = 7, QM_ENTITY_DROP, QM_UPDATE, QM_INSERT, QM_NFN };
-    enum { QM_PANE_NAME = CP_NDATA, QM_EDITOR_NAME };
+    enum { QM_PANE_NAME = CP_NDATA, QM_EDITOR_NAME, QM_VTABLE, QM_EDITOR };
     typedef void (*cp_type_fn)(uint8_t out[16], const void *self);
     static void cp_type_of(uintptr_t fn, uint8_t out[16], const void *self) { ((cp_type_fn)fn)(out, self); }
     #define CALL_OUT(f, out, ...) (f)((out), __VA_ARGS__)
     #define QM_FRESH 15
     #define QM_TEXT_MAX 64
-    #define COMPOSER_EDITOR 0x40
-    static uintptr_t COMPOSER_VTABLE_W[5];
-    #define COMPOSER_VTABLE ((uintptr_t)COMPOSER_VTABLE_W)
+    #define NATIVE_MAC 0
+    #define EDITOR_AT 0x40
+    static const uint8_t EDITOR[7] = {0x48, 0x8d, 0xb7, EDITOR_AT, 0, 0, 0};   /* lea rsi, [rdi + 0x40] */
+    static uintptr_t vtable_words[5];
     static uint8_t cp_pane[CP_HANDLE]; static int cp_have_pane = 1;
     static int cp_handle_ok(const uint8_t *h) { return h[0] == 0x5a; }
     %(comp_defs)s
@@ -65,6 +66,7 @@ def test_native_quick_mention():
     typedef void (*composer_update_fn)(void *app, void *entity, const char *name, size_t name_len,
                                        void *closure, const void *vtable);
     %(vt_ok)s
+    %(offset)s
     %(insert)s
     struct qm_request { unsigned long long seq; long long at; char text[QM_TEXT_MAX]; };
     %(parse)s
@@ -86,7 +88,7 @@ def test_native_quick_mention():
     static void update(void *app, uint8_t *entity, const char *name, size_t len, void *closure, const void *vt) {
         typedef void (*call_fn)(void *, void *, const void *, void *);
         const uintptr_t *w = vt;
-        if (entity == (uint8_t *)pane_obj + COMPOSER_EDITOR) {   /* the editor: Phoenix's insert callback */
+        if (entity == (uint8_t *)pane_obj + EDITOR_AT) {   /* the editor: Phoenix's insert callback */
             void **c = closure; struct composer_string **some = c[0];
             strncat(typed, (*some)->ptr, (*some)->len); *(uint8_t *)c[2] = 1; seen_app = app; return;
         }
@@ -107,7 +109,8 @@ def test_native_quick_mention():
         B.fn[QM_UPDATE].addr = (uintptr_t)update; B.fn[QM_INSERT].addr = (uintptr_t)insert_cb;
         B.data[QM_PANE_NAME].addr = (uintptr_t)names; B.data[QM_EDITOR_NAME].addr = (uintptr_t)names;
         B.data[CP_PANE_TYPE].addr = (uintptr_t)PANE_TYPE;
-        COMPOSER_VTABLE_W[1] = 0x18; COMPOSER_VTABLE_W[2] = 8; COMPOSER_VTABLE_W[4] = (uintptr_t)insert_cb;
+        B.data[QM_VTABLE].addr = (uintptr_t)vtable_words; B.data[QM_EDITOR].addr = (uintptr_t)EDITOR;
+        vtable_words[1] = 0x18; vtable_words[2] = 8; vtable_words[4] = (uintptr_t)insert_cb;
         memcpy(qm_vt, qm_vtable, sizeof qm_vt); qm_vt[4] = (uintptr_t)qm_call;
         cp_pane[0] = 0x5a;
         struct qm_request r; unsigned long long last = 0;
@@ -133,6 +136,7 @@ def test_native_quick_mention():
     code = HARNESS % {
         "comp_defs": defines(comp, "COMPOSER_NAME_LEN"),
         "vt_ok": function(comp, "composer_vtable_ok"),
+        "offset": function(comp, "composer_offset"),
         "insert": function(comp, "composer_insert"),
         "parse": function(src, "qm_parse"),
         "take": function(src, "qm_take"),

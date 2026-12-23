@@ -32,7 +32,7 @@ static void gp_send(void *pane, void *a, void *link, void *c, void *d, void *e, 
         const struct composer_string *s = link;
         char text[GP_MAX + 2];
         size_t n = gp_text(text, sizeof text, s->ptr, s->len);
-        if (n && composer_insert(gp_b, GP_UPDATE, GP_INSERT, GP_NAME, COMPOSER_VTABLE, COMPOSER_EDITOR, cx[0], pane, text, n)) {
+        if (n && composer_insert(gp_b, GP_UPDATE, GP_INSERT, GP_NAME, GP_VTABLE, GP_EDITOR, cx[0], pane, text, n)) {
             gp_drop((gp_drop_fn)NATIVE_AT(gp_b, GP_DROP_GIF), (gp_drop_fn)NATIVE_AT(gp_b, GP_DROP_TEXT), link, c, d);
             LOG("GifPaste: typed a %zu-byte link into the message box\n", n);
             return;                                   // not sent

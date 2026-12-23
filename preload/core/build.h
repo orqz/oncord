@@ -85,6 +85,11 @@ enum {
     NODE_IMAGE,      // an image leaf: (out, &url: small string, side: f32, round: bool)
     NODE_PUSH,       // a node's child: (node, &leaf) -> node, takes the leaf
     NODE_MARGIN_LEFT,// (node, px: f32) -> node
+    CURRENT_VIEW,    // Window::current_view(): not called, its bytes prove where the views being drawn are
+    // QuickCSS: changed colours show everywhere (both optional)
+    SYNC_THEMES,     // (NULL, app) -> bool: what Phoenix calls when you pick another theme
+    REFRESH,         // (app): gpui App::refresh_windows, draws every window in full
+    PAGE_SCROLL,     // (id, id_len, node, bool) -> node: the box a Settings page scrolls in (optional)
     NALL
 };
 

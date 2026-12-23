@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import itertools
 import os
 import pathlib
 import sys
@@ -8,7 +7,6 @@ import tempfile
 import time
 import urllib.parse
 from pathlib import Path
-from types import SimpleNamespace
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from parity_common import P, answer, dispatch, sent, turn_on
@@ -19,7 +17,6 @@ def test_parity_who_reacted():
     wr = P[NAME]
     wr.FILE = Path(tempfile.mkdtemp()) / "native-reactors.txt"
     wr.START_GAP = 0
-    wr.REDRAWS = (0.01, 0.05)
 
     USERS = {
         "❤️": [
@@ -83,48 +80,10 @@ def test_parity_who_reacted():
         f"https://cdn.discordapp.com/embed/avatars/{(2 >> 22) % 6}.png",
         "bob by",
     ], r
-    assert (
-        r[("5", "77")]
-        == r[("5", "pog")]
-        == ["https://cdn.discordapp.com/avatars/3/def.webp?size=80&quality=lossless", "Cy"]
-    )
+    assert r[("5", "77")] == ["https://cdn.discordapp.com/avatars/3/def.webp?size=80&quality=lossless", "Cy"]
     assert any("/reactions/pog%3A77?limit=5&type=1" in p for p in asked), asked  # a super reaction: both kinds
 
-    time.sleep(0.3)
-    ups = [d for e, d in sent if e == "MESSAGE_UPDATE"]
-    assert ups and all(d["id"] == "5" and d["content"] == "hi" and "reactions" not in d for d in ups), ups
-    assert len(ups) >= 2, len(ups)
-    flags = [0] + [d["flags"] for d in ups]
-    assert all(a != b for a, b in itertools.pairwise(flags)) and flags[-1] == 0, flags
-    assert set(flags) <= {0, *wr.MARKS} and not wr.marked and "flags" not in wr.messages["5"], flags
-
-    dispatch("READY", {"user": {"id": "42"}, "guilds": [{"id": "77", "channels": [{"id": "8", "type": 0}]}]})
-    n = len(sent)
-    answer(
-        "/api/v9/channels/8/messages?limit=50",
-        [
-            {
-                "id": "6",
-                "channel_id": "8",
-                "content": "srv",
-                "reactions": [{"emoji": {"id": None, "name": "❤️"}, "count": 1}],
-            }
-        ],
-    )
-    on_screen(("6", "❤️", "8"))
-    rows()
-    time.sleep(0.3)
-    up = [d for e, d in sent[n:] if e == "MESSAGE_UPDATE" and d["id"] == "6"]
-    assert up and up[0]["guild_id"] == "77", up
-
-    timer, wr.threading.Timer = wr.threading.Timer, lambda *a: SimpleNamespace(start=lambda: None)
-    wr.keep({"id": "61", "channel_id": "9", "content": "x", "flags": 4})
-    n = len(sent)
-    for again in (True, True, False, False):
-        wr.redraw("61", again)
-    wr.threading.Timer = timer
-    flags = [4] + [d["flags"] for _e, d in sent[n:]]
-    assert len(flags) == 5 and all(a != b and b & 4 for a, b in itertools.pairwise(flags)) and flags[-1] == 4, flags
+    assert not [d for e, d in sent if e == "MESSAGE_UPDATE"]
 
     # the same count again: not fetched again
     n = len(asked)
@@ -156,15 +115,19 @@ def test_parity_who_reacted():
     time.sleep(0.3)
     assert len(asked) == n, asked[n:]
 
-    dispatch("MESSAGE_UPDATE", {"id": "5", "channel_id": "9", "content": "hi!"})
-    assert wr.messages["5"]["content"] == "hi!" and wr.messages["5"]["author"] == {"id": "1"}
+    # a server's own emoji known only from an event: asked for by its name and id
+    n = len(asked)
+    dispatch("MESSAGE_CREATE", {"id": "7", "channel_id": "9", "content": "new"})
+    react("MESSAGE_REACTION_ADD", "998", message_id="7", emoji={"id": "77", "name": "pog"})
+    on_screen(("7", "77", "9"))
+    assert rows()[("7", "77")][1] == "Cy" and "/7/reactions/pog%3A77?" in asked[n], asked[n:]
 
     # an emoji's reactions all removed, then all reactions
     dispatch(
         "MESSAGE_REACTION_REMOVE_EMOJI", {"channel_id": "9", "message_id": "5", "emoji": {"id": "77", "name": "pog"}}
     )
     r = rows()
-    assert ("5", "77") not in r and ("5", "pog") not in r and ("5", "❤️") in r
+    assert ("5", "77") not in r and ("5", "❤️") in r
     dispatch("MESSAGE_REACTION_REMOVE_ALL", {"channel_id": "9", "message_id": "5"})
     assert not [k for k in rows() if k[0] == "5"]
     # switched off: the requests file isn't looked at any more

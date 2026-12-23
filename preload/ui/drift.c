@@ -2,9 +2,13 @@
 #include "../native/redraw.h"
 
 #define PAGE_VIEW 4        // redraw.h's slot: the settings page
+#define SIDEBAR_VIEW 5     // and its sidebar, a view of its own
 #define DRIFT_STEP_MS 50
 
-static void draw_page_again(void) { rd_redraw(PAGE_VIEW); }
+static void draw_page_again(void) {
+    rd_redraw(PAGE_VIEW);
+    if (colours_settling()) rd_redraw(SIDEBAR_VIEW);
+}
 
 static void keep_drifting(void **cx) {
     if (!fits(B, APP_NOTIFY)) return;
@@ -12,4 +16,43 @@ static void keep_drifting(void **cx) {
     rd_start();
     rd_view(PAGE_VIEW, cx);
     rd_after(DRIFT_STEP_MS, draw_page_again);
+}
+
+#if !defined(__APPLE__) && !defined(_WIN32)   // macOS, Windows: in their native_builds.h
+static const uint8_t SIDEBAR_START[17] = {
+    // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x1000
+    0x55,
+    0x41,
+    0x57,
+    0x41,
+    0x56,
+    0x41,
+    0x55,
+    0x41,
+    0x54,
+    0x53,
+    0x48,
+    0x81,
+    0xec,
+    0x00,
+    0x10,
+    0x00,
+    0x00,
+};
+#endif
+
+typedef struct {
+    uint64_t w[4];
+} any_element;   // more than two words, so every ABI returns it through a pointer, as Rust does
+typedef any_element (*sidebar_fn)(void *self, void *a, void *b, void **cx);
+static sidebar_fn orig_sidebar;
+
+static any_element sidebar_hook(void *self, void *a, void *b, void **cx) {
+    rd_view(SIDEBAR_VIEW, cx);
+    return orig_sidebar(self, a, b, cx);
+}
+
+static void watch_sidebar(void) {
+    orig_sidebar = (sidebar_fn)hook(at(SIDEBAR_RENDER), SIDEBAR_START, sizeof SIDEBAR_START, (void *)sidebar_hook);
+    if (!orig_sidebar) LOG("menu: couldn't hook the sidebar's render, picked colours show there late\n");
 }

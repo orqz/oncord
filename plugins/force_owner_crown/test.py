@@ -117,7 +117,9 @@ p = check_native.native_plugins()["force_owner_crown"]
 assert set(p["os"]) == {"linux", "windows", "mac"}
 for osname, tables in p["os"].items():
     t = tables["2.0.101989"]
-    assert len(t["fn"]) == 4 and len(t["start"]) == 4 and all(n > 0x2000 for _, n, _ in t["fn"].values()), osname
+    rows = [n for name, (_, n, _) in t["fn"].items() if name.startswith("FC_ROW")]
+    assert len(rows) == 4 and all(n > 0x2000 for n in rows), osname
+    assert set(t["fn"]) - set(t["start"]) == {"FC_TOUCH"} and len(t["fn"]) == 6, osname
 
 src = (NATIVE.parent.parent / "plugins" / "force_owner_crown" / "native.c").read_text(encoding="utf-8")
 HARNESS = r"""
@@ -152,4 +154,89 @@ for at in ("28e", "29e"):
     assert run(code, at, 1, 11, 20, 0).split() == ["0", "0"]  # a server whose owner isn't known
     assert run(code, at, 0, 10, 20, 0).split() == ["0", "0"]  # a group DM: left as Phoenix has it
     assert run(code, at, 1, 10, 21, 1).split() == ["1", "0"]  # Phoenix's own crown stays
+
+addr = (NATIVE.parent.parent / "plugins" / "force_owner_crown" / "native.addr.h").read_text(encoding="utf-8")
+LIST = (
+    r"""
+#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+#define NATIVE_LINUX 1
+#define FC_ROWS 4
+static int on = 1;
+static uint64_t owner = 0;
+static int native_on(const char *name) { (void)name; return on; }
+static uint64_t fc_owner_of(uint64_t server) { return server == 10 ? owner : 0; }
+static void cr_reload(void *file) { (void)file; }
+static void rd_start(void) {}
+static void rd_notify(void *app, uint32_t lo, uint32_t hi) { printf("list %u/%u app %d\n", lo, hi, app == (void *)7); }
+static void *fc_file;
+"""
+    + "\n".join(
+        (
+            defines(src, "FC_USER_BEFORE", "FC_LIST_ROW"),
+            defines(addr, "FC_VIEW_REVS", "FC_TOUCH_REVS"),
+            "static const uint16_t FC_OWNER_AT[FC_ROWS] = {0x28e, 0x29e, 0x29e, 0x29e};",
+            src[src.index("struct fc_rev {") : src.index("// Set the owner byte")],
+            *(function(src, f) for f in ("fc_mark", "fc_owner_now", "fc_before", "fc_list_revs", "fc_tick")),
+        )
+    )
+    + r"""
+static struct fc_rev numbers[] = {{900, 1}, {20, 2}, {21, 3}, {22, 4}};
+static struct { uint8_t before[FC_VIEW_REVS]; struct fc_revs revs; } view = {{0}, {4, numbers, 4}};
+static struct fc_revs *revs(const uint32_t *v, void *app) { (void)v; (void)app; return &view.revs; }
+static void touch(void *list, const uint64_t *rows, size_t n) {
+    printf("again %d row %llu of %zu\n", (uint8_t *)list + FC_TOUCH_REVS == (uint8_t *)&view.revs, (unsigned long long)rows[0], n);
+}
+static int crowned(int builder, uint64_t user) {
+    uint8_t props[0x300] = {0};
+    uint64_t head[2] = {1, 10};
+    memcpy(props, head, 16);
+    memcpy(props + FC_OWNER_AT[builder] - FC_USER_BEFORE, &user, 8);
+    fc_before(builder, props);
+    return props[FC_OWNER_AT[builder]];
+}
+static void step(const char *what) {
+    const uint32_t id[2] = {61, 5};
+    puts(what);
+    fc_tick();
+    fc_tick();
+    fc_list_revs(id, (void *)7);
+    fc_list_revs(id, (void *)7);
+}
+int main(void) {
+    fc_orig_revs = revs;
+    fc_touch = touch;
+    step("start");
+    printf("crown %d\n", crowned(3, 21));
+    step("same");
+    owner = 21;
+    step("owner");
+    printf("crown %d %d\n", crowned(3, 21), crowned(2, 20));
+    owner = 22;
+    step("moved");
+    on = 0;
+    step("off");
+    printf("crown %d\n", crowned(3, 22));
+    return 0;
+}
+"""
+)
+assert run(LIST).splitlines() == [
+    "start",
+    "crown 0",
+    "same",
+    "owner",
+    "list 61/5 app 1",
+    "again 1 row 2 of 1",
+    "crown 1 0",
+    "moved",
+    "list 61/5 app 1",
+    "again 1 row 2 of 1",
+    "again 1 row 3 of 1",
+    "off",
+    "list 61/5 app 1",
+    "again 1 row 3 of 1",
+    "crown 0",
+]
 print("ForceOwnerCrown native ok")

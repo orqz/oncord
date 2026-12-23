@@ -17,7 +17,7 @@ def test_native_gif_paste():
         assert set(t["fn"]) == {"GP_SEND", "GP_UPDATE", "GP_INSERT", "GP_DROP_GIF", "GP_DROP_TEXT"} and set(
             t["start"]
         ) == {"GP_SEND"}, osname
-        assert set(t["data"]) == {"GP_NAME"} and t["data"]["GP_NAME"][1] == 0x36, osname
+        assert set(t["data"]) == {"GP_NAME", "GP_VTABLE", "GP_EDITOR"} and t["data"]["GP_NAME"][1] == 0x36, osname
         assert t["fn"]["GP_INSERT"][1] > 0x40, f"{osname}: the insert callback is checked whole"
         assert t["fn"]["GP_DROP_GIF"][1] != 0x40 and t["fn"]["GP_DROP_TEXT"][1] != 0x40, (
             f"{osname}: drops checked whole"
@@ -38,7 +38,8 @@ def test_native_gif_paste():
     #define NATIVE_AT(b, i) ((void *)(base + (b)->fn[i].addr))
     #define NATIVE_DATA(b, i) ((const void *)(base + (b)->data[i].addr))
     struct native_fn { uintptr_t addr; size_t len; uint64_t fnv; };
-    struct native_build { struct native_fn fn[4]; struct native_fn data[1]; };
+    struct native_build { struct native_fn fn[4]; struct native_fn data[3]; };
+    #define NATIVE_MAC 0
     %(defs)s
     %(gptext)s
     typedef void (*gp_drop_fn)(void *);
@@ -61,24 +62,27 @@ def test_native_gif_paste():
         *(uint8_t *)c[2] = 1;
     }
     %(vtok)s
+    %(offset)s
     %(insert)s
     int main(void) {
         static char name[0x40] = "mana_gpui::components::rich_text::state::RichTextState";
         static uintptr_t vtable[5];
         static uint8_t pane[0x2000];
+        static const uint8_t editor[7] = {0x48, 0x8d, 0xb7, 0x90, 0x1a, 0, 0};   /* lea rsi, [rdi + 0x1a90] */
         base = 0;
         vtable[1] = 0x18; vtable[2] = 8; vtable[4] = (uintptr_t)fake_cb;
-        struct native_build b = {{{0}, {(uintptr_t)fake_update}, {(uintptr_t)fake_cb}}, {{(uintptr_t)name}}};
+        struct native_build b = {{{0}, {(uintptr_t)fake_update}, {(uintptr_t)fake_cb}}, {{(uintptr_t)name}, {(uintptr_t)vtable}, {(uintptr_t)editor}}};
+        #define GP(app_, text_, n_) composer_insert(&b, 1, 2, 0, 1, 2, (void *)(app_), pane, text_, n_)
         char out[64];
         printf("%%zu %%zu %%zu %%zu %%zu\n", gp_text(out, sizeof out, "https://tenor.com/view/x", 24),
                gp_text(out, sizeof out, "ftp://x/y", 9), gp_text(out, sizeof out, "https://a b", 11),
                gp_text(out, 10, "https://tenor.com/view/x", 24), gp_text(out, sizeof out, NULL, 3));
         gp_text(out, sizeof out, "http://g.if/a", 13);
         printf("[%%s]\n", out);
-        int ok = composer_insert(&b, 1, 2, 0, (uintptr_t)vtable, 0x1a90, (void *)1, pane, "<@42> ", 6);
+        int ok = GP(1, "<@42> ", 6);
         printf("%%d [%%s] %%d\n", ok, typed, seen_entity == pane + 0x1a90);
         vtable[4] = 0;                                     /* someone else's vtable: nothing typed */
-        printf("%%d\n", composer_insert(&b, 1, 2, 0, (uintptr_t)vtable, 0x1a90, (void *)1, pane, "x", 1));
+        printf("%%d\n", GP(1, "x", 1));
         struct { int64_t w; char s[8]; } gif = {0, "g"}, txt = {0, "c"}, none = {-1, "n"}, link = {0, "l"};
         gp_drop(d_gif, d_text, &link, &txt, &gif); strcat(dropped, "|");
         gp_drop(d_gif, d_text, &link, &none, &gif);
@@ -91,6 +95,7 @@ def test_native_gif_paste():
         "gptext": function(src, "gp_text"),
         "drop": function(src, "gp_drop"),
         "vtok": function(comp, "composer_vtable_ok"),
+        "offset": function(comp, "composer_offset"),
         "insert": function(comp, "composer_insert"),
     }
     out = run(code)

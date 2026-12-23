@@ -70,6 +70,8 @@ static void *view_divider(void *style) {
 #define F(fn, n, px) (((node_f_fn)at(fn))((n), (px)))
 #define U(fn, n, v) (((node_u_fn)at(fn))((n), (v)))
 #define DO(fn, n) (((node1_fn)at(fn))(n))
+#define ADD_FIXED(a, b) (((node2_fn)at(NODE_ADD))((a), (b)))   // keeps b's min width
+#define ZOOMED(px) ((px) * ((rem_fn)at(REM))(1))               // our px don't follow Discord's zoom by themselves
 #define DESC(s) view_text((node_text_fn)at(DESC_TEXT), (s), style)
 
 enum {

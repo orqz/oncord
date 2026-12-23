@@ -22,6 +22,8 @@ static struct palette_table {           // tables we have written to
 } palette_tables[PALETTE_TABLES];
 static size_t palette_next;
 static uint8_t *(*orig_theme)(void *cx);
+static void *palette_cx;                 // the app, from the last THEME call
+static int palette_timer_start(void);
 
 static const struct str *palette_names(void) { return (const struct str *)(base + B->token_names); }
 
@@ -110,21 +112,12 @@ static long palette_builtin(const uint32_t *t) {
 
 static uint8_t *theme_hook(void *cx) {
     uint8_t *theme = orig_theme(cx);
-    if (!palette_ticking) {
+    palette_cx = cx;
+    if (!palette_ticking) {   // the first frame: read the file now, then on a timer
         palette_ticking = 1;
         palette_load();
-#ifdef HAVE_PALETTE_TIMER
         if (!palette_timer_start()) LOG("QuickCSS: no timer, changes show after a restart\n");
-#endif
     }
-#ifndef HAVE_PALETTE_TIMER
-    static long long palette_next_check;
-    long long now = oncord_now_ms();
-    if (now >= palette_next_check) {
-        palette_next_check = now + 500;
-        palette_load();
-    }
-#endif
     uint32_t *t = theme_colours(theme + THEME_COLOURS);
     if (!t) return theme;
     long builtin = palette_builtin(t);
@@ -160,6 +153,32 @@ static uint8_t *theme_hook(void *cx) {
             if (p->kept[i] && palette_tables[from].kept[i]) p->was[i] = palette_tables[from].was[i];
     return theme;
 }
+
+static void palette_tell(void) {
+    if (!fits(B, SYNC_THEMES) || !fits(B, REFRESH)) return;
+    ((uint32_t (*)(void *, void *))at(SYNC_THEMES))(NULL, palette_cx);
+    ((void (*)(void *))at(REFRESH))(palette_cx);
+}
+
+static void palette_apply(void) {
+    if (!palette_cx) return;
+    theme_hook(palette_cx);
+    palette_tell();
+}
+
+#ifndef _WIN32   // Windows: in native_win.h
+static void palette_tick(void) {
+    if (!palette_cx || !palette_load()) return;
+    palette_apply();
+    for (int i = 0; i < RD_MAX_VIEWS; i++) rd_redraw(i);   // wakes Phoenix, which then does the above
+}
+static int palette_timer_start(void) {
+    if (!fits(B, APP_NOTIFY)) return 0;
+    rd_set_notify(at(APP_NOTIFY));
+    rd_start();
+    return rd_on_tick(palette_tick) == 0;
+}
+#endif
 
 #endif
 

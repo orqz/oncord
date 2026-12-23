@@ -59,14 +59,12 @@ __attribute__((constructor)) static void oncord_native_off(void) {
 #include "ui/strings.c"
 #include "ui/icons.c"
 #include "../plugins/platform_indicators/native.c"
-#include "../plugins/who_reacted/native.c"
 #include "ui/sidebar.c"
 #include "ui/svg.c"
 #include "ui/widgets.c"
 #include "ui/search.c"
 #include "ui/colours.c"
 #include "ui/page.c"
-#include "../plugins/quick_css/native.c"
 #include "ui/showcase.c"
 #include "ui/page_title.c"
 
@@ -100,6 +98,8 @@ __attribute__((constructor)) static void oncord_native_init(void) {
 // Native plugins: plugins/<plugin>/native.c, all in native/plugins.list (docs/native-plugins.md)
 #include "native/plugins.h"
 #include "ui/drift.c"   // after plugins.h: it uses redraw.h
+#include "../plugins/quick_css/native.c"      // after plugins.h: it uses redraw.h
+#include "../plugins/who_reacted/native.c"    // after plugins.h: it uses redraw.h
 #include "../plugins/platform_indicators/native.chat.c"   // after plugins.h: it uses chat_rows.h
 
 // Hooks what fits build B. Returns 1 if the oncord page is in.
@@ -165,6 +165,8 @@ static int start_known_build(void) {
         fprintf(stderr, "[oncord] native page: couldn't hook settings, page off\n");
         return 0;
     }
+    install_page_scroll();
+    watch_sidebar();
     FILE *f = fopen(active_path, "w");
     if (f) {
         fprintf(f, "%d\n", (int)getpid());

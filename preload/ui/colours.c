@@ -42,6 +42,7 @@ static const char *colour_code(long rgb) {
     return keep(s);
 }
 
+// A setting's value, else the colour of its "token=...", else its "default=...".
 static long colour_now(const struct setting *s, const uint32_t *theme) {
     long rgb = colour_read(s->value);
     if (rgb >= 0) return rgb;
@@ -176,12 +177,13 @@ static const char *colour_hint(size_t i, const uint32_t *theme) {
     return NULL;
 }
 
-
 static void *view_colour_button(int size, const char *id, long rgb, int ring, int action, void *style) {
     void *box = F(ROUNDED, U(BG, COL(NEW()), (uint32_t)rgb << 8 | 0xff), size == LARGE ? 8 : 4);
     uint32_t edge = *(uint32_t *)((uint8_t *)style + (ring ? STYLE_TITLE : STYLE_DIVIDER));
     box = U(BORDER_COLOR, DO(BORDER_1, box), edge);
-    return ADD(box, view_button_sized(size, id, "", BARE, NULL, action, style));
+    void *b = view_button_sized(size, id, "", BARE, NULL, action, style);
+    if (size == LARGE) return ADD(box, b);
+    return ADD(box, ADD(ROW(NEW()), DO(FLEX_1, b)));   // as wide as its box, so all of it takes a click
 }
 
 static void *view_colour_line(const char *id, const long *rgb, size_t n, long ring, int action, float gap, void *style) {
@@ -219,12 +221,15 @@ static void *view_colour_picker(size_t i, long now, void *style) {
         char text_[40], id[40];
         int level = colour_level(now, c);
         snprintf(text_, sizeof text_, "%s: %d", NAMES[c], level);
-        void *line = GAP(DO(ITEMS_CENTER, ROW(NEW())), 8);
-        line = ADD(line, F(MIN_W, DO(FLEX_1, view_heading_as(ui_str(text_), SUBHEADING_STYLE, style)), 0));
+        void *steps = GAP(ROW(NEW()), 8);
         for (int k = 0; k < NCOLOUR_STEPS; k++) {
             snprintf(id, sizeof id, "oncord-colour-step-%d-%d", c, k);
-            line = ADD(line, DO(FLEX_NONE, view_button_sized(MEDIUM, ui_str(id), STEPS[k], GREY, NULL, ACT_STEP + c * NCOLOUR_STEPS + k, style)));
+            steps = ADD(steps, DO(FLEX_NONE, view_button_sized(MEDIUM, ui_str(id), STEPS[k], GREY, NULL, ACT_STEP + c * NCOLOUR_STEPS + k, style)));
         }
+        // no room for both: the buttons go below
+        void *line = GAP(DO(FLEX_WRAP, DO(ITEMS_CENTER, ROW(NEW()))), 8);
+        line = ADD_FIXED(line, F(MIN_W, DO(FLEX_1, view_heading_as(ui_str(text_), SUBHEADING_STYLE, style)), ZOOMED(96)));
+        line = ADD_FIXED(line, DO(FLEX_NONE, steps));
         long rgb[COLOUR_LEVELS];
         for (int k = 0; k < COLOUR_LEVELS; k++) rgb[k] = colour_with(now, c, k * 255 / (COLOUR_LEVELS - 1));
         snprintf(id, sizeof id, "oncord-colour-bar-%d", c);
@@ -285,13 +290,15 @@ static void *view_colours_sample(void *style) {
     lists = ADD(ADD(lists, SAID("# general", "faded")), SAID("# holidays", "text"));
     lists = ADD(lists, F(ROUNDED, ADD(PATCH("panel", 6), SAID("You", "text")), 6));
     void *name = GAP(ROW(NEW()), 8);
-    name = ADD(ADD(name, SAID("Anna", "text")), SAID("Today at 10:24", "faded"));
-    void *chat = F(MIN_W, DO(FLEX_1, GAP(PATCH("chat", 12), 6)), 0);
+    name = ADD(ADD(name, DO(FLEX_NONE, SAID("Anna", "text"))), SAID("Today at 10:24", "faded"));
+    void *chat = F(MIN_W, DO(FLEX_1, GAP(PATCH("chat", 12), 6)), ZOOMED(150));
     chat = ADD(ADD(chat, name), SAID("Hello! Your messages look like this.", "text"));
     void *more = GAP(DO(FLEX_WRAP, ROW(NEW())), 8);
     more = ADD(ADD(more, SAID("www.example.com", "links")), SAID("@you", "mentions"));
     chat = ADD(ADD(chat, more), F(ROUNDED, ADD(PATCH("bar", 6), SAID("Message Anna", "faded")), 6));
-    void *all = ADD(ADD(ROW(NEW()), DO(FLEX_NONE, lists)), chat);
+    // no room for both: the chat goes below
+    void *all = U(BG, DO(FLEX_WRAP, ROW(NEW())), PART("lists"));
+    all = ADD_FIXED(ADD(all, DO(FLEX_NONE, lists)), chat);
     return DO(OVERFLOW_HIDDEN, F(ROUNDED, U(BORDER_COLOR, DO(BORDER_1, all), *(uint32_t *)((uint8_t *)style + STYLE_DIVIDER)), 8));
 #undef PATCH
 #undef SAID

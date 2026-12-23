@@ -4,6 +4,7 @@ import re
 import threading
 
 from oncord_api import (
+    DROP,
     MESSAGE_LISTS,
     MessageCopies,
     Recent,
@@ -25,6 +26,12 @@ RESTART_NEEDED = False
 MENTION = re.compile(r"<@!?(\d{15,21})>")
 PER_CLICK = 5  # unknown people looked up per click
 KEEP_USERS = 5000
+STAND_IN = {
+    "username": "unknown-user",
+    "global_name": None,
+    "discriminator": "0",
+    "avatar": None,
+}  # no real name has a "-"
 FIELDS = ("id", "username", "global_name", "avatar", "discriminator", "public_flags", "bot", "avatar_decoration_data")
 
 users = Recent(KEEP_USERS)  # id -> small user object
@@ -33,6 +40,7 @@ guild_of = {}  # channel id -> server id
 lock = threading.Lock()
 copies = MessageCopies(lock)  # messages with a mention nobody is known for
 waiting = Recent(1000)  # user id -> ids of those messages
+stand_ins = Recent(KEEP_USERS)  # ids that have one
 
 
 def small(u):
@@ -41,16 +49,18 @@ def small(u):
 
 def learn(u):
     """Remember a user. Messages that waited for the name are sent to Phoenix again."""
-    if not isinstance(u, dict) or not u.get("id") or not u.get("username"):
+    if not isinstance(u, dict) or not u.get("id") or u.get("username") in (None, "", STAND_IN["username"]):
         return
     uid = str(u["id"])
     with lock:
         users[uid] = small(u)
         failed.discard(uid)
+        stand_ins.pop(uid, None)
         msgs = [copies[i] for i in waiting.pop(uid, ()) if i in copies]
     for m in msgs:
-        if fill(m)[0]:
-            send_event("MESSAGE_UPDATE", m)
+        changed, unknown = fill(m)
+        if changed:
+            send_event("MESSAGE_UPDATE", clickable(m, unknown))
         menu_update("message", m["id"])
 
 
@@ -91,6 +101,13 @@ def fill(msg):
     return changed, unknown
 
 
+def clickable(msg, unknown):
+    """The message with stand-ins for these people."""
+    with lock:
+        stand_ins.update(dict.fromkeys(unknown, True))
+    return dict(msg, mentions=[*(msg.get("mentions") or []), *({"id": uid, **STAND_IN} for uid in unknown)])
+
+
 def see(msg):
     changed, unknown = fill(msg)
     if unknown:
@@ -100,7 +117,8 @@ def see(msg):
             for uid in unknown:
                 waiting[uid] = {*waiting.get(uid, ()), mid}
         menu_update("message", mid)
-    return changed
+        msg["mentions"] = clickable(msg, unknown)["mentions"]
+    return changed or bool(unknown)
 
 
 def nameless(mid):
@@ -171,6 +189,18 @@ def on_dispatch(event, data):
         for u in users_in(data):
             learn(u)
     return False
+
+
+def on_send(op, d):
+    """Phoenix asks for the server profiles (op 8) of everyone in a message. Not for the stand-ins."""
+    if op != 8 or not isinstance(d.get("user_ids"), list):
+        return False
+    with lock:
+        kept = [uid for uid in d["user_ids"] if str(uid) not in stand_ins]
+    if len(kept) == len(d["user_ids"]):
+        return False
+    d["user_ids"] = kept
+    return True if kept else DROP
 
 
 def on_response(req, data):

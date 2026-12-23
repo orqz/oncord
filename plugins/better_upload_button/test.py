@@ -19,7 +19,10 @@ def test_native_better_upload_button():
         assert shared, "chat_pane.h's rows"
         for name, row in shared.items():
             assert t["fn"][name] == row, (osname, name)
-        assert all(t["start"][k] == v for k, v in q["start"].items() if k in shared) and t["data"] == q["data"], osname
+        assert (
+            all(t["start"][k] == v for k, v in q["start"].items() if k in shared)
+            and q["data"].items() <= t["data"].items()
+        ), osname
         for name in ("BUB_BUILD_A", "BUB_BUILD_B", "BUB_OPEN"):
             assert t["fn"][name][1] != 0x40, (osname, name, "checked whole")
         assert {"BUB_BUILD_A", "BUB_BUILD_B"} <= set(t["start"]), osname

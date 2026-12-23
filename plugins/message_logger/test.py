@@ -180,8 +180,8 @@ def test_sent_again_by_others():
     edit("191", "new", when=T1)
     delete("191")
     look = sent[-1][1]
-    mark = P["WhoReacted"].MARKS[0]
-    assert not look["flags"] & sum(P["WhoReacted"].MARKS)
+    mark = 1 << 26
+    assert not look["flags"] & mark
     for flags in (mark, mark | ml.LOOKS["overlay"] | ml.FOLDED):  # a clean copy, and one with an older look
         data = {"id": "191", "channel_id": "9", "content": "new", "attachments": [], "flags": flags}
         ml.on_resend("MESSAGE_UPDATE", data)

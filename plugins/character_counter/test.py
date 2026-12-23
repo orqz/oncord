@@ -2,7 +2,6 @@
 
 import os
 import pathlib
-import re
 import struct
 import sys
 from urllib.parse import quote
@@ -21,17 +20,12 @@ for osname, tables in p["os"].items():
     assert not t["patch"]
 
 src = (NATIVE.parent.parent / "plugins" / "character_counter" / "native.c").read_text(encoding="utf-8")
-addr = (NATIVE.parent.parent / "plugins" / "character_counter" / "native.addr.h").read_text(encoding="utf-8")
 py = (ROOT / "plugins" / "character_counter" / "plugin.py").read_text(encoding="utf-8")
 assert "RESTART_NEEDED = False" in py and '"colorEffects"' in py and '"default": True' in py
 assert src.count("native_on(CC_NAME)") >= 2 and '#define CC_NAME "CharacterCounter"' in src
 # if a later hook fails, the earlier ones must pass everything through
 assert "cc_drawing = cc_orig_new && " in src and src.count("if (cc_drawing && ") == 3
 
-rets = {
-    k: re.search(k + r" \(NATIVE_LINUX \? (0x\w+) : NATIVE_WINDOWS \? (0x\w+) : (0x\w+)\)", addr).groups()
-    for k in ("CC_ITOA_RET", "CC_COLOR_RET")
-}
 work = pathlib.Path(os.environ.get("ONCORD_PHX_DIR", pathlib.Path.home() / "Downloads/oncord-work-unzip/oncord-work"))
 bins = {
     "linux": work / "dl-phx-linux/discord-phoenix",
@@ -39,7 +33,7 @@ bins = {
     "mac": work / "dl-phx-mac/Discord",
 }
 checked = []
-for i, osname in enumerate(("linux", "windows", "mac")):
+for osname in ("linux", "windows", "mac"):
     path = bins[osname]
     if not path.exists():
         continue
@@ -55,10 +49,10 @@ for i, osname in enumerate(("linux", "windows", "mac")):
                 return m[o + va - v : o + va - v + n]
         return b""
 
-    t = p["os"][osname]["2.0.101989"]["fn"]
+    t, data = (p["os"][osname]["2.0.101989"][k] for k in ("fn", "data"))
     render = t["CC_RENDER"]
-    for key, fn in (("CC_ITOA_RET", "CC_ITOA"), ("CC_COLOR_RET", "CC_COLOR")):
-        ret = int(rets[key][i], 16)
+    for key, fn in (("CC_ITOA_CALL", "CC_ITOA"), ("CC_COLOR_CALL", "CC_COLOR")):
+        ret = data[key][0] + data[key][1]
         assert render[0] < ret < render[0] + render[1], (osname, key)
         target = t[fn][0]
         if osname == "mac":

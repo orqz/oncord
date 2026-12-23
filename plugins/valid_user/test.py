@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """ValidUser: unknown mentions get their user. No network."""
 
+import json
 import pathlib
 import sys
 import time
+from types import SimpleNamespace
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from helpers import PATH, FakeApi  # noqa: E402
@@ -11,6 +13,7 @@ from helpers import PATH, FakeApi  # noqa: E402
 from parity_common import ME, P, answer, dispatch, menu, sent, shows, turn_on  # noqa: E402
 
 import discord_users  # noqa: E402
+import gateway
 import oncord_api
 
 
@@ -56,6 +59,7 @@ def test_parity_valid_user():
     assert [u["id"] for u in m["mentions"]] == [A] and m["mentions"][0]["global_name"] == "Ay"
     assert not asked
 
+    # unknown: a stand-in, so that a click on the mention opens the profile, and nobody is asked for, however it arrives
     n = len(sent)
     text = {
         "id": "2",
@@ -68,7 +72,8 @@ def test_parity_valid_user():
         "embeds": [{"description": f"by <@{OLD}>"}],
     }
     m = dispatch("MESSAGE_CREATE", dict(text, mentions=[]))
-    assert [u["id"] for u in m["mentions"]] == [OLD], "known people are added at once"
+    names = {u["id"]: u["username"] for u in m["mentions"]}
+    assert names == {OLD: "old", B: "unknown-user", GONE: "unknown-user"}, "known people are added at once"
     listed = [dict(text, id=i, channel_id="6", mentions=[]) for i in ("3", "4")]
     answer("/api/v9/channels/6/messages", listed)
     answer("/api/v9/channels/6/messages/pins", {"items": [{"message": dict(listed[0], id="30")}], "has_more": False})
@@ -77,20 +82,31 @@ def test_parity_valid_user():
     assert not asked and len(sent) == n
     assert shows("message", N, "names", "2") and not shows("message", N, "names", "1")
 
+    # Phoenix asks for the members in a message: not for the stand-ins
+    def members(*ids):
+        frame = SimpleNamespace(content=json.dumps({"op": 8, "d": {"guild_id": ["9"], "user_ids": ids}}).encode())
+        return None if gateway.on_client_message(frame) else json.loads(frame.content)["d"]["user_ids"]
+
+    assert members("7", B) == ["7"] and members("7") == ["7"] and members(B, GONE) is None
+
     # a click on the mention: Phoenix asks for the profile itself, and that names them everywhere
     dispatch("MESSAGE_UPDATE", {"id": "3", "channel_id": "6", "pinned": True})  # meanwhile: a change, an edit, a delete
     dispatch("MESSAGE_UPDATE", dict(text, id="4", channel_id="6", content="edited", embeds=[], mentions=[]))
     bee = {"id": B, "username": "bee", "global_name": "Bee", "avatar": "h", "email": "x"}
     answer(f"/api/v9/users/{B}/profile", {"user": bee})
     ups = {d["id"]: d for e, d in sent[n:] if e == "MESSAGE_UPDATE"}
+    assert members(B) == [B], "a real one again"
     assert not asked and "4" not in ups, "an edited message isn't brought back"
-    assert {u["id"] for u in ups["2"]["mentions"]} == {B, OLD} and "reactions" not in ups["2"]
+    names = {u["id"]: u["username"] for u in ups["2"]["mentions"]}
+    assert names == {B: "bee", OLD: "old", GONE: "unknown-user"} and "reactions" not in ups["2"]
     assert "email" not in [u for u in ups["2"]["mentions"] if u["id"] == B][0]
     assert ups["2"]["guild_id"] == "9" and ups["3"]["pinned"] is True
 
     # the menu entry asks for the rest, with the request that works for user accounts
     assert menu("message", N, "names", "5", "2") == "Discord doesn't say who that is."
     assert asked == [f"/users/{GONE}/profile"], asked  # never GET /users/{id}: user accounts get 403
+    m = dispatch("MESSAGE_CREATE", dict(text, id="7", content=f"<@{GONE}>", embeds=[], mentions=[]))
+    assert m["mentions"] == [], "Discord won't show them: left to Phoenix"
     assert not shows("message", N, "names", "2") and not shows("message", N, "names", "3"), "not asked for again"
     C = "666666666666666666"
     oncord_api.api = FakeApi({f"/users/{C}/profile": (0, None)}, asked, record=PATH)

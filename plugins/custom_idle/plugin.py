@@ -20,7 +20,9 @@ DESCRIPTION = "Changes when you show as idle, and can keep you idle after you co
 SETUP = "set the minutes in its settings"
 CATEGORY = "Utility"
 PHOENIX_IDLE_MINUTES = 10  # Discord's own idle time
-BACK_ONLINE_MESSAGE = "You're back, but others still see you as idle. To go online, right-click your name: Exit Idle."
+BACK_ONLINE_MESSAGE = (
+    "You're back, but others still see you as idle. To go online, right-click yourself in a member list: Exit Idle."
+)
 
 SETTINGS = define_settings(
     NAME,

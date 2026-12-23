@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import collections
+import json
 import math
 import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
+import typing
 import unicodedata
 
 import oncord_guilds
@@ -18,8 +21,9 @@ NAME = "VcNarrator"
 DESCRIPTION = "Reads out who joins, leaves or moves in your voice channel"
 LABEL = "Voice Narrator"
 CATEGORY = "Voice"
-DOCS_NOTE = "Needs the free program espeak-ng, or spd-say on Linux"
+DOCS_NOTE = "On Linux it needs spd-say or the free program espeak-ng"
 SPEAKERS = ("spd-say", "espeak-ng", "espeak")
+ESPEAK = SPEAKERS[1:]
 # where installers put them without telling PATH
 PLACES = {
     "nt": (r"C:\Program Files\eSpeak NG", r"C:\Program Files (x86)\eSpeak NG"),
@@ -29,13 +33,49 @@ STAGE = 13
 MOST_WAITING = 3  # sentences
 LONGEST = 20  # seconds for one sentence; a speech program that hangs is ended
 
+# The line is JSON in $env:ONCORD_LINE. Speak() reads it as plain text, never as SSML. No double quotes in here: they
+# would need escaping on a command line.
+WINDOWS_SCRIPT = """
+$ErrorActionPreference = 'Stop'
+$line = $env:ONCORD_LINE | ConvertFrom-Json
+Add-Type -AssemblyName System.Speech
+$speech = New-Object System.Speech.Synthesis.SpeechSynthesizer
+if ($line.voice) { try { $speech.SelectVoice($line.voice) } catch { } }
+$speech.Volume = $line.volume
+$speech.Rate = $line.rate
+$speech.Speak([string]$line.text)
+"""
 
-def speaker():
-    for name in SPEAKERS:
+
+class Line(typing.NamedTuple):
+
+    argv: list
+    stdin: str = ""
+    env: dict = {}
+
+
+def built_in():
+    """The speech program that comes with Windows or macOS, or None."""
+    if sys.platform == "win32":
+        root = os.environ.get("SystemRoot", r"C:\Windows")
+        path = os.path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    elif sys.platform == "darwin":
+        path = "/usr/bin/say"
+    else:
+        return None
+    return path if os.path.isfile(path) else None
+
+
+def speaker(espeak=False):
+    """The speech program to use, or None. espeak: rather that one, if it's installed."""
+    own = built_in()
+    if own and not espeak:
+        return own
+    for name in ESPEAK + SPEAKERS[:1] if espeak else SPEAKERS:
         found = shutil.which(name) or shutil.which(name, path=os.pathsep.join(PLACES.get(os.name, ())))
         if found:
             return found
-    return None
+    return own
 
 
 if speaker() is None:
@@ -49,6 +89,12 @@ SETTINGS = define_settings(
             "label": "Voice",
             "description": "The name of the voice, or nothing for the usual one",
             "default": "",
+        },
+        "espeak": {
+            "type": "bool",
+            "label": "Use eSpeak",
+            "description": "Speaks with the program espeak-ng, if you have it",
+            "default": False,
         },
         "volume": {
             "type": "number",
@@ -235,26 +281,47 @@ def fill(template, names, channel_name):
     return " ".join(re.sub(r"\{\{(\w+)\}\}", word, template).split())
 
 
+def kind_of(program):
+    """From the path of a speech program: "powershell", "say", "spd-say" or "espeak-ng"."""
+    return re.split(r"[\\/]", program)[-1].lower().removesuffix(".exe")
+
+
 def command(text, program=None):
-    program = program or speaker()
+    """The Line that says `text`, or None without a speech program."""
+    s = SETTINGS.store
+    program = program or speaker(s.espeak)
     if program is None:
         return None
-    s = SETTINGS.store
     volume = min(max(float(s.volume), 0.0), 1.0)
     rate = min(max(float(s.rate), 0.1), 10.0)
-    if os.path.basename(program) == "spd-say":
+    words = min(max(round(175 * rate), 80), 450)  # a minute; 175 is normal
+    kind = kind_of(program)
+    if kind == "powershell":
+        # Windows' rate is -10..10, where 10 is three times as fast
+        speed = min(max(round(10 * math.log(rate, 3)), -10), 10)
+        line = {"text": text, "voice": s.voice, "volume": round(100 * volume), "rate": speed}
+        argv = [program, "-NoProfile", "-NonInteractive", "-Command", WINDOWS_SCRIPT]
+        return Line(argv, env={"ONCORD_LINE": json.dumps(line)})
+    if kind == "say":
+        argv = [program, "-r", str(words)]
+        if s.voice:
+            argv += ["-v", s.voice]
+        loud = f"[[volm {volume:.2f}]] " if volume < 1 else ""
+        return Line([*argv, "-f", "-"], loud + text.replace("[[", " ").replace("]]", " "), {"LC_ALL": "en_US.UTF-8"})
+    if kind == "spd-say":
         # our rate is 0.1..10 (1 = normal), spd-say's is -100..100 (0 = normal): a log scale
         argv = [program, "--wait", "-r", str(round(100 * math.log10(rate))), "-i", str(round(200 * volume - 100))]
         if s.voice:
             argv += ["-y", s.voice]
-        return argv + ["--", text]
-    argv = [program, "-s", str(min(max(round(175 * rate), 80), 450)), "-a", str(round(100 * volume))]
+        return Line([*argv, "--", text])
+    # espeak: 80..450 words a minute, amplitude 100 is normal, -b 1 is UTF-8
+    argv = [program, "-s", str(words), "-a", str(round(100 * volume))]
     if s.voice:
         argv += ["-v", s.voice]
-    return argv + ["--", text]
+    return Line([*argv, "-b", "1", "--stdin"], text)
 
 
-_lines = collections.deque(maxlen=MOST_WAITING)
+_lines = collections.deque(maxlen=MOST_WAITING)  # Lines still to say; a full deque drops its oldest
 _talk = {"thread": None, "process": None}
 _talk_lock = threading.Lock()
 
@@ -264,14 +331,14 @@ def say(text):
     global _warned
     if not text:
         return False
-    argv = command(text)
-    if argv is None:
+    line = command(text)
+    if line is None:
         if not _warned:
             _warned = True
             notify("Voice Narrator can't speak yet. Install the free program espeak-ng.")
         return False
     with _talk_lock:
-        _lines.append(argv)
+        _lines.append(line)
         if _talk["thread"] is None:
             _talk["thread"] = threading.Thread(target=_speak, daemon=True, name="oncord-vcnarrator-voice")
             _talk["thread"].start()
@@ -286,23 +353,28 @@ def _speak():
             if not _lines:
                 _talk["thread"] = None
                 return
+            line = _lines.popleft()
             try:
                 process = _talk["process"] = subprocess.Popen(
-                    _lines.popleft(),
-                    stdin=subprocess.DEVNULL,
+                    line.argv,
+                    stdin=subprocess.PIPE,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
+                    env={**os.environ, **line.env},
                     start_new_session=True,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
-            except OSError as e:
+            except (OSError, ValueError) as e:  # ValueError: a zero byte in an argument
                 log.warning("VcNarrator: the speech program didn't start: %s", what(e))
                 continue
         try:
-            process.wait(LONGEST)
+            process.communicate(line.stdin.encode("utf-8", "replace"), LONGEST)
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+        else:
+            if process.returncode and _talk["process"] is process:  # not ended by hush()
+                log.warning("VcNarrator: %s ended with error %s", kind_of(line.argv[0]), process.returncode)
 
 
 def hush():
@@ -311,6 +383,7 @@ def hush():
         _lines.clear()
         if _talk["process"] is not None:
             _talk["process"].terminate()
+            _talk["process"] = None
 
 
 def on_switch(on):

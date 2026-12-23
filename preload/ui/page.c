@@ -359,6 +359,7 @@ static void *view_check_button(const char *id, int variant, void *style) {
 }
 
 #define BANNER_HEIGHT 128.0f
+#define BUNNY_EMPTY 74.0f   // nothing is drawn in the left of its picture
 #define BANNER_CLOUDS 16    // tiles: wider than the page gets, with the drift
 #define CLOUDS_TURN 600.0f   // px until the clouds turn around
 
@@ -375,33 +376,38 @@ static float clouds_drift(void) {
 static void *view_banner(const char *count, void *style) {
     static const char *const clouds[] = {CLOUD_PICTURES}, *const big_bunny[] = {BUNNY_PICTURES};
     const char *name = nabout ? about[0] : "oncord", *what = "A client mod for Discord Phoenix, the native Discord app";
-    void *intro = F(MIN_W, DO(FLEX_1, GAP(COL(NEW()), 4)), 0);
-    void *logo = have_looks() && fits(B, NODE_MARGIN_LEFT) ? view_picture(LOGO_PICTURE, 96, 1) : NULL;
+    void *intro = GAP(COL(NEW()), 4);
+    // no bigger than at 100 %, to leave zoomed text its room
+    float zoom = ZOOMED(1), side = zoom > 1 ? 96 / zoom : 96;
+    void *logo = have_looks() && fits(B, NODE_MARGIN_LEFT) ? view_picture(LOGO_PICTURE, side, 1) : NULL;
     if (!logo) {
         void *card = DO(ITEMS_CENTER, GAP(DO(FLEX_ROW, view_card(ACCENT_BG, ACCENT_EDGE, style)), 16));
         logo = view_logo();
         if (logo) card = ADD(card, logo);
-        intro = ADD(intro, view_text((node_text_fn)at(TITLE_TEXT), name, style));
+        intro = ADD(DO(FLEX_1, intro), view_text((node_text_fn)at(TITLE_TEXT), name, style));
         return ADD(card, ADD(ADD(intro, DESC(what)), DESC(count)));
     }
-    void *title = ROW(NEW());
-    title = ADD(title, view_coloured(TITLE_TEXT, "on", MOONLIT, style));
-    title = ADD(title, view_coloured(TITLE_TEXT, "cord", BLURPLE, style));
-    title = GAP(ADD(DO(ITEMS_CENTER, ROW(NEW())), title), 10);
-    if (!strncmp(name, "oncord ", 7)) title = ADD(title, view_coloured(TITLE_TEXT, name + 7, MOONLIT_FAINT, style));
+    void *word = DO(FLEX_NONE, ROW(NEW())), *title = GAP(DO(FLEX_WRAP, DO(ITEMS_CENTER, ROW(NEW()))), 10);
+    word = ADD(word, DO(FLEX_NONE, view_coloured(TITLE_TEXT, "on", MOONLIT, style)));
+    title = ADD(title, ADD(word, DO(FLEX_NONE, view_coloured(TITLE_TEXT, "cord", BLURPLE, style))));
+    if (!strncmp(name, "oncord ", 7)) title = ADD(title, DO(FLEX_NONE, view_coloured(TITLE_TEXT, name + 7, MOONLIT_FAINT, style)));
     intro = ADD(intro, title);
     intro = ADD(intro, view_coloured(DESC_TEXT, what, MOONLIT_FAINT, style));
     intro = ADD(intro, view_coloured(DESC_TEXT, count, MOONLIT_FAINT, style));
 
-    void *sky = DO(FLEX_NONE, ROW(NEW())), *right = DO(FLEX_NONE, ROW(NEW()));
+    void *sky = DO(FLEX_NONE, ROW(NEW())), *bunny = DO(FLEX_NONE, ROW(NEW()));
     for (int i = 0; i < BANNER_CLOUDS; i++) sky = ADD(sky, view_picture(clouds[i % 4], BANNER_HEIGHT, 0));
-    for (int i = 0; i < 2; i++) right = ADD(right, view_picture(big_bunny[i], BANNER_HEIGHT, 0));
+    for (int i = 0; i < 2; i++) bunny = ADD(bunny, view_picture(big_bunny[i], BANNER_HEIGHT, 0));
+    void *room = DO(OVERFLOW_HIDDEN, DO(FLEX_WRAP, DO(FLEX_1, F(SIZE, ROW(NEW()), ZOOMED(BANNER_HEIGHT)))));
+    room = ADD(ADD(room, DO(FLEX_1, NEW())), bunny);
+    void *right = ADD(DO(FLEX_1, ROW(NEW())), F(NODE_MARGIN_LEFT, room, -ZOOMED(BUNNY_EMPTY)));
     void *front = DO(ITEMS_CENTER, DO(FLEX_1, ROW(NEW())));
     front = ADD(front, DO(FLEX_NONE, F(NODE_MARGIN_LEFT, F(PAD, ADD(NEW(), logo), 8), 8)));
-    front = ADD(ADD(front, F(NODE_MARGIN_LEFT, intro, 12)), F(NODE_MARGIN_LEFT, right, -BANNER_HEIGHT));
+    front = ADD(ADD(front, F(NODE_MARGIN_LEFT, intro, 12)), right);
     void *card = DO(OVERFLOW_HIDDEN, F(ROUNDED, U(BG, ROW(NEW()), NIGHT), 8));
-    void *box = DO(FLEX_NONE, F(SIZE, ROW(NEW()), 0));
-    return ADD(ADD(card, ADD(box, F(NODE_MARGIN_LEFT, sky, -clouds_drift()))), front);
+    float drift = ZOOMED(clouds_drift());
+    void *back = DO(FLEX_NONE, ADD(ADD(COL(NEW()), DO(FLEX_1, NEW())), F(NODE_MARGIN_LEFT, sky, -drift)));
+    return ADD(ADD(card, back), F(NODE_MARGIN_LEFT, front, drift - ZOOMED(BANNER_CLOUDS * BANNER_HEIGHT)));
 }
 
 static void *view_tab_oncord(void *style, size_t on) {
@@ -731,12 +737,33 @@ static void *view_page(void *cx) {
 
 static void keep_drifting(void **cx);   // ui/drift.c
 
+static int oncord_is_open(void) {
+    return oncord_page_byte && oncord_tab >= 0 && *(volatile uint8_t *)oncord_page_byte == our_page;
+}
+
 static void *phx_render_hook(void *page, void **cx) {
-    if (oncord_page_byte && oncord_tab >= 0 && *(volatile uint8_t *)oncord_page_byte == our_page) {
+    if (oncord_is_open()) {
         if (oncord_tab == TAB_ONCORD || colours_settling()) keep_drifting(cx);
         return view_page(*cx);
     }
     return orig_phx_render(page, cx);
+}
+
+typedef void *(*page_scroll_fn)(const char *id, size_t id_len, void *node, uint32_t bar);
+static page_scroll_fn orig_page_scroll;
+
+static void *page_scroll_hook(const char *id, size_t id_len, void *node, uint32_t bar) {
+    if (oncord_is_open()) {
+        id = oncord_tab == TAB_PLUGINS && open_plugin >= 0 ? "oncord-plugin" : TABS[oncord_tab].id;
+        id_len = strlen(id);
+    }
+    return orig_page_scroll(id, id_len, node, bar);
+}
+
+static void install_page_scroll(void) {
+    if (fits(B, PAGE_SCROLL))
+        orig_page_scroll = (page_scroll_fn)hook(at(PAGE_SCROLL), PAGE_SCROLL_START, sizeof PAGE_SCROLL_START, (void *)page_scroll_hook);
+    if (!orig_page_scroll) LOG("native page: its tabs don't open at the top\n");
 }
 
 static uint32_t page_selected(uint32_t page) {

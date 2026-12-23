@@ -65,6 +65,8 @@ static cc_color_fn cc_orig_color;
 static int cc_drawing;
 static uint64_t cc_count, cc_limit;
 
+static const struct native_build *cc_b;
+
 static uintptr_t cc_caller(void *ra) {
 #if defined(__APPLE__)
 #if __has_feature(ptrauth_calls)
@@ -73,6 +75,9 @@ static uintptr_t cc_caller(void *ra) {
 #endif
     return (uintptr_t)ra - (uintptr_t)base;
 }
+
+// Where a checked call instruction (a data row) returns to.
+static uintptr_t cc_after(int call) { return cc_b->data[call].addr + cc_b->data[call].len; }
 
 __attribute__((unused)) static void *cc_new_hook(void *out, const uint8_t *text, size_t len, size_t limit) {
     void *r = CALL_OUT(cc_orig_new, out, text, len, limit);
@@ -109,12 +114,12 @@ static int cc_itoa_ours(void *out) {
 }
 
 __attribute__((unused)) static void *cc_itoa_hook(void *out, const int64_t *value) {
-    if (cc_drawing && cc_caller(__builtin_return_address(0)) == CC_ITOA_RET && cc_itoa_ours(out)) return out;
+    if (cc_drawing && cc_caller(__builtin_return_address(0)) == cc_after(CC_ITOA_CALL) && cc_itoa_ours(out)) return out;
     return CALL_OUT(cc_orig_itoa, out, value);
 }
 
 static void *cc_color_hook(void *node, uint32_t rgba) {
-    if (cc_drawing && cc_caller(__builtin_return_address(0)) == CC_COLOR_RET && native_setting_on(CC_NAME, "colorEffects", 1)) {
+    if (cc_drawing && cc_caller(__builtin_return_address(0)) == cc_after(CC_COLOR_CALL) && native_setting_on(CC_NAME, "colorEffects", 1)) {
         uint32_t ours = cc_tone(cc_count, cc_limit);
         if (ours) rgba = ours;
     }
@@ -144,7 +149,7 @@ __attribute__((used, visibility("hidden"))) void *oncord_character_counter_new(v
 }
 __attribute__((used, visibility("hidden"))) void *oncord_character_counter_itoa(void *out, const int64_t *value) {
     // the thunk branched here, so x30 is still Phoenix's return address
-    if (cc_drawing && cc_caller(__builtin_return_address(0)) == CC_ITOA_RET && cc_itoa_ours(out)) return out;
+    if (cc_drawing && cc_caller(__builtin_return_address(0)) == cc_after(CC_ITOA_CALL) && cc_itoa_ours(out)) return out;
     return CALL_OUT(cc_orig_itoa, out, value);
 }
 #define CC_NEW_DETOUR ((void *)oncord_character_counter_new_thunk)
@@ -155,6 +160,7 @@ __attribute__((used, visibility("hidden"))) void *oncord_character_counter_itoa(
 #endif
 
 static void cc_install(const struct native_build *b) {
+    cc_b = b;
     // CC_NEW last: it must not show a count the others can't draw
     cc_orig_itoa = native_hook(b, CC_ITOA, CC_ITOA_DETOUR);
     cc_orig_color = cc_orig_itoa ? native_hook(b, CC_COLOR, (void *)cc_color_hook) : NULL;

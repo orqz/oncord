@@ -5,8 +5,6 @@
 #define QR_NAME "QuickReply"
 #define QR_ROWS 512              // rows remembered, on screen or not
 #define QR_LISTS 8               // message lists remembered (chat, thread, ...)
-#define QR_GO 100
-#define QR_FRAME 3
 #define QR_STACK 0x2e30          // in the window: the views being drawn, Vec<entity id> (QR_VIEW reads it)
 #define QR_IDLE 30000            // ms without a step: start from the newest again
 
@@ -14,24 +12,27 @@
 struct qr_row {
     uint64_t entity, id;
     float x;                     // its left edge in the window: which list it's in
-    uint32_t last, prev;
+    uint32_t last;               // when it was placed last (qr_clock), 0 never
+    uint32_t drawn;              // qr_views when its message was drawn last
     uint8_t edit, reply;
 };
 static struct qr_row qr_rows[QR_ROWS];
 static size_t qr_nrows;
 static uint32_t qr_clock;        // counts rows placed
+static uint32_t qr_views = 1;    // counts views placed
 struct qr_list {
-    float x, y;
-    long long busy;
-    uint32_t go;
+    float x;
+    uint32_t frame;              // the last one that placed a row of it, 0: a free place
+    uint32_t go;                 // qr_clock when that frame's first row was placed
 };
 static struct qr_list qr_lists[QR_LISTS];
+static uint32_t qr_frame = 1;
 static float qr_x;               // the list the pane's handle came from
 static int qr_have_x;
 static struct {
     uint64_t entity;
-    float x, y;
-    long long ms;
+    float x;
+    int alone;
 } qr_next;
 static void *qr_window;
 static uint64_t qr_target;      // the message the last step went to
@@ -79,21 +80,21 @@ static struct qr_row *qr_add(uint64_t entity) {
 static struct qr_list *qr_list_at(float x) {
     size_t at = 0;
     for (size_t i = 0; i < QR_LISTS; i++) {
-        if (qr_lists[i].busy && qr_same_x(qr_lists[i].x, x)) return &qr_lists[i];
-        if (qr_lists[i].busy < qr_lists[at].busy) at = i;
+        if (qr_lists[i].frame && qr_same_x(qr_lists[i].x, x)) return &qr_lists[i];
+        if (qr_lists[i].frame < qr_lists[at].frame) at = i;
     }
     qr_lists[at] = (struct qr_list){.x = x};
     return &qr_lists[at];
 }
 
-static void qr_place(struct qr_row *r, float x, float y, long long ms) {
-    struct qr_list *l = qr_list_at(x);
-    if (ms - l->busy > QR_GO || (ms - l->busy >= QR_FRAME && y < l->y)) l->go = qr_clock + 1;
-    l->busy = ms;
-    l->y = y;
+static void qr_place(struct qr_row *r, float x, int alone) {
+    if (!alone) {
+        struct qr_list *l = qr_list_at(x);
+        if (l->frame != qr_frame) l->go = qr_clock + 1;
+        l->frame = qr_frame;
+    }
     if (r->last && qr_have_x && qr_same_x(r->x, qr_x)) qr_x = x;   // the list moved sideways
     r->x = x;
-    r->prev = r->last;
     r->last = ++qr_clock;
 }
 
@@ -102,8 +103,11 @@ static void qr_drawn(uint64_t entity, uint64_t id, int edit, int reply) {
     struct qr_row *r = qr_find(entity);
     if (!r) {
         r = qr_add(entity);
-        if (qr_next.entity == entity) qr_place(r, qr_next.x, qr_next.y, qr_next.ms);
+        if (qr_next.entity == entity) qr_place(r, qr_next.x, qr_next.alone);
+    } else if (r->drawn == qr_views && r->id != id) {
+        return;
     }
+    r->drawn = qr_views;
     r->id = id;
     r->edit = edit != 0;
     r->reply = reply != 0;
@@ -120,8 +124,6 @@ static int qr_alive(uint64_t entity) {
 
 static int qr_shown(const struct qr_row *r) {
     if (!r->last || !qr_have_x || !qr_same_x(r->x, qr_x) || r->last < qr_list_at(qr_x)->go) return 0;
-    for (size_t i = 0; i < qr_nrows; i++)
-        if (qr_same_x(qr_rows[i].x, r->x) && qr_rows[i].prev > r->last) return 0;
     return qr_alive(r->entity);
 }
 
@@ -156,10 +158,13 @@ static int qr_past_newest(uint64_t from, int up, int edit) {
 
 // Hooks
 
+// The window's stack of views: capacity, pointer, length.
+static int qr_stack(uint64_t *v) { return qr_window && mem_read(v, (const uint8_t *)qr_window + QR_STACK, 24); }
+
 // The view being drawn, as Window::current_view() has it; 0 if it can't be read.
 static uint64_t qr_view(void) {
     uint64_t v[3], entity = 0;
-    if (!qr_window || !mem_read(v, (const uint8_t *)qr_window + QR_STACK, sizeof v)) return 0;
+    if (!qr_stack(v)) return 0;
     if (!v[2] || v[2] > v[0] || v[0] > 4096) return 0;
     return mem_read(&entity, (const void *)(uintptr_t)(v[1] + 8 * (v[2] - 1)), 8) ? entity : 0;
 }
@@ -180,14 +185,24 @@ static void qr_on_pane(void) {
     qr_have_x = 1;
 }
 
-CP_HIDDEN __attribute__((used, noinline)) void oncord_qr_place(uint32_t gen, uint32_t index, const float *bounds, void *window) {
+// Is this return address in the code that redraws one view inside a kept one?
+static int qr_alone(uintptr_t ret) {
+    for (int i = QR_ALONE; i <= QR_ALONE_IN; i++)
+        if (ret - (uintptr_t)RAW(NATIVE_AT(qr_b, i)) < qr_b->fn[i].len) return 1;
+    return 0;
+}
+
+// Before any view is placed: its entity (generation, index), bounds in the window, the window, who asked.
+CP_HIDDEN __attribute__((used, noinline)) void oncord_qr_place(uint32_t gen, uint32_t index, const float *bounds, void *window, uintptr_t ret) {
     qr_window = window;
+    qr_views++;
     qr_next.entity = gen | (uint64_t)index << 32;
     qr_next.x = bounds[0];
-    qr_next.y = bounds[1];
-    qr_next.ms = oncord_now_ms();
+    qr_next.alone = qr_alone(ret);
+    uint64_t v[3];
+    if (qr_stack(v) && !v[2]) qr_frame++;   // in no other view: the window's own, a frame begins
     struct qr_row *r = qr_find(qr_next.entity);
-    if (r) qr_place(r, qr_next.x, qr_next.y, qr_next.ms);
+    if (r) qr_place(r, qr_next.x, qr_next.alone);
 }
 
 CP_HIDDEN void *oncord_qr_orig_place;
@@ -206,6 +221,8 @@ __asm__(
     "    mov %r8d, %edx\n"
     "    mov 0x70(%rsp), %r8\n"
     "    mov 0xb8(%rsp), %r9\n"
+    "    mov 0x48(%rsp), %rax\n"     // the return address
+    "    mov %rax, 0x20(%rsp)\n"
     "    call oncord_qr_place\n"
     "    add $0x28, %rsp\n"
     "    pop %r9\n"
@@ -230,6 +247,7 @@ __asm__(
     "    mov %edx, %esi\n"
     "    mov %r8, %rdx\n"
     "    mov 0x78(%rsp), %rcx\n"
+    "    mov 0x38(%rsp), %r8\n"      // the return address
     "    call oncord_qr_place\n"
     "    add $8, %rsp\n"
     "    pop %r9\n"
@@ -258,6 +276,7 @@ __asm__(
     "    str x8, [sp, #0x50]\n"
     "    mov x2, x3\n"
     "    ldr x3, [sp, #0x80]\n"
+    "    mov x4, x30\n"              // the return address
     "    bl _oncord_qr_place\n"
     "    ldp x0, x1, [sp, #0x10]\n"
     "    ldp x2, x3, [sp, #0x20]\n"

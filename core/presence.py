@@ -8,6 +8,7 @@ import time
 import injector
 import plugin_loader
 from logs import log
+from oncord_api import DROP
 
 LAST_PRESENCE = {}  # the last one Phoenix sent, before plugins changed it
 
@@ -22,7 +23,10 @@ def _copy(d):
 def apply_send(op, d):
     changed = False
     for p in plugin_loader.active().with_hook("on_send"):
-        if plugin_loader.call(p, "on_send", op, d):
+        result = plugin_loader.call(p, "on_send", op, d)
+        if result is DROP:
+            return DROP
+        if result:
             changed = True
     return changed
 

@@ -23,7 +23,8 @@ ENTRY = r"\[(\w+)\]\s*=\s*\{(0x[0-9a-f]+),\s*(0x[0-9a-f]+),\s*(0x[0-9a-f]+)\}"
 
 # {"version", { [NAME] = {addr, len, fnv}, ... }, ...}
 def builds(src):
-    return [(v, re.findall(ENTRY, body)) for v, body in re.findall(r'\{"([\d.]+)", \{(.*?)\n    \}', src, re.S)]
+    found = [(v, re.findall(ENTRY, body)) for v, body in re.findall(r'\{"([\d.]+)", \{(.*?)\n    \}', src, re.S)]
+    return [(v, rows) for v, rows in found if rows]  # (the page title's list looks the same, without rows)
 
 
 BUILDS = builds(SRC)
@@ -36,6 +37,7 @@ MAC_STARTS = {
 }
 MAC_STARTS["SIDEBAR_ROW"] = MAC_STARTS.pop("ROW")
 MAC_STARTS["NAME_RENDER"] = MAC_STARTS.pop("NAME")
+MAC_STARTS["SIDEBAR_RENDER"] = MAC_STARTS.pop("SIDEBAR")
 MAC_SITES = dict(re.findall(r'\{"([\d.]+)", \{(0x[0-9a-f]+, 0x[0-9a-f]+, 0x[0-9a-f]+)\}\}', MAC_SRC))
 VIEWS = re.findall(r"^\s*(\w+),", re.search(r"enum \{.*?\n\s*(PHX_RENDER,.*?)NVIEW", SRC, re.S).group(1), re.M)
 # the test aid (install_showcase): ONCORD_NATIVE_SHOWCASE draws a page in the sign-in form's place
@@ -172,6 +174,65 @@ def native_plugins():
     return out
 
 
+LISTS = (  # per build, outside the tables: (what, file, the C array's name)
+    ("the reaction pill's closure", "plugins/who_reacted/native.c", "PILL_CLOSURES"),
+    ("the Friends rows' patch", "plugins/platform_indicators/native.c", "FRIEND_PATCHES"),
+    ("the search text's other vtable", "macos/native_builds.h", "INPUT_MSG_TWINS"),
+)
+
+
+def seen_by(osname, src):
+    """The source without what #if hides from that OS. Only the OS's own macros are looked at."""
+    on = {"linux": (), "windows": ("_WIN32",), "mac": ("__APPLE__", "__aarch64__")}[osname]
+    out, stack = [], []  # stack: [is this branch in, was any branch in]
+    for line in src.split("\n"):
+        m = re.match(r"\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)", line)
+        if not m:
+            if all(now for now, _ in stack):
+                out.append(line)
+            continue
+        word, cond = m.groups()
+        if word == "endif":
+            stack.pop()
+            continue
+        names = re.findall(r"defined\((\w+)\)", cond)
+        ours = names and all(n in ("_WIN32", "__APPLE__", "__aarch64__") for n in names)
+        yes = word == "else" or not ours or all(n in on for n in names)
+        if word.startswith("if"):
+            stack.append([yes, yes])
+        else:
+            stack[-1] = [yes and not stack[-1][1], yes or stack[-1][1]]
+    return "\n".join(out)
+
+
+def lists(osname, version):
+    """The version's entry in each of LISTS: (what, address, length, fnv or bytes)."""
+    out = []
+    for what, path, array in LISTS:
+        if path.startswith("macos/") and osname != "mac":
+            continue
+        src = seen_by(osname, (ROOT / path).read_text(encoding="utf-8"))
+        body = re.search(rf" {array}\[\] = \{{(.*?)\n\}};", src, re.S).group(1)
+        for v, row in re.findall(r'\{"([\d.]+)", (.*)\},', body):
+            n = [int(x, 16) for x in re.findall(r"0x[0-9a-f]+", row)]
+            if v == version and array == "FRIEND_PATCHES":
+                size = int(re.search(r", (\d+), \{", row).group(1))
+                out.append((what, n[0], size, bytes(n[1 : 1 + size])))
+            elif v == version:
+                out.append((what, *n))
+    return out
+
+
+def check_lists(osname, version, read):
+    ok = True
+    for what, addr, size, want in lists(osname, version):
+        got = read(addr, size)
+        good = got == want if isinstance(want, bytes) else fnv1a(got) == want
+        ok &= good
+        print(f"{'ok ' if good else 'BAD'} {what:20} {hex(addr)}")
+    return ok
+
+
 def check_plugins(osname, version, read, out=print):
     ok = True
     for p in native_plugins().values():
@@ -222,8 +283,11 @@ def main(exe):
                     return 1
                 if not mac and not page_title(version, win, read):
                     return 1
+                osname = "mac" if mac else "windows" if win else "linux"
+                if not check_lists(osname, version, read):
+                    return 1
                 print("native plugins:")
-                plugins_ok = check_plugins("mac" if mac else "windows" if win else "linux", version, read)
+                plugins_ok = check_plugins(osname, version, read)
                 break
             print(f"not {version} ({sum(good.values())}/{len(good)} functions fit)")
     if fits is None:

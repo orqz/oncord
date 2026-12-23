@@ -47,15 +47,9 @@ def reaches_phoenix(event, data):
     return out
 
 
-def test_who_reacted_brings_nothing_back():
-    turn_on("WhoReacted", *GONE)
-    who, sent = P["WhoReacted"], []
-    who.api = lambda _method, path: (200, [message()] if "around=" in path else {"id": "5", "guild_id": "3"})
-    who.send_event = lambda event, data: sent.append(reaches_phoenix(event, data))
-    who.channel_of["1"] = "5"
-    who.context("1")
-    who.redraw("1", again=False)
-    (out,) = sent
+def test_a_resend_brings_nothing_back():
+    turn_on(*GONE)
+    out = reaches_phoenix("MESSAGE_UPDATE", message(guild_id="3"))
     assert out["id"] == "1" and out["guild_id"] == "3"
     for user in (out["author"], out["mentions"][0]):
         assert not any(user[k] for k in LOOKS), user

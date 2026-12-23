@@ -2,17 +2,7 @@
 #include "../../preload/native/chat_pane.h"
 
 enum { BUB_BUILD_A = CP_NFN, BUB_BUILD_B, BUB_OPEN, BUB_EMPTY, BUB_INTO, BUB_FREE_B, BUB_NFN };
-enum { BUB_NDATA = CP_NDATA };
-
-#if NATIVE_LINUX
-#define BUB_ELEM 0x1ad68608
-#elif NATIVE_WINDOWS
-#define BUB_ELEM 0x1491b860
-#elif NATIVE_MAC
-#define BUB_ELEM 0x119f6f760
-#else
-#define BUB_ELEM 0
-#endif
+enum { BUB_ELEM = CP_NDATA, BUB_NDATA };
 
 static const struct native_build BUB_BUILDS[] = {
 #if NATIVE_LINUX
@@ -42,6 +32,7 @@ static const struct native_build BUB_BUILDS[] = {
      .data = {
         [CP_PANE_TYPE] = {0x174df70, 0x10, 0xbbc09f99db8c3f2a},   // TypeId of ChatPaneView
         [CP_ROW_TYPE]  = {0x177b240, 0x10, 0xa91d91eb91c61e63},   // TypeId of MessageRow's props
+        [BUB_ELEM]     = {0x1ad68610, 0x10, 0x3bed68af9d50125c},   // the Location at 0x1ad68608, after its path
      }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
@@ -70,6 +61,7 @@ static const struct native_build BUB_BUILDS[] = {
      .data = {
         [CP_PANE_TYPE] = {0x14368b60, 0x10, 0xbbc09f99db8c3f2a},  // TypeId of ChatPaneView
         [CP_ROW_TYPE]  = {0x17142a40, 0x10, 0xa91d91eb91c61e63},  // TypeId of MessageRow's props
+        [BUB_ELEM]     = {0x1491b868, 0x10, 0x3bed68af9d50125c},   // the Location at 0x1491b860, after its path
      }},
 #elif NATIVE_MAC
     {"2.0.101989",
@@ -98,6 +90,7 @@ static const struct native_build BUB_BUILDS[] = {
      .data = {
         [CP_PANE_TYPE] = {0x110cb4190, 0x10, 0xbbc09f99db8c3f2a}, // TypeId of ChatPaneView
         [CP_ROW_TYPE]  = {0x1134de350, 0x10, 0xa91d91eb91c61e63}, // TypeId of MessageRow's props
+        [BUB_ELEM]     = {0x119f6f768, 0x10, 0x3bed68af9d50125c},   // the Location at 0x119f6f760, after its path
      }},
 #endif
     {0},

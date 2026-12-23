@@ -211,6 +211,16 @@ __attribute__((used, visibility("hidden"))) void *oncord_slot_render(void *out, 
     return slot_hook(out, arg, window, cx);
 }
 
+// The other vtable of the text input's message (INPUT_MSG_TWINS), or 0.
+static uintptr_t input_msg_twin(void) {
+    for (size_t i = 0; i < sizeof INPUT_MSG_TWINS / sizeof *INPUT_MSG_TWINS; i++) {
+        const struct fn *f = &INPUT_MSG_TWINS[i].after_drop;
+        if (!strcmp(INPUT_MSG_TWINS[i].version, B->version) && fnv1a((const uint8_t *)(base + f->addr), f->len) == f->fnv)
+            return f->addr - 8;
+    }
+    return 0;
+}
+
 static void rename_page(void) {
     const struct fn *s = NULL;
     for (size_t i = 0; i < sizeof PAGE_NAMES / sizeof *PAGE_NAMES; i++)

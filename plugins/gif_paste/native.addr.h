@@ -1,21 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 enum { GP_SEND, GP_UPDATE, GP_INSERT, GP_DROP_GIF, GP_DROP_TEXT, GP_NFN };
-enum { GP_NAME, GP_NDATA };
-
-#if NATIVE_LINUX
-#define COMPOSER_EDITOR 0x1a90
-#define COMPOSER_VTABLE 0x1ad636e8
-#elif NATIVE_WINDOWS
-#define COMPOSER_EDITOR 0x1aa8
-#define COMPOSER_VTABLE 0x14914df0
-#elif NATIVE_MAC
-#define COMPOSER_EDITOR 0x1a80
-#define COMPOSER_VTABLE 0x119f6b090
-#else
-#define COMPOSER_EDITOR 0
-#define COMPOSER_VTABLE 0
-#endif
+enum { GP_NAME, GP_VTABLE, GP_EDITOR, GP_NDATA };
 
 static const struct native_build GP_BUILDS[] = {
 #if NATIVE_LINUX
@@ -32,6 +18,8 @@ static const struct native_build GP_BUILDS[] = {
      },
      .data = {
         [GP_NAME] = {0x1980d22, 0x36, 0x7567670630a6b87b},
+        [GP_VTABLE] = {0x1ad636e8, 0x18, 0xf1ce125072bc1815},   // {no drop, 0x18, 8}
+        [GP_EDITOR] = {0xea3f10a, 0x7, 0x1a373e12caf1bef9},   // lea rsi, [rdi + 0x1a90], in GifPaste's GP_SEND
      }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
@@ -47,6 +35,8 @@ static const struct native_build GP_BUILDS[] = {
      },
      .data = {
         [GP_NAME] = {0x148ff55b, 0x36, 0x7567670630a6b87b},
+        [GP_VTABLE] = {0x14914df0, 0x18, 0xf1ce125072bc1815},   // {no drop, 0x18, 8}
+        [GP_EDITOR] = {0x615face, 0x7, 0x23b66ef999b75df7},   // lea rdx, [rcx + 0x1aa8], in GifPaste's GP_SEND
      }},
 #elif NATIVE_MAC
     {"2.0.101989",
@@ -62,6 +52,8 @@ static const struct native_build GP_BUILDS[] = {
      },
      .data = {
         [GP_NAME] = {0x110cc2696, 0x36, 0x7567670630a6b87b},
+        [GP_VTABLE] = {0x119f6b090, 0x18, 0xf1ce125072bc1815},   // {no drop, 0x18, 8}
+        [GP_EDITOR] = {0x103c85270, 0x4, 0x99ba7ac0c8704f60},   // mov w8, #0x1a80, in GifPaste's GP_SEND
      }},
 #endif
     {0},

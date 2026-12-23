@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // WhoReacted's avatars in reaction pills. The Python half (plugin.py) finds out who reacted.
 
+#include "../../preload/native/redraw.h"
+
 static char reactors_path[512];
 
 #define MAX_REACTORS 5
@@ -77,7 +79,7 @@ static const struct reactors *reactors_for(uint64_t mid, const char *key, size_t
 static int whoreacted_on(void) { return plugin_on("WhoReacted"); }
 
 #define PILL_MESSAGE 0x308
-#define PILL_EMOJI 0x2b8
+#define PILL_ELEMENT 0x2a0
 #define PILL_MESSAGE_RC 0x2d0
 #define MSG_RC_ID 0x130
 #define MSG_RC_CHANNEL 0x148
@@ -89,6 +91,65 @@ static uint64_t pill_channel(const uint8_t *self, uint64_t mid) {
     if (!mem_read(&rc, self + PILL_MESSAGE_RC, sizeof rc) || rc < 0x10000 || (rc & 7)) return 0;
     if (!mem_read(v, (const void *)(rc + MSG_RC_ID), sizeof v) || v[0] != mid) return 0;
     return v[(MSG_RC_CHANNEL - MSG_RC_ID) / 8];
+}
+
+// The emoji in a pill's element id. 0 if the id isn't what we know.
+static size_t pill_emoji(const uint8_t *self, uint64_t mid, const char **key) {
+    char start[40];
+    const char *id;
+    size_t n = smol_get(self + PILL_ELEMENT, &id);
+    size_t at = (size_t)snprintf(start, sizeof start, "reaction-%llu-", (unsigned long long)mid);
+    if (n <= at || n > 128 || memcmp(id, start, at)) return 0;
+    while (n > at && id[n - 1] != '-') n--;
+    if (n <= at + 1) return 0;
+    *key = id + at;
+    return n - 1 - at;
+}
+
+#define PILLS 256
+#define VIEWS_AT 0x2e30   // in the window: the views being drawn, a Vec (capacity, pointer, length)
+struct pill {
+    uint64_t mid, view, shown;   // view: the row's entity; shown: reactors_sum() of what was drawn
+    struct rstr key;
+    void *app;
+};
+static struct pill pills[PILLS];
+static size_t pills_next;
+
+static uint64_t reactors_sum(const struct reactors *e) {
+    uint64_t h = 0;
+    for (int i = 0; e && i < e->n; i++) h = (h ^ fnv1a((const uint8_t *)e->url[i].p, e->url[i].n)) * 0x100000001b3ull;
+    return h;
+}
+
+static void pill_drawn(const uint8_t *window, void *app, uint64_t mid, const char *key, size_t kn, uint64_t shown) {
+    uint64_t v[3], view;
+    if (!mem_read(v, window + VIEWS_AT, sizeof v) || !v[2] || v[2] > v[0] || v[0] > 4096) return;
+    if (!mem_read(&view, (const void *)(uintptr_t)(v[1] + 8 * (v[2] - 1)), sizeof view)) return;
+    struct pill *p = NULL;
+    for (size_t i = 0; i < PILLS && !p; i++)
+        if (pills[i].mid == mid && pills[i].view == view && pills[i].key.n == kn && !memcmp(pills[i].key.p, key, kn))
+            p = &pills[i];
+    if (!p) {
+        p = &pills[pills_next];
+        pills_next = (pills_next + 1) % PILLS;
+        *p = (struct pill){.mid = mid, .view = view, .key = intern(key, kn)};
+    }
+    p->app = app;
+    p->shown = shown;
+}
+
+static void pills_tick(void) {
+    load_reactors();
+    int on = whoreacted_on();
+    for (size_t i = 0; i < PILLS; i++) {
+        struct pill *p = &pills[i];
+        if (!p->mid) continue;
+        uint64_t want = on ? reactors_sum(reactors_for(p->mid, p->key.p, p->key.n)) : 0;
+        if (want == p->shown) continue;
+        p->shown = want;   // asked once; drawing it says what's there
+        rd_notify(p->app, (uint32_t)p->view, (uint32_t)(p->view >> 32));
+    }
 }
 
 #define RQ_MAX 64
@@ -166,6 +227,19 @@ typedef void *(*node_push_fn)(void *node, void *leaf);
 typedef void *(*node_new_fn)(void);
 typedef void *(*node_margin_fn)(void *node, float px);
 typedef void *(*node_add_fn)(void *node, void *child);
+static const struct {
+    const char *version;
+    struct fn after_drop;
+} PILL_CLOSURES[] = {
+#if defined(_WIN32)
+    {"2.0.101989", {0x1446e460, 0x10, 0x3a83f077c6b3389c}},
+#elif defined(__APPLE__)
+    {"2.0.101989", {0x119e358e8, 0x10, 0x3a83f077c6b3389c}},
+#else
+    {"2.0.101989", {0x1ac7b040, 0x10, 0x3a83f077c6b3389c}},
+#endif
+};
+static uintptr_t pill_closure;   // its address in memory, once checked
 static slot_fn orig_slot;
 static contents_fn orig_contents;
 static const struct reactors *pill_reactors;   // the pill being built, if it has any
@@ -178,18 +252,23 @@ static void *slot_hook(void *out, void **arg, void *window, void **cx) {
     uint8_t *box_ = rc ? *(uint8_t **)(rc + 0x18) : NULL;
     uintptr_t *vt = rc ? *(uintptr_t **)(rc + 0x20) : NULL;
     pill_reactors = NULL;
-    if (box_ && vt && (uintptr_t)vt == base + PILL_CLOSURE_VTABLE && whoreacted_on()) {
+    if (box_ && vt && (uintptr_t)vt == pill_closure) {
         // Rust's Rc<dyn>: the value after the two counts, aligned as the vtable says
         uint8_t *self = box_ + (((vt[2] ? vt[2] : 1) - 1) & ~(uintptr_t)15) + 16;
         const char *kp;
-        size_t kn = smol_get(self + PILL_EMOJI, &kp);
-        load_reactors();
         uint64_t mid = *(uint64_t *)(self + PILL_MESSAGE);
-        const struct reactors *e = reactors_for(mid, kp, kn);
+        size_t kn = pill_emoji(self, mid, &kp);
+        int on = whoreacted_on();
+        load_reactors();
+        const struct reactors *e = kn && on ? reactors_for(mid, kp, kn) : NULL;
+        if (kn) {
+            rd_start();
+            pill_drawn(window, cx[0], mid, kp, kn, reactors_sum(e));
+        }
         if (e && e->n) {
             pill_reactors = e;
             rq_shown(mid, kp, kn);
-        } else rq_note(self, mid, kp, kn);
+        } else if (on) rq_note(self, mid, kp, kn);
     }
     void *r = CALL_OUT(orig_slot, out, arg, window, cx);
     pill_reactors = NULL;
@@ -227,15 +306,29 @@ static void *contents_hook(void *row, void *parts) {
 
 static void install_reactors(void) {
 #ifdef HAVE_REACTION_SLOT_START
-    static const int need[] = {REACTION_SLOT, PILL_CONTENTS, NODE_IMAGE, NODE_PUSH, NODE_NEW, NODE_MARGIN_LEFT, NODE_ADD};
+    static const int need[] = {REACTION_SLOT, PILL_CONTENTS, NODE_IMAGE, NODE_PUSH, NODE_NEW, NODE_MARGIN_LEFT, NODE_ADD,
+        CURRENT_VIEW, APP_NOTIFY};
     for (size_t i = 0; i < sizeof need / sizeof *need; i++)
         if (!fits(B, need[i])) {
             LOG("whoreacted: not ported to this Phoenix build (function %d)\n", need[i]);
             return;
         }
+    for (size_t i = 0; i < sizeof PILL_CLOSURES / sizeof *PILL_CLOSURES; i++) {
+        const struct fn *f = &PILL_CLOSURES[i].after_drop;
+        if (!strcmp(PILL_CLOSURES[i].version, B->version) && fnv1a((const uint8_t *)(base + f->addr), f->len) == f->fnv)
+            pill_closure = base + f->addr - 8;
+    }
+    if (!pill_closure) {
+        LOG("whoreacted: not ported to this Phoenix build (the pill's closure)\n");
+        return;
+    }
     orig_contents = hook(at(PILL_CONTENTS), PILL_CONTENTS_START, sizeof PILL_CONTENTS_START, (void *)contents_hook);
     if (orig_contents)
         orig_slot = hook(at(REACTION_SLOT), REACTION_SLOT_START, sizeof REACTION_SLOT_START, (void *)SLOT_DETOUR);
+    if (orig_slot) {
+        rd_set_notify(at(APP_NOTIFY));
+        rd_on_tick(pills_tick);
+    }
     LOG("whoreacted: %s\n", orig_slot ? "hooked reactions" : "couldn't hook reactions");
 #else
     LOG("whoreacted: not ported to this Phoenix build\n");

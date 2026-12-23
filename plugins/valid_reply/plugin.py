@@ -21,7 +21,7 @@ DESCRIPTION = "Fills in replies that Discord shows without their message"
 CATEGORY = "Chat"
 RESTART_NEEDED = False
 
-FORWARD = 1
+REPLY = 19
 PER_MINUTE = 10  # well under Discord's limits; oncord_api also caps all plugins together
 KEEP = 100
 WAIT = 1.0  # seconds a new message or a channel's history waits at most
@@ -36,12 +36,13 @@ lookups = Lookups(lock, per_minute=PER_MINUTE)
 
 def wanted(msg):
     """(channel id, message id) of the original a reply lacks, or None."""
+    if msg.get("type") != REPLY:
+        return None
     ref = msg.get("message_reference")
     if not isinstance(ref, dict) or not ref.get("message_id") or "referenced_message" in msg:
         return None
-    if ref.get("type") == FORWARD or msg.get("message_snapshots"):
-        return None
-    return str(ref.get("channel_id") or msg["channel_id"]), str(ref["message_id"])
+    cid = str(msg["channel_id"])
+    return (cid, str(ref["message_id"])) if str(ref.get("channel_id") or cid) == cid else None
 
 
 def plain(orig):

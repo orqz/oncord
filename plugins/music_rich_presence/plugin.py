@@ -520,7 +520,7 @@ def missing():
 def tell(why):
     """Show a setup problem once; quiet again until it changes."""
     if why and why != _told["why"]:
-        oncord_api.notify("MusicRichPresence is idle: " + why + ".")
+        oncord_api.notify(f"{LABEL} is idle: {why}.")
     _told["why"] = why
 
 

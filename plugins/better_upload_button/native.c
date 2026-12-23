@@ -121,9 +121,8 @@ __attribute__((used, visibility("hidden"))) void *oncord_bub_build_b(void *out, 
 #endif
 
 static void bub_install(const struct native_build *b) {
-    if (!BUB_ELEM) return;
     bub_b = b;
-    bub_elem = (const uint8_t *)(base + BUB_ELEM);
+    bub_elem = (const uint8_t *)NATIVE_DATA(b, BUB_ELEM) - 8;   // the row starts after its first word
     if (cp_install(b, bub_event)) return;
     bub_orig[0] = (bub_build_fn)native_hook(b, BUB_BUILD_A, BUB_DETOUR_A);
     bub_orig[1] = (bub_build_fn)native_hook(b, BUB_BUILD_B, BUB_DETOUR_B);

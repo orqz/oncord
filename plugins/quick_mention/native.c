@@ -56,7 +56,7 @@ static void CP_ABI qm_call(void *closure, uint8_t *pane, const uintptr_t *any, v
     uint8_t type[16];
     cp_type_of(any[3], type, pane);
     if (memcmp(type, NATIVE_DATA(job->b, CP_PANE_TYPE), 16)) return;
-    job->typed = composer_insert(job->b, QM_UPDATE, QM_INSERT, QM_EDITOR_NAME, COMPOSER_VTABLE, COMPOSER_EDITOR,
+    job->typed = composer_insert(job->b, QM_UPDATE, QM_INSERT, QM_EDITOR_NAME, QM_VTABLE, QM_EDITOR,
         app, pane, job->text, job->len);
 }
 

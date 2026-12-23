@@ -4,6 +4,7 @@ import json
 import re
 import threading
 import time
+import urllib.error
 
 from logs import log
 from oncord_api import OpenLookups, Recent, define_settings, download, send_event
@@ -42,7 +43,6 @@ PAUSE = 120  # seconds without asking after DeArrow fails
 answers = Recent(KEEP)  # video id -> (title or None, thumbnail url or None)
 lock = threading.Lock()
 lookups = OpenLookups(NAME, lock)
-paused_until = [0.0]
 
 
 def video_of(embed):
@@ -58,7 +58,12 @@ def tidy(title):
 
 
 def lookup(vid):
-    data = json.loads(download(API.format(vid), timeout=6).decode())
+    try:
+        data = json.loads(download(API.format(vid), timeout=6).decode())
+    except urllib.error.HTTPError as error:
+        if error.code != 404:
+            raise
+        data = {}  # nobody sent anything for this video
     title = thumb = None
     t = (data.get("titles") or [None])[0]
     if isinstance(t, dict) and (t.get("votes") or 0) >= 0 and not t.get("original") and t.get("title"):
@@ -106,17 +111,13 @@ def see(msg):
 def worker():
     while True:
         vid = lookups.next()
-        if time.time() < paused_until[0]:
-            with lock:
-                lookups.done(vid)
-            continue
         try:
             answer = lookup(vid)
         except Exception:
-            log.exception("DeArrow: a lookup failed, asking again in %d seconds", PAUSE)
-            paused_until[0] = time.time() + PAUSE
+            log.exception("DeArrow: a lookup failed, the other videos wait %d seconds", PAUSE)
             with lock:
                 lookups.done(vid)
+            time.sleep(PAUSE)
             continue
         with lock:
             answers[vid] = answer

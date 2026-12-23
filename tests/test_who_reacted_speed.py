@@ -7,9 +7,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from parity_common import P, answer, dispatch, send, sent, turn_on
-
-import oncord_guilds
+from parity_common import P, answer, dispatch, send, turn_on
 
 
 def test_who_reacted_speed():
@@ -18,13 +16,12 @@ def test_who_reacted_speed():
     wr.FILE = Path(tempfile.mkdtemp()) / "native-reactors.txt"
     REQ = wr.FILE.parent / wr.REQUESTS_NAME
     wr.START_GAP = 0.02
-    wr.REDRAWS = (0.01, 0.05)
     turn_on(NAME)
     time.sleep(wr.OFF_POLL)  # the watcher sees that it's on
 
     # defaults: fast enough for 1-2 s, still polite
     src = Path(wr.__file__).read_text(encoding="utf-8")
-    assert "WORKERS = 2" in src and "START_GAP = 0.25" in src and "REDRAWS = (0.05," in src, "defaults changed"
+    assert "WORKERS = 2" in src and "START_GAP = 0.25" in src, "defaults changed"
 
     asked = []  # (time, path), in the order answered
     started = []  # when each request started
@@ -55,8 +52,6 @@ def test_who_reacted_speed():
             if "?around=" in path:
                 c = path.split("/")[2]
                 return 200, [dict(m) for m in MSGS.get(c, [])]
-            if path.startswith("/channels/") and path.count("/") == 2:
-                return 200, {"id": path.split("/")[2], "guild_id": None}
             return 404, None
         finally:
             inflight[0] -= 1
@@ -125,9 +120,6 @@ def test_who_reacted_speed():
     r = {tuple(line.split("\t")[:2]) for line in wr.FILE.read_text("utf-8").splitlines()}
     assert ("20", "c") in r
 
-    ups = [d for e, d in sent if e == "MESSAGE_UPDATE" and d["id"] == "20"]
-    assert len(ups) >= 2 and ups[0]["content"] == "m20" and "reactions" not in ups[0], ups
-
     # someone reacts: the event says who, nothing is asked
     n = len(asked)
     dispatch(
@@ -143,7 +135,6 @@ def test_who_reacted_speed():
     time.sleep(0.3)
     assert len(asked) == n
 
-    oncord_guilds.on_send(37, {"subscriptions": {"900": {"channels": {"300": [[0, 99]]}}}})
     custom = {"id": "555", "name": "pog"}
     MSGS["300"] = [
         {
@@ -154,7 +145,7 @@ def test_who_reacted_speed():
         },
         {"id": "32", "channel_id": "300", "content": "other", "reactions": [{"emoji": custom, "count": 1}]},
     ]
-    n, s = len(asked), len(sent)
+    n = len(asked)
     request_lines(("31", "555", "300"), ("31", "x", "300"), ("32", "555", "300"))
     wait_idle()
     got = paths(n)
@@ -167,11 +158,8 @@ def test_who_reacted_speed():
             "/channels/300/messages/32/reactions/pog%3A555?limit=5&type=0",
         ]
     ), got
-    time.sleep(0.2)
-    up = [d for e, d in sent[s:] if e == "MESSAGE_UPDATE" and d["id"] == "31"]
-    assert up and up[0]["content"] == "cached" and up[0]["guild_id"] == "900", up
     r = {tuple(line.split("\t")[:2]) for line in wr.FILE.read_text("utf-8").splitlines()}
-    assert {("31", "555"), ("31", "pog"), ("31", "x"), ("32", "555")} <= r, r
+    assert {("31", "555"), ("31", "x"), ("32", "555")} <= r, r
 
     # 4. channel not known to the native side: the channel Phoenix just asked about
     MSGS["400"] = [
@@ -187,8 +175,8 @@ def test_who_reacted_speed():
     request_lines(("41", "y", "0"))
     wait_idle()
     got = paths(n)
-    assert got[:2] == ["/channels/400/messages?around=41&limit=50", "/channels/400"], got
-    assert got[2:] == ["/channels/400/messages/41/reactions/y?limit=5&type=0"], got
+    assert got[:1] == ["/channels/400/messages?around=41&limit=50"], got
+    assert got[1:] == ["/channels/400/messages/41/reactions/y?limit=5&type=0"], got
     # and asked around only once: its next request is answered from what's kept
     n = len(asked)
     request_lines(("41", "y", "0"), ("41", "z", "0"))

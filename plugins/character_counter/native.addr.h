@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 enum { CC_NEW, CC_RENDER, CC_ITOA, CC_COLOR, CC_NFN };
-enum { CC_NDATA };
+enum { CC_ITOA_CALL, CC_COLOR_CALL, CC_NDATA };
 
 static const struct native_build CC_BUILDS[] = {
 #if NATIVE_LINUX
@@ -17,6 +17,10 @@ static const struct native_build CC_BUILDS[] = {
         [CC_RENDER] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0xf8, 0x02, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x2f8
         [CC_ITOA]   = START(0x41, 0x57, 0x41, 0x56, 0x53, 0x48, 0x83, 0xec, 0x30, 0x48, 0x89, 0xfb, 0x4c, 0x8b, 0x36),   // push r15, r14, rbx; sub rsp, 0x30; mov rbx, rdi; mov r14, [rsi]
         [CC_COLOR]  = START(0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x89, 0xfb, 0x48, 0x89, 0x7c, 0x24, 0x08, 0x48, 0x8d, 0x7c, 0x24, 0x10),   // push rbx; sub rsp, 0x20; mov rbx, rdi; mov [rsp + 8], rdi; lea rdi, [rsp + 0x10]
+     },
+     .data = {
+        [CC_ITOA_CALL]  = {0x10de6e31, 0x5, 0x2cdb88715f7b0d7a},   // call CC_ITOA, in CC_RENDER
+        [CC_COLOR_CALL] = {0x10de71c9, 0x6, 0xb51afc7f61e6cd84},   // call [rip+x] -> CC_COLOR, in CC_RENDER
      }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
@@ -31,6 +35,10 @@ static const struct native_build CC_BUILDS[] = {
         [CC_RENDER] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0x48, 0x03, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rsi, rdi, rbx; sub rsp, 0x348
         [CC_ITOA]   = START(0x55, 0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x68, 0x48, 0x8d, 0x6c, 0x24, 0x60, 0x48, 0xc7, 0x45, 0x00, 0xfe, 0xff, 0xff, 0xff),   // push rbp, rsi, rdi, rbx; sub rsp, 0x68; lea rbp, [rsp + 0x60]; mov qword [rbp], -2
         [CC_COLOR]  = START(0x55, 0x56, 0x48, 0x83, 0xec, 0x48, 0x48, 0x8d, 0x6c, 0x24, 0x40, 0x48, 0xc7, 0x45, 0x00, 0xfe, 0xff, 0xff, 0xff),   // push rbp, rsi; sub rsp, 0x48; lea rbp, [rsp + 0x40]; mov qword [rbp], -2
+     },
+     .data = {
+        [CC_ITOA_CALL]  = {0x11f3cafa, 0x5, 0xa3f0f20356a950a8},   // call CC_ITOA, in CC_RENDER
+        [CC_COLOR_CALL] = {0x11f3cf5e, 0x5, 0x1033e62f24fa6add},   // call CC_COLOR, in CC_RENDER
      }},
 #elif NATIVE_MAC
     {"2.0.101989",
@@ -45,10 +53,11 @@ static const struct native_build CC_BUILDS[] = {
         [CC_RENDER] = START(A64(0xa9ba6ffc), A64(0xa90167fa), A64(0xa9025ff8), A64(0xa90357f6)),   // stp x28, x27, [sp, #-0x60]!; stp x26, x25 / x24, x23 / x22, x21
         [CC_ITOA]   = START(A64(0xd10183ff), A64(0xa90357f6), A64(0xa9044ff4), A64(0xa9057bfd)),   // sub sp, sp, #0x60; stp x22, x21 / x20, x19 / x29, x30
         [CC_COLOR]  = START(A64(0xd10103ff), A64(0xa9024ff4), A64(0xa9037bfd), A64(0x9100c3fd)),   // sub sp, sp, #0x40; stp x20, x19 / x29, x30; add x29, sp, #0x30
+     },
+     .data = {
+        [CC_ITOA_CALL]  = {0x10620ddf0, 0x4, 0x04b0eae0a8393255},   // bl CC_ITOA, in CC_RENDER
+        [CC_COLOR_CALL] = {0x10620e06c, 0x4, 0x61dc7346d9a5fbb3},   // bl CC_COLOR, in CC_RENDER
      }},
 #endif
     {0},
 };
-
-#define CC_ITOA_RET (NATIVE_LINUX ? 0x10de6e36 : NATIVE_WINDOWS ? 0x11f3caff : 0x10620ddf4)
-#define CC_COLOR_RET (NATIVE_LINUX ? 0x10de71cf : NATIVE_WINDOWS ? 0x11f3cf63 : 0x10620e070)

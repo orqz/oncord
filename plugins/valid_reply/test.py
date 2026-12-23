@@ -4,6 +4,7 @@
 import pathlib
 import sys
 import time
+from types import SimpleNamespace
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from helpers import PATH, FakeApi  # noqa: E402
@@ -62,6 +63,16 @@ def test_parity_valid_reply():
     assert dispatch("MESSAGE_CREATE", reply("1", "10", referenced_message=None))["referenced_message"] is None
     fwd = reply("2", "10", type=0, message_reference={"type": 1, "channel_id": "5", "message_id": "10"})
     assert "referenced_message" not in dispatch("MESSAGE_CREATE", fwd)
+    # followed from another server, a thread's first message, a reply that points to another channel
+    ref = {"type": 0, "guild_id": "1", "channel_id": "6", "message_id": "10"}
+    others = [
+        reply("20", "10", type=0, flags=2, message_reference=ref),
+        reply("21", "10", type=21, message_reference=ref),
+        reply("22", "10", message_reference=ref),
+    ]
+    for other in others:
+        assert "referenced_message" not in dispatch("MESSAGE_CREATE", other)
+    assert v.on_response(SimpleNamespace(method="GET", oncord_path="/channels/5/messages"), others) is False
     assert not asked
 
     # missing: the message waits for the original. Never repaired with an update, Phoenix ignores that

@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import json
 import pathlib
 import subprocess
 import sys
+import tempfile
 import threading
+import types
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from helpers import wait_for  # noqa: E402
@@ -20,8 +23,12 @@ class Voice:
     def __init__(self, talking=False):
         self.over = threading.Event()
         self.ended = False
+        self.returncode = None
         if not talking:
             self.over.set()
+
+    def communicate(self, _text=None, timeout=None):
+        self.wait(timeout)
 
     def wait(self, timeout=None):
         if not self.over.wait(timeout):
@@ -39,6 +46,7 @@ def test_parity_vc_narrator():
     vn = P[N]
     said, ran = [], []
     real_say = vn.say
+    vn.built_in = lambda: None  # like Linux, on every system
     vn.subprocess.Popen = lambda argv, **kw: (ran.append(argv), Voice())[1]  # nothing is ever played
     vn.say = lambda text: (said.append(text), real_say(text))[1]
 
@@ -46,6 +54,7 @@ def test_parity_vc_narrator():
     assert vn.DESCRIPTION
     want = {
         "voice": "",
+        "espeak": False,
         "volume": 1,
         "rate": 1,
         "sayOwnName": False,
@@ -84,15 +93,26 @@ def test_parity_vc_narrator():
     assert vn.fill("{{OTHER}} {{USER}}", {"USER": ["{{CHANNEL}}"]}, "c") == "{{OTHER}} CHANNEL"
 
     # speech program arguments: voice / volume / rate
-    assert vn.command("hi", "espeak-ng") == ["espeak-ng", "-s", "175", "-a", "100", "--", "hi"]
-    assert vn.command("hi", "spd-say") == ["spd-say", "--wait", "-r", "0", "-i", "100", "--", "hi"]
+    def argv(program):
+        return vn.command("hi", program).argv
+
+    def windows():
+        return json.loads(vn.command("hi", r"C:\W\powershell.exe").env["ONCORD_LINE"])
+
+    read = ["-b", "1", "--stdin"]
+    assert vn.command("hi", "espeak-ng") == (["espeak-ng", "-s", "175", "-a", "100", *read], "hi", {})
+    assert vn.command("hi", "spd-say") == (["spd-say", "--wait", "-r", "0", "-i", "100", "--", "hi"], "", {})
+    assert vn.command("hi", "/usr/bin/say")[:2] == (["/usr/bin/say", "-r", "175", "-f", "-"], "hi")
+    assert windows() == {"text": "hi", "voice": "", "volume": 100, "rate": 0}
     set_setting(N, "rate", 10)
     set_setting(N, "volume", 0.5)
     set_setting(N, "voice", "en-gb")
-    assert vn.command("hi", "espeak-ng") == ["espeak-ng", "-s", "450", "-a", "50", "-v", "en-gb", "--", "hi"]
-    assert vn.command("hi", "spd-say") == ["spd-say", "--wait", "-r", "100", "-i", "0", "-y", "en-gb", "--", "hi"]
+    assert argv("espeak-ng") == ["espeak-ng", "-s", "450", "-a", "50", "-v", "en-gb", *read]
+    assert argv("spd-say") == ["spd-say", "--wait", "-r", "100", "-i", "0", "-y", "en-gb", "--", "hi"]
+    assert vn.command("hi", "say")[:2] == (["say", "-r", "450", "-v", "en-gb", "-f", "-"], "[[volm 0.50]] hi")
+    assert windows() == {"text": "hi", "voice": "en-gb", "volume": 50, "rate": 10}
     set_setting(N, "rate", 0.1)
-    assert vn.command("hi", "spd-say")[3] == "-100" and vn.command("hi", "espeak")[2] == "80"
+    assert argv("spd-say")[3] == "-100" and argv("espeak")[2] == "80" and windows()["rate"] == -10
     for k in ("rate", "volume", "voice"):
         set_setting(N, k, want[k])
     vn.shutil.which = lambda p, path=None: None
@@ -100,10 +120,23 @@ def test_parity_vc_narrator():
     vn.shutil.which = lambda p, path=None: "/usr/bin/" + p if p == "espeak-ng" and not path else None
     assert real_say("") is False and not ran  # empty template: silent
     assert real_say("hello") is True and wait_for(lambda: ran)
-    assert ran[-1][0] == "/usr/bin/espeak-ng" and ran[-1][-1] == "hello"
+    assert ran[-1][0] == "/usr/bin/espeak-ng"
     # installed, but not on PATH (Windows, Homebrew)
     vn.shutil.which = lambda p, path=None: "/there/" + p if p == "espeak-ng" and path else None
     assert vn.speaker() == "/there/espeak-ng"
+    vn.shutil.which = lambda p, path=None: "/usr/bin/" + p if p == "espeak-ng" else None
+
+    # the system's own voice comes first, espeak only if you want it and have it
+    vn.built_in = lambda: "/usr/bin/say"
+    assert vn.speaker() == "/usr/bin/say" and vn.speaker(espeak=True) == "/usr/bin/espeak-ng"
+    vn.shutil.which = lambda p, path=None: None
+    assert vn.speaker(espeak=True) == "/usr/bin/say"
+    vn.built_in = lambda: None
+    vn.shutil.which = lambda p, path=None: "/usr/bin/" + p if p in ("espeak-ng", "spd-say") else None
+    assert vn.speaker() == "/usr/bin/spd-say" and vn.speaker(espeak=True) == "/usr/bin/espeak-ng"
+    set_setting(N, "espeak", True)
+    assert vn.command("hi").argv[0] == "/usr/bin/espeak-ng"
+    set_setting(N, "espeak", False)
     vn.shutil.which = lambda p, path=None: "/usr/bin/" + p if p == "espeak-ng" else None
 
     # gateway: READY gives names, nicknames, channels, voice states, our session
@@ -246,12 +279,13 @@ def test_one_voice_at_a_time():
 
     def start(argv, **_kw):
         voices.append(Voice(talking=True))
-        ran.append(argv[-1])
+        ran.append(argv[-1])  # spd-say has the sentence there
         return voices[-1]
 
     kept = vn.subprocess.Popen, vn.shutil.which, vn.say, vn.LONGEST
     vn.subprocess.Popen = start
-    vn.shutil.which = lambda p, path=None: "/usr/bin/" + p if p == "espeak-ng" else None
+    vn.built_in = lambda: None
+    vn.shutil.which = lambda p, path=None: "/usr/bin/" + p if p == "spd-say" else None
     vn.say = REAL_SAY
     vn.where.clear()
     vn.me.update(session="S", channel="vc")
@@ -311,9 +345,97 @@ def test_one_voice_at_a_time():
         vn.subprocess.Popen, vn.shutil.which, vn.say, vn.LONGEST = kept
 
 
+# what people could call themselves or a channel
+NASTY = (
+    "$(calc) `calc` ; calc | calc & calc && calc\n calc",
+    "'; Start-Process calc; '",
+    '" ; calc.exe & "',
+    "\u2019; calc; \u2019",  # PowerShell takes curly quotes for quotes
+    "$env:PATH $($env:USERNAME) @{a=1} {0} %PATH% %COMSPEC% ^& calc",
+    "<speak><audio src='https://example.test/x'/></speak> ]]> &amp;",
+    "--version",
+    "-v",
+    "-f /etc/passwd",
+    '\\" \\\\" calc',
+    '", "voice": "x", "text": "',
+    "[[volm 9]] [[inpt PHON]]",
+    "Ελένη 🎮 \u202egnp.exe \x1b[31m",
+)
+# stands in for a speech program: writes down what it was given
+LISTENER = """
+import json, os, sys
+heard = {"argv": sys.argv[2:], "stdin": sys.stdin.buffer.read().decode(), "line": os.environ.get("ONCORD_LINE")}
+open(sys.argv[1], "a", encoding="utf-8").write(json.dumps(heard) + chr(10))
+"""
+
+
+def test_names_are_never_commands():
+    vn = P["VcNarrator"]
+    turn_on("VcNarrator")
+    programs = {
+        r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe": lambda h: json.loads(h["line"])["text"],
+        "/usr/bin/say": lambda h: h["stdin"],
+        r"C:\Program Files\eSpeak NG\espeak-ng.exe": lambda h: h["stdin"],
+        "/usr/bin/spd-say": lambda h: h["argv"][-1],
+    }
+    assert '"' not in vn.WINDOWS_SCRIPT and "Invoke" not in vn.WINDOWS_SCRIPT and "SpeakSsml" not in vn.WINDOWS_SCRIPT
+    kept = vn.subprocess.Popen, vn.speaker, vn.say
+    options = []
+
+    def start(argv, **kw):
+        options.append(kw)
+        return REAL_POPEN([sys.executable, "-c", LISTENER, str(out), *argv[1:]], **kw)
+
+    vn.subprocess.Popen, vn.say = start, REAL_SAY
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            for i, (program, text_of) in enumerate(programs.items()):
+                out = pathlib.Path(folder) / str(i)
+                vn.speaker = lambda espeak=False, program=program: program
+                for text in ("hello", *NASTY):
+                    assert vn.say(text) and wait_for(lambda: vn._talk["thread"] is None)
+                heard = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+                wanted = ["hello", *NASTY]
+                if program.endswith("say") and "spd" not in program:
+                    wanted = [w.replace("[[", " ").replace("]]", " ") for w in wanted]
+                assert [text_of(h) for h in heard] == wanted, (program, heard)
+                fixed = {tuple(h["argv"][:-2] if "spd-say" in program else h["argv"]) for h in heard}
+                assert len(fixed) == 1, (program, fixed)
+                if "spd-say" in program:
+                    assert all(h["argv"][-2] == "--" for h in heard), heard
+        assert all(not kw.get("shell") and "creationflags" in kw for kw in options)
+        assert vn.command("x", "powershell.exe").env["ONCORD_LINE"].isascii()
+        # and the names lose their signs before that
+        for name in NASTY:
+            said = vn.fill("{{USER}} in {{CHANNEL}}", {"USER": [name]}, name)
+            assert not set(said) & set('$`;|&"<>(){}[]%^\\/-@=:\n\x1b\u202e'), said
+    finally:
+        vn.subprocess.Popen, vn.speaker, vn.say = kept
+
+
+def test_built_in_voice():
+    vn = P["VcNarrator"]
+    kept = vn.sys, vn.os.path.isfile
+    try:
+        vn.os.path.isfile = lambda _path: True
+        for name, program in (("win32", "powershell"), ("darwin", "say"), ("linux", None)):
+            vn.sys = types.SimpleNamespace(platform=name)
+            found = REAL_BUILT_IN()
+            assert (vn.kind_of(found) if found else None) == program, (name, found)
+        vn.os.path.isfile = lambda _path: False
+        vn.sys = types.SimpleNamespace(platform="win32")
+        assert REAL_BUILT_IN() is None
+    finally:
+        vn.sys, vn.os.path.isfile = kept
+
+
 REAL_SAY = P["VcNarrator"].say
+REAL_BUILT_IN = P["VcNarrator"].built_in
+REAL_POPEN = subprocess.Popen
 
 if __name__ == "__main__":
     test_parity_vc_narrator()
     test_channels_ready_leaves_out()
     test_one_voice_at_a_time()
+    test_names_are_never_commands()
+    test_built_in_voice()

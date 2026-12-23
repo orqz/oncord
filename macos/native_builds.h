@@ -49,6 +49,11 @@ static const struct build BUILDS[] = {
         [NODE_IMAGE]     = {0x109b4d61c, 0x40,  0xd4963ea090367bdb},
         [NODE_PUSH]      = {0x10916a5d4, 0x40,  0x1340cddc43c5cd15},
         [NODE_MARGIN_LEFT]={0x105ddf924, 0x40,  0x809aa2cd21812299},
+        [CURRENT_VIEW]   = {0x10aa0160c, 0x18,  0x2cf2b9f06475a2b9},  // as quick_reply's QR_VIEW
+        // QuickCSS: as on Linux
+        [SYNC_THEMES]    = {0x109f20188, 0x40,  0x9ab434b2be8c1aa1},
+        [REFRESH]        = {0x10a9e6d94, 0x40,  0x84420408e68a9ae5},
+        [PAGE_SCROLL]    = {0x1001170e8, 0x40,  0xc87a845ab66de6bd},   // as on Linux
         // the page's look (all or none, see have_looks()): found from Linux's, see below
         [TEXT_STYLE]     = {0x105eabd60, 0x40,  0x6f86b6bad106c8f8},  // (these: their start only)
         [TEXT_COLOR]     = {0x105eabcb0, 0x40,  0x7790f9de78de29fc},
@@ -87,8 +92,11 @@ static const struct build BUILDS[] = {
 
 #define HAVE_REACTION_SLOT_START
 
-#define INPUT_MSG_VTABLE_TWIN 0x11a197e98
-#define PILL_CLOSURE_VTABLE 0x119e358e0
+static const struct { const char *version; struct fn after_drop; } INPUT_MSG_TWINS[] = {
+    {"2.0.101989", {0x11a197ea0, 0x10, 0xa0339eff55d6ad4d}},
+};
+static uintptr_t input_msg_twin(void);   // the running build's (native_mac.c)
+#define INPUT_MSG_VTABLE_TWIN input_msg_twin()
 
 static const struct { const char *version; struct fn site; } PAGE_NAMES[] = {
     {"2.0.101989", {0x1090c858c, 0x34, 0x3a6bf8435a4a5498}},
@@ -97,8 +105,12 @@ static const struct { const char *version; struct fn site; } PAGE_NAMES[] = {
 #define W(x) (x) & 0xff, ((x) >> 8) & 0xff, ((x) >> 16) & 0xff, (uint32_t)(x) >> 24
 static const uint8_t ROW_START[16] = {          // sub sp, #0xb0; stp x24, x23; stp x22, x21; stp x20, x19
     W(0xd102c3ff), W(0xa9075ff8), W(0xa90857f6), W(0xa9094ff4)};
+static const uint8_t SIDEBAR_START[16] = {      // stp d15, d14, [sp, #-0xa0]!; stp d13, d12; stp d11, d10; stp d9, d8
+    W(0x6db63bef), W(0x6d0133ed), W(0x6d022beb), W(0x6d0323e9)};
 static const uint8_t PHX_RENDER_START[16] = {   // stp x28, x27, [sp, #-0x60]!; stp x26, x25; stp x24, x23; stp x22, x21
     W(0xa9ba6ffc), W(0xa90167fa), W(0xa9025ff8), W(0xa90357f6)};
+static const uint8_t PAGE_SCROLL_START[16] = {  // sub sp, #0x60; stp x24, x23; stp x22, x21; stp x20, x19
+    W(0xd10183ff), W(0xa9025ff8), W(0xa90357f6), W(0xa9044ff4)};
 static const uint8_t PHX_MSG_START[16] = {      // sub sp, #0x50; stp x22, x21; stp x20, x19; stp x29, x30
     W(0xd10143ff), W(0xa90257f6), W(0xa9034ff4), W(0xa9047bfd)};
 static const uint8_t PHX_MSG2_START[16] = {     // the same
@@ -135,7 +147,7 @@ static const struct build BUILDS[] = {{"none", {{0, 0, 0}}, 0, 0, 0, 0, 0, 0}};
 static const struct { const char *version; struct fn site; } PAGE_NAMES[] = {{"none", {0, 0, 0}}};
 static const uint8_t ROW_START[16], PHX_RENDER_START[16], PHX_MSG_START[16], PHX_MSG2_START[16],
     MSG_RC_START[16], SVG_RENDER_START[16], NAME_START[16], NAME_VIEW_START[16], LOGIN_FORM_START[16],
-    LOGIN_MSG_START[16], QR_COLUMN_START[16];
+    LOGIN_MSG_START[16], QR_COLUMN_START[16], SIDEBAR_START[16], PAGE_SCROLL_START[16];
 
 #endif
 

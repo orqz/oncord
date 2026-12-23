@@ -72,17 +72,25 @@ static const struct build BUILDS[] = {
         [NODE_IMAGE]     = {0x14b37ca0, 0x40,  0x501e2320b1aa46a6},
         [NODE_PUSH]      = {0x13ead798, 0x40,  0x80eaae9e46cd301a},
         [NODE_MARGIN_LEFT]={0x10a5c26f, 0x40,  0xd7093a403071c997},
+        [CURRENT_VIEW]   = {0x166d4ae0, 0x1c,  0x4047ff86d3beee3a},  // as quick_reply's QR_VIEW
+        // QuickCSS: Phoenix's "app-wide redraw" (that text) calls REFRESH, its callers SYNC_THEMES just before
+        [SYNC_THEMES]    = {0x155f90c0, 0x40, 0xe1c70a1220033c11},
+        [REFRESH]        = {0x16696a10, 0x40, 0xc8c25008cb79baec},
+        [PAGE_SCROLL]    = {0xafd921e, 0x40, 0x4b644382b836aa61},   // the code with "us-panel-room" and "us-panel-bottom" whose caller has "us-page"
     }, 0x1ab2c0e8, 0x1b567a68, 0x3e8, 0x38 - 0xcc0, 0x1aea0e38, 0x18 - 0xcc0, 0x1af01cb0,
        0x1adfcdc0, 752, 0x3c910ae453de414f,   // QuickCSS: the colour tokens' names (the same 752 as Windows)
        0x1b92d750},   // and the built-in themes: what the only `n * 0xc28` lookups index
 };
+// WhoReacted (2.0.101989): the first bytes of the two hooked functions (pushes and moves only, no rip).
 #define HAVE_REACTION_SLOT_START
-#define PILL_CLOSURE_VTABLE 0x1ac7b038
 static const uint8_t REACTION_SLOT_START[16] = { // push rbp, r15, r14, rbx; sub rsp, 0x688; mov r15, rcx
     0x55, 0x41, 0x57, 0x41, 0x56, 0x53, 0x48, 0x81, 0xec, 0x88, 0x06, 0x00, 0x00, 0x49, 0x89, 0xcf,
 };
 static const uint8_t PILL_CONTENTS_START[15] = { // push rbp, r15, r14, r12, rbx; sub rsp, 0x170
     0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x70, 0x01, 0x00, 0x00,
+};
+static const uint8_t PAGE_SCROLL_START[14] = {  // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x28
+    0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x28,
 };
 #define HAVE_THEME_START
 static const uint8_t THEME_START[12] = {        // push r15, r14, rbx; sub rsp, 0x60; mov rbx, rdi (then call [rip+..])

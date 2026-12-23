@@ -188,17 +188,21 @@ static void push_name_gap(uint8_t *box) {
 }
 
 struct friend_patch {
+    const char *version;   // as BUILDS has it; {0} ends the list
     uintptr_t addr;
     uint8_t n;
     uint8_t from[8], to[8];
 };
 #if defined(__APPLE__) && defined(__aarch64__)
-static const struct friend_patch FRIEND_PATCH = {   // add x10, x10, #0x810; cbz w0, (the text) -> nop
-    0x101e9952c, 8, {0x4a, 0x41, 0x20, 0x91, 0x80, 0x02, 0x00, 0x34}, {0x4a, 0x41, 0x20, 0x91, 0x1f, 0x20, 0x03, 0xd5}};
+// add x10, x10, #0x810; cbz w0, (the text) -> nop
+static const struct friend_patch FRIEND_PATCHES[] = {
+    {"2.0.101989", 0x101e9952c, 8, {0x4a, 0x41, 0x20, 0x91, 0x80, 0x02, 0x00, 0x34}, {0x4a, 0x41, 0x20, 0x91, 0x1f, 0x20, 0x03, 0xd5}},
+    {0},
+};
 static int write_code(void *at_, const void *bytes, size_t n);   // macos/native_mac.c
 static int friend_write(uint8_t *at_, const uint8_t *bytes, size_t n) { return write_code(at_, bytes, n); }
 #elif defined(__APPLE__)
-static const struct friend_patch FRIEND_PATCH;   // Intel Macs: nothing native runs
+static const struct friend_patch FRIEND_PATCHES[] = {{0}};   // Intel Macs: nothing native runs
 static int friend_write(uint8_t *at_, const uint8_t *bytes, size_t n) {
     (void)at_;
     (void)bytes;
@@ -207,11 +211,17 @@ static int friend_write(uint8_t *at_, const uint8_t *bytes, size_t n) {
 }
 #else
 #if defined(_WIN32)
-static const struct friend_patch FRIEND_PATCH = {   // test al, al; je rel32 (the text) -> 6-byte nop
-    0x2a7c26e, 8, {0x84, 0xc0, 0x0f, 0x84, 0x99, 0x00, 0x00, 0x00}, {0x84, 0xc0, 0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00}};
+// test al, al; je rel32 (the text) -> 6-byte nop
+static const struct friend_patch FRIEND_PATCHES[] = {
+    {"2.0.101989", 0x2a7c26e, 8, {0x84, 0xc0, 0x0f, 0x84, 0x99, 0x00, 0x00, 0x00}, {0x84, 0xc0, 0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00}},
+    {0},
+};
 #else
-static const struct friend_patch FRIEND_PATCH = {   // test al, al; je rel8 (the text) -> 2-byte nop
-    0xcdefd6c, 4, {0x84, 0xc0, 0x74, 0x5d}, {0x84, 0xc0, 0x66, 0x90}};
+// test al, al; je rel8 (the text) -> 2-byte nop
+static const struct friend_patch FRIEND_PATCHES[] = {
+    {"2.0.101989", 0xcdefd6c, 4, {0x84, 0xc0, 0x74, 0x5d}, {0x84, 0xc0, 0x66, 0x90}},
+    {0},
+};
 #endif
 static int friend_write(uint8_t *at_, const uint8_t *bytes, size_t n) {
     if (make_writable(at_, n, 1)) return -1;
@@ -225,9 +235,10 @@ static int friend_patched;   // 1: in, 0: Phoenix's bytes, -1: left alone (not t
 
 // Patch or unpatch to match the switches; only where the bytes are what we expect.
 static void friend_rows_sync(int want) {
-    const struct friend_patch *p = &FRIEND_PATCH;
+    const struct friend_patch *p = FRIEND_PATCHES;
     if (friend_patched < 0 || want == friend_patched) return;
-    if (!p->n || strcmp(B->version, "2.0.101989") || p->addr < code_start || p->addr + p->n > code_end) {
+    while (p->version && strcmp(B->version, p->version)) p++;
+    if (!p->version || p->addr < code_start || p->addr + p->n > code_end) {
         friend_patched = -1;
         return;
     }

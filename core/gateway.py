@@ -201,7 +201,10 @@ def on_client_message(msg):
     wanted = oncord_api.presence_of(op, d)
     if wanted is not None:
         presence.from_phoenix(wanted)
-    if presence.apply_send(op, d) | volumes.on_send(op, d):
+    edited = presence.apply_send(op, d)
+    if edited is oncord_api.DROP:
+        return edited
+    if edited | volumes.on_send(op, d):
         msg.content = injector.compact(payload)
     sent = oncord_api.presence_of(op, d)
     if sent is not None:

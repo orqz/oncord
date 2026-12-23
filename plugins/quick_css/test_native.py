@@ -16,10 +16,10 @@ HARNESS = r"""
 #include <string.h>
 #define LOG(...) ((void)fprintf(stderr, __VA_ARGS__))
 #define HAVE_THEME_START
-#define HAVE_PALETTE_TIMER
-enum { THEME };
-#define at(i) ((uint8_t *)0)
-#define fits(b, i) 1
+enum { THEME, SYNC_THEMES, REFRESH, APP_NOTIFY };
+static uint8_t *at(int i);
+static int can_tell = 1;
+#define fits(b, i) can_tell
 #define hook(fn, start, n, with) ((void)(start), NULL)
 #define hook_call(fn, start, n, with) ((void)(start), NULL)
 static const uint8_t THEME_START[16];
@@ -27,13 +27,22 @@ struct str { const char *p; size_t n; };
 static struct { const char *version; uintptr_t token_names; uint32_t ntokens; uint64_t tokens_fnv; uintptr_t themes; }
     build = {.version = "test", .ntokens = 752}, *B = &build;
 static uint8_t *base;
-static int palette_timer_start(void) { return 1; }
+#define RD_MAX_VIEWS 3
+static void (*tick)(void);
+static int synced, refreshed, woken;
+static void rd_set_notify(void *fn) { (void)fn; }
+static void rd_start(void) {}
+static int rd_on_tick(void (*fn)(void)) { tick = fn; return 0; }
+static void rd_redraw(int slot) { (void)slot; woken++; }
 """
 
 MAIN = r"""
 static struct { uint8_t before[64]; uint8_t themes[4][0xc28]; uint8_t after[0xc28]; } data;
 static struct str names[752];
 static uint64_t theme[26];   // a ManaTheme: the colours' tag and pointer at +0x10, what they came from at +0x20
+static uint32_t sync_themes(void *next, void *app) { assert(!next && app == &data && !refreshed); return ++synced; }
+static void refresh(void *app) { assert(app == &data); refreshed++; }
+static uint8_t *at(int i) { return i == SYNC_THEMES ? (uint8_t *)sync_themes : i == REFRESH ? (uint8_t *)refresh : NULL; }
 static uint8_t *phoenix(void *cx) { (void)cx; return (uint8_t *)theme; }
 static uint32_t *builtin(int i) { return (uint32_t *)(data.themes[i] + 0x60); }
 static void use(uint64_t tag, void *p) { theme[2] = tag; theme[3] = (uintptr_t)p; theme[4] = ~0ull; }
@@ -43,6 +52,9 @@ static void write_palette(const char *text) {
     fputs(text, f);
     fclose(f);
     palette_mtime.tv_sec = ++n;   // so the next look sees a change
+}
+static void set_palette(const char *text) {
+    write_palette(text);
     palette_load();
 }
 int main(int argc, char **argv) {
@@ -60,7 +72,7 @@ int main(int argc, char **argv) {
     orig_theme = phoenix;
 
     // every built-in theme, the first and last colours too, and nothing beside them
-    write_palette("t0\t010203ff\nt25\t2a1f3dff\nt751\t0a0b0cff\nnope\t11111111\n");
+    set_palette("t0\t010203ff\nt25\t2a1f3dff\nt751\t0a0b0cff\nnope\t11111111\n");
     for (int k = 0; k < 4; k++) {
         use(0, builtin(k));
         assert(theme_hook(NULL) == (uint8_t *)theme);
@@ -92,10 +104,10 @@ int main(int argc, char **argv) {
     assert(worked_out[4 + 25] == 0x2a1f3dff);
 
     // another colour, then none: Phoenix's own again
-    write_palette("t25\tff0000ff\n");
+    set_palette("t25\tff0000ff\n");
     theme_hook(NULL);
     assert(worked_out[4 + 25] == 0xff0000ff && worked_out[4] == 0x3000);
-    write_palette("");
+    set_palette("");
     theme_hook(NULL);
     for (int i = 0; i < 752; i++) assert(worked_out[4 + i] == 0x3000u + i);
     for (int k = 0; k < 4; k++) {
@@ -106,7 +118,7 @@ int main(int argc, char **argv) {
 
     // never a fixed table elsewhere, nor a tag we don't know
     static const uint32_t fixed[752] = {5};
-    write_palette("t0\t010203ff\n");
+    set_palette("t0\t010203ff\n");
     use(0, (void *)fixed);
     theme_hook(NULL);
     use(0, data.after + 0x60);   // right after the last theme
@@ -118,6 +130,22 @@ int main(int argc, char **argv) {
     use(0, NULL);
     theme_hook(NULL);
     assert(fixed[0] == 5 && data.after[0x60] == 0xee && builtin(1)[1] == 0x2001 && worked_out[4] == 0x3000);
+
+    // Phoenix is told once per change, after the colours are in, and never without one
+    use(0, builtin(0));
+    theme_hook(&data);
+    assert(tick && !synced);
+    tick();
+    assert(!synced && !refreshed && !woken);
+    write_palette("t3\t0a0b0cff\n");
+    tick();
+    assert(synced == 1 && refreshed == 1 && woken == RD_MAX_VIEWS && builtin(0)[3] == 0x0a0b0cff);
+    for (int i = 0; i < 5; i++) tick(), theme_hook(&data);
+    assert(synced == 1 && refreshed == 1 && woken == RD_MAX_VIEWS);
+    can_tell = 0;   // a Phoenix without them: the colours still change
+    write_palette("");
+    tick();
+    assert(synced == 1 && refreshed == 1 && builtin(0)[3] == 0x1003);
     puts("ok");
     return 0;
 }
