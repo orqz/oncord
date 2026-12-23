@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The Plugins tab's data: plugin lines in native-state.txt with and without their "%Name<TAB>*" lines,
-settings, which switches need a restart, and the search."""
+settings, which switches need a restart, the search, and the filter by type."""
 
 import pathlib
+import re
 import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "tests"))
+sys.path[:0] = [str(ROOT / "tests"), str(ROOT)]
 from native_c import FILES, function, run
 
 STATE = (ROOT / "preload" / "core" / "state.c").read_text(encoding="utf-8")
 SEARCH = (ROOT / "preload" / "ui" / "search.c").read_text(encoding="utf-8")
 PAGE = (ROOT / "preload" / "ui" / "page.c").read_text(encoding="utf-8")
+UI = (ROOT / "preload" / "ui" / "ui.h").read_text(encoding="utf-8")
 STRINGS = (ROOT / "preload" / "ui" / "strings.c").read_text(encoding="utf-8")
 
 CODE = (
@@ -112,6 +114,133 @@ def test_page_state():
     assert lines[14] == "on 101", lines  # the default without a line, else the last line
 
 
+def between(text, start, end):
+    return text[text.index(start) : text.index(end, text.index(start))]
+
+
+TYPES = (
+    "#include <string.h>\n#include <stdint.h>\n#include <stdlib.h>\n#define LOG(...)\n"
+    '#pragma GCC diagnostic ignored "-Wunused-variable"\n#pragma GCC diagnostic ignored "-Wunused-function"\n'
+    + FILES
+    + STATE
+    + SEARCH
+    + between(UI, "#define VIEW_MSG", "#define DRIFT_STEP_MS")
+    + between(PAGE, "static const char *const ACTIONS[]", "#define NO_PROXY")
+    + between(PAGE, "static long open_plugin", "// A click in the sidebar")
+    + """
+#define ui_settings (state_ui()->set)
+#define ui_nsettings (state_ui()->nset)
+#define COLOURS_PART "~colours"
+static long long clicked_at, checking_since;
+static int checking_apply;
+static unsigned checking_gen;
+static long long oncord_now_ms(void) { return 0; }
+static void sky_wake(void) {}
+static void name_page(int ours) { (void)ours; }
+static void colour_open(void) {}
+static void colour_follow(void) {}
+static void colour_reset(size_t i) { (void)i; }
+static void colour_click(size_t i, size_t act) { (void)i, (void)act; }
+"""
+    + function(STRINGS, "whole_chars")
+    + "\n"
+    + "\n".join(function(PAGE, f) for f in ("page_left", "next_choice", "take_msg", "find_types", "plugin_matches"))
+    + r"""
+static void click(int act) {
+    uint64_t m[7] = {VIEW_MSG + BUTTON_MSG + (uint64_t)act};
+    take_msg(m);
+}
+static int type(const char *name) {   // its button's number
+    for (size_t i = 0; i < ntypes; i++)
+        if (!strcmp(types[i], name)) return ACT_TYPE + 1 + (int)i;
+    return -1;
+}
+static void show(void) {   // as view_tab_plugins draws it
+    find_types();
+    printf("%s:", shown_type[0] ? shown_type : "all");
+    for (size_t i = 0; i < nplugins; i++)
+        if (plugin_matches(&plugins[i])) printf(" %s", plugins[i].name);
+    printf("\n");
+}
+int main(int argc, char **argv) {
+    snprintf(state_path, sizeof state_path, "%s", argv[1]);
+    snprintf(requests_path, sizeof requests_path, "%s.req", argv[1]);
+    load_state();
+    show();
+    for (size_t i = 0; i < ntypes; i++) printf("%s%s", i ? "|" : "", types[i]);
+    printf("\n");
+    click(type("Appearance")), show();
+    click(ACT_SHOW + SHOW_ON), show();
+    click(ACT_SHOW + SHOW_OFF), show();
+    click(type("Servers & Members")), show();
+    click(ACT_SHOW + SHOW_ALL), search = "dots", show();
+    click(type("Appearance")), show();
+    click(ACT_TYPE + 1 + (int)ntypes), show();   // no such button
+    click(ACT_TYPE), show();
+    search = "", click(type("Zoo")), show();
+    FILE *f = fopen(argv[1], "w");   // the proxy's next state: a type less before it, then without it
+    fputs("Z\t1\tx\nV\t0\tx\n%Z\t*\tplugin\tZ\tZoo\t0\n%V\t*\tplugin\tV\tVoice\t0\n", f);
+    fclose(f);
+    state_file.cur->mtime.tv_sec = 0;
+    load_state();
+    show();
+    f = fopen(argv[1], "w");
+    fputs("V\t0\tx\n%V\t*\tplugin\tV\tVoice\t0\n%Gone\t*\tplugin\tGone\tChat\t0\n", f);
+    fclose(f);
+    state_file.cur->mtime.tv_sec = 0;
+    load_state();
+    show();
+    click(type("Voice")), show();
+    page_left(), show();
+    return 0;
+}
+"""
+)
+
+
+def test_types():
+    """The buttons for each type: which there are, and what a click shows, with the search and On / Off."""
+    from core.plugin_info import CATEGORIES
+
+    order = between(PAGE, "static const char *const ORDER[]", "};")
+    assert tuple(re.findall(r'"([^"]+)"', order)) == CATEGORIES, "page.c has other types than core/plugin_info.py"
+    plugins = {
+        "A": (1, "red dots", "Appearance"),
+        "B": (0, "blue", "Appearance"),
+        "C": (1, "dots", "Chat"),
+        "S": (0, "x", "Servers & Members"),
+        "Z": (1, "x", "Zoo"),
+        "N": (1, "x", ""),
+    }
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        st = pathlib.Path(d) / "native-state.txt"
+        st.write_text(
+            "".join(f"{n}\t{on}\t{desc}\n" for n, (on, desc, _) in plugins.items())
+            + "".join(f"%{n}\t*\tplugin\t{n}\t{kind}\t0\n" for n, (_, _, kind) in plugins.items())
+        )
+        out = run(TYPES, st)
+    if out is None:
+        return
+    assert out.splitlines() == [
+        "all: A B C S Z N",
+        "Chat|Appearance|Servers & Members|Zoo",  # our order, one that isn't in it last, none without a plugin
+        "Appearance: A B",
+        "Appearance: A",
+        "Appearance: B",
+        "Servers & Members: S",
+        "Servers & Members:",
+        "Appearance: A",
+        "Appearance: A",
+        "all: A C",
+        "Zoo: Z",
+        "Zoo: Z",  # by its name, not its place
+        "all: V",  # no such plugin any more
+        "Voice: V",
+        "all: V",  # Settings was closed
+    ], out
+
+
 if __name__ == "__main__":
     test_page_state()
+    test_types()
     print("page state ok")

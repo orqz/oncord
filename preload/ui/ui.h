@@ -40,6 +40,7 @@ enum {
     ACT_BACK = 0x40,
     ACT_SHOW = 0x50,
     ACT_NEWS = 0x60,   // Updater: all changes, or a few
+    ACT_TYPE = 0x80,   // Plugins: all types, + 1 + a type's place in types (page.c)
     ACT_CHOICE = 0x100,
     ACT_OPEN = 0x4000,
     ACT_EDIT = 0x5000,

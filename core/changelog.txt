@@ -23,7 +23,7 @@ MentionAvatars has round pictures and role icons. WhoReacted's are bigger, and c
 ShowHiddenThings marks people who are timed out. A click on a role's dot copies its colour
 ImageFilename has a tooltip, and BiggerStreamPreview opens in Discord's own viewer
 ExpressionManager copies to a server you pick. NewGuildSettings works in old servers too
-The Updater shows what's new in the version that waits for a restart
+The Plugins tab can filter by type, and the Updater shows what's new before you restart
 Fixed: no server icons in the sticker window, and BetterUploadButton's extra file picker
 v0.2.3
 New look for oncord's settings, every tab with its own colour. The bunny can stand still

@@ -71,6 +71,11 @@ enum {
 #define NO_PROXY "oncord's proxy isn't running. Start Discord through oncord."
 static long open_plugin = -1;   // the plugin whose settings show, or -1: the list
 static size_t shown_plugins = SHOW_ALL;
+// Plugins: the types there are, as last drawn, and the one that shows, by name (its place can change)
+#define MAX_TYPES 40
+static const char *types[MAX_TYPES];
+static size_t ntypes;
+static const char *shown_type = "";   // "": all
 static long editing = -1;       // the setting whose field is being typed in, or -1
 static const char *edit_text = "";
 // What those two numbers stand for: the proxy may write a table with other plugins or settings
@@ -88,10 +93,10 @@ static void page_reset(void) {
     sky_wake();
 }
 
-// Another page, or Settings was closed: the next visit starts without the search.
+// Another page, or Settings was closed: the next visit starts without the search and with every type.
 static void page_left(void) {
     name_page(0);
-    search = "";
+    search = shown_type = "";
 }
 
 static void page_load(void) {
@@ -156,6 +161,8 @@ static void take_msg(uint64_t *m) {
         if (act == ACT_BACK) open_plugin = -1, editing = -1;
         else if (act == ACT_NEWS) all_news = !all_news;
         else if (act >= ACT_SHOW && act < ACT_SHOW + NSHOWN) shown_plugins = act - ACT_SHOW;
+        else if (act == ACT_TYPE) shown_type = "";
+        else if (act > ACT_TYPE && act <= ACT_TYPE + ntypes) shown_type = types[act - ACT_TYPE - 1];
         else if (act >= ACT_OPEN && act < ACT_EDIT && act - ACT_OPEN < nplugins) {
             open_plugin = (long)(act - ACT_OPEN);
             open_name = plugins[open_plugin].name;
@@ -506,7 +513,27 @@ static void *view_input_raw(const char *id, const char *value, const char *place
     return ((void *(*)(void *))at(INPUT_NODE))(c);
 }
 
+// Fills types: the proxy's order (core/plugin_info.py), then any other. Only those with a plugin. A
+// chosen one that is gone shows all again.
+static void find_types(void) {
+    static const char *const ORDER[] = {"Chat", "Appearance", "Privacy", "Voice", "Servers & Members",
+        "Profiles", "Utility", "Developer"};
+    size_t known = sizeof ORDER / sizeof *ORDER;
+    ntypes = 0;
+    for (size_t k = 0; k < known + nplugins && ntypes < MAX_TYPES; k++) {
+        const char *type = k < known ? ORDER[k] : plugins[k - known].category;
+        int there = 0, seen = !type[0];
+        for (size_t i = 0; i < ntypes && !seen; i++) seen = !strcmp(types[i], type);
+        for (size_t i = 0; i < nplugins && !seen && !there; i++) there = !strcmp(plugins[i].category, type);
+        if (there) types[ntypes++] = type;
+    }
+    for (size_t i = 0; i < ntypes; i++)
+        if (!strcmp(types[i], shown_type)) return;
+    shown_type = "";
+}
+
 static int plugin_matches(const struct plugin *p) {
+    if (shown_type[0] && strcmp(p->category, shown_type)) return 0;
     if (shown_plugins != SHOW_ALL && p->on != (shown_plugins == SHOW_ON)) return 0;
     return !search[0] || matches(p->label, search) || matches(p->name, search) || matches(p->desc, search) ||
         matches(p->category, search);
@@ -641,6 +668,19 @@ static void *view_plugin_settings(size_t pi, void *style) {
     return ADD(page, view_section(p->label, NULL, view_group(rows, n), style));
 }
 
+// A button for each type of plugin, on as many lines as they need
+static void *view_types(void *style) {
+    void *b[MAX_TYPES + 1];
+    b[0] = view_button_sized(SMALL, "oncord-type-all", "All types", shown_type[0] ? GREY : BLUE, NULL, ACT_TYPE, style);
+    for (size_t i = 0; i < ntypes; i++) {
+        char id[96];
+        snprintf(id, sizeof id, "oncord-type-%s", types[i]);
+        b[i + 1] = view_button_sized(SMALL, ui_str(whole_chars(id)), types[i], !strcmp(types[i], shown_type) ? BLUE : GREY, NULL,
+            ACT_TYPE + 1 + (int)i, style);
+    }
+    return view_buttons(b, ntypes + 1);
+}
+
 // Plugins: how many are on, the search and filters, then the cards, two to a row
 static void *view_tab_plugins(void *style, size_t on) {
     if (open_plugin >= 0 && (size_t)open_plugin < nplugins) return view_plugin_settings((size_t)open_plugin, style);
@@ -659,33 +699,23 @@ static void *view_tab_plugins(void *style, size_t on) {
     void *pick = GAP(DO(FLEX_NONE, ROW(NEW())), 8);
     for (size_t k = 0; k < NSHOWN; k++)
         pick = ADD(pick, view_button(SHOWN_ID[k], SHOWN[k], k == shown_plugins ? BLUE : GREY, NULL, ACT_SHOW + (int)k, style));
-    page = ADD(page, ADD(head, pick));
+    head = ADD(head, pick);
+    find_types();
+    if (ntypes) head = ADD(ADD(GAP(COL(NEW()), 12), head), view_types(style));
+    page = ADD(page, head);
     size_t n = nplugins < max_rows ? nplugins : max_rows, shown = 0;
     for (size_t i = 0; i < nplugins; i++) shown += plugin_matches(&plugins[i]);
     if (!shown) page = ADD(page, DESC(search[0] ? "No plugins match your search" : "No plugins here"));
     void **rows = malloc(n * sizeof *rows);
     if (!rows) return page;
-    // the proxy's order of groups (core/plugin_info.py), then any other group, then "Other"
-    static const char *const ORDER[] = {"Chat", "Appearance", "Privacy", "Voice", "Servers & Members",
-        "Profiles", "Utility", "Developer"};
-    const char *cats[40];
-    size_t ncats = 0;
-    for (size_t k = 0; k < sizeof ORDER / sizeof *ORDER; k++) cats[ncats++] = ORDER[k];
-    for (size_t i = 0; i < n && ncats < 39; i++) {
-        int seen = !plugins[i].category[0];
-        for (size_t k = 0; k < ncats && !seen; k++) seen = !strcmp(cats[k], plugins[i].category);
-        if (!seen) cats[ncats++] = plugins[i].category;
-    }
-    cats[ncats++] = "";
-    int grouped = 0;
-    for (size_t i = 0; i < n && !grouped; i++) grouped = plugins[i].category[0] != 0;
-    for (size_t c = 0; c < ncats; c++) {
+    for (size_t c = 0; c <= ntypes; c++) {   // a group per type, at the end the plugins without one
+        const char *type = c < ntypes ? types[c] : "";
         size_t m = 0;
         for (size_t i = 0; i < n; i++)
-            if (!strcmp(plugins[i].category, cats[c]) && plugin_matches(&plugins[i])) rows[m++] = view_plugin_card(i, style);
+            if (!strcmp(plugins[i].category, type) && plugin_matches(&plugins[i])) rows[m++] = view_plugin_card(i, style);
         if (!m) continue;
         void *group = view_grid(rows, m, 2, 12);
-        page = ADD(page, grouped ? view_section(cats[c][0] ? cats[c] : "Other", NULL, group, style) : group);
+        page = ADD(page, ntypes ? view_section(type[0] ? type : "Other", NULL, group, style) : group);
     }
     free(rows);
     return page;

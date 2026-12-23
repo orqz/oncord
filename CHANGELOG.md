@@ -28,7 +28,7 @@ edit that file, then run the script.
 - ShowHiddenThings marks people who are timed out. A click on a role's dot copies its colour
 - ImageFilename has a tooltip, and BiggerStreamPreview opens in Discord's own viewer
 - ExpressionManager copies to a server you pick. NewGuildSettings works in old servers too
-- The Updater shows what's new in the version that waits for a restart
+- The Plugins tab can filter by type, and the Updater shows what's new before you restart
 - Fixed: no server icons in the sticker window, and BetterUploadButton's extra file picker
 
 ## [v0.2.3](https://github.com/orqz/oncord/releases/tag/v0.2.3)
