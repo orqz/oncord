@@ -63,6 +63,7 @@ __attribute__((constructor)) static void oncord_native_off(void) {
 #include "ui/svg.c"
 #include "ui/widgets.c"
 #include "ui/search.c"
+#include "ui/colours.c"
 #include "ui/page.c"
 #include "../plugins/quick_css/native.c"
 #include "ui/showcase.c"

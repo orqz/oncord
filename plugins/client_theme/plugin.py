@@ -20,8 +20,8 @@ SETTINGS = define_settings(
     {
         "color": {
             "label": "Colour",
-            "type": "string",
-            "description": "The base colour as six hex digits, such as 2a1f3d",
+            "type": "color",
+            "description": "The other backgrounds are lighter and darker shades of it",
             "default": DEFAULT_COLOR,
         },
     },

@@ -58,22 +58,6 @@ enum {
     ACT_IMPORT,
     NACTIONS
 };
-enum {
-    SHOW_ALL,
-    SHOW_ON,
-    SHOW_OFF,
-    NSHOWN
-};
-enum {
-    ACT_BACK = 0x40,
-    ACT_SHOW = 0x50,
-    ACT_CHOICE = 0x100,
-    ACT_OPEN = 0x4000,
-    ACT_EDIT = 0x5000,
-    ACT_SAVE = 0x6000,
-    ACT_END = 0x7000
-};
-#define SETTING 0x14000   // a setting's switch: SETTING + its index (plugins from 0, OPTION + an option's)
 #define NO_PROXY "oncord's proxy isn't running. Start Discord through oncord."
 static long open_plugin = -1;   // the plugin whose settings show, or -1: the list
 static size_t shown_plugins = SHOW_ALL;
@@ -137,10 +121,16 @@ static void take_msg(uint64_t *m) {
             editing = -1;
         } else if (act >= ACT_EDIT && act < ACT_SAVE && act - ACT_EDIT < ui_nsettings) {
             const struct setting *s = &ui_settings[act - ACT_EDIT];
-            editing = (long)(act - ACT_EDIT);
+            int colour = !strcmp(s->type, "color"), close = colour && editing == (long)(act - ACT_EDIT);
+            editing = close ? -1 : (long)(act - ACT_EDIT);
             edit_plugin = s->plugin;
             edit_key = s->key;
             edit_text = s->value;
+            if (colour) colour_open();
+        } else if (act >= ACT_COLOUR) {
+            if (editing >= 0) colour_click((size_t)editing, act);
+        } else if (act >= ACT_RESET) {
+            if (act - ACT_RESET < ui_nsettings) colour_reset(act - ACT_RESET);
         } else if (act >= ACT_SAVE && act - ACT_SAVE < ui_nsettings) {
             if (editing == (long)(act - ACT_SAVE)) set_setting((size_t)editing, edit_text);
             editing = -1;
@@ -150,6 +140,7 @@ static void take_msg(uint64_t *m) {
             char value[128], label[128];
             for (size_t k = 0; next_choice(&c, value, sizeof value, label, sizeof label); k++)
                 if (k == ci) {
+                    if (!strcmp(ui_settings[si].plugin, COLOURS_PART)) colour_follow();   // an open picker shows the set's
                     set_setting(si, value);
                     break;
                 }
@@ -157,6 +148,7 @@ static void take_msg(uint64_t *m) {
         return;
     }
     if (index >= SETTING && index - SETTING < ui_nsettings) {
+        colour_follow();
         set_setting(index - SETTING, ((uint8_t *)m)[8] & 1 ? "1" : "0");
         return;
     }
@@ -190,22 +182,31 @@ static int is_input_msg(void **msg) {
 #endif
     return B->input_msg_vtable && (uintptr_t)msg[1] == base + B->input_msg_vtable;
 }
-static int search_msg(void *page, void **msg, void *window) {
+static long typing_in(void) {
+    if (editing < 0) return -1;
+    int colours = !strcmp(ui_settings[editing].plugin, COLOURS_PART);
+    return (colours ? oncord_tab == TAB_THEMES : oncord_tab == TAB_PLUGINS && open_plugin >= 0) ? editing : -1;
+}
+static int search_msg(void **msg) {
     if (!is_input_msg(msg)) return 0;
     uint8_t *rc = msg[0];
     if (*(uint64_t *)(rc + 0x10) == 0) {
         size_t n = *(size_t *)(rc + 0x28);
         // goes to the field being edited, else the search (one field at a time takes typing)
         const char *t = intern(*(char **)(rc + 0x20), n).p;
-        if (editing >= 0 && open_plugin >= 0) edit_text = t;
-        else search = t;
-        redraw_page(page, window);
+        long i = typing_in();
+        if (i < 0) search = t;
+        else if (!strcmp(ui_settings[i].type, "color")) colour_typed((size_t)i, t);
+        else edit_text = t;
     }
     return 1;
 }
 
 static void phx_msg_hook(void *page, void **msg, void *cx, void *window) {
-    if (search_msg(page, msg, window)) return;
+    if (search_msg(msg)) {
+        redraw_page(page, window);
+        return;
+    }
     uint64_t *m = our_msg(msg);
     if (m) {
         take_msg(m);
@@ -405,7 +406,7 @@ static void *view_tab_oncord(void *style, size_t on) {
     snprintf(line, sizeof line, "%zu plugins, %zu on", nplugins, on);
     page = ADD(page, view_banner(ui_str(nplugins ? line : NO_PROXY), style));
     void *acts[] = {
-        view_button("oncord-open-css", "Quick CSS", GREY, "PaintPalette", ACT_CSS, style),
+        view_button("oncord-open-css", "Edit CSS File", GREY, "PaintPalette", ACT_CSS, style),
         view_button("oncord-restart", "Restart Discord", GREY, "Refresh", ACT_RESTART, style),
         view_button("oncord-open-source", "View on GitHub", GREY, "LinkExternalMedium", ACT_SOURCE, style),
         view_button("oncord-open-settings", "Settings Folder", GREY, "Folder", ACT_SETTINGS, style),
@@ -531,6 +532,10 @@ static void *view_plugin_settings(size_t pi, void *style) {
             rows[n++] = view_switch(&as, SETTING + i, style);
             continue;
         }
+        if (!strcmp(s->type, "color")) {
+            rows[n++] = view_colour_setting(i, style);
+            continue;
+        }
         void *r = ADD(GAP(COL(NEW()), 8), NEW());   // the empty node: a step down from the row above
         void *words = GAP(COL(NEW()), 2);
         words = ADD(words, view_heading_as(s->label, SUBHEADING_STYLE, style));
@@ -626,10 +631,12 @@ static const char *page_value(const char *part, const char *key) {
 static void *view_tab_themes(void *style) {
     void *page = GAP(COL(NEW()), 24);
     if (!nplugins) return ADD(page, DESC(NO_PROXY));
+    void *colours = view_colours(style);
+    if (colours) page = ADD(page, colours);
     page = ADD(page, view_note(CARD, 0, "How themes work", (const char *const[]){"Put .css theme files in the themes folder and switch them on here.", "Discord's new app only takes a theme's colours. Its fonts, pictures and layout are left out.", NULL}, style));
     void *acts[] = {
         view_button("oncord-open-themes", "Themes Folder", GREY, "Folder", ACT_THEMES, style),
-        view_button("oncord-themes-css", "Quick CSS", GREY, "PaintPalette", ACT_CSS, style),
+        view_button("oncord-themes-css", "Edit CSS File", GREY, "PaintPalette", ACT_CSS, style),
     };
     page = ADD(page, ADD(F(PAD, view_card(CARD, 0, style), 8), view_buttons(acts, 2)));
     void *cards[64];
@@ -682,7 +689,7 @@ static void *view_tab_backup(void *style) {
     page = ADD(page, view_note(WARN_BG, WARN_EDGE, "Restoring replaces your settings", (const char *const[]){"A copy of what you have now is kept in the settings folder first.", NULL}, style));
     void *in = GAP(COL(NEW()), 6);
     in = ADD(in, view_bullet("Which plugins are on, and their settings", style));
-    in = ADD(in, view_bullet("Your Quick CSS", style));
+    in = ADD(in, view_bullet("Your colours and CSS file", style));
     in = ADD(in, view_bullet("Your themes", style));
     const char *left_out = page_value("~backup", "left_out");
     if (left_out[0]) in = ADD(in, DESC(left_out));
@@ -717,7 +724,7 @@ static void keep_drifting(void **cx);   // ui/drift.c
 
 static void *phx_render_hook(void *page, void **cx) {
     if (oncord_page_byte && oncord_tab >= 0 && *(volatile uint8_t *)oncord_page_byte == our_page) {
-        if (oncord_tab == TAB_ONCORD) keep_drifting(cx);
+        if (oncord_tab == TAB_ONCORD || colours_settling()) keep_drifting(cx);
         return view_page(*cx);
     }
     return orig_phx_render(page, cx);

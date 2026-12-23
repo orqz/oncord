@@ -5,6 +5,8 @@ import os
 import subprocess
 import threading
 
+import colours
+
 import backup
 import launcher
 import notices
@@ -102,13 +104,14 @@ def open_css():
     edit_text(path)
 
 
-THEMES, BACKUP = "~themes", "~backup"
+THEMES, COLOURS, BACKUP = "~themes", "~colours", "~backup"
 _backup_status = {"text": ""}
 
 
 def page_rows():
     """[(part, key, type, value, label, description, choices)], in the form of plugin settings."""
     rows = [(THEMES, name, "bool", on, title, text, ()) for name, title, text, on in themes.listing()]
+    rows += colours.rows(COLOURS)
     rows.append((BACKUP, "status", "text", _backup_status["text"], "", "", ()))
     rows.append((BACKUP, "left_out", "text", backup.LEFT_OUT_TEXT, "", "", ()))
     return rows
@@ -118,7 +121,12 @@ def set_page_value(part, key, value):
     """Set a value from page_rows(). False if part is a real plugin instead."""
     if part == THEMES:
         themes.set_on(key, value == "1")
-    return part in (THEMES, BACKUP)
+    elif part == COLOURS:
+        try:
+            colours.change(key, value)
+        except ValueError as e:
+            log.warning("colours: %s: not %s, nothing changed", key, e)
+    return part in (THEMES, COLOURS, BACKUP)
 
 
 def _say(text):

@@ -69,7 +69,7 @@ static void *login_form_hook(void *view, void *a, void *style) {
     if (showcase_open) {
         load_state();
         for (size_t i = 0; i < nplugins; i++)
-            if (!strcmp(plugins[i].name, showcase_open)) open_plugin = (long)i;
+            if (!strcmp(plugins[i].name, showcase_open)) open_plugin = (long)i, open_name = showcase_open;
     }
     // signed out, no names are drawn, so at least check the device icons' lookup
     if (orig_name_render && !icons_checked) find_icons();
@@ -81,6 +81,7 @@ static void *qr_column_hook(void) {   // the QR side: left empty to give oncord'
 }
 
 static void login_msg_hook(void *view, void **msg, void *cx, void *window) {
+    if (search_msg(msg)) return;
     uint64_t *m = our_msg(msg);
     if (m) {
         take_msg(m);

@@ -1,10 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import math
+import re
 
 from host import config, save_config
 
-TYPES = ("bool", "select", "string", "number")
+TYPES = ("bool", "select", "string", "number", "color")
+
+
+def read_colour(text):
+    m = re.fullmatch(r"#?([0-9a-f]{3}|[0-9a-f]{6})", str(text).strip().lower(), re.A)
+    if not m:
+        raise ValueError("a colour such as #2a1f3d")
+    code = m.group(1)
+    return code if len(code) == 6 else "".join(c * 2 for c in code)
 
 
 class _Store:
@@ -22,6 +31,9 @@ class PluginSettings:
     def __init__(self, name, defs):
         for key, d in defs.items():
             assert d.get("type") in TYPES, f"{name}.{key}: type must be one of {TYPES}"
+            if d["type"] == "color":
+                d["default"] = read_colour(d["default"])
+                d["options"] = [("default", d["default"])]  # the page's Reset
             if d["type"] == "select":
                 d["options"] = [tuple(o) for o in d["options"]]
         self.name = name
@@ -54,6 +66,8 @@ class PluginSettings:
                 if s.lower() in (str(v).lower(), label.lower()):
                     return v
             raise ValueError(" or ".join(str(v) for v, _l in d["options"]))
+        if t == "color":
+            return read_colour(value or d["default"])
         if t == "number":
             try:
                 n = float(value)

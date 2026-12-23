@@ -8,14 +8,16 @@ import threading
 import time
 from pathlib import Path
 
+import colours
+
 import oncord_api
 import paths
 from files import write_atomic
 from logs import log
 
 NAME = "QuickCSS"
-DESCRIPTION = "Recolours Discord from a CSS file as soon as you save it"
-SETUP = "click Quick CSS on the oncord page and add your colours"
+DESCRIPTION = "Recolours Discord with colours you pick or a CSS file"
+SETUP = "pick colours on the Themes page"
 LABEL = "QuickCSS"
 CATEGORY = "Appearance"
 RESTART_NEEDED = False
@@ -411,6 +413,7 @@ _logged = set()
 
 
 def log_once(text):
+    """Log the error being handled. sync() runs twice a second, so each only once."""
     if text not in _logged:
         _logged.add(text)
         log.exception("QuickCSS: %s", text)
@@ -454,6 +457,8 @@ def layer_colors():
 
 
 def sync():
+    """Write native-palette.txt from the other plugins' layers and, if QuickCSS is on, quickcss.css and the picked
+    colours."""
     with _lock:
         colors = layer_colors()
         if not enabled():
@@ -468,10 +473,11 @@ def sync():
             except OSError:
                 log_once("quickcss.css could not be read")
             colors.update(state["colors"])
+            colors.update({t: rgba for t, rgba in colours.tokens().items() if t in TOKEN_SET})
         write_palette(palette_text(colors))
 
 
-def watch(interval=1.0):
+def watch(interval=0.5):
     while True:
         time.sleep(interval)  # first: the proxy hands plugins its settings once it has loaded them
         try:

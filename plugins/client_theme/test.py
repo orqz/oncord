@@ -54,7 +54,7 @@ def test_parity_client_theme():
     # ClientTheme alone (QuickCSS off): its layer is written, no quickcss.css made
     turn_on("ClientTheme")
     set_setting("ClientTheme", "color", "#3a2550")
-    assert C.SETTINGS.get("color") == "#3a2550"
+    assert C.SETTINGS.get("color") == "3a2550"
     Q.sync()
     text = Q.PALETTE.read_text(encoding="utf-8")
     assert text == Q.palette_text(C.palette_for("3a2550")) and "chat-background\t" in text, text
