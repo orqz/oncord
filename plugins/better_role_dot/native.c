@@ -58,6 +58,7 @@ __attribute__((used, visibility("hidden")))
 static
 #endif
 void *oncord_brd_dot(void *out, void *id, uint32_t one, uint32_t rgb, void *a, void *b, void *app) {
+    (void)app;   // macOS' CALL_OUT hands on fewer
     uint8_t dot[32] __attribute__((aligned(16)));   // an AnyElement
     if (!native_on("BetterRoleDot") || rgb == BRD_NO_COLOUR) return CALL_OUT(brd_orig, out, id, one, rgb, a, b, app);
     CALL_OUT(brd_orig, dot, id, one, rgb, a, b, app);

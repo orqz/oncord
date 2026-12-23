@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// MessageClickActions: double click a message of yours to edit it, anyone else's to reply. Same
-// idea as Vencord's messageClickActions. Nothing is sent.
+// MessageClickActions: double click a message of yours to edit it, anyone else's to reply. Nothing
+// is sent.
 
 // The double click runs the chat pane's own Edit or Reply (chat_pane.h) and is swallowed: passed
 // on, it would focus the chat bar, closing the edit box, and select a word. The hover bar shows

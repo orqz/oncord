@@ -164,6 +164,9 @@ def test_malformed_data():
     mixed = {"user": {"id": "7"}, "activities": [1, {"type": 6}, {"type": 0}, {"type": 4}]}
     P["HideActivities"].on_dispatch("PRESENCE_UPDATE", mixed)
     assert mixed["activities"] == [1, {"type": 6}, {"type": 4}]
+    mine = {"sessions": [{"session_id": "a", "activities": [{"type": 2}]}]}
+    P["HideActivities"].on_dispatch("READY", mine)
+    assert mine["sessions"][0]["activities"] == [{"type": 2}], "your own music stays"
 
 
 if __name__ == "__main__":

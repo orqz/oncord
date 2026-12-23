@@ -31,7 +31,11 @@ that, and only for that row; pictures in it then show by themselves when they ha
   edited_timestamp, pinned, mention_everyone, mentions, mention_roles, mention_games, attachments, embeds, components, poll,
   call, resolved, message_snapshots and media_mention.
 - Anything else in it is ignored, also `reactions` (Phoenix keeps its own), `referenced_message`, `message_reference` and `type`.
-  What a reply points to has to be in the `MESSAGE_CREATE` or the history already.
+  What a reply points to has to be in the `MESSAGE_CREATE` or the history already. Neither are `sticker_items` read: HideMedia
+  leaves stickers out where they're drawn (`HM_STICKERS`).
+- A bot's row takes its name and picture from the message itself, and other people's from the user. An `author` alone doesn't change
+  the message: it's only taken with an `edited_timestamp`, which replaces the whole message and marks it as edited. A nickname and a
+  picture for the server win over both, and `GUILD_MEMBER_UPDATE` changes them at once.
 
 Which rows are on screen: a row that didn't change isn't drawn again, however often the list is laid out. But each time, every row
 in view goes through gpui's "prepaint a view" with its entity, bounds and window, and rows that are only measured don't.
@@ -39,6 +43,8 @@ QuickReply hooks that (`QR_PLACE`).
 
 - While a view is drawn, its entity is the last of the Vec at the window's `+0x2e30`, on all three systems. That Vec is empty
   when a frame begins with the window's own view.
+- A kept view that is drawn again (the user panel) has its bounds at the window's `+0x2c08` meanwhile: x, y, width, height as
+  f32, on all three systems (`GAT_BOUNDS`).
 - Rows are placed from the top or, when a chat opens, from the bottom.
 - When only a view inside a kept one changed (a row with a moving sticker, or the mouse leaving a row), only that view is
   placed, from another function (`QR_ALONE`). Such a frame says nothing about the other rows.
@@ -178,6 +184,19 @@ the owner arrives (`FC_REVS`, `FC_TOUCH`).
 
 The bold line above the message box and the plain "Several people are typing..." come from different functions. Their text
 keys sit in tables of offsets, so searching for code that loads a key finds only the plain ones.
+
+The bold line is a list of pieces, each a text and a flag for bold; the names are the bold ones.
+
+## Account row
+
+One function draws the microphone with its arrow and the headphones with theirs, called twice (`GAT_PAIR`). A node keeps
+its tooltip at +0xa0 (`GAT_TIP`).
+
+## Role colours
+
+- The store has them: a member's colour in a server, and a role's name and colour. Both are lookups in memory. Reading
+  needs the store's lock, which may be taken again on the same thread (`RCE_READ`, `RCE_DROP`).
+- The store belongs to a session, and a session to a view (`RCE_SESSION`). Some draws happen outside any view.
 
 ## Profiles
 

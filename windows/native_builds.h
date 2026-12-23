@@ -69,6 +69,7 @@ static const struct build BUILDS[] = {
         [NAME_VIEW]      = {0xe7cd47b,  0x40,  0x475b1190520326bc},  // its start only
         [CHILDREN_PUSH]  = {0xcf394b0,  0x1ed, 0xa420ba4547aeff32},
         [DIV_FLEX]       = {0xcffd720,  0x6d,  0x4e14d9753e8b499c},
+        [DIV_FLEX_COL]   = {0xcffdac0,  0x6d,  0xc0e4e0f57a0d598e},
         [QR_COLUMN]      = {0x86c73a6,  0x40,  0x91080fd96f65dc54},  // its start only
         // WhoReacted
         [REACTION_SLOT]  = {0x30b7311,  0x40,  0xe74ba59515558b34},  // (these: their start only)

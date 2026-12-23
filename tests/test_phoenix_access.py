@@ -77,7 +77,7 @@ def test_off_switches():
         assert not opened(answer())[0]
     finally:
         os.environ.pop("ONCORD_PHOENIX_ACCESS", None)
-        oncord.CONFIG.unlink()
+        oncord.CONFIG.write_text("{}", encoding="utf-8")  # not unlink(): on Windows a scanner may hold it
     assert opened(answer())[0]
 
 

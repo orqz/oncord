@@ -326,6 +326,10 @@ typedef int (*cr_name_fn)(uint64_t message, int coloured, uint32_t *rgba);
 static cr_name_fn cr_name_cbs[CR_MAX_CALLBACKS];
 static size_t cr_nname;
 static cr_fwd_fn cr_orig_name;
+// EditUsers: the colour you chose for a person, or 0. A choice goes before every other plugin's colour,
+// whichever was installed first: cr_chosen_name in chat, cr_chosen_colour(user) where there is no message.
+static cr_name_fn cr_chosen_name;
+static uint32_t (*cr_chosen_colour)(uint64_t user);
 
 // A header label is a node after the name. The producer's hook notes the message, the line
 // builder's runs the callbacks, icons first, with &cr_line_token. A callback returns what
@@ -348,7 +352,8 @@ static void *cr_name_hook(CR_PARAMS) {
         float hsla[4];
     } ours;   // Option<Hsla>: 20 bytes, align 4
     uint32_t rgba = 0;
-    for (size_t i = 0; i < cr_nname && id; i++)
+    if (cr_chosen_name && id) cr_chosen_name(id, client && *client != 0, &rgba);
+    for (size_t i = 0; i < cr_nname && id && !rgba; i++)
         if (cr_name_cbs[i](id, client && *client != 0, &rgba) && rgba) break;
     if (rgba) {
         ours.tag = 1;
@@ -384,15 +389,18 @@ static void *cr_line_hook1(void *metrics, void *lead, void *name, void **extras)
     return cr_orig_line[1](metrics, lead, name, extras);
 }
 
-// Hook the name producer (function i_name of the plugin's build) once, and add the plugin's colour.
-// 0 when in.
-static int cr_hook_names(const struct native_build *b, int i_name, cr_name_fn f) {
+// Hook the name producer (function i_name of the plugin's build) once. 0 when in.
+static int cr_hook_producer(const struct native_build *b, int i_name) {
     if (!cr_orig_name) {
         cr_orig_name = (cr_fwd_fn)native_hook(b, i_name, (void *)cr_name_hook);
         LOG("chat rows: %s\n", cr_orig_name ? "hooked header names" : "couldn't hook header names");
-        if (!cr_orig_name) return -1;
     }
-    if (cr_nname == CR_MAX_CALLBACKS) return -1;
+    return cr_orig_name ? 0 : -1;
+}
+
+// Add the plugin's colour of names. 0 when in.
+static int cr_hook_names(const struct native_build *b, int i_name, cr_name_fn f) {
+    if (cr_hook_producer(b, i_name) || cr_nname == CR_MAX_CALLBACKS) return -1;
     cr_name_cbs[cr_nname++] = f;
     return 0;
 }
@@ -400,11 +408,7 @@ static int cr_hook_names(const struct native_build *b, int i_name, cr_name_fn f)
 // Hook the name producer and both line builders once, and add f to `list`. 0 when in.
 static int cr_hook_line(const struct native_build *b, int i_name, int i_line, int i_line2,
     cr_label_fn *list, size_t *n, cr_label_fn f) {
-    if (!cr_orig_name) {
-        cr_orig_name = (cr_fwd_fn)native_hook(b, i_name, (void *)cr_name_hook);
-        LOG("chat rows: %s\n", cr_orig_name ? "hooked header names" : "couldn't hook header names");
-        if (!cr_orig_name) return -1;
-    }
+    if (cr_hook_producer(b, i_name)) return -1;
     if (!cr_orig_line[0]) cr_orig_line[0] = (cr_line_fn)native_hook(b, i_line, (void *)cr_line_hook0);
     if (!cr_orig_line[1]) cr_orig_line[1] = (cr_line_fn)native_hook(b, i_line2, (void *)cr_line_hook1);
     LOG("chat rows: header lines %s\n", cr_orig_line[0] && cr_orig_line[1] ? "hooked" : "not all hooked");

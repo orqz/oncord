@@ -62,6 +62,18 @@ int main(int argc, char **argv) {
             printf("%s %s %d %s %s %d%d%d\n", e->action, ME_KIND[e->kind], e->top, e->group ? e->group : "-",
                    e->by ? e->by : "-", e->picture, e->custom, e->manage);
     }
+    // a menu on a picture: the entry of the same name as the picture's submenu stays away
+    struct me_entry whole = me_list[0];
+    whole.kind = ME_MESSAGE;
+    for (size_t i = 0; i < me_n; i++)
+        if (me_list[i].group && !strcmp(me_list[i].group, "Look Up")) whole.plugin = me_list[i].plugin;
+    whole.label = "Look Up";
+    me_target.message = 5;
+    assert(!me_doubled(&whole, 5));
+    me_target_set(ME_PICTURE, "x", 1);
+    assert(me_doubled(&whole, 5) && !me_doubled(&whole, 6));
+    whole.label = "Deep";
+    assert(!me_doubled(&whole, 5));
     return 0;
 }
 """

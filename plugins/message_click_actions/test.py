@@ -119,6 +119,18 @@ int main(int argc, char **argv) {
         printf("%%llu %%d\n", (unsigned long long)got, cp_row_props(row) == NULL);
         return 0;
     }
+    if (!strcmp(what, "second")) {
+        // a press: its button, how often it was clicked, ms since our button
+        uint8_t ev[0x20] = {0};
+        uint32_t tag = CP_TAG_MOUSE_DOWN;
+        uint64_t clicks = strtoull(argv[3], 0, 0);
+        memcpy(ev, &tag, 4); memcpy(ev + CP_MOUSE_CLICKS, &clicks, 8);
+        ev[CP_MOUSE_BUTTON] = (uint8_t)atoi(argv[2]);
+        int none = cp_second_half(ev, 100);
+        cp_clicked_ours = 9000;
+        printf("%%d %%d\n", none, cp_second_half(ev, 9000 + atoi(argv[4])));
+        return 0;
+    }
     if (!strcmp(what, "decide")) {
         mca_edit = atoi(argv[2]); mca_reply = atoi(argv[3]); mca_modifier = atoi(argv[4]);
         printf("%%d\n", mca_decide(atoi(argv[5]), atoi(argv[6]), atoi(argv[7])));
@@ -128,10 +140,23 @@ int main(int argc, char **argv) {
 }
 """
 code = HARNESS % {
-    "defs": defines(pane, "CP_HANDLE", "CP_SCAN", "CP_ROW_RC", "CP_ROW_VT", "CP_PROPS_ID")
+    "defs": defines(
+        pane,
+        "CP_HANDLE",
+        "CP_SCAN",
+        "CP_ROW_RC",
+        "CP_ROW_VT",
+        "CP_PROPS_ID",
+        "CP_TAG_MOUSE_DOWN",
+        "CP_MOUSE_CLICKS",
+        "CP_MOUSE_BUTTON",
+        "CP_LEFT",
+        "CP_DOUBLE_MS",
+    )
     + "\nenum { CP_PANE_TYPE, CP_ROW_TYPE };\nenum { CP_CMD_REPLY, CP_CMD_EDIT };",
     "fns": "\n".join(
-        [function(pane, f) for f in ("cp_row_props", "cp_handle_ok")]
+        ["static long long cp_clicked_ours = -CP_DOUBLE_MS;", function(pane, "cp_second_half")]
+        + [function(pane, f) for f in ("cp_row_props", "cp_handle_ok")]
         + [function(pane, "cp_find_pane"), function(src, "mca_decide")]
     ),
 }
@@ -162,4 +187,7 @@ assert r("decide", 0, 1, 0, 1, 1, 0) == "-1"  # editing off: your own does nothi
 assert r("decide", 1, 0, 0, 0, 1, 0) == "-1"
 assert r("decide", 1, 1, 0, 0, 0, 0) == "-1"  # neither shown (a system message)
 assert r("decide", 1, 1, 1, 1, 1, 0) == "-1" and r("decide", 1, 1, 1, 1, 1, 1) == "1"
+# the second half of a double click on our button does nothing; any other click is Discord's
+assert r("second", 2, 2, 200) == "0 1"
+assert r("second", 2, 1, 200) == "0 0" and r("second", 2, 2, 600) == "0 0" and r("second", 3, 2, 200) == "0 0"
 print("MessageClickActions native ok")

@@ -17,6 +17,7 @@ NOTHING = ("", "off", "none", "client", "default", None, False)
 # every setting is off or empty, but the switch alone does the job
 WORKS_ANYWAY = {
     "BlurNSFW": "blurs everywhere; the setting is a list of exceptions",
+    "EditUsers": "its menu entry opens a window; the setting is a second way",
     "ImageFilename": "its menu entry shows the names; the setting adds the links",
     "PermissionsViewer": "its menu entry copies the permissions; the setting only orders them",
     "ReadAllNotifications": "its menu entry reads the servers; the setting adds the DMs",

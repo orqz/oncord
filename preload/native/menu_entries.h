@@ -221,26 +221,7 @@ static int me_when_listed(const struct me_entry *e, uint64_t id) {
     return 0;
 }
 
-// Does entry e show for `id`? Call me_when_reload() first.
-static int me_applies(const struct me_entry *e, uint64_t id) {
-    if (!native_on(e->plugin) || (e->unless && native_on(e->unless))) return 0;
-    if (e->manage && !me_manage) return 0;
-    if (e->custom && !me_custom) return 0;
-    if (e->when == ME_WHEN_HIDE) return me_when_listed(e, id);
-    if (e->when == ME_WHEN_SHOW) return !me_when_listed(e, id);
-    return 1;
-}
-
-// How many entries of `kind` show for `id`, in the menu itself (top) or under "oncord". Re-reads both
-// files if they changed.
-static size_t me_count(int kind, uint64_t id, int top) {
-    me_reload();
-    me_when_reload();
-    size_t n = 0;
-    for (size_t i = 0; i < me_n; i++)
-        n += me_list[i].kind == kind && me_list[i].top == top && me_applies(&me_list[i], id);
-    return n;
-}
+static int me_same(const char *a, const char *b) { return a == b || (a && b && !strcmp(a, b)); }
 
 // What a message's menu was opened on, for the last one built: the picture's address, the emoji (a
 // server's own: its id) and the marked text. Phoenix builds an open menu again each frame, so that's
@@ -256,6 +237,38 @@ static int me_in_message(int kind) { return kind >= ME_MESSAGE && kind <= ME_TEX
 static const char *me_target_of(int kind, uint64_t message) {
     if (kind < ME_PICTURE || kind > ME_TEXT || me_target.message != message) return "";
     return me_target.text[kind - ME_PICTURE];
+}
+
+// Is there a submenu of the same name about the picture the menu was opened on? Then the entry for the
+// whole message stays away.
+static int me_doubled(const struct me_entry *e, uint64_t message) {
+    if (e->kind != ME_MESSAGE || !*me_target_of(ME_PICTURE, message)) return 0;
+    for (size_t i = 0; i < me_n; i++)
+        if (me_list[i].kind == ME_PICTURE && me_same(me_list[i].plugin, e->plugin) && me_same(me_list[i].group, e->label))
+            return 1;
+    return 0;
+}
+
+// Does entry e show for `id`? Call me_when_reload() first.
+static int me_applies(const struct me_entry *e, uint64_t id) {
+    if (!native_on(e->plugin) || (e->unless && native_on(e->unless))) return 0;
+    if (e->manage && !me_manage) return 0;
+    if (e->custom && !me_custom) return 0;
+    if (me_doubled(e, id)) return 0;
+    if (e->when == ME_WHEN_HIDE) return me_when_listed(e, id);
+    if (e->when == ME_WHEN_SHOW) return !me_when_listed(e, id);
+    return 1;
+}
+
+// How many entries of `kind` show for `id`, in the menu itself (top) or under "oncord". Re-reads both
+// files if they changed.
+static size_t me_count(int kind, uint64_t id, int top) {
+    me_reload();
+    me_when_reload();
+    size_t n = 0;
+    for (size_t i = 0; i < me_n; i++)
+        n += me_list[i].kind == kind && me_list[i].top == top && me_applies(&me_list[i], id);
+    return n;
 }
 
 // Keeps the n bytes at s, whole characters only.
@@ -456,8 +469,6 @@ struct me_sub_rc {
 };
 
 static uint64_t me_id_of(int kind, uint64_t a, uint64_t b) { return me_in_message(kind) || kind >= ME_BUTTON ? b : a; }
-
-static int me_same(const char *a, const char *b) { return a == b || (a && b && !strcmp(a, b)); }
 
 // Pushes `kind`'s entries of one level (top) and group that show for these ids onto v (items of `size`
 // bytes, made by make()). Returns how many.

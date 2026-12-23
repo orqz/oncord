@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// LoadingQuotes: one of oncord's own lines, or yours, in place of the connecting screen's tip. Same
-// idea as Vencord's loadingQuotes.
+// LoadingQuotes: one of oncord's own lines, or yours, in place of the connecting screen's tip.
 // Our line goes through text(), so Phoenix gets its own string type and frees it itself.
 
 #include "native.addr.h"

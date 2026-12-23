@@ -46,6 +46,7 @@ static const struct build BUILDS[] = {
         [DIV_INTO_ANY]   = {0x10aa696f4, 0x40,  0xa76d47ec193076ed},
         [DIV_NEW]        = {0x10ab67214, 0x150, 0xc28c3c2b97b86837},  // takes no Location here
         [DIV_FLEX]       = {0x10ab831f0, 0x68,  0x510918837348869d},
+        [DIV_FLEX_COL]   = {0x10ab835d8, 0x9c,  0x37cce06741905804},
         // CI's showcase (ONCORD_NATIVE_SHOWCASE)
         [LOGIN_FORM]     = {0x106d356f8, 0x40,  0xc81e483fa5fb5903},  // (these: their start only)
         [LOGIN_MSG]      = {0x106de5144, 0x40,  0x70cf5082e4c5b971},

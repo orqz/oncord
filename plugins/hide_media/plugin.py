@@ -3,7 +3,8 @@
 again.
 
 The ids are in settings.json. Every copy of such a message is stripped on its way to Phoenix, also what is forwarded in
-it. "Media hidden" stands under such a message. Where Phoenix can't show that, native.c draws it after the author's name;
+it. Its stickers are left out by native.c: Phoenix takes no change to stickers, so stripped ones couldn't come back.
+"Media hidden" stands under such a message. Where Phoenix can't show that, native.c draws it after the author's name;
 a message drawn without its header has no label then.
 """
 
@@ -11,6 +12,7 @@ import json
 import threading
 
 import chat_rows
+import oncord_native
 from oncord_api import (
     MESSAGE_LISTS,
     Recent,
@@ -35,7 +37,8 @@ NATIVE = True
 PARTLY_NATIVE = True
 RESTART_NEEDED = False
 
-MEDIA = ("attachments", "embeds", "sticker_items", "components")
+STICKERS = "sticker_items"
+MEDIA = ("attachments", "embeds", "components")
 MAX_HIDDEN = 1000  # past that the oldest is shown again
 
 seen = Recent(2000)  # message id -> untouched copy, to send again
@@ -46,6 +49,7 @@ COLOR = "949ba4"  # Discord's muted grey
 
 FILE = chat_rows.ChatFile("hide-media")
 FILE.option("color", COLOR)
+STICKER_FILE = chat_rows.ChatFile("hide-stickers")
 _labels = {"written": None, "notes": set()}
 with_media = Recent(5000)  # ids of messages that have something to hide
 
@@ -54,8 +58,13 @@ def hidden():
     return list(config(NAME).get("hidden") or [])
 
 
+def hides_stickers():
+    return oncord_native.plugin_active("hide-media")
+
+
 def write_labels():
-    """Mark the hidden messages: a note under each, or native-hide-media.txt. Only if the list changed."""
+    """Hide their stickers and mark the hidden messages: a note under each, or native-hide-media.txt. Only if the list
+    changed."""
     ids = hidden()
     with lock:
         if ids == _labels["written"]:
@@ -63,6 +72,11 @@ def write_labels():
         _labels["written"] = ids
         gone = _labels["notes"] - set(ids)
         _labels["notes"] = set(ids)
+    # before the notes: they make Phoenix draw the messages again
+    STICKER_FILE.clear()
+    for mid in ids:
+        STICKER_FILE.set(mid, "1")
+    STICKER_FILE.write()
     message_note(NAME, gone, None)
     noted = message_note(NAME, ids, NOTE)
     FILE.clear()
@@ -72,21 +86,22 @@ def write_labels():
 
 
 def has_media(msg):
-    if any(msg.get(k) for k in MEDIA):
+    """Has it something this Phoenix can hide?"""
+    if any(msg.get(k) for k in MEDIA) or msg.get(STICKERS) and hides_stickers():
         return True
     return any(has_media((s or {}).get("message") or {}) for s in msg.get("message_snapshots") or [])
 
 
-def strip(msg):
+def strip(msg, forwarded=False):
     changed = False
-    for k in MEDIA:
+    for k in (*MEDIA, STICKERS) if forwarded else MEDIA:
         if msg.get(k):
             msg[k] = []
             changed = True
     for s in msg.get("message_snapshots") or []:
         inner = (s or {}).get("message")
         if isinstance(inner, dict):
-            changed |= strip(inner)
+            changed |= strip(inner, forwarded=True)
     return changed
 
 
@@ -166,6 +181,8 @@ def toggle(cid, mid):
     hide = mid not in ids
     if hide:
         if msg and not has_media(msg):
+            if msg.get(STICKERS):
+                return "This version of Discord doesn't let oncord hide stickers."
             return "That message has no attachments, embeds or stickers."
         ids.append(mid)
     else:

@@ -45,13 +45,19 @@ def _has(test):
     return when
 
 
+def has_icon(role_id):
+    """A role keeps its icon when its server loses the boosts for it, but Discord no longer shows it."""
+    role = role_info.known(role_id)
+    return bool(role and (role.get("icon") or role.get("unicode_emoji")) and role_info.icons_show(role_id))
+
+
 EVENTS = role_info.EVENTS
 on_dispatch = role_info.on_dispatch
 on_response = role_info.on_response
 
 
-# They also show for a role oncord doesn't know yet. BetterRoleDot's colour entry has a choice of format, so
-# its one wins.
+# The colour entry also shows for a role oncord doesn't know yet. BetterRoleDot's has a choice of format, so
+# that one wins.
 role_menu(
     NAME,
     "colour",
@@ -69,7 +75,6 @@ role_menu(
     "Open Role Icon",
     view_icon,
     icon="Image",
-    when=_has(lambda r: bool(r.get("icon") or r.get("unicode_emoji"))),
-    shown_unknown=True,
+    when=has_icon,
     top=True,
 )

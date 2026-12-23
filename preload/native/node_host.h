@@ -17,6 +17,8 @@ static nh_call_fn nh_orig_call;
 
 // Told which button of ours was clicked: what follows VIEW_MSG in its message.
 typedef void (*nh_click_fn)(uint32_t button);
+// Told of any other message for an element of ours, and which handler it has: a text field's (edit_users).
+static void (*nh_other)(nh_click_fn click, void **msg);
 
 struct nh_rc {
     size_t strong, weak;
@@ -40,6 +42,7 @@ static void *nh_call(void **handler, void **msg, void *window, void *app) {
     if (!handler || handler[1] != (const void *)&NH_VTABLE) return nh_orig_call(handler, msg, window, app);
     uint64_t *m = msg ? our_msg(msg) : NULL;
     if (m) ((struct nh_rc *)handler[0])->click((uint32_t)m[0] - VIEW_MSG);
+    else if (msg && nh_other) nh_other(((struct nh_rc *)handler[0])->click, msg);
     return NULL;
 }
 

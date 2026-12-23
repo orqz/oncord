@@ -151,12 +151,12 @@ needs from the example's `native.addr.h`. `profile.h` and `dialog.h` have a tabl
 | `mentions.h` | the look of @mentions | RoleColorEverywhere |
 | `redraw.h` | drawing a view again, and a timer on the UI thread | InAppNotices |
 | `overlay.h` | drawing over the whole window | Oneko |
-| `panel.h` | rows above your account in the bottom left | CallTimer |
+| `panel.h` | rows above your account in the bottom left, and a button beside the microphone | CallTimer, GameActivityToggle |
 | `chat_bar.h` | icons in the chat bar, left of the gift | SilentTyping |
 | `composer.h` | typing into the message box (sends nothing) | GifPaste |
 | `chat_pane.h` | starting a reply or an edit, mouse and key events in the chat | MessageClickActions, QuickReply |
 | `profile.h` | sections in a person's profile | ShowConnections, MutualGroupDMs |
-| `dialog.h` | a dialog in the middle of the window | ServerInfo, ViewIcons |
+| `dialog.h` | a dialog in the middle of the window | ServerInfo, ViewIcons, and EditUsers with text fields of its own |
 | `node_host.h` | Phoenix's nodes, with buttons, where it builds elements | used by those two |
 | `text_colour.h` | the colour of a text | PinDMs |
 | `boxes.h` | building rows of boxes, texts and icons in Discord's colours | MemberCount |
@@ -184,8 +184,8 @@ def on_response(req, data):                # a channel's history
 ```
 
 `on_dispatch` does the same with `MODEL.on_dispatch(event, data)`. In C, `cr_table()` opens the file and `cr_get(t, message_id)`
-reads it. `cr_hook_names` colours the author, `cr_hook_labels` adds a text after the name, `cr_hook_icons` goes before the
-labels and `cr_hook_replies` adds to a reply's preview. `cr_icon(path, colour)` is one of Phoenix's icons for a label or name.
+reads it. `cr_hook_names` colours the author (a colour chosen in EditUsers goes first: `cr_chosen_name`, and
+`cr_chosen_colour(user)` outside chat), `cr_hook_labels` adds a text after the name, `cr_hook_icons` goes before the labels and `cr_hook_replies` adds to a reply's preview. `cr_icon(path, colour)` is one of Phoenix's icons for a label or name.
 
 ### Mentions
 
@@ -205,7 +205,11 @@ InAppNotices, 2 Oneko, 3 PinDMs, 4 and 5 the settings, 6 `member_list.h`, 7 `rai
 `panel_add(b, "MyPlugin", fill, click)`. `fill` says what the row shows now: a text, a colour and up to six buttons with a
 Phoenix icon each. It's called on each tick, and the panel is drawn again when the answer changes. `click` can hand the
 click to Python with `panel_request("MyPlugin", "next")`, which calls the plugin's `on_command("next")`; do slow work there
-in a thread. A plugin with a panel has no room for functions of its own in its table.
+in a thread. Its table starts with the panel's functions.
+
+`panel_beside(b, PAIR, TIP, "MyPlugin", fill, click)` puts one button left of the microphone, with an icon, a tooltip and a
+red look for off. There is room for one. When the channel list gets narrower the button gets smaller, then it moves to a thin row above your
+account, with `text` beside it: your name keeps a readable width. The plugin's table needs `GAT_BOUNDS` for that.
 
 ### Boxes
 

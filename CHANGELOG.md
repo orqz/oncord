@@ -4,6 +4,28 @@ What changed in each oncord release, newest first. This file is generated from
 `core/changelog.txt` (the list the Updater page shows) by `tools/gen_docs.py`:
 edit that file, then run the script.
 
+## [v0.2.4](https://github.com/orqz/oncord/releases/tag/v0.2.4)
+
+- New buttons on messages for Translate, QuickMention, HideMedia, ViewRaw and more
+- Translate shows the translation under the message
+- DeArrow has a button for the original title. ImageFilename shows names in a tooltip
+- JumpToTop has a button at the top of a channel, and SendTimestamps one in the chat bar
+- SpotifyControls: drag the progress bar, and click the song, artist or album to open it
+- Menu entries are where you'd look for them, also for pictures, emojis and marked text
+- BiggerStreamPreview opens the picture in Discord's own viewer
+- Click a role's dot in a profile to copy its colour, with BetterRoleDot
+- ExpressionManager copies an emoji to the server you pick, from the emoji's menu
+- NewGuildSettings also works for servers you're already in
+- ServerListIndicators and ReadAllNotifications show under the Home button
+- UserVoiceShow marks people in voice in the member list, and names the channel in profiles
+- ShowHiddenThings puts a red clock after the names of people who are timed out
+- Profiles show linked accounts, permissions and the group chats you share
+- ServerInfo, ViewIcons and FriendInvites open a window instead of a notice
+- EditUsers has a window to change someone's name, picture and colour, only for you
+- GameActivityToggle has a button beside the microphone, or above it if there's no room
+- RoleColorEverywhere colours names in voice, typing, reactions and polls too
+- HideMedia hides stickers too
+
 ## [v0.2.3](https://github.com/orqz/oncord/releases/tag/v0.2.3)
 
 - New look for oncord's settings, every tab with its own colour. The bunny can stand still

@@ -50,7 +50,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [decor](https://github.com/Vendicated/Vencord/tree/main/src/plugins/decor) | Decor | data | Shows decorations; you choose yours on Decor's site. |
 | [disableCallIdle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/disableCallIdle) | DisableCallIdle | native | The same. |
 | [dontRoundMyTimestamps](https://github.com/Vendicated/Vencord/tree/main/src/plugins/dontRoundMyTimestamps) | DontRoundMyTimestamps | native | The same. |
-| [editUsers](https://github.com/Vendicated/Vencord/tree/main/src/plugins/editUsers) | EditUsers | data | Names only, as text in its settings; pictures and colours saved before still show. |
+| [editUsers](https://github.com/Vendicated/Vencord/tree/main/src/plugins/editUsers) | EditUsers | native | The window has the name, picture and name colour (in chat only); no banner, pronouns or tags in it. |
 | [expressionManager](https://github.com/Vendicated/Vencord/tree/main/src/plugins/expressionManager) | ExpressionManager | data | In an emoji's menu, after a question. Not for stickers or reactions. |
 | [fakeNitro](https://github.com/Vendicated/Vencord/tree/main/src/plugins/fakeNitro) | FakeNitro | native | Emojis and stickers only, as links to their pictures. The rest of it is left out. |
 | [fakeProfileThemes](https://github.com/Vendicated/Vencord/tree/main/src/plugins/fakeProfileThemes) | FakeProfileThemes | data | Shows other people's; it can't make the text for your own. |
@@ -58,7 +58,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [forceOwnerCrown](https://github.com/Vendicated/Vencord/tree/main/src/plugins/forceOwnerCrown) | ForceOwnerCrown | native | The same. |
 | [friendInvites](https://github.com/Vendicated/Vencord/tree/main/src/plugins/friendInvites) | FriendInvites | native | In your own right-click menu: make a link, see them all in a dialog, or cancel them. |
 | [fullSearchContext](https://github.com/Vendicated/Vencord/tree/main/src/plugins/fullSearchContext) | FullSearchContext | native | Adds the plugins' entries. Replying and reacting need the open chat, so they stay out. |
-| [gameActivityToggle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/gameActivityToggle) | GameActivityToggle | data | A switch in its settings, not a button beside Mute. |
+| [gameActivityToggle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/gameActivityToggle) | GameActivityToggle | native | The button beside the microphone; no old icon and no Spotify switch. |
 | [gifPaste](https://github.com/Vendicated/Vencord/tree/main/src/plugins/gifPaste) | GifPaste | native | The same. |
 | [gifProviderSwitcher](https://github.com/Vendicated/Vencord/tree/main/src/plugins/gifProviderSwitcher) | GifProviderSwitcher | data | Giphy only, with your own key; set in the settings, not in the picker. |
 | [greetStickerPicker](https://github.com/Vendicated/Vencord/tree/main/src/plugins/greetStickerPicker) | GreetStickerPicker | data | You choose the sticker beforehand. |
@@ -119,7 +119,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [revealAllSpoilers](https://github.com/Vendicated/Vencord/tree/main/src/plugins/revealAllSpoilers) | RevealSpoilers | data | Opens every spoiler; Vencord opens those you Ctrl+click. |
 | [reverseImageSearch](https://github.com/Vendicated/Vencord/tree/main/src/plugins/reverseImageSearch) | ReverseImageSearch | data | In a picture's menu, an entry for each engine. |
 | reviewDB | — | not in oncord | Needs a part of the profile. |
-| [roleColorEverywhere](https://github.com/Vendicated/Vencord/tree/main/src/plugins/roleColorEverywhere) | RoleColorEverywhere | native | Mentions in chat; not voice users or member list headings. |
+| [roleColorEverywhere](https://github.com/Vendicated/Vencord/tree/main/src/plugins/roleColorEverywhere) | RoleColorEverywhere | native | Mentions, voice channels, the typing line, role headings, who reacted and who voted; a DM has no roles. No colour in the text of messages, and no names in the chat bar. |
 | [secretRingTone](https://github.com/Vendicated/Vencord/tree/main/src/plugins/secretRingTone) | SecretRingToneEnabler | native | The same. |
 | [sendTimestamps](https://github.com/Vendicated/Vencord/tree/main/src/plugins/sendTimestamps) | SendTimestamps | native | The button types the next full hour for you to change; no date picker. |
 | [serverInfo](https://github.com/Vendicated/Vencord/tree/main/src/plugins/serverInfo) | ServerInfo | native | A dialog, from the server's menu. No lists of friends and blocked people, and no banner. |
@@ -141,7 +141,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [textReplace](https://github.com/Vendicated/Vencord/tree/main/src/plugins/textReplace) | TextReplace | data | You write the rules in its settings, on one line. No new regex rules. |
 | [translate](https://github.com/Vendicated/Vencord/tree/main/src/plugins/translate) | Translate | data | The same button; the translation under the message goes away with the button, not with a link in it. No button in the chat bar. |
 | [typingIndicator](https://github.com/Vendicated/Vencord/tree/main/src/plugins/typingIndicator) | TypingIndicator | native | Dots, no faces. |
-| [typingTweaks](https://github.com/Vendicated/Vencord/tree/main/src/plugins/typingTweaks) | TypingTweaks | native | The wording; no avatars or colours. |
+| [typingTweaks](https://github.com/Vendicated/Vencord/tree/main/src/plugins/typingTweaks) | TypingTweaks | native | The wording; no avatars. RoleColorEverywhere has the colours. |
 | [unindent](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unindent) | Unindent | data | The same. |
 | [unlockedAvatarZoom](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unlockedAvatarZoom) | UnlockedAvatarZoom | native | Up to 4x. |
 | [unsuppressEmbeds](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unsuppressEmbeds) | UnsuppressEmbeds | data | In the message's menu; under oncord on someone else's message unless you can manage the server's messages. |
@@ -188,7 +188,7 @@ Chat
 - FakeNitro always writes the emoji's name, and changes a message completely or not at all.
 
 People
-- EditUsers: other overrides saved earlier still apply, except the username's colour, the profile frame and tags other than App.
+- EditUsers: other overrides saved earlier still apply, except the profile frame and tags other than App.
 - ShowMeYourName: your own messages keep your name, so you can't save it as your real nickname by accident. Older server messages
   come without the nickname's details and show it plain. Streamer mode isn't noticed. Phoenix keeps the changed name, so it can
   show in other places.

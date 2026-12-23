@@ -41,7 +41,7 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | Decor | Someone with a Decor decoration shows it on their avatar. | someone using Decor |
 | DisableCallIdle | Stay alone and silent in a voice channel past the idle timeout: you aren't moved or disconnected. | voice call (long wait) |
 | DontRoundMyTimestamps | Restart. Relative times show whole units ("7 years" for 7.6). |  |
-| EditUsers | Right-click a person: oncord ▸ "Copy ID for a New Name"; paste it in its Names setting with a name after it: only you see that name. |  |
+| EditUsers | Right-click a person: oncord ▸ "Edit Name and Picture". Type a name, a picture (a web address or a file) and a colour such as #ff8800, then Save: their messages and the member list show it at once, only for you. Tab goes to the next field, Escape closes. "Undo All Changes" in the same window brings everything back. |  |
 | ExpressionManager | Right-click a custom emoji in a message: "Clone This Emoji" ▸ lists this server and those where you may add emojis. A click asks in a notice, with the names. Only "Yes, Add 1 Emoji to ..." (same emoji menu, within 30 s) adds it. oncord ▸ "Clone Emojis Into This Server" does the same for a whole message. | **acts** on the yes: changes a server |
 | FakeNitro | Without Nitro: open the emoji picker, emojis of other servers aren't grey any more. The steps are below. | **acts**: sends; an account without Nitro, two servers |
 | FakeProfileThemes | Someone using it shows the colours; your own needs a bio change. | **acts**: changes your profile |
@@ -49,12 +49,12 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | ForceOwnerCrown | In a big server, the owner's name in the member list has the crown. | a big server |
 | FriendInvites | Right-click your own name: oncord ▸ "Copy New Friend Invite Link", "Show Friend Invite Links" (a dialog with uses and end; its button copies), then "Cancel All Friend Invite Links"; none is in other people's menus. | **acts**: changes your account |
 | FullSearchContext | Search messages, right-click a result: oncord ▸ has the message menu entries. |  |
-| GameActivityToggle | Switches your activity sharing setting. | **acts**: account setting |
+| GameActivityToggle | The controller left of the microphone, in the bottom left. A click makes it red and crossed out: friends no longer see your game. Its tooltip says "Show game activity". Another click brings the game back. With a narrower channel list the button gets smaller, then it is in a row above your name with "Game activity on" or "off", as with the width Discord starts with. | **acts**: your status |
 | GifPaste | Pick a GIF in the picker: its link lands in the chat bar, not sent. Clear the box. |  |
 | GifProviderSwitcher | With your own Giphy key set, the GIF picker fills from Giphy. | an API key |
 | GreetStickerPicker | Using it sends a sticker. | **acts**: sends |
 | HideActivities | People's games/music vanish from the member list and profiles. | someone with an activity |
-| HideMedia | Mouse on a message with a picture: the crossed eye. Media gone, "Media hidden" in its place. The eye brings it back. | a message with media |
+| HideMedia | Mouse on a message with a picture: the crossed eye. Media gone, "Media hidden" in its place. The eye brings it back. The same with a sticker, also after you were in another channel. A double click counts as one click. | a message with media, one with a sticker |
 | IgnoreActivities | Keeps a game off your profile (changes presence). | **acts**: changes your account |
 | ILoveSpam | A message Discord flagged as spam shows normally. | a spam-flagged message (rare) |
 | ImageFilename | Mouse on a message with pictures: rest on the picture button, its tooltip is the file name. | a message with pictures |
@@ -115,14 +115,14 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | ReplyTimestamp | A reply shows when the replied-to message was sent. | a reply in chat |
 | RevealSpoilers | Spoilers show already open. | a message with a spoiler |
 | ReverseImageSearch | Right-click a picture: "Search for This Picture" ▸ lists the engines; each opens that picture there. With two pictures in a message, it's the one you clicked. | a message with a picture |
-| RoleColorEverywhere | Mentions show in the person's role colour. | a mention of someone with a coloured role |
+| RoleColorEverywhere | In their role's colour: a mention, people below a voice channel, "X is typing", the headings of roles in the member list, the names in View Reactions and in a poll's votes. Each has its switch. | people with a coloured role |
 | SecretRingToneEnabler | Restart. An incoming call rings with the secret tone. | another person calls |
 | SendTimestamps | Click the clock left of the gift in the chat bar: it types the next full hour, like `` `18:00` ``, and you can go on writing. Send: it arrives with a timestamp. | **acts**: sends |
 | ServerInfo | Right-click a server: oncord ▸ "Server Info": a dialog with the main facts. It closes with X, Escape and a click beside it, and keys typed while it's open don't reach the message box. |  |
 | ServerListIndicators | Under the Home button: "N online", with the setting also "N servers". The servers below move down; nothing is cut at 150 % zoom. |  |
 | ShowConnections | Click someone with linked accounts: "Connections" at the end of the small profile; a click opens the page or copies the name. Right-click them: oncord ▸ "Show Connections": a notice names them. |  |
 | ShowHiddenChannels | Restart. A server where you can't see everything lists the rest as "No Access"; a click only shows a notice. More below. | such a server |
-| ShowHiddenThings | A red clock after the names of members who are timed out, in the member list; it goes when the timeout ends. In chat too, on their messages, while ShowTimeoutDuration is off. Right-click a server: oncord ▸ "Show Hidden Things"; a member: "Show Mod View". | someone timed out |
+| ShowHiddenThings | A red clock after the names of members who are timed out, in the member list; it goes when the timeout ends. In chat too, on their messages, unless ShowTimeoutDuration shows the time there. Right-click a server: oncord ▸ "Show Hidden Things"; a member: "Show Mod View". | someone timed out |
 | ShowMeYourName | Names above messages show "username (nick)". | someone with a nickname |
 | ShowTimeoutDuration | A timed-out person's name shows "until HH:MM". | someone timed out |
 | SilentMessages | Click the bell left of the gift in the chat bar: it's white and crossed out, its tooltip says "Your next message is silent". The message you send arrives without a notification, and the bell is grey again. | **acts**: sends |

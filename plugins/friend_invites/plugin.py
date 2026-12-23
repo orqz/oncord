@@ -80,6 +80,6 @@ def yours(uid):
     return uid == str(my_id())
 
 
-user_menu(NAME, "make", "Copy New Friend Invite Link", menu_make, icon="Copy", when=yours)
+user_menu(NAME, "make", "Copy New Friend Invite Link", menu_make, when=yours)
 user_menu(NAME, "view", "Show Friend Invite Links", menu_view, when=yours)
 user_menu(NAME, "cancel", "Cancel All Friend Invite Links", menu_cancel, when=yours)

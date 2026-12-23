@@ -271,6 +271,7 @@ static int mb_taken(void *click) {
     if (slot < me_nslots && me_slots[slot].kind == ME_BUTTON) {
         struct me_click d = {me_slots[slot].plugin, me_slots[slot].action, mb_gate, 0, m[2], ME_BUTTON, 0};
         me_clicked(&d, NULL, NULL, NULL);
+        cp_clicked_ours = oncord_now_ms();
         if (mb_hurry <= 0) rd_after(80, mb_soon);
         mb_hurry = 60;
     }

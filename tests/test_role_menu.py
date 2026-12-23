@@ -42,7 +42,7 @@ def click(plugin, action, role, guild):
 entries = {(p, a, m): (label, when, unless) for p, a, label, _i, m, when, unless, *_ in oncord_api.menu_entries()}
 # one "Copy Role Colour" with both on: BetterRoleContext's hides while BetterRoleDot is on
 assert entries[("BetterRoleContext", "colour", "role")] == ("Copy Role Colour", "show", "BetterRoleDot")
-assert entries[("BetterRoleContext", "icon", "role")] == ("Open Role Icon", "show", "")
+assert entries[("BetterRoleContext", "icon", "role")] == ("Open Role Icon", "hide", "")
 assert entries[("BetterRoleDot", "copy", "role")] == ("Copy Role Colour", "show", "")
 oncord_native.hooks["menu_entries"] = oncord_api.menu_entries
 oncord_native.write_menu()
@@ -140,6 +140,13 @@ oncord_api.api = real_api
 # when(): hidden only when the role is known to lack it
 assert P["BetterRoleDot"]._coloured("74") is False and P["BetterRoleDot"]._coloured("70") is True
 assert P["BetterRoleDot"]._coloured("12345") is None
+# the icon entry only for a role known to have one, in a server where Discord shows them
+has_icon = P["BetterRoleContext"].has_icon
+assert [has_icon(r) for r in ("70", "73", "74", "12345")] == [True, False, True, False]
+dispatch("GUILD_UPDATE", {"id": "5", "features": ["COMMUNITY"], "premium_tier": 1})
+assert has_icon("70") is False, "the server lost its boosts"
+dispatch("GUILD_UPDATE", {"id": "5", "features": ["ROLE_ICONS"], "premium_tier": 2})
+assert has_icon("70") is True
 
 # READY brings the roles of a server too: an icon that isn't there is known before the menu opens
 asked = []

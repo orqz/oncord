@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// AnonymiseFileNames' button on each file above the chat bar: a random name for this one or not. Same
-// idea as Vencord's anonymiseFileNames. The Python half renames it.
+// AnonymiseFileNames' button on each file above the chat bar: a random name for this one or not.
+// The Python half renames it.
 
 #include "native.addr.h"
 

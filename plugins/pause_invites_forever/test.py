@@ -30,11 +30,14 @@ def test_pause_invites_forever():
     oncord_guilds.on_dispatch("GUILD_CREATE", {"id": "6", "name": "Theirs"})
     asked = menu("server", N, "pause", "5")
     assert asked.startswith("Pause invites to Home?") and "until you pick Allow Invites Again" in asked, asked
-    assert "Yes, Pause Invites to Home" in asked and calls == [], "nothing is sent before the yes"
+    assert "Yes, Pause Invites to Home" in asked
+    assert calls == [("GET", "/guilds/5", None)], "not known, so it's looked up; nothing changes before the yes"
     assert menu("server", N, "pause-yes", "5") == "Invites to Home are paused until you turn them back on."
     assert calls[-1] == ("PATCH", "/guilds/5", {"features": ["COMMUNITY", pl.FEATURE]})
-    n = len(calls)
+    menu("server", N, "resume", "5")
     menu("server", N, "pause", "5")
+    server["features"] = ["COMMUNITY", pl.FEATURE]  # someone else was faster
+    n = len(calls)
     assert menu("server", N, "pause-yes", "5") == "Invites to Home are already paused."
     assert [c[0] for c in calls[n:]] == ["GET"], "nothing to change"
     assert menu("server", N, "resume", "5") == "Invites to Home are open again." and server["features"] == ["COMMUNITY"]
@@ -56,7 +59,16 @@ def test_pause_invites_forever():
     assert rows("8") == ["pause"]
     dispatch("GUILD_UPDATE", {"id": "8", "owner_id": ME, "features": [pl.FEATURE]})
     assert rows("8") == ["resume"]
-    assert rows("999") == ["pause", "resume"], "not known: Phoenix's Server Settings row decides"
+    assert rows("999") == ["pause"], "not known: one entry, and Phoenix's Server Settings row decides"
+
+    # not known, and they turn out to be paused: the click looks it up and offers the other way
+    server.update(id="5", features=[pl.FEATURE])
+    pl.paused.pop("5")
+    n = len(calls)
+    assert "already paused. Allow them again?" in menu("server", N, "pause", "5") and len(calls) == n + 1
+    assert rows("5") == ["resume"]
+    assert menu("server", N, "pause-yes", "5") == "Invites to Home are open again."
+    assert rows("5") == ["pause"]
     for e in menus.menu_entries():
         if e[0] == N and not e[1].endswith("-yes"):
             assert e[7:] == ("manage", "by/guild-lockdown"), e

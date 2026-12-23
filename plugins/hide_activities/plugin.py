@@ -16,8 +16,8 @@ def trim(d):
         return False
     user = d.get("user")
     uid = d.get("user_id") or (user.get("id") if isinstance(user, dict) else None)
-    if uid is not None and uid == my_id():
-        return False
+    if "session_id" in d or (uid is not None and uid == my_id()):
+        return False  # your own: a session names nobody
     kept = [a for a in acts if not (isinstance(a, dict) and a.get("type") in HIDDEN_TYPES)]
     if len(kept) == len(acts):
         return False
@@ -35,6 +35,5 @@ def on_dispatch(event, data):
         "GUILD_MEMBERS_CHUNK",
         "GUILD_MEMBER_LIST_UPDATE",
         "PASSIVE_UPDATE_V2",
-        "SESSIONS_REPLACE",
     ):
         return walk(data, trim)

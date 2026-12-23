@@ -64,6 +64,24 @@ struct panel_plugin {
     panel_fill_fn fill;
     panel_click_fn click;
 };
+// One button left of the microphone, with a tooltip. With a narrow channel list it's in a thin row above your account.
+struct panel_button {
+    const char *icon;                        // a Phoenix icon by name; NULL: no button
+    const char *tip;                         // kept: give a literal
+    const char *text;                        // beside it in the row of its own: a literal too
+    int off;                                 // in red, like the microphone while you're muted
+    int small;                               // (panel.h's own) 24 px instead of 32
+};
+typedef void (*panel_button_fn)(struct panel_button *now);
+static struct {
+    const char *name;
+    panel_button_fn fill;
+    void (*click)(void);
+    struct panel_button shown, own_row;      // what the last build drew: beside the microphone, and above
+} pn_beside;
+#define PANEL_BESIDE (PANEL_MAX_ROWS * PANEL_MAX_BUTTONS)   // its message, after the rows'
+#define GREY_RED 3                                          // BUTTON_VARIANT: a red icon on grey
+
 static struct panel_plugin pn_rows[PANEL_MAX_ROWS];
 static size_t pn_nrows;
 static struct panel_row pn_shown[PANEL_MAX_ROWS];   // what the last build drew
@@ -80,6 +98,10 @@ typedef void *(*pn_button_render_fn)(void *button, void *style);
 typedef void *(*pn_render_fn)(void *out, void *self, void *window, void **cx);
 typedef void *(*pn_account_fn)(void *state, void *style, void *args);
 typedef void *(*pn_dispatch_fn)(void *a, void *b, void *handler, void **msg);
+typedef void *(*pn_pair_fn)(uint32_t which, void *state, void *style, void *menu);
+typedef void *(*pn_tip_fn)(void *node, void *text, uint32_t side, uintptr_t a, uint32_t b);
+static pn_pair_fn pn_orig_pair;
+static pn_tip_fn pn_tip;
 static pn_node0_fn pn_new;
 static pn_node1_fn pn_flex, pn_col;
 static pn_node2_fn pn_add;
@@ -159,6 +181,66 @@ static void *pn_row_node(size_t row, const struct panel_row *r, void *style) {
     return n;
 }
 
+// The button beside the microphone. Your name gets what the buttons leave, down to nothing. Of the panel's width
+// Phoenix needs PN_TAKEN itself (the avatar, its own buttons, the margins). Ours is smaller before the name has less
+// than PN_NAME, and moves to a thin row above before it has less than PN_NAME_SMALL. The channel list goes from 264
+// (as Discord starts with) to 374 px and more.
+#define PN_TAKEN 228
+#define PN_NAME 72
+#define PN_NAME_SMALL 56
+#define PN_BESIDE (32 + 8)
+#define PN_BESIDE_SMALL (24 + 4)
+#define PN_BOUNDS_AT 0x2c08                  // window: x, y, width, height of the view being drawn
+#define PN_SMALL_TEXT 15                     // TEXT_STYLE's
+static float pn_width;                       // the panel's, at 100 %; 0: not known
+
+static void pn_measure(const uint8_t *window) {
+    float at_[4];
+    pn_width = 0;
+    if (!pn_beside.name || !mem_read(at_, window + PN_BOUNDS_AT, sizeof at_)) return;
+    float zoom = ((rem_fn)at(REM))(1);
+    if (!(zoom > 0) || !(at_[2] > 150 * zoom && at_[2] < 2000 * zoom && at_[3] > 0 && at_[3] < 800 * zoom)) return;
+    pn_width = at_[2] / zoom;
+}
+
+static int pn_narrow(void) { return pn_width > 0 && pn_width < PN_TAKEN + PN_BESIDE_SMALL + PN_NAME_SMALL; }
+
+// What the button shows beside the microphone (row 0) or in the row of its own (row 1); no icon: it isn't there
+static void pn_beside_fill(struct panel_button *now, int row) {
+    memset(now, 0, sizeof *now);
+    if (!pn_beside.name || !native_on(pn_beside.name) || pn_narrow() != row) return;
+    pn_beside.fill(now);
+    now->small = row || pn_width < PN_TAKEN + PN_BESIDE + PN_NAME;
+}
+
+static void *pn_beside_button(const struct panel_button *now, void *style) {
+    uint16_t icon = now->icon ? icon_named(now->icon, 0xffff) : 0xffff;
+    if (icon == 0xffff || !now->tip) return NULL;
+    buf t, b, c;
+    text(t, now->tip);
+    CALL_OUT(pn_button_new, b, "oncord-panel-beside", sizeof "oncord-panel-beside" - 1, t);
+    b[BUTTON_VARIANT] = now->off ? GREY_RED : BARE;
+    b[BUTTON_SIZE] = now->small ? SMALL : MEDIUM;
+    *(uint16_t *)(b + BUTTON_ONLY_ICON) = icon;
+    uint64_t msg[7] = {VIEW_MSG + PANEL_MSG + PANEL_BESIDE};
+    CALL_OUT(pn_button_click, c, b, msg);
+    void *button = pn_button_render(c, style);
+    text(t, now->tip);
+    button = pn_tip(button, t, 0, 0, 0);
+    return fits(B, FLEX_NONE) ? ((node1_fn)at(FLEX_NONE))(button) : button;
+}
+
+static void *pn_centred(void *row) { return fits(B, ITEMS_CENTER) ? ((node1_fn)at(ITEMS_CENTER))(row) : row; }
+
+static void *pn_beside_row(void *style) {
+    void *button = pn_beside_button(&pn_beside.own_row, style);
+    if (!button || !pn_beside.own_row.text) return NULL;
+    void *words = cr_text_node(pn_beside.own_row.text, 0);
+    if (words && have_looks()) words = ((text_style_fn)at(TEXT_STYLE))(words, PN_SMALL_TEXT);
+    void *row = pn_centred(pn_margin_left(pn_gap(pn_flex(pn_new()), 6), 8));
+    return cr_add(cr_add(row, button), words);
+}
+
 static void *pn_account_hook(void *state, void *style, void *args) {
     void *account = pn_orig_account(state, style, args);
     if (!account) return account;
@@ -170,7 +252,22 @@ static void *pn_account_hook(void *state, void *style, void *args) {
         void *own = pn_shown[i].draw ? pn_shown[i].draw(i, &pn_shown[i], style) : NULL;
         col = cr_add(col, own ? own : pn_row_node(i, &pn_shown[i], style));
     }
+    pn_beside_fill(&pn_beside.own_row, 1);
+    void *beside = pn_beside_row(style);
+    // first in the panel it needs room above: an empty node and the gap
+    if (beside) col = cr_add(col ? col : cr_add(pn_gap(pn_col(pn_flex(pn_new())), 4), pn_new()), beside);
     return col ? cr_add(col, account) : account;
+}
+
+static void *pn_pair_hook(uint32_t which, void *state, void *style, void *menu) {
+    void *pair = pn_orig_pair(which, state, style, menu);
+    if ((which & 1) || !pair) return pair;
+    pn_beside_fill(&pn_beside.shown, 0);
+    const struct panel_button *now = &pn_beside.shown;
+    void *button = pn_beside_button(now, style);
+    if (!button) return pair;
+    void *row = pn_gap(pn_flex(pn_new()), (now->small ? 4 : 8) * ((rem_fn)at(REM))(1));   // 8 as the others have
+    return cr_add(cr_add(pn_centred(row), button), pair);
 }
 
 // Each tick: redraw the panel if any row would look different.
@@ -181,6 +278,13 @@ static void pn_tick(void) {
         pn_fill(i, &now);
         changed |= memcmp(&now, &pn_shown[i], sizeof now) != 0;
     }
+    if (pn_orig_pair) {
+        struct panel_button now;
+        pn_beside_fill(&now, 0);
+        changed |= memcmp(&now, &pn_beside.shown, sizeof now) != 0;
+        pn_beside_fill(&now, 1);
+        changed |= memcmp(&now, &pn_beside.own_row, sizeof now) != 0;
+    }
     if (changed) rd_redraw(PANEL_VIEW);
 }
 
@@ -188,6 +292,7 @@ static void pn_tick(void) {
 
 static void *pn_render(void *out, void *self, void *window, void **cx) {
     rd_view(PANEL_VIEW, cx);
+    pn_measure(window);
     rd_start();
     return CALL_OUT(pn_orig_render, out, self, window, cx);
 }
@@ -223,6 +328,11 @@ static void *pn_dispatch_hook(void *a, void *b, void *handler, void **msg) {
             LOG("panel: %s button %u\n", pn_rows[row].name, idx % PANEL_MAX_BUTTONS);
             pn_rows[row].click((int)(idx % PANEL_MAX_BUTTONS));
         }
+        rd_redraw(PANEL_VIEW);
+        return NULL;
+    }
+    if (idx == PANEL_BESIDE) {
+        if (native_on(pn_beside.name)) pn_beside.click();
         rd_redraw(PANEL_VIEW);
         return NULL;
     }
@@ -269,6 +379,20 @@ static int panel_add(const struct native_build *b, const char *name, panel_fill_
     pn_rows[at] = (struct panel_plugin){name, fill, click};
     pn_nrows++;
     return 0;
+}
+
+// Puts a plugin's button left of the microphone (room for one). i_pair, i_tip: the plugin's own
+// entries for these. 0 when in.
+//   pair(which: 0 microphone, 1 headphones, state, style, &menu) -> node, a button and its arrow
+//   tip(node, &text, 0, 0, 0) -> node, takes the text
+// The plugin's table also needs GAT_BOUNDS: its bytes prove PN_BOUNDS_AT.
+static int panel_beside(const struct native_build *b, int i_pair, int i_tip, const char *name, panel_button_fn fill, void (*click)(void)) {
+    if (!pn_state) pn_state = pn_install(b) ? -1 : 1;
+    if (pn_state < 0 || !pn_buttons || pn_orig_pair || !fits(B, REM)) return -1;
+    pn_tip = (pn_tip_fn)NATIVE_AT(b, i_tip);
+    pn_beside.name = name, pn_beside.fill = fill, pn_beside.click = click;
+    pn_orig_pair = (pn_pair_fn)native_hook(b, i_pair, (void *)pn_pair_hook);
+    return pn_orig_pair ? 0 : -1;
 }
 
 #endif

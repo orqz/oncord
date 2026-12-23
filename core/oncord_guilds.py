@@ -59,6 +59,8 @@ def _guild_entry(gid):
             "name": None,
             "owner_id": None,
             "default_notifications": None,
+            "features": None,
+            "premium_tier": None,
             "roles": {},
             "unavailable": False,
             "channels_known": False,
@@ -140,6 +142,10 @@ def _guild(g):
         info["owner_id"] = _id(props["owner_id"])
     if props.get("default_message_notifications") is not None:
         info["default_notifications"] = props["default_message_notifications"]
+    if isinstance(props.get("features"), list):
+        info["features"] = props["features"]
+    if props.get("premium_tier") is not None:
+        info["premium_tier"] = props["premium_tier"]
     if isinstance(g.get("channels"), list):  # the full list: forget what's not in it
         for cid in [c for c, ch in channels.items() if ch["guild_id"] == gid and ch["type"] not in THREAD_TYPES]:
             del channels[cid]
@@ -505,3 +511,9 @@ def voice_counts():
             if gid and not (channels.get(cid) or {}).get("hidden"):
                 counts[gid] = counts.get(gid, 0) + 1
     return counts
+
+
+def voice_servers():
+    """{user id: server id} of everyone in a server's voice channels."""
+    with _lock:
+        return {uid: gid for uid, (gid, _channel_id) in voice.items() if gid}

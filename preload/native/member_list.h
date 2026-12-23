@@ -147,10 +147,14 @@ typedef void *(*ml_row_fn)(void *out, const uint8_t *props, void *theme, void *a
 typedef uint8_t *(*ml_name_fn)(uint8_t *line, void *tag);
 static ml_row_fn ml_orig_row[2];
 static ml_name_fn ml_orig_name;
+// Told of each row (0: MLR_ROW, 1: MLR_ROW2) before Phoenix reads its props, for ForceOwnerCrown: a function
+// is hooked only once.
+static void (*ml_before_row)(int k, uint8_t *props);
 
 static void *ml_row_any(int k, void *out, const uint8_t *props, void *theme, void *app, void *more) {
     uint64_t guild[2];
     rd_start();
+    if (ml_before_row) ml_before_row(k, (uint8_t *)props);
     memcpy(guild, props + ML_ROW_GUILD, sizeof guild);
     memcpy(&ml_row.user, props + ML_ROW_USER, 8);
     ml_row.server = guild[0] == 1 ? guild[1] : 0;

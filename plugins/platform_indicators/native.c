@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// PlatformIndicators: an icon per device after each name, in that device's status colour. Same idea
-// as Vencord's platformIndicators. Names in chat: native.chat.c.
+// PlatformIndicators: an icon per device after each name, in that device's status colour. Names in
+// chat: native.chat.c.
 
 // DisplayName draws every other name; what it returns goes in a row with the icons after it.
 // native-platforms.txt has "id<TAB>desktop:online mobile:idle"; the id is the number in the
@@ -11,6 +11,10 @@ static char platforms_path[512];
 typedef void *(*name_render_fn)(void *out, void *self, void *window, void *cx);
 typedef void *(*icon_render_fn)(void *out, void *icon, void *style, void *cx);
 static name_render_fn orig_name_render;
+
+// RoleColorEverywhere's, as the hooks go in once: does this name get a colour (an Hsla)?
+static int (*name_colour)(const uint8_t *self, const uint8_t *window, void *app, float hsla[4]);
+static int (*name_colour_on)(void);
 
 #define NAME_ID 0x88   // DisplayName: its element id's number
 enum {
@@ -273,11 +277,29 @@ static void friend_rows_sync(int want) {
     LOG("platforms: Friends rows %s\n", want ? "always draw a DisplayName" : "back to Phoenix's own");
 }
 
+// Puts a drawn name in a Div whose text has the colour. Styles keep it at +0x88 (u32 tag, an Hsla).
+static void colour_name(void *out, const float hsla[4]) {
+    buf box;
+    CALL_OUT((div_new_fn)at(DIV_NEW), box, (void *)(base + B->div_location));
+    uint8_t *inter = *(uint8_t **)(box + 0x8);
+    uint8_t *style = inter ? *(uint8_t **)(inter + 0x448) : NULL;
+    if (style) {
+        uint32_t some = 1;
+        memcpy(style + 0x88, &some, 4);
+        memcpy(style + 0x8c, hsla, 4 * sizeof *hsla);
+    }
+    ((push_fn)at(CHILDREN_PUSH))(box + 0x40, out);
+    CALL_OUT((into_any_fn)at(DIV_INTO_ANY), out, box);
+}
+
 static void *name_render_hook(void *out, uint8_t *self, void *window, void *cx) {
     friend_rows_sync(platforms_on() && place_on(PLACE_LIST));
     uint64_t id = *(uint64_t *)(self + NAME_ID);   // read these now: render takes self
     int place = name_place(self);
+    float hsla[4];
+    int colour = name_colour && name_colour(self, window, cx, hsla);
     void *r = CALL_OUT(orig_name_render, out, self, window, cx);
+    if (colour) colour_name(out, hsla);
     if (!place_on(place)) return r;
     struct devices d = devices_for(id);
     int icons = 0;
@@ -311,7 +333,8 @@ static void *name_render_hook(void *out, uint8_t *self, void *window, void *cx) 
 typedef void *(*name_view_fn)(void *out, uint8_t *self, void *a, void *b, void *window, void *c);
 static name_view_fn orig_name_view;
 __attribute__((used, visibility("hidden"))) void oncord_name_view_seen(uint8_t *self) {
-    if (__atomic_load_n(&platforms_file.cur, __ATOMIC_ACQUIRE) && platforms_on()) *(uint32_t *)(self + 0x450) = 0;
+    int icons = __atomic_load_n(&platforms_file.cur, __ATOMIC_ACQUIRE) && platforms_on();
+    if (icons || (name_colour_on && name_colour_on())) *(uint32_t *)(self + 0x450) = 0;
 }
 #ifndef __APPLE__   // macOS: an arm64 stub calls oncord_name_view_seen (macos/native_mac.c)
 static void *name_view_hook(void *out, uint8_t *self, void *a, void *b, void *window, void *c) {

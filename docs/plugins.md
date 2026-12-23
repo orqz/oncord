@@ -93,7 +93,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **Oneko** | Adds a small cat that follows your mouse around the window | [oneko](https://github.com/Vendicated/Vencord/tree/main/src/plugins/oneko) | native |
 | **PlainFolderIcon** | Shows closed server folders as a plain folder | [plainFolderIcon](https://github.com/Vendicated/Vencord/tree/main/src/plugins/plainFolderIcon) | native, restart |
 | **QuickCSS** | Recolours Discord with colours you pick or a CSS file |  | native, first pick colours on the Themes page |
-| **RoleColorEverywhere** | Shows mentions in the person's role colour | [roleColorEverywhere](https://github.com/Vendicated/Vencord/tree/main/src/plugins/roleColorEverywhere) | native |
+| **RoleColorEverywhere** | Gives names their role's colour in voice, typing, lists and mentions | [roleColorEverywhere](https://github.com/Vendicated/Vencord/tree/main/src/plugins/roleColorEverywhere) | native |
 | **ShowMeYourName** | Shows other people's usernames next to nicknames or in place of them | [showMeYourName](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showMeYourName) |  |
 <!-- /gen -->
 
@@ -105,7 +105,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **BetterSessions** | Tells you when a new device logs in to your account | [betterSessions](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterSessions) |  |
 | **BlurNSFW** | Blurs uploaded pictures in age-restricted channels, but not link previews | [blurNsfw](https://github.com/Vendicated/Vencord/tree/main/src/plugins/blurNsfw) |  |
 | **ClearURLs** | Removes tracking from the links you send | [clearURLs](https://github.com/Vendicated/Vencord/tree/main/src/plugins/clearURLs) |  |
-| **GameActivityToggle** | Switches your game activity on and off in one step | [gameActivityToggle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/gameActivityToggle) | first switch off Game activity in its settings |
+| **GameActivityToggle** | Switches your game activity on and off in one step | [gameActivityToggle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/gameActivityToggle) | native |
 | **IgnoreActivities** | Keeps the games and activities you choose off your profile | [ignoreActivities](https://github.com/Vendicated/Vencord/tree/main/src/plugins/ignoreActivities) | first choose what to hide in its settings |
 | **NoTrack** | Keeps usage data from reaching Discord | [noTrack](https://github.com/Vendicated/Vencord/blob/main/src/plugins/_core/noTrack.ts) | on by default |
 | **SilentTyping** | Hides from others that you're typing | [silentTyping](https://github.com/Vendicated/Vencord/tree/main/src/plugins/silentTyping) | native |
@@ -159,7 +159,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **CopyUserURLs** | Copies the link to someone's profile. Right-click a person | [copyUserURLs](https://github.com/Vendicated/Vencord/tree/main/src/plugins/copyUserURLs) |  |
 | **CustomRPC** | Shows an activity of your own making on your profile | [customRPC](https://github.com/Vendicated/Vencord/tree/main/src/plugins/customRPC) | first give the activity a name in its settings |
 | **Decor** | Shows the avatar decorations people chose at Decor | [decor](https://github.com/Vendicated/Vencord/tree/main/src/plugins/decor) |  |
-| **EditUsers** | Gives other people names that only you see | [editUsers](https://github.com/Vendicated/Vencord/tree/main/src/plugins/editUsers) | first write names in its settings |
+| **EditUsers** | Gives other people a name, picture and colour that only you see. Right-click a person, then oncord | [editUsers](https://github.com/Vendicated/Vencord/tree/main/src/plugins/editUsers) | native |
 | **FakeProfileThemes** | Shows the theme colours other people hide in their bio, without Nitro | [fakeProfileThemes](https://github.com/Vendicated/Vencord/tree/main/src/plugins/fakeProfileThemes) |  |
 | **MusicRichPresence** | Shows the music you scrobble as your activity | [musicRichPresence](https://github.com/Vendicated/Vencord/tree/main/src/plugins/musicRichPresence) | first fill in your application ID, username and API key in its settings |
 | **MutualGroupDMs** | Lists the group chats you share with someone | [mutualGroupDMs](https://github.com/Vendicated/Vencord/tree/main/src/plugins/mutualGroupDMs) | native |
@@ -229,7 +229,7 @@ Of these, Phoenix has a part:
 - PinDMs: right-click a DM → Pin DM, for one group of pins. The plugin has groups with names of your own.
 - PlatformIndicators: a phone or VR mark on the status dot. The plugin shows every device.
 - ReplaceGoogleSearch: Search with Google, for selected text. The plugin has other engines and takes a whole message.
-- RoleColorEverywhere: Settings → Accessibility → Role Colors, for names. The plugin colours mentions.
+- RoleColorEverywhere: Settings → Accessibility → Role Colors, for names in chat. The plugin colours them in more places.
 - SilentMessages: starting a message with `@silent`.
 - UserVoiceShow: "In voice" in the profile and the friends list. The plugin names the channel, for anyone.
 - ViewIcons: Copy Avatar Image Link and Copy Banner Image Link in a profile. The plugin does server icons too and opens them.

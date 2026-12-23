@@ -214,9 +214,27 @@ static int cp_run(int cmd, uint64_t message, void *window, void *app) {
 
 // Hooks
 
+// After a click on one of our buttons in the chat. Messages can move because of it (HideMedia), so the
+// second half of a double click would hit whatever is there then, like a reaction.
+#define CP_DOUBLE_MS 500
+static long long cp_clicked_ours = -CP_DOUBLE_MS;
+
+static int cp_second_half(const uint8_t *event, long long now) {
+    uint32_t tag;
+    uint64_t clicks;
+    memcpy(&tag, event, 4);
+    if (tag != CP_TAG_MOUSE_DOWN || event[CP_MOUSE_BUTTON] != CP_LEFT) return 0;
+    memcpy(&clicks, event + CP_MOUSE_CLICKS, 8);   // Phoenix counts: 1 if it's elsewhere or later
+    return clicks > 1 && now - cp_clicked_ours < CP_DOUBLE_MS;
+}
+
 // Called from the dispatch stub; CP_TAKE or CP_SWALLOW takes the event.
 CP_HIDDEN __attribute__((used, noinline)) int oncord_cp_event(void *window, uint8_t *event, void *app) {
     if (!event) return 0;
+    if (cp_second_half(event, oncord_now_ms())) {   // (a mouse event owns no memory)
+        LOG("chat pane: a second click after our button, ignored\n");
+        return CP_TAKE;
+    }
     for (size_t i = 0; i < cp_ncbs; i++) {
         int took = cp_cbs[i](window, event, app);
         if (!took) continue;

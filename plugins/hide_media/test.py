@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """HideMedia: toggled from the menu, stripped everywhere. No network."""
 
+import os
 import pathlib
 import sys
 
@@ -10,6 +11,7 @@ from helpers import PATH, FakeApi, message  # noqa: E402
 from parity_common import P, answer, dispatch, menu, sent, shows, turn_on  # noqa: E402
 
 import oncord_api  # noqa: E402
+import oncord_native  # noqa: E402
 
 
 def test_parity_hide_media():
@@ -54,7 +56,8 @@ def test_parity_hide_media():
     assert shows("button", N, "show", M) and not shows("button", N, "hide", M)
     e, up = sent[n]
     assert e == "MESSAGE_UPDATE" and up["id"] == M and up["guild_id"] == G and "reactions" not in up
-    assert up["attachments"] == [] and up["embeds"] == [] and up["sticker_items"] == [] and up["components"] == []
+    assert up["attachments"] == [] and up["embeds"] == [] and up["components"] == []
+    assert up["sticker_items"], "Phoenix doesn't read them in an update"
     assert up["content"] == "look"
 
     # every later copy comes without media; other messages keep theirs
@@ -72,10 +75,13 @@ def test_parity_hide_media():
             embeds=[],
             sticker_items=[],
             components=[],
-            message_snapshots=[{"message": {"content": "", "attachments": [{"id": "2"}]}}],
+            message_snapshots=[
+                {"message": {"content": "", "attachments": [{"id": "2"}], "sticker_items": [{"id": "9"}]}}
+            ],
         ),
     )
-    assert fwd["message_snapshots"][0]["message"]["attachments"] == []
+    inner = fwd["message_snapshots"][0]["message"]
+    assert inner["attachments"] == [] and inner["sticker_items"] == []
 
     # show again: the original is sent back
     n = len(sent)
@@ -91,6 +97,20 @@ def test_parity_hide_media():
     dispatch("MESSAGE_CREATE", msg("400", attachments=[], embeds=[], sticker_items=[], components=[]))
     assert "no attachments" in menu("message", N, "toggle", C, "400")
     assert h.hidden() == ["302", M2]
+
+    # only a sticker: native.c hides it, so without that there's no button
+    only = {"attachments": [], "embeds": [], "components": [], "guild_id": G}
+    active, stickers = oncord_native.DIR / "native-hide-media-active", oncord_native.DIR / "native-hide-stickers.txt"
+    dispatch("MESSAGE_CREATE", msg("500", **only))
+    assert not shows("button", N, "hide", "500") and "stickers" in menu("message", N, "toggle", C, "500")
+    active.write_text(f"{os.getpid()}\n", encoding="utf-8")
+    dispatch("MESSAGE_CREATE", msg("501", **only))
+    assert shows("button", N, "hide", "501") and menu("message", N, "toggle", C, "501") is None
+    assert stickers.read_text(encoding="utf-8").splitlines() == ["302\t1", M2 + "\t1", "501\t1"]
+    hist = answer(f"/api/v9/channels/{C}/messages", [msg("501", **only)])
+    assert hist[0]["sticker_items"], "taken out here it couldn't come back"
+    assert menu("message", N, "toggle", C, "501") is None and "501" not in stickers.read_text(encoding="utf-8")
+    active.unlink()
     print("HideMedia ok")
 
 

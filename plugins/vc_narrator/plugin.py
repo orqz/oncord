@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Says aloud who joins, leaves or moves in your voice channel, and when you mute or deafen yourself. Same
-idea as Vencord's vcNarrator.
+"""Says aloud who joins, leaves or moves in your voice channel, and when you mute or deafen yourself.
 
 Other people pick the names that are said, so a sentence is never part of a command: PowerShell finds it in a variable,
 `say` and espeak read it from stdin, and spd-say gets it as one argument after `--`.

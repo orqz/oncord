@@ -20,8 +20,7 @@
 #define CM_ID_PREFIX "oncord-"    // our server rows' ids: "oncord-<slot>"
 #define CM_GROUP_ID "oncord-menu" // the "oncord" row's
 #define CM_ROW_ID 0x1a0           // a row's id (CM_SNEW writes it)
-#define CM_SUBMENU_AT 0x4a4       // a row's submenu flag (draws the arrow, opens CM_SSUB's rows)
-#define CM_STAY_AT 0x49f          // the other byte Phoenix's submenu rows set
+#define CM_SUBMENU_AT 0x49f       // a row with a submenu: an arrow, and CM_SSUB's rows. A click opens it too
 
 static const struct native_build *cm_b;
 static struct me_item_fns cm_fns;
@@ -139,8 +138,7 @@ static void cm_add_server_rows(struct me_vec *v) {
         buf label;
         text(label, ME_GROUP_LABEL);
         CALL_OUT((cm_snew_fn)NATIVE_AT(cm_b, CM_SNEW), row, CM_GROUP_ID, sizeof CM_GROUP_ID - 1, label);
-        row[CM_SUBMENU_AT] = 1;   // as Phoenix's "Mute Server" row: an arrow, and a submenu
-        row[CM_STAY_AT] = 1;
+        row[CM_SUBMENU_AT] = 1;   // as Phoenix's "Move to..." row
         me_push(v, row, CM_SITEM, grow);
     }
     me_raise(v, before, CM_SITEM);

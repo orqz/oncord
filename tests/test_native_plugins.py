@@ -87,6 +87,18 @@ for stem in py:
         f"plugins/{stem}/plugin.py says NATIVE = True, but plugins/{stem}/native.c isn't in plugins.list"
     )
 
+# A function can be hooked once, so two plugins that hook the same one do it through a shared header: their rows
+# then have the same name after the prefix. ForceOwnerCrown leaves its rows to member_list.h (ml_before_row).
+hooked = {}
+for stem, p in plugins.items():
+    for osname, tables in p["os"].items():
+        for version, t in tables.items():
+            for name in t["start"]:
+                if (stem, name.split("_", 1)[1][:3]) != ("force_owner_crown", "ROW"):
+                    hooked.setdefault((osname, version, t["fn"][name][0]), set()).add(name.split("_", 1)[1])
+twice = {where: names for where, names in hooked.items() if len(names) > 1}
+assert not twice, f"hooked by plugins that don't know of each other: {twice}"
+
 print(
     f"{len(plugins)} native plugins:", ", ".join(f"{p['name']} ({'/'.join(sorted(p['os']))})" for p in plugins.values())
 )

@@ -61,6 +61,7 @@ def test_native_header_labels():
     static cr_name_fn cr_name_cbs[CR_MAX_CALLBACKS];
     static size_t cr_nname;
     static cr_fwd_fn cr_orig_name;
+    static cr_name_fn cr_chosen_name;
     %(keep)s
     static void cr_hsla(uint32_t rgba, float out[4]) { out[0] = (float)(rgba >> 24); out[1] = out[2] = 0; out[3] = 1; }
 
@@ -117,6 +118,7 @@ def test_native_header_labels():
     static void *l_pronouns(void *n, uint64_t m) { return on ? cr_label(n, m, &pronouns) : n; }
     static void *l_icon(void *n, uint64_t m) { return on && m == 10 ? cr_after_name(n, cr_text_node("ICON", 0)) : n; }
     static int c_red(uint64_t m, int coloured, uint32_t *rgba) { (void)coloured; if (m == 10) *rgba = 0x7f000000; return m == 10; }
+    static int c_chosen(uint64_t m, int coloured, uint32_t *rgba) { (void)coloured; if (m == 10) *rgba = 0x22000000; return m == 10; }
     static void put(struct node *n) {
         printf("%%s", strcmp(n->text, "\xe2\x80\x8b") ? n->text : "ZWSP");
         if (n->rgba) printf("/%%06x", (unsigned)(n->rgba >> 8));
@@ -170,6 +172,12 @@ def test_native_header_labels():
         show(cr_line_hook0(0, node_new(), cr_text_node("Bo", 0), extras));
         cr_node_style = NULL;   /* no style function: no label */
         show(header(10, 0, 0));
+        cr_chosen_name = c_chosen;   /* registered last, still before every other plugin's colour */
+        header(10, 0, 0);
+        printf("%%u", (unsigned)seen_colour);
+        cr_name_cbs[0] = c_chosen, cr_chosen_name = c_red;
+        header(10, 0, 0);
+        printf(" %%u\n", (unsigned)seen_colour);
         return 0;
     }
     """
@@ -210,6 +218,7 @@ def test_native_header_labels():
     ), out  # styled as lead is, plus the gap
     assert out[11] == "line{ Bo time}", out  # no message noted: nothing
     assert out[12] == "line{ Ana APP time}", out  # no style function: no label
+    assert out[13] == "34 127", out  # EditUsers' chosen colour before the others, whichever came first
     print("header labels: tables match on every OS; labels as the line's first extra, after the name, icons first")
 
 

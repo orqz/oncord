@@ -6,6 +6,7 @@
 // a tick has the rows of the old and the new owner made again.
 
 #include "../../preload/native/chat_rows.h"
+#include "../../preload/native/member_list.h"
 #include "../../preload/native/redraw.h"
 #include "native.addr.h"
 
@@ -176,10 +177,18 @@ FC_DETOUR(3)
 static void *const fc_detour[FC_ROWS] = {(void *)fc_row0, (void *)fc_row1, (void *)fc_row2, (void *)fc_row3};
 #endif
 
+static void fc_before_listed(int k, uint8_t *props) { fc_before(FC_LIST_ROW + k, props); }
+
 static void fc_install(const struct native_build *b) {
     fc_file = cr_table("native-owner-crown.txt");
     int n = 0;
     for (int i = 0; i < FC_ROWS; i++) {
+        int k = i - FC_LIST_ROW;
+        if ((k == 0 || k == 1) && ml_orig_row[k]) {   // member_list.h has these two, if its plugins fit: they go in first
+            ml_before_row = fc_before_listed;
+            n++;
+            continue;
+        }
         fc_orig[i] = native_hook(b, i, fc_detour[i]);
 #if NATIVE_MAC
         oncord_fc_orig[i] = RAW(fc_orig[i]);   // the stub jumps there with a plain br

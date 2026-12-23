@@ -28,6 +28,12 @@ def known(role_id):
     return oncord_guilds.roles(gid).get(str(role_id)) if gid else None
 
 
+def icons_show(role_id):
+    """False if the role's server is known to have no role icons (Discord gives them from boost level 2)."""
+    g = oncord_guilds.guild(role_guild(role_id)) or {}
+    return g.get("features") is None or "ROLE_ICONS" in g["features"] or (g.get("premium_tier") or 0) >= 2
+
+
 def colours(role):
     """As 0xRRGGBB, main one first; [] for none, two or three for a gradient."""
     got = []
@@ -73,7 +79,7 @@ def copy_colour(guild_id, role_id, fmt="hex"):
 
 
 # hooks for the plugins that use this module
-EVENTS = ("READY", "GUILD_CREATE", "GUILD_ROLE_CREATE", "GUILD_ROLE_UPDATE")
+EVENTS = ("READY", "GUILD_CREATE", "GUILD_UPDATE", "GUILD_ROLE_CREATE", "GUILD_ROLE_UPDATE")
 
 
 def on_dispatch(event, data):
@@ -81,6 +87,8 @@ def on_dispatch(event, data):
         return
     if event == "READY":
         servers = data.get("guilds") or []
+    elif event == "GUILD_UPDATE":  # it may have won or lost role icons
+        servers = [{"roles": list(oncord_guilds.roles(data.get("id")).values())}]
     else:
         servers = [data if event == "GUILD_CREATE" else {"roles": [data.get("role")]}]
     roles = [r for g in servers if isinstance(g, dict) for r in g.get("roles") or []]

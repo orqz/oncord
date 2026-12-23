@@ -17,6 +17,8 @@ spaces. "Whole" files are replaced in one step, so a reader never sees half of o
 | `native-button-names.txt` | proxy, whole (`core/message_notes.py`) | `preload/native/message_bar.h`: `message id⇥tooltip` of the button whose entry says `names` |
 | `native-notices.txt` | proxy, appended | `plugins/in_app_notices/native.c` |
 | `native-message-logger.txt` | proxy, whole | MessageLogger's drawing: a line per deleted or edited message, `message id⇥channel id⇥flags⇥number of old versions`. Flags: `d` deleted, `h` highlight switched off, `-` none |
+| `native-hide-stickers.txt` | proxy, whole | `plugins/hide_media/native.c`: `message id⇥1` per message whose stickers aren't drawn |
+| `native-hide-media-active` | `plugins/hide_media/native.c` | proxy: Phoenix's pid while stickers can be hidden; 0 if the function couldn't be hooked |
 | `native-no-reply-mention-active` | `plugins/no_reply_mention/native.c` | proxy: Phoenix's pid while the reply bar starts as set, so replies are sent as the bar says; 0 if it couldn't be hooked |
 | `native-message-logger-active` | MessageLogger's drawing | proxy: Phoenix's pid while it marks deleted messages itself, so they need no "deleted" line; 0 once it can't |
 | `native-pin-dms.txt` | proxy, whole | `plugins/pin_dms/native.c`: `#number⇥RRGGBB or -⇥name` per group, then `channel id⇥group number⇥place` per DM (place 0: Phoenix's order), for the account signed in |
@@ -25,6 +27,7 @@ spaces. "Whole" files are replaced in one step, so a reader never sees half of o
 | `native-profile-<name>.txt` | `core/profile_lines.py`, whole, when a profile's answer passes | `preload/native/profile.h`: a line per person, `user id⇥server id or 0⇥look⇥shown at first or 0⇥heading⇥item⇥…`. Look: `b` buttons, `p` labels, `r` rows. An item is a text, a picture, a command, a second line and a colour with `0x1f` between them |
 | `native-dialog.txt` | `core/dialogs.py`, whole | `preload/native/dialog.h`: `dialog⇥number⇥Plugin`, `title⇥text⇥second line`, then `icon⇥address`, `picture⇥address⇥height in % of its width`, `field⇥label⇥value` and `button⇥label⇥command` lines. A new number opens it |
 | `native-dialog-active` | `preload/native/dialog.h` | proxy: the pid of a Phoenix that draws dialogs |
+| `native-edit-users.txt` | EditUsers, whole | EditUsers: `message id⇥RRGGBB`, and `@open`, `@id`, `@who`, `@face`, `@name`, `@picture`, `@colour` for its window, which opens when `@open` changes. Save sends the plugin command `save <id>` with the three texts, each after a 0x1f |
 | `native-notices-active` | `plugins/in_app_notices/native.c` | proxy: the pid of a Phoenix that draws banners, 0 once it can't |
 
 Other native plugins have a data file of their own, `native-<name>.txt`, described at the top of their `plugin.py` or `native.c`.

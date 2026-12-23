@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// ReplyTimestamp: a reply's preview shows when the message it answers was sent (chat_rows.h). Same
-// idea as Vencord's replyTimestamp. plugin.py writes native-reply-timestamps.txt; a message that
+// ReplyTimestamp: a reply's preview shows when the message it answers was sent (chat_rows.h).
+// plugin.py writes native-reply-timestamps.txt; a message that
 // wasn't loaded or was deleted has none.
 
 #include "../../preload/native/chat_rows.h"

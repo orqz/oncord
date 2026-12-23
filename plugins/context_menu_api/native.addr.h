@@ -27,8 +27,8 @@
 
 // CM_SSUB    its other Rc<dyn Fn>: submenu(out, &self, _, id: *const u8, len) -> Vec<Row>, the
 //            submenu of the row with that id ("mute-guild"; a jump table on the length)
-// CMD_SUBMENU_FLAG, CMD_STAY_FLAG  the bytes Phoenix's "Mute Server" row sets, +0x4a4 and +0x49f;
-//                                  our "oncord" row sets both
+// CMD_SUBMENU_FLAG  sets the byte at a row's +0x49f: it has a submenu. "Mute Server" and the others that also do
+//                   something on a click have +0x4a4 set too; "Move to..." doesn't, and a click opens its submenu.
 
 // The role's menu, optional (entries past CM_NFN / CMD_NDATA). Its rows are MenuItems:
 // CM_RMENU     a mention's builder: build(out: &mut Option<Vec>, server: Option<u64> as (tag, id),
@@ -53,7 +53,7 @@
 enum { CM_USER, CM_ROWS, CM_PROPS, CM_WITH_ID, CM_WITH_ICON, CM_GROW, CM_CORE, CM_SUBNEW,
        CM_SROWS, CM_SNEW, CM_SGROW, CM_SELECT, CM_SBUILD, CM_SSUB, CM_NFN,
        CM_RMENU = CM_NFN, CM_RPROFILE, CM_RDEPLOY, CM_GMENU, CM_VIEWER, CM_VIEWER_MAP };
-enum { CMD_USER_SITE, CMD_DM_SITE, CMD_SERVER_SITE, CMD_SUBMENU_FLAG, CMD_STAY_FLAG, CMD_NDATA,
+enum { CMD_USER_SITE, CMD_DM_SITE, CMD_SERVER_SITE, CMD_SUBMENU_FLAG, CMD_NDATA,
        CMD_SERVER_SITE2 = CMD_NDATA, CMD_RPROFILE_SITE };
 
 static const struct native_build CM_BUILDS[] = {
@@ -97,8 +97,7 @@ static const struct native_build CM_BUILDS[] = {
         [CMD_USER_SITE]   = {0xbd8465a,  0x6, 0xad80cdd686123a06},   // call [rip+x] -> CM_ROWS, in CM_USER
         [CMD_DM_SITE]     = {0xbd80d10,  0x6, 0x15649f41cd1214b3},   // call [rip+x] -> CM_ROWS, in the DM row builder
         [CMD_SERVER_SITE] = {0x102b5d75, 0x5, 0x5e6c6265476eb202},   // call CM_SROWS, in the server builder
-        [CMD_SUBMENU_FLAG] = {0x102b4f36, 0x7, 0x0594277dc1c136ec},  // mov byte [rsi+0x4a4], 1: "Mute Server"'s submenu flag
-        [CMD_STAY_FLAG]    = {0x13ee6145, 0x7, 0xcaacd8db8fdc9124},  // mov byte [rbx+0x49f], 1: in its constructor
+        [CMD_SUBMENU_FLAG] = {0x13ee6145, 0x7, 0xcaacd8db8fdc9124},  // mov byte [rbx+0x49f], 1: in its constructor
         [CMD_RPROFILE_SITE] = {0xbb995f9, 0x6, 0x1fae6db392d8463d},  // call [rip+x] -> CM_RDEPLOY, in CM_RPROFILE
      }},
 #elif NATIVE_WINDOWS
@@ -141,8 +140,7 @@ static const struct native_build CM_BUILDS[] = {
         [CMD_USER_SITE]    = {0x1264d9c,  0x5, 0xae6378e89e7469b6},   // call CM_ROWS, in CM_USER
         [CMD_DM_SITE]      = {0x125fb01,  0x5, 0xe6dae79457dd037b},   // call CM_ROWS, in the DM row builder
         [CMD_SERVER_SITE]  = {0x122f0777, 0x5, 0xb8b9ad00fdbc440a},   // call CM_SROWS, the server builder's end
-        [CMD_SUBMENU_FLAG] = {0x122ef6eb, 0x7, 0xf8dc4fc342c78c98},  // mov byte [rdx+0x4a4], 1: "Mute Server"'s submenu flag
-        [CMD_STAY_FLAG]    = {0xa01c7d9,  0x7, 0xcaacd8db8fdc9124},  // mov byte [rbx+0x49f], 1: in its constructor
+        [CMD_SUBMENU_FLAG] = {0xa01c7d9,  0x7, 0xcaacd8db8fdc9124},  // mov byte [rbx+0x49f], 1: in its constructor
         [CMD_SERVER_SITE2] = {0x122ef3d6, 0x5, 0x7396c7d641cb24f5},   // the same, its other copy of that end
         [CMD_RPROFILE_SITE] = {0x13b2031, 0x5, 0x5ed836cf52d75085},  // call CM_RDEPLOY, in CM_RPROFILE
      }},
@@ -186,8 +184,7 @@ static const struct native_build CM_BUILDS[] = {
         [CMD_USER_SITE]    = {0x100f26574, 0x4, 0x055d6a15f1b2c5bf},   // bl CM_ROWS, after the person builder
         [CMD_DM_SITE]      = {0x100f27e6c, 0x4, 0x018e7f23dfaf76e2},   // bl CM_ROWS, the inlined DM rows
         [CMD_SERVER_SITE]  = {0x105706cec, 0x4, 0xf14c93be8a92ce92},   // bl CM_SROWS, the server builder's end
-        [CMD_SUBMENU_FLAG] = {0x105706108, 0x8, 0x7dde25efc0255090},   // mov w8, #1; strb w8, [x26, #0xe4c] (the row's +0x4a4)
-        [CMD_STAY_FLAG]    = {0x109189e04, 0x8, 0xcaa121e24f8fec18},   // mov w8, #1; strb w8, [x19, #0x49f]
+        [CMD_SUBMENU_FLAG] = {0x109189e04, 0x8, 0xcaa121e24f8fec18},   // mov w8, #1; strb w8, [x19, #0x49f]
         [CMD_RPROFILE_SITE] = {0x100e573d0, 0x4, 0xafb3bee2dbc5c25f},  // bl CM_RDEPLOY, in CM_RPROFILE
      }},
 #endif
