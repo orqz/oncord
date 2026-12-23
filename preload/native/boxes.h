@@ -29,6 +29,7 @@ enum {
     BX_DIRECTION = 0x278,      // u8: 1 column
     BX_ALIGN = 0x279,          // u8: 4 centre
     BX_JUSTIFY = 0x27c,        // u8: 4 centre
+    BX_CURSOR = 0x27d,         // u8: 5 a pointing hand
 };
 enum {
     BX_TOP,
@@ -44,7 +45,7 @@ static into_any_fn bx_text_any;
 // i_text, i_text_any, i_style: InAppNotices' TEXT_NEW, TEXT_INTO_ANY and STYLE_DEBUG rows, copied to
 // the plugin's table. 0 when boxes can be built.
 static int bx_use(const struct native_build *b, int i_text, int i_text_any, int i_style) {
-    static const int need[] = {DIV_NEW, DIV_INTO_ANY, CHILDREN_PUSH, ICON_RENDER, THEME, REM};
+    static const int need[] = {DIV_NEW, DIV_INTO_ANY, CHILDREN_PUSH, ICON_RENDER, THEME, REM, RUST_ALLOC};
     for (size_t i = 0; i < sizeof need / sizeof *need; i++)
         if (!fits(B, need[i])) return -1;
     if (!b->fn[i_style].addr) return -1;
@@ -181,6 +182,51 @@ static void bx_icon(uint8_t *box, const char *name, uint32_t rgba, uint32_t size
     make_icon(icon, k, rgba, size);
     CALL_OUT((icon_render_fn)at(ICON_RENDER), any, icon, theme_style(*cx), *cx);
     bx_push(box, any);
+}
+
+// Clicks
+
+// The Interactivity's click listeners are a Vec<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>
+// (Phoenix fills it for the server list's tiles). They're only called when the element has an
+// ElementId, an Option of 0x28 bytes (first byte 0xff: none; 2: a name, a SharedString at +8).
+#define BX_CLICKS_AT 0x2e8
+#define BX_ID_AT 0x3c8
+
+typedef void (*bx_click_fn)(void);
+struct bx_listener {
+    uint64_t strong, weak;
+    bx_click_fn fn;
+};
+static void bx_clicked(const bx_click_fn *fn, const void *event, void *window, void *app) {
+    (void)event, (void)window, (void)app;
+    (*fn)();
+}
+
+// dyn Fn vtable: drop (none needed), size, align, call_once, call_mut, call
+static const struct {
+    void *drop;
+    size_t size, align;
+    void *call_once, *call_mut, *call;
+} BX_LISTENER = {NULL, sizeof(bx_click_fn), _Alignof(bx_click_fn), (void *)bx_clicked, (void *)bx_clicked, (void *)bx_clicked};
+
+// Calls fn on a click on the box, which shows a hand. id: a literal, its own in the window.
+static void bx_click(uint8_t *box, const char *id, bx_click_fn fn) {
+    uint8_t *inter = *(uint8_t **)(box + 0x8), *style = inter ? *(uint8_t **)(inter + 0x448) : NULL;
+    uint64_t now[3];
+    if (!style) return;
+    memcpy(now, inter + BX_CLICKS_AT, sizeof now);
+    if (now[0] || now[1] != 8 || now[2] || inter[BX_ID_AT] != 0xff) return;   // not a new element
+    // From Rust's allocator, which frees them
+    struct bx_listener *rc = ((alloc_fn)at(RUST_ALLOC))(sizeof *rc, _Alignof(struct bx_listener));
+    const void **entry = ((alloc_fn)at(RUST_ALLOC))(2 * sizeof *entry, _Alignof(void *));
+    if (!rc || !entry) return;
+    *rc = (struct bx_listener){1, 1, fn};
+    entry[0] = rc, entry[1] = &BX_LISTENER;
+    uint64_t one[3] = {1, (uint64_t)(uintptr_t)entry, 1};
+    memcpy(inter + BX_CLICKS_AT, one, sizeof one);
+    inter[BX_ID_AT] = 2;
+    smol_static(inter + BX_ID_AT + 8, intern(id, strlen(id)));
+    style[BX_CURSOR] = 5;
 }
 
 #endif

@@ -144,6 +144,13 @@ def _part(block, name):
     raise ValueError("unbalanced braces")
 
 
+def table_text(stem):
+    """The plugin's native.addr.h, or the shared table (preload/native/*.addr.h) that it includes."""
+    addr = (NATIVE.parent.parent / "plugins" / stem / "native.addr.h").read_text(encoding="utf-8")
+    shared = re.search(r'^#include "\.\./\.\./preload/native/(\w+\.addr\.h)"', addr, re.M)
+    return (NATIVE / shared.group(1)).read_text(encoding="utf-8") if shared else addr
+
+
 def native_plugins():
     """{file stem: {"name", "var", "nfn", "ndata", "os": {"linux"|"windows"|"mac": {version: table}}}}, in
     the order of preload/native/plugins.list."""
@@ -156,7 +163,7 @@ def native_plugins():
         reg = re.search(
             r'NATIVE_(?:PATCH_)?PLUGIN\((\w+),\s*"(\w+)",\s*(\w+),\s*(\w+),\s*(\w+),\s*(\w+|"[^"]*")\);', code
         )
-        addr = (NATIVE.parent.parent / "plugins" / stem / "native.addr.h").read_text(encoding="utf-8")
+        addr = table_text(stem)
         p = {"name": reg and reg.group(2), "var": reg and reg.group(1), "code": code, "addr": addr, "os": {}}
         sections = re.split(r"^#(?:el)?if NATIVE_(LINUX|WINDOWS|MAC)\b.*$", addr, flags=re.M)
         for osname, body in zip(sections[1::2], sections[2::2], strict=False):

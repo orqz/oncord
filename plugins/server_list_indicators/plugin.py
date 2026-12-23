@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Counts your online friends and servers.
-In the user panel, because the server list has no room for a line (native.c says why). Everything is
-counted from gateway events."""
+Under the Home button, drawn by native.c. Everything is counted from gateway events."""
 
 import chat_rows
 from oncord_api import define_settings
@@ -17,8 +16,9 @@ FILE = chat_rows.ChatFile("server-list-indicators")
 
 
 def _write(_value=None):
-    """The panel's line, rewritten only when it changes."""
-    if FILE.option("text", line()):
+    """The two lines, rewritten only when one changes."""
+    changed = [FILE.option(key, text) for key, text in lines().items()]
+    if any(changed):
         FILE.write()
 
 
@@ -82,15 +82,11 @@ def on_dispatch(event, data):
     return False
 
 
-def line():
-    """The panel's line (empty until the counts are known)."""
-    if not state["ready"]:
-        return ""
-    mode = SETTINGS.store.mode
-    counts = []
-    if mode & FRIEND:
-        online = sum(1 for f in friends if status.get(f) not in (None, "offline", "invisible"))
-        counts.append(f"{online} online")
-    if mode & SERVER:
-        counts.append(f"{len(servers)} servers")
-    return " · ".join(counts)
+def lines():
+    """What stands under Home; empty texts aren't shown, nor anything until the counts are known."""
+    mode = SETTINGS.store.mode if state["ready"] else 0
+    online = sum(1 for f in friends if status.get(f) not in (None, "offline", "invisible"))
+    return {
+        "friends": f"{online:,} online" if mode & FRIEND else "",
+        "servers": f"{len(servers):,} server{'' if len(servers) == 1 else 's'}" if mode & SERVER else "",
+    }

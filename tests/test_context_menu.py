@@ -55,10 +55,10 @@ def click(plugin, action, a, b, menu):
 # registering
 entries = {(p, a, m): label for p, a, label, _icon, m, _when, _unless, *_ in oncord_api.menu_entries()}
 want = {
-    ("ViewIcons", "avatar", "user"): "Open Avatar",
-    ("ViewIcons", "banner", "user"): "Open Profile Banner",
-    ("ViewIcons", "icon", "server"): "Open Server Icon",
-    ("ViewIcons", "banner", "server"): "Open Server Banner",
+    ("ViewIcons", "avatar", "user"): "Show Avatar",
+    ("ViewIcons", "banner", "user"): "Show Profile Banner",
+    ("ViewIcons", "icon", "server"): "Show Server Icon",
+    ("ViewIcons", "banner", "server"): "Show Server Banner",
     ("BiggerStreamPreview", "preview", "user"): "Open Stream Picture",
     ("CopyUserURLs", "copy", "user"): "Copy Profile Link",
     ("ShowHiddenThings", "modview", "user"): "Show Mod View",
@@ -83,14 +83,14 @@ for reg in (oncord_api.user_menu, oncord_api.server_menu):
 oncord_native.hooks["menu_entries"] = oncord_api.menu_entries
 oncord_native.write_menu()
 text = oncord_native.menu_path().read_text(encoding="utf-8")
-assert "ViewIcons\tavatar\tOpen Avatar\t\tuser\n" in text, text
-assert "ViewIcons\ticon\tOpen Server Icon\t\tserver\n" in text, text
-assert "ViewIcons\tbanner\tOpen Server Banner\t\tserver\tshow\n" in text, text
+assert "ViewIcons\tavatar\tShow Avatar\t\tuser\n" in text, text
+assert "ViewIcons\ticon\tShow Server Icon\t\tserver\tshow\n" in text, text
+assert "ViewIcons\tbanner\tShow Server Banner\t\tserver\tshow\n" in text, text
 assert "BiggerStreamPreview\tpreview\tOpen Stream Picture\t\tuser\thide\t\tpicture\ttop\n" in text, text
 assert "CopyEmojiMarkdown\tcopy\tCopy Emoji Codes\tCopy\tmessage\thide\n" in text, text
 assert "ImageFilename\tnames\tShow Picture Names\tImageFile\tmessage\thide\n" in text, text
 assert "ExpressionManager\tclone\tClone Emojis Into This Server\tReactionPlus\tmessage\thide\n" in text, text
-assert "ViewIcons\tbanner\tOpen Profile Banner\t\tuser\tshow\n" in text, text
+assert "ViewIcons\tbanner\tShow Profile Banner\t\tuser\tshow\n" in text, text
 for line in text.splitlines():  # fields may be left out from the end only
     f = line.split("\t") + [""] * 5
     assert len(line.split("\t")) in (4, 5, 6, 7, 9) and all(f[:3]), line
@@ -145,9 +145,8 @@ assert opened == ["https://cdn.discordapp.com/avatars/77/abc.webp?size=1024"], o
 assert click("ViewIcons", "banner", "77", "0", "user") == []
 assert opened[-1] == "https://cdn.discordapp.com/banners/77/bnr.webp?size=1024", opened
 vi.member_avatars["77"] = {"5": {"avatar": "sa", "banner": None}}
-assert click("ViewIcons", "avatar", "77", "5", "user") == [
-    "Server avatar here: https://cdn.discordapp.com/guilds/5/users/77/avatars/sa.webp?size=1024"
-]
+assert click("ViewIcons", "server-avatar", "77", "5", "user") == []
+assert opened[-1] == "https://cdn.discordapp.com/guilds/5/users/77/avatars/sa.webp?size=1024", opened
 assert click("ViewIcons", "icon", "5", "0", "server") == []
 assert opened[-1] == "https://cdn.discordapp.com/icons/5/ic.webp?size=1024"
 assert click("ViewIcons", "banner", "5", "0", "server") == ["Srv has no banner."]

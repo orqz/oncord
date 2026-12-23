@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Names the group DMs you share with someone, from their menu.
+"""Shows the group DMs you share with someone in their full profile, and names them from their menu.
 The groups come from READY and the channel events, so nothing is fetched."""
 
 import oncord_guilds
-from oncord_api import user_menu
+import profile_lines
+from oncord_api import CDN, user_menu
 
 NAME = "MutualGroupDMs"
 DESCRIPTION = "Lists the group chats you share with someone"
 CATEGORY = "Profiles"
-HOW = "Right-click a person, then oncord"
+NATIVE = True
+PARTLY_NATIVE = True
+HOW = None
 
 GROUP_DM = 3
-groups = {}  # channel id -> {"name": str or None, "recipients": [user ids]}
+FIRST = 5  # groups shown in a profile before "+3 more"
+groups = {}  # channel id -> {"name": str or None, "icon": hash or None, "recipients": [user ids]}
 users = {}  # user id -> user object
+sections = profile_lines.Sections("groups")
 nicknames = {}  # user id -> your friend nickname
 
 
@@ -34,7 +39,7 @@ def add_channel(c):
     old = groups.get(c["id"], {})
     if not ids and "recipients" not in c and "recipient_ids" not in c:
         ids = old.get("recipients", [])  # an update without the member list
-    groups[c["id"]] = {"name": c.get("name"), "recipients": ids}
+    groups[c["id"]] = {"name": c.get("name"), "icon": c.get("icon"), "recipients": ids}
 
 
 def on_dispatch(event, data):
@@ -69,6 +74,10 @@ def on_dispatch(event, data):
             nicknames[str(data["id"])] = data["nickname"]
         elif "nickname" in data:
             nicknames.pop(str(data["id"]), None)
+    else:
+        return False
+    for uid, _gid in sections.people():  # a changed group, in the profiles opened so far
+        show(uid)
     return False
 
 
@@ -99,6 +108,34 @@ def group_name(g):
 
 def shared(uid):
     return [g for g in groups.values() if uid in g["recipients"]]
+
+
+def picture(cid, g, uid):
+    """The group's own picture, or that of someone in it."""
+    if g.get("icon"):
+        return f"{CDN}/channel-icons/{cid}/{g['icon']}.png?size=80"
+    for rid in [r for r in g["recipients"] if r != uid] + [uid]:
+        avatar = (users.get(rid) or {}).get("avatar")
+        if avatar:
+            return f"{CDN}/avatars/{rid}/{avatar}.webp?size=80&quality=lossless"  # as the chat asks for it
+    return ""
+
+
+def show(uid):
+    """Write the profile's section."""
+    rows = []
+    for cid, g in groups.items():
+        if uid in g["recipients"]:
+            count = len(g["recipients"]) + 1  # and you
+            rows.append(profile_lines.item(group_name(g), picture(cid, g, uid), second=f"{count} members"))
+    sections.set(uid, None, profile_lines.ROWS, f"Mutual Groups ({len(rows)})", rows, first=FIRST)
+
+
+def on_response(req, data):
+    opened = profile_lines.opened(req, data)
+    if opened:
+        show(opened[0])
+    return False
 
 
 def menu_groups(uid, _gid):

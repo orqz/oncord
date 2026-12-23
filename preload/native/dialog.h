@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A dialog of ours in Discord's style, over the main window: a title, a picture, facts and buttons. How to
+// use it: docs/native-plugins.md, "Dialogs".
+
+// Python writes what it shows to native-dialog.txt (core/dialogs.py). It's drawn at the end of the
+// workspace's overlay list (overlay.h): a dimmed Div that takes the mouse, and the box on top of it, both
+// with nodes of ours inside (node_host.h). The X, a click beside the box and Escape close it.
+#ifndef ONCORD_DIALOG_H
+#define ONCORD_DIALOG_H
+
+#include "chat_pane.h"   // Escape: its rows come first in the table
+#include "overlay.h"
+#include "panel.h"
+#include "node_host.h"
+
+enum {
+    DL_OVERLAYS = CP_NFN,   // overlay.h
+    DL_TO_ANY,              // node_host.h
+    DL_CALL,
+    DL_NOTIFY,
+    DL_STYLE,               // node -> &mut StyleRefinement
+    DL_DEALLOC,             // __rust_dealloc(ptr, size, align)
+    DL_NFN,
+    DL_WAIT = DL_NFN        // Linux only: Poller::wait, for redraw.h's tick
+};
+
+#include "dialog.addr.h"
+
+#define DL_VIEW 11            // redraw.h's slot: the workspace
+#define DL_MSG 0xb000         // our buttons: VIEW_MSG + DL_MSG + button
+#define DL_CLOSE 63
+#define DL_MAX_PLUGINS 4
+#define DL_MAX_FIELDS 24
+#define DL_MAX_BUTTONS 4
+#define DL_WIDTH 480
+#define DL_PICTURE 400        // px even when zoomed, so the dialog fits in a small window
+
+// In a Div: the boxed Interactivity, there its StyleRefinement and "nothing behind this gets the mouse"
+#define DL_DIV_INTER 0x8
+#define DL_INTER_STYLE 0x448
+#define DL_INTER_BLOCKS 0x4ef
+#define DL_DIV_CHILDREN 0x40
+// In a StyleRefinement: Option<Length>s are a u32 tag (0 px, 2 a fraction) and an f32
+#define DL_S_OPACITY 0x100    // Option<f32>
+#define DL_S_BACKGROUND 0x150 // Option<Fill>: 0x48 bytes, tag 0, the Hsla at +8
+#define DL_S_INSET 0x1c8      // top, right, bottom, left
+#define DL_S_SIZE 0x1e8       // width, height
+#define DL_S_POSITION 0x275   // u8: 1 absolute
+#define DL_S_JUSTIFY 0x27c    // u8
+
+struct dl_data {
+    struct nf_data file;
+    const char *serial, *plugin, *title, *sub, *icon, *picture;
+    int height;   // the picture's, in % of its width
+    size_t nfields, nbuttons;
+    struct {
+        const char *label, *value;
+    } field[DL_MAX_FIELDS], button[DL_MAX_BUTTONS];   // a button's value: its command
+};
+
+static struct nf_data *dl_parse(FILE *f, const struct nf_data *was) {
+    (void)was;
+    struct dl_data *d = calloc(1, sizeof *d);
+    if (!d) return NULL;
+    d->serial = d->plugin = d->title = d->sub = d->icon = d->picture = "";
+    char *line = NULL;
+    size_t cap = 0;
+    ssize_t n;
+    while ((n = getline(&line, &cap, f)) > 0) {
+        while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
+        char *a = strchr(line, '\t'), *b = a ? strchr(a + 1, '\t') : NULL;
+        if (!a) continue;
+        *a++ = 0;
+        if (b) *b++ = 0;
+        const char *first = keep(a), *second = b ? keep(b) : "";
+        if (!strcmp(line, "dialog")) d->serial = first, d->plugin = second;
+        else if (!strcmp(line, "title")) d->title = first, d->sub = second;
+        else if (!strcmp(line, "icon")) d->icon = first;
+        else if (!strcmp(line, "picture")) d->picture = first, d->height = atoi(second);
+        else if (!strcmp(line, "field") && d->nfields < DL_MAX_FIELDS) {
+            d->field[d->nfields].label = first;
+            d->field[d->nfields++].value = second;
+        } else if (!strcmp(line, "button") && d->nbuttons < DL_MAX_BUTTONS) {
+            d->button[d->nbuttons].label = first;
+            d->button[d->nbuttons++].value = second;
+        }
+    }
+    free(line);
+    return &d->file;
+}
+
+static const struct native_build *dl_b;
+static char dl_path[512], dl_active[512];
+static struct nf_file dl_file = {.parse = dl_parse, .path = dl_path};
+static const char *dl_plugins[DL_MAX_PLUGINS];
+static size_t dl_n;
+static int dl_state;                 // 0 not hooked yet, 1 hooked, -1 failed
+static const char *dl_seen;          // the last dialog that was shown or was there at the start (keep()'s)
+static struct dl_data dl_now;        // the open one
+static int dl_open;
+
+static void dl_close(void) {
+    dl_open = 0;
+    rd_redraw(DL_VIEW);
+}
+
+static void dl_tick(void) {
+    nf_enter();
+    const struct dl_data *d = (const struct dl_data *)nf_get(&dl_file);
+    if (d && d->serial != dl_seen) {
+        int known = 0;
+        for (size_t i = 0; i < dl_n; i++) known |= !strcmp(dl_plugins[i], d->plugin);
+        dl_seen = d->serial;
+        if (known && native_on(d->plugin)) {
+            dl_now = *d;
+            dl_open = 1;
+            LOG("dialog: %s\n", d->plugin);
+        }
+    }
+    nf_leave();
+    if (dl_open && !native_on(dl_now.plugin)) dl_open = 0;
+    static int was;
+    static const char *drawn;
+    if (was != dl_open || (dl_open && drawn != dl_now.serial)) rd_redraw(DL_VIEW);
+    was = dl_open, drawn = dl_now.serial;
+}
+
+// Drawing
+
+static int dl_can_draw(void) {
+    static int can = -1;
+    static const int need[] = {NODE_NEW, NODE_ADD, NODE_FLEX, NODE_COL, NODE_GAP, BG, PAD, ROUNDED, SIZE, JUSTIFY_CENTER, ITEMS_CENTER,
+        FLEX_1, FLEX_NONE, FLEX_WRAP, MIN_W, OVERFLOW_HIDDEN, TEXT_STYLE, TEXT_COLOR, TEXT_SET, NODE_IMAGE, NODE_PUSH, REM,
+        BUTTON_NEW, BUTTON_CLICK, BUTTON_RENDER, NODE_ID, THEME, RUST_ALLOC, DIV_NEW, DIV_INTO_ANY, CHILDREN_PUSH};
+    if (can < 0) {
+        can = cr_node_style != NULL;
+        for (size_t i = 0; i < sizeof need / sizeof *need; i++) can &= fits(B, need[i]);
+    }
+    return can;
+}
+
+// The theme's colour for a dialog, or Discord's dark one if this build's names aren't the ones it should have.
+static uint32_t dl_surface(void *style) {
+    static long token = -2;
+    static const char want[] = "modal-background";
+    if (token == -2) {
+        token = -1;
+        const struct str *names = B->token_names ? (const struct str *)(base + B->token_names) : NULL;
+        uint64_t h = 0xcbf29ce484222325ull;
+        long found = -1;
+        for (uint32_t i = 0; names && i < B->ntokens; i++) {
+            if (names[i].n > 128) return 0x242429ff;
+            for (size_t k = 0; k <= names[i].n; k++)
+                h = (h ^ (k < names[i].n ? (uint8_t)names[i].p[k] : '\n')) * 0x100000001b3ull;
+            if (names[i].n == sizeof want - 1 && !memcmp(names[i].p, want, sizeof want - 1)) found = i;
+        }
+        if (names && h == B->tokens_fnv) token = found;
+    }
+    return token >= 0 ? ((uint32_t *)style)[token] | 0xff : 0x242429ff;
+}
+
+static void *dl_text(const char *s, size_t max, int text_style, uint32_t rgba) {
+    char fit[600];
+    buf t;
+    panel_fit(fit, sizeof fit, s, max);
+    text(t, kept(fit));
+    void *n = ((text_style_fn)at(TEXT_STYLE))(NEW(), (uint16_t)text_style);
+    return ((text_set_fn)at(TEXT_SET))(((text_color_fn)at(TEXT_COLOR))(n, rgba), t);
+}
+
+// A picture that isn't square: view_picture's leaf with another height. Phoenix fills the frame with it,
+// and zooms these sizes itself.
+#define DL_LEAF_HEIGHT 0x8c
+static void *dl_picture(const char *address, float width, float height) {
+    static uint8_t leaf[0xc0] __attribute__((aligned(16)));
+    uint8_t url[24] __attribute__((aligned(8)));
+    memset(leaf, 0, sizeof leaf);
+    smol_static(url, (struct rstr){address, strlen(address)});
+#if NATIVE_MAC
+    typedef struct {
+        uint8_t b[0xa8];
+    } leaf_t;
+    *(leaf_t *)leaf = ((leaf_t (*)(void *, float, uint32_t))at(NODE_IMAGE))(url, width, 0);
+#else
+    ((void *(*)(void *, void *, float, uint32_t))at(NODE_IMAGE))(leaf, url, width, 0);
+#endif
+    memcpy(leaf + DL_LEAF_HEIGHT, &height, sizeof height);
+    leaf[IMAGE_MOVES] = 1;
+    return DO(FLEX_NONE, ((void *(*)(void *, void *))at(NODE_PUSH))(NEW(), leaf));
+}
+
+static void *dl_button(unsigned item, const char *id, const char *label, uint8_t variant, uint16_t icon, void *style) {
+    buf t, b, c;
+    text(t, label);
+    CALL_OUT((button_new_fn)at(BUTTON_NEW), b, id, strlen(id), t);
+    b[BUTTON_SIZE] = MEDIUM;
+    b[BUTTON_VARIANT] = variant;
+    if (icon != 0xffff) *(uint16_t *)(b + BUTTON_ONLY_ICON) = icon;
+    uint64_t msg[7] = {VIEW_MSG + DL_MSG + item};   // a SystemMsg's 0x38 bytes
+    CALL_OUT((button_click_fn)at(BUTTON_CLICK), c, b, msg);
+    return ((node_id_fn)at(NODE_ID))(((button_render_fn)at(BUTTON_RENDER))(c, style), id, strlen(id));
+}
+
+static void *dl_box(const struct dl_data *d, void *style) {
+    uint32_t strong = *(uint32_t *)((uint8_t *)style + STYLE_TITLE), faint = (strong & ~0xffu) | 0xb0;
+    int side = d->picture[0] ? DL_PICTURE : 0;
+    void *head = DO(ITEMS_CENTER, GAP(ROW(NEW()), ZOOMED(12)));
+    void *icon = d->icon[0] ? view_picture(d->icon, 48, 1) : NULL;
+    if (icon) head = ADD_FIXED(head, DO(FLEX_NONE, DO(OVERFLOW_HIDDEN, F(ROUNDED, icon, ZOOMED(12)))));
+    void *words = ADD(GAP(COL(NEW()), ZOOMED(2)), dl_text(d->title, 60, 5, strong));
+    if (d->sub[0]) words = ADD(words, dl_text(d->sub, 240, 15, faint));
+    head = ADD(head, F(MIN_W, DO(OVERFLOW_HIDDEN, DO(FLEX_1, words)), 0));
+    head = ADD_FIXED(head, DO(FLEX_NONE, dl_button(DL_CLOSE, "oncord-dialog-x", "", BARE, icon_named("XSmall", 0xffff), style)));
+    void *box = ADD(GAP(COL(NEW()), ZOOMED(20)), head);
+
+    if (side) {
+        int height = d->height > 0 && d->height <= 100 ? d->height : 100;
+        void *p = dl_picture(d->picture, (float)side / ZOOMED(1), (float)(side * height) / 100 / ZOOMED(1));
+        box = ADD(box, DO(OVERFLOW_HIDDEN, F(ROUNDED, p, ZOOMED(8))));
+    }
+    if (d->nfields) {
+        void *grid = GAP(COL(NEW()), ZOOMED(16));
+        for (size_t i = 0; i < d->nfields; i += 2) {
+            void *row = GAP(ROW(NEW()), ZOOMED(16));
+            for (size_t k = i; k < i + 2; k++) {
+                void *cell = GAP(COL(NEW()), ZOOMED(4));
+                if (k < d->nfields)
+                    cell = ADD(ADD(cell, dl_text(d->field[k].label, 40, 12, faint)), dl_text(d->field[k].value, 80, 3, strong));
+                row = ADD(row, F(MIN_W, DO(FLEX_1, cell), 0));
+            }
+            grid = ADD(grid, row);
+        }
+        box = ADD(box, grid);
+    }
+    if (d->nbuttons) {
+        static const char *const ids[DL_MAX_BUTTONS] = {"oncord-dialog-0", "oncord-dialog-1", "oncord-dialog-2", "oncord-dialog-3"};
+        void *row = GAP(DO(FLEX_WRAP, ROW(NEW())), ZOOMED(8));
+        for (size_t i = 0; i < d->nbuttons; i++)
+            row = ADD_FIXED(row, DO(FLEX_NONE, dl_button((unsigned)i, ids[i], d->button[i].label, i ? GREY : BLUE, 0xffff, style)));
+        box = ADD(box, row);
+    }
+    box = F(PAD, F(ROUNDED, U(BG, box, dl_surface(style)), ZOOMED(12)), ZOOMED(24));
+    cr_put(cr_node_style(&box), DL_S_SIZE, 0, side ? (float)side + ZOOMED(48) : ZOOMED(DL_WIDTH));
+    return box;
+}
+
+static void dl_clicked(uint32_t button) {
+    uint32_t i = button - DL_MSG;
+    if (!dl_open) return;
+    if (i == DL_CLOSE) dl_close();
+    else if (i < dl_now.nbuttons) panel_request(dl_now.plugin, dl_now.button[i].value);
+}
+
+static uint8_t *dl_div(uint8_t *out) {
+    CALL_OUT((div_new_fn)at(DIV_NEW), out, (void *)(base + B->div_location));
+    uint8_t *inter = *(uint8_t **)(out + DL_DIV_INTER), *s = inter ? *(uint8_t **)(inter + DL_INTER_STYLE) : NULL;
+    if (s) inter[DL_INTER_BLOCKS] = 1;
+    return s;
+}
+
+static void dl_fill(uint8_t *s) {   // over all of its parent
+    s[DL_S_POSITION] = 1;
+    for (int k = 0; k < 4; k++) cr_put(s, DL_S_INSET + 8 * (size_t)k, 0, 0);
+    for (int k = 0; k < 2; k++) cr_put(s, DL_S_SIZE + 8 * (size_t)k, 2, 1);
+}
+
+static int dl_push(uint8_t *div, const char *id, void *node) {
+    buf any;
+    if (nh_element(any, id, node, dl_clicked)) return -1;
+    ((push_fn)at(CHILDREN_PUSH))(div + DL_DIV_CHILDREN, any);
+    return 0;
+}
+
+// One more at the end of the Vec, grown as Rust does it
+static int dl_vec_push(struct ov_vec *v, const void *any) {
+    if (v->len > v->cap || v->cap > 1 << 16 || (v->cap && !v->ptr)) return -1;   // not a Vec we know
+    if (v->len == v->cap) {
+        size_t cap = v->cap ? v->cap * 2 : 4;
+        uint8_t *p = ((alloc_fn)at(RUST_ALLOC))(cap * 32, 8);
+        if (!p) return -1;
+        if (v->len) memcpy(p, v->ptr, v->len * 32);
+        if (v->cap) ((void (*)(void *, size_t, size_t))NATIVE_AT(dl_b, DL_DEALLOC))(v->ptr, v->cap * 32, 8);
+        v->ptr = p;
+        v->cap = cap;
+    }
+    memcpy(v->ptr + v->len++ * 32, any, 32);
+    return 0;
+}
+
+static void dl_draw(struct ov_vec *v, void **cx) {
+    void *style = theme_style(cx[0]);
+    buf scrim, box, any;
+    uint8_t *s = dl_div(scrim);
+    if (!s) return;
+    dl_fill(s);
+    s[CR_S_DISPLAY] = 1;
+    s[CR_S_ALIGN_ITEMS] = 4;   // center
+    s[DL_S_JUSTIFY] = 4;
+    memset(s + DL_S_BACKGROUND, 0, 0x48);
+    cr_put(s, DL_S_BACKGROUND + 16, 0, 0.7f);   // black, 70 %: {h, s, l, a} from +8
+
+    // the whole scrim is a button you can't see, to close it with a click beside the box
+    void *beside = dl_button(DL_CLOSE, "oncord-dialog-beside", " ", BARE, 0xffff, style);
+    dl_fill(cr_node_style(&beside));
+    cr_put(cr_node_style(&beside), DL_S_OPACITY, 1, 0);
+    if (dl_push(scrim, "oncord-dialog-beside", beside)) return;
+
+    if (!dl_div(box) || dl_push(box, "oncord-dialog", dl_box(&dl_now, style))) return;
+    CALL_OUT((into_any_fn)at(DIV_INTO_ANY), any, box);
+    ((push_fn)at(CHILDREN_PUSH))(scrim + DL_DIV_CHILDREN, any);
+    CALL_OUT((into_any_fn)at(DIV_INTO_ANY), any, scrim);
+    if (dl_vec_push(v, any)) dl_open = 0;
+}
+
+static void dl_list(struct ov_vec *v, void *window, void **cx) {
+    static int started;
+    (void)window;
+    if (!cx) return;
+    rd_view(DL_VIEW, cx);
+    rd_start();
+    if (!started && dl_can_draw()) {   // tells the proxy that this Phoenix shows dialogs
+        FILE *f = fopen(dl_active, "w");
+        if (f) {
+            fprintf(f, "%d\n", (int)getpid());
+            fclose(f);
+        }
+        started = 1;
+    }
+    if (dl_open && dl_can_draw()) dl_draw(v, cx);
+}
+
+// Escape closes it; other keys don't reach what's behind.
+static int dl_event(void *window, uint8_t *event, void *app) {
+    (void)window;
+    (void)app;
+    if (!dl_open || *(uint32_t *)event != CP_TAG_KEY_DOWN) return 0;
+    const char *key = *(const char **)(event + CP_KEY_PTR);
+    if (*(size_t *)(event + CP_KEY_LEN) == 6 && !memcmp(key, "escape", 6)) dl_close();
+    return CP_SWALLOW;
+}
+
+// The plugin may show dialogs: oncord's dialogs.show(NAME, ...). 0 when it can.
+static int dl_add(const struct native_build *b, const char *name) {
+    if (!dl_state) {
+        dl_state = -1;
+        dl_b = b;
+        path_of(dl_path, sizeof dl_path, "native-dialog.txt");
+        path_of(dl_active, sizeof dl_active, "native-dialog-active");
+        nf_enter();
+        const struct dl_data *d = (const struct dl_data *)nf_get(&dl_file);
+        dl_seen = d ? d->serial : NULL;   // from before this start
+        nf_leave();
+        cr_styles(b, DL_STYLE);
+        rd_set_notify(NATIVE_AT(b, DL_NOTIFY));
+#if NATIVE_LINUX
+        rd_set_wait(b, DL_WAIT);
+#endif
+        if (nh_install(b, DL_TO_ANY, DL_CALL) || cp_install(b, dl_event) || ov_on_list(b, DL_OVERLAYS, dl_list)) return -1;
+        rd_on_tick(dl_tick);
+        dl_state = 1;
+    }
+    if (dl_state < 0 || dl_n == DL_MAX_PLUGINS) return -1;
+    dl_plugins[dl_n++] = name;
+    return 0;
+}
+
+#endif

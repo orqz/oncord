@@ -5,7 +5,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from parity_common import ME, P, dispatch, menu, set_setting, turn_on
+from parity_common import ME, P, answer, dispatch, menu, set_setting, turn_on
 
 
 def test_parity_permissions_viewer():
@@ -80,5 +80,40 @@ def test_parity_permissions_viewer():
     print("PermissionsViewer ok")
 
 
+def test_profile():
+    """The section in a profile: from Phoenix's own answer, with no request."""
+    pv = P["PermissionsViewer"]
+    turn_on("PermissionsViewer")
+    pv.sections.clear()
+    asked = []
+    pv.api = lambda *a, **k: asked.append(a) or (404, None)
+    roles = [
+        {"id": "5", "name": "@everyone", "position": 0, "permissions": str(1 << 10)},
+        {"id": "r1", "name": "Mod", "position": 1, "permissions": str(1 << 13), "color": 0x112233},
+    ]
+    dispatch("GUILD_CREATE", {"id": "5", "name": "S", "owner_id": "1", "roles": roles, "channels": []})
+
+    def section(uid, gid="5"):
+        path = f"/api/v9/users/{uid}/profile?guild_id={gid}"
+        answer(path, {"user": {"id": uid}, "guild_member": {"roles": ["r1"]}})
+        for line in pv.sections.path.read_text(encoding="utf-8").splitlines():
+            if line.startswith(f"{uid}\t{gid}\t"):
+                return [i.split("\x1f") for i in line.split("\t")[5:]]
+        return None
+
+    items = section("77")
+    assert [i[0] for i in items] == ["Manage Messages", "View Channels"], items  # not everyone's first
+    assert items[0][4] == "112233" and items[1][4] == "99aab5"
+    assert section("1") == [["Everything (owner)", "", "", "", ""]]
+    # a server whose roles oncord hasn't seen: a button, and one request on a click
+    (ask,) = section("77", "6")
+    assert ask[0] == "Show Permissions" and ask[2] == "show 77 6" and not asked
+    pv.fetch("77", "6")
+    assert asked == [("GET", "/guilds/6")]
+    answer("/api/v9/users/78/profile", {"user": {"id": "78"}})  # a DM: no server
+    assert "78" not in pv.sections.people() and "78" not in pv.sections.path.read_text(encoding="utf-8")
+
+
 if __name__ == "__main__":
+    test_profile()
     test_parity_permissions_viewer()

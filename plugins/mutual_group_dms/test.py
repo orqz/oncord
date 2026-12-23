@@ -5,7 +5,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from parity_common import ME, P, dispatch, menu, turn_on
+from parity_common import ME, P, answer, dispatch, menu, turn_on
 
 
 def test_parity_mutual_group_dms():
@@ -106,7 +106,34 @@ def test_switched_on_later():
     assert menu("user", "MutualGroupDMs", "groups", "62") == "Group chats with kim (1): trio"
 
 
+def test_profile():
+    """The section in a profile: from Phoenix's own answer, with no request."""
+    mg = P["MutualGroupDMs"]
+    turn_on("MutualGroupDMs")
+    mg.sections.clear()
+    dispatch(
+        "READY",
+        {
+            "user": {"id": ME},
+            "users": [{"id": "31", "username": "ann", "avatar": "aa"}],
+            "private_channels": [
+                {"id": "301", "type": 3, "name": "squad", "icon": "ic", "recipient_ids": ["31"]},
+                {"id": "302", "type": 3, "name": None, "recipient_ids": ["31"]},
+            ],
+        },
+    )
+    answer("/api/v9/users/31/profile", {"user": {"id": "31"}})
+    line = mg.sections.path.read_text(encoding="utf-8").strip("\n").split("\t")
+    assert line[:5] == ["31", "0", "r", "5", "Mutual Groups (2)"], line
+    one, two = (i.split("\x1f") for i in line[5:])
+    assert one[0] == "squad" and "channel-icons/301/ic" in one[1] and one[3] == "2 members", one
+    assert two[0] == "ann" and "avatars/31/aa" in two[1], two
+    dispatch("CHANNEL_DELETE", {"id": "301", "type": 3})
+    assert "Mutual Groups (1)" in mg.sections.path.read_text(encoding="utf-8")
+
+
 if __name__ == "__main__":
+    test_profile()
     test_parity_mutual_group_dms()
     test_switched_on_later()
     print("MutualGroupDMs ok")

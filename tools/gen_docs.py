@@ -67,6 +67,9 @@ def systems(stem, info):
     if not info.get("NATIVE"):
         return None
     table = (folder / "native.addr.h").read_text(encoding="utf-8")
+    shared = re.search(r'^#include "\.\./\.\./(preload/native/\w+\.addr\.h)"', table, re.M)
+    if shared:
+        table = (ROOT / shared.group(1)).read_text(encoding="utf-8")
     parts = re.split(r"#(?:el)?if NATIVE_(LINUX|WINDOWS|MAC)\b", table)
     return [
         SYSTEMS[name]

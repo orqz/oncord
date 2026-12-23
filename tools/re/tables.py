@@ -130,11 +130,15 @@ class Porter:
     def collect(self):
         """Finds this OS's tables that have no entry for the new build yet: self.tables."""
         self.page()
-        for path in sorted([*self.root.glob("plugins/*/native.addr.h"), *self.root.glob("plugins/*/native.*.c")]):
+        found = [
+            self.root.glob(g) for g in ("plugins/*/native.addr.h", "plugins/*/native.*.c", "preload/native/*.addr.h")
+        ]
+        for path in sorted(p for paths in found for p in paths):
             rel = path.relative_to(self.root).as_posix()
             if "struct native_build" not in self.load(rel)[1]:
                 continue
-            code = (path.parent / "native.c").read_text(encoding="utf-8")
+            own = path.parent / "native.c"  # a table that plugins share has none
+            code = own.read_text(encoding="utf-8") if own.exists() else ""
             named = re.search(r'NATIVE_(?:PATCH_)?PLUGIN\(\w+,\s*"(\w+)"', code)
             name = named.group(1) if named else f"{path.parent.name}/{path.name}"
             for a, b in self.regions(rel):

@@ -1,23 +1,27 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Opens avatars, banners and icons at full size in your browser, from the menus of people, servers and
-messages.
+"""Shows avatars, banners and icons big, from the menus of people, servers, group chats and messages: in a
+dialog with buttons for your browser and the link, or in the browser where oncord can't draw one.
 Picture hashes are noted from what Discord sends Phoenix; others are asked for (GET /users/{id}/profile,
 GET /guilds/{id}). Animated pictures are always WebP, whatever the format setting."""
 
 import re
 
+import dialogs
 from oncord_api import (
     CDN,
     Recent,
     api,
+    copy_text,
     default_avatar,
     define_settings,
     fetch_message,
     fetch_profile,
+    group_menu,
     guild_names,
     known_user,
     menu_update,
     message_menu,
+    notify,
     open_link,
     server_menu,
     user_menu,
@@ -25,9 +29,11 @@ from oncord_api import (
 )
 
 NAME = "ViewIcons"
-DESCRIPTION = "Opens avatars, banners and icons at full size"
+DESCRIPTION = "Shows avatars, banners and icons big"
 CATEGORY = "Profiles"
 HOW = "Right-click a person, server or message, then oncord"
+NATIVE = True
+PARTLY_NATIVE = True
 RESTART_NEEDED = False
 
 SETTINGS = define_settings(
@@ -54,6 +60,7 @@ KEEP = 20000  # people
 users = Recent(KEEP)  # user id -> {"avatar", "banner", "decoration", "name", "discriminator"}
 member_avatars = Recent(KEEP)  # user id -> {guild id: {"avatar", "banner"}}, only for people who have one there
 guilds = {}  # guild id -> {"icon", "banner", "name"}
+groups = {}  # group chat's channel id -> {"icon", "name"}
 
 
 def url(path, hash_):
@@ -68,7 +75,7 @@ def url(path, hash_):
 def note_user(u):
     uid = str(u["id"])
     rec = users.setdefault(uid, {})
-    before = ("banner" in rec, rec.get("banner"))
+    before = ("banner" in rec, rec.get("banner"), rec.get("decoration"))
     for k in ("avatar", "banner", "discriminator"):
         if k in u:
             rec[k] = u[k]
@@ -78,7 +85,7 @@ def note_user(u):
     elif "avatar_decoration_data" in u:
         rec["decoration"] = None
     rec["name"] = u.get("global_name") or u.get("username") or rec.get("name")
-    if ("banner" in rec, rec.get("banner")) != before:
+    if ("banner" in rec, rec.get("banner"), rec.get("decoration")) != before:
         menu_update("user", uid)
 
 
@@ -87,17 +94,28 @@ def note_guild(g):
         return
     props = g.get("properties") if isinstance(g.get("properties"), dict) else g
     rec = guilds.setdefault(str(g["id"]), {})
-    before = ("banner" in rec, rec.get("banner"))
+    before = [(k in rec, rec.get(k)) for k in ("icon", "banner")]
     for k in ("icon", "banner", "name"):
         if k in props:
             rec[k] = props[k]
-    if ("banner" in rec, rec.get("banner")) != before:
+    if [(k in rec, rec.get(k)) for k in ("icon", "banner")] != before:
         menu_update("server", str(g["id"]))
+
+
+def note_group(c):
+    if not isinstance(c, dict) or c.get("type") != 3 or not c.get("id"):
+        return
+    cid = str(c["id"])
+    old = groups.get(cid, {})
+    groups[cid] = {"icon": c.get("icon", old.get("icon")), "name": c.get("name", old.get("name"))}
+    if groups[cid]["icon"] != old.get("icon"):
+        menu_update("group", cid)
 
 
 def note_pictures(gid, uid, avatar, banner):
     """Remember someone's pictures in one server, or that they have none there."""
-    here = dict(member_avatars.get(uid) or {})  # a copy, as a menu may be reading the old one
+    old = member_avatars.get(uid) or {}
+    here = dict(old)  # a copy, as a menu may be reading the old one
     here.pop(gid, None)
     if avatar or banner:
         here[gid] = {"avatar": avatar, "banner": banner}
@@ -105,6 +123,8 @@ def note_pictures(gid, uid, avatar, banner):
         member_avatars[uid] = here
     else:
         member_avatars.pop(uid, None)
+    if here != old:
+        menu_update("user", uid)
 
 
 def note_member(gid, m):
@@ -131,6 +151,10 @@ def on_dispatch(event, data):
         for g in data.get("guilds") or []:
             if isinstance(g, dict):
                 note_guild(g)
+        for c in data.get("private_channels") or []:
+            note_group(c)
+    elif event in ("CHANNEL_CREATE", "CHANNEL_UPDATE"):
+        note_group(data)
     elif event in ("GUILD_CREATE", "GUILD_UPDATE") and isinstance(data, dict):
         note_guild(data)
     gid = data.get("guild_id") if isinstance(data, dict) else None
@@ -209,7 +233,7 @@ def menu_avatar(cid, mid):
     uid = str(author["id"])
     rec = users.get(uid, {})
     avatar = url(f"avatars/{uid}", rec.get("avatar")) or default_avatar(uid, rec.get("discriminator"))
-    if open_link(avatar):
+    if opened(avatar, f"Avatar of {rec.get('name') or uid}") is None:
         return None
     return user_icons(uid)
 
@@ -217,11 +241,21 @@ def menu_avatar(cid, mid):
 message_menu(NAME, "avatar", "View Author's Avatar", menu_avatar, icon="UserCircle")
 
 
-def opened(link, what):
-    """Open a picture in your browser, or answer with its link."""
-    if open_link(link):
+def opened(link, what, height=100):
+    """Show a picture in a dialog, else in your browser, or answer with its link. height: % of its width."""
+    buttons = [("Open Original", f"open {link}"), ("Copy Link", f"copy {link}")]
+    if dialogs.show(NAME, what, picture=link, height=height, buttons=buttons) or open_link(link):
         return None
     return f"{what}: {link}"
+
+
+def on_command(args):
+    """A click on a button of the dialog."""
+    what, _, link = args.partition(" ")
+    if what == "open":
+        open_link(link)
+    elif what == "copy":
+        notify("Copied the picture's link." if copy_text(link) else link)
 
 
 def know_user(uid, banner=False):
@@ -237,18 +271,31 @@ def know_user(uid, banner=False):
     return users.get(uid)
 
 
-def menu_user_avatar(uid, gid):
-    """Open their avatar; the answer has the link of their server avatar, if any."""
+def menu_user_avatar(uid, _gid):
     rec = know_user(uid)
     if not rec:
         return f"Couldn't read user {uid}."
     link = url(f"avatars/{uid}", rec.get("avatar")) or default_avatar(uid, rec.get("discriminator"))
-    answer = opened(link, f"Avatar of {rec.get('name') or uid}")
-    server = member_avatars.get(uid, {}).get(gid, {}).get("avatar")
-    if server:
-        extra = "Server avatar here: " + url(f"guilds/{gid}/users/{uid}/avatars", server)
-        return f"{answer}\n{extra}" if answer else extra
-    return answer
+    return opened(link, f"Avatar of {rec.get('name') or uid}")
+
+
+def menu_server_avatar(uid, gid):
+    """Their avatar in this server, or in one where they have one."""
+    name = (users.get(uid) or {}).get("name") or uid
+    known = {g: m["avatar"] for g, m in member_avatars.get(uid, {}).items() if m["avatar"]}
+    if not known:
+        return f"{name} has no server avatar that oncord has seen."
+    gid = gid if gid in known else next(iter(known))
+    where = (guilds.get(gid) or {}).get("name") or "a server"
+    return opened(url(f"guilds/{gid}/users/{uid}/avatars", known[gid]), f"Avatar of {name} in {where}")
+
+
+def menu_decoration(uid, _gid):
+    rec = users.get(uid) or {}
+    if not rec.get("decoration"):
+        return f"{rec.get('name') or uid} has no avatar decoration that oncord has seen."
+    link = f"{CDN}/avatar-decoration-presets/{rec['decoration']}.png?size=1024&passthrough=true"
+    return opened(link, f"Avatar decoration of {rec.get('name') or uid}")
 
 
 def menu_user_banner(uid, gid):
@@ -258,10 +305,10 @@ def menu_user_banner(uid, gid):
         return f"Couldn't read user {uid}."
     server = member_avatars.get(uid, {}).get(gid, {}).get("banner")
     if server:
-        return opened(url(f"guilds/{gid}/users/{uid}/banners", server), "Server banner")
+        return opened(url(f"guilds/{gid}/users/{uid}/banners", server), "Server banner", 40)
     if not rec.get("banner"):
         return f"{rec.get('name') or uid} has no banner."
-    return opened(url(f"banners/{uid}", rec["banner"]), f"Banner of {rec.get('name') or uid}")
+    return opened(url(f"banners/{uid}", rec["banner"]), f"Banner of {rec.get('name') or uid}", 40)
 
 
 def know_guild(gid):
@@ -288,7 +335,14 @@ def menu_server_banner(gid):
         return f"Couldn't read server {gid}."
     if not rec.get("banner"):
         return f"{rec.get('name') or gid} has no banner."
-    return opened(url(f"banners/{gid}", rec["banner"]), f"Banner of {rec.get('name') or gid}")
+    return opened(url(f"banners/{gid}", rec["banner"]), f"Banner of {rec.get('name') or gid}", 56)
+
+
+def menu_group_icon(cid):
+    rec = groups.get(cid) or {}
+    if not rec.get("icon"):
+        return "This group has no icon that oncord has seen."
+    return opened(url(f"channel-icons/{cid}", rec["icon"]), f"Icon of {rec.get('name') or 'this group'}")
 
 
 def has_banner(uid):
@@ -299,12 +353,32 @@ def has_banner(uid):
     return bool(rec["banner"]) if "banner" in rec else None
 
 
-def server_has_banner(gid):
-    rec = guilds.get(gid) or {}
-    return bool(rec["banner"]) if "banner" in rec else None
+def has_server_avatar(uid):
+    return any(m["avatar"] for m in member_avatars.get(uid, {}).values())
 
 
-user_menu(NAME, "avatar", "Open Avatar", menu_user_avatar)
-user_menu(NAME, "banner", "Open Profile Banner", menu_user_banner, when=has_banner, shown_unknown=True)
-server_menu(NAME, "icon", "Open Server Icon", menu_server_icon)
-server_menu(NAME, "banner", "Open Server Banner", menu_server_banner, when=server_has_banner, shown_unknown=True)
+def has_decoration(uid):
+    return bool((users.get(uid) or {}).get("decoration"))
+
+
+def group_has_icon(cid):
+    return bool((groups.get(cid) or {}).get("icon"))
+
+
+def server_has(what):
+    """when() of a server's entry: None until oncord knows."""
+
+    def when(gid):
+        rec = guilds.get(gid) or {}
+        return bool(rec[what]) if what in rec else None
+
+    return when
+
+
+user_menu(NAME, "avatar", "Show Avatar", menu_user_avatar)
+user_menu(NAME, "server-avatar", "Show Server Avatar", menu_server_avatar, when=has_server_avatar)
+user_menu(NAME, "decoration", "Show Avatar Decoration", menu_decoration, when=has_decoration)
+user_menu(NAME, "banner", "Show Profile Banner", menu_user_banner, when=has_banner, shown_unknown=True)
+server_menu(NAME, "icon", "Show Server Icon", menu_server_icon, when=server_has("icon"), shown_unknown=True)
+server_menu(NAME, "banner", "Show Server Banner", menu_server_banner, when=server_has("banner"), shown_unknown=True)
+group_menu(NAME, "group-icon", "Show Group Icon", menu_group_icon, when=group_has_icon)

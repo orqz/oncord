@@ -8,6 +8,7 @@ Most oncord plugins are ports of [Vencord](https://github.com/Vendicated/Vencord
 - native: changes what Phoenix draws, so it needs oncord's native part.
 - built in: Phoenix already does it. Not needed: Phoenix doesn't have the problem.
 
+Phoenix has no place for most of a plugin's own buttons and chat bar icons, so those are settings here, or entries in
 right-click menus: under oncord ▸, or in the menu itself for some that Vencord has there. The entries need the native part
 too, also for a data plugin. Settings have Vencord's names, and its defaults unless this page says otherwise.
 Phoenix has no place for a plugin's own windows and most of its buttons, so those are settings here, or entries in
@@ -55,7 +56,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [fakeProfileThemes](https://github.com/Vendicated/Vencord/tree/main/src/plugins/fakeProfileThemes) | FakeProfileThemes | data | Shows other people's; it can't make the text for your own. |
 | [favEmojiFirst](https://github.com/Vendicated/Vencord/tree/main/src/plugins/favEmojiFirst) | FavoriteEmojiFirst | native | The same. |
 | [forceOwnerCrown](https://github.com/Vendicated/Vencord/tree/main/src/plugins/forceOwnerCrown) | ForceOwnerCrown | native | The same. |
-| [friendInvites](https://github.com/Vendicated/Vencord/tree/main/src/plugins/friendInvites) | FriendInvites | data | In your own right-click menu: make a link, or cancel them all; no list. |
+| [friendInvites](https://github.com/Vendicated/Vencord/tree/main/src/plugins/friendInvites) | FriendInvites | native | In your own right-click menu: make a link, see them all in a dialog, or cancel them. |
 | [fullSearchContext](https://github.com/Vendicated/Vencord/tree/main/src/plugins/fullSearchContext) | FullSearchContext | native | Adds the plugins' entries. Replying and reacting need the open chat, so they stay out. |
 | [gameActivityToggle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/gameActivityToggle) | GameActivityToggle | data | A switch in its settings, not a button beside Mute. |
 | [gifPaste](https://github.com/Vendicated/Vencord/tree/main/src/plugins/gifPaste) | GifPaste | native | The same. |
@@ -82,7 +83,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [moreQuickReactions](https://github.com/Vendicated/Vencord/tree/main/src/plugins/moreQuickReactions) | MoreQuickReactions | native | The same. |
 | [musicRichPresence](https://github.com/Vendicated/Vencord/tree/main/src/plugins/musicRichPresence) | MusicRichPresence | data | Last.fm and ListenBrainz, with your own keys where they are needed. |
 | [mutedServersActivityBadge](https://github.com/Vendicated/Vencord/tree/main/src/plugins/mutedServersActivityBadge) | MutedServersActivityBadge | native | The same. |
-| [mutualGroupDMs](https://github.com/Vendicated/Vencord/tree/main/src/plugins/mutualGroupDMs) | MutualGroupDMs | data | From the person's menu instead of a profile tab. |
+| [mutualGroupDMs](https://github.com/Vendicated/Vencord/tree/main/src/plugins/mutualGroupDMs) | MutualGroupDMs | native | In the full profile, above the note, instead of a tab; clicking a group does nothing. Also from the menu. |
 | [newGuildSettings](https://github.com/Vendicated/Vencord/tree/main/src/plugins/newGuildSettings) | NewGuildSettings | data | The entry in a server's menu asks first. |
 | [noBlockedMessages](https://github.com/Vendicated/Vencord/tree/main/src/plugins/noBlockedMessages) | NoBlockedMessages | data | Always removes the messages themselves. |
 | [noMaskedUrlPaste](https://github.com/Vendicated/Vencord/tree/main/src/plugins/noMaskedUrlPaste) | NoMaskedUrlPaste | native | The same. |
@@ -102,7 +103,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [overrideForumDefaults](https://github.com/Vendicated/Vencord/tree/main/src/plugins/overrideForumDefaults) | OverrideForumDefaults | data | The same. |
 | [pauseInvitesForever](https://github.com/Vendicated/Vencord/tree/main/src/plugins/pauseInvitesForever) | PauseInvitesForever | data | In the server's menu below Security Actions, after a question. |
 | permissionFreeWill | — | not needed | Phoenix never blocks the change this plugin allows. |
-| [permissionsViewer](https://github.com/Vendicated/Vencord/tree/main/src/plugins/permissionsViewer) | PermissionsViewer | data | Copies the list, from a person's menu. |
+| [permissionsViewer](https://github.com/Vendicated/Vencord/tree/main/src/plugins/permissionsViewer) | PermissionsViewer | native | In the small profile, below the roles; no list of roles and permissions side by side, and none for a channel. The menu copies the whole list. |
 | [petpet](https://github.com/Vendicated/Vencord/tree/main/src/plugins/petpet) | petpet | data | From a person's menu. oncord's own drawing of the hand. |
 | pictureInPicture | — | built in | Settings → Chat → Sticky media playback. |
 | [pinDms](https://github.com/Vendicated/Vencord/tree/main/src/plugins/pinDms) | PinDMs | native | Groups with a name and a colour, from the menu of a DM or a group chat. They don't fold. |
@@ -111,7 +112,7 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | previewMessage | — | not in oncord | oncord can't read what you have typed in the chat bar. |
 | [quickMention](https://github.com/Vendicated/Vencord/tree/main/src/plugins/quickMention) | QuickMention | native | The same. |
 | [quickReply](https://github.com/Vendicated/Vencord/tree/main/src/plugins/quickReply) | QuickReply | native | The same. |
-| [readAllNotificationsButton](https://github.com/Vendicated/Vencord/tree/main/src/plugins/readAllNotificationsButton) | ReadAllNotifications | data | From a server's menu instead of a button, after a question. |
+| [readAllNotificationsButton](https://github.com/Vendicated/Vencord/tree/main/src/plugins/readAllNotificationsButton) | ReadAllNotifications | native | It asks first. Also in the servers' menus. |
 | [relationshipNotifier](https://github.com/Vendicated/Vencord/tree/main/src/plugins/relationshipNotifier) | RelationshipNotifier | data | The same. |
 | [replaceGoogleSearch](https://github.com/Vendicated/Vencord/tree/main/src/plugins/replaceGoogleSearch) | ReplaceGoogleSearch | data | For marked text, below "Search with Google" instead of in its place. From the message's menu for all of its text. |
 | [replyTimestamp](https://github.com/Vendicated/Vencord/tree/main/src/plugins/replyTimestamp) | ReplyTimestamp | native | The same. |
@@ -121,13 +122,13 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [roleColorEverywhere](https://github.com/Vendicated/Vencord/tree/main/src/plugins/roleColorEverywhere) | RoleColorEverywhere | native | Mentions in chat; not voice users or member list headings. |
 | [secretRingTone](https://github.com/Vendicated/Vencord/tree/main/src/plugins/secretRingTone) | SecretRingToneEnabler | native | The same. |
 | [sendTimestamps](https://github.com/Vendicated/Vencord/tree/main/src/plugins/sendTimestamps) | SendTimestamps | native | The button types the next full hour for you to change; no date picker. |
-| [serverInfo](https://github.com/Vendicated/Vencord/tree/main/src/plugins/serverInfo) | ServerInfo | data | From the server's menu, in a notice. |
-| [serverListIndicators](https://github.com/Vendicated/Vencord/tree/main/src/plugins/serverListIndicators) | ServerListIndicators | native | Above your account instead of in the server list. |
+| [serverInfo](https://github.com/Vendicated/Vencord/tree/main/src/plugins/serverInfo) | ServerInfo | native | A dialog, from the server's menu. No lists of friends and blocked people, and no banner. |
+| [serverListIndicators](https://github.com/Vendicated/Vencord/tree/main/src/plugins/serverListIndicators) | ServerListIndicators | native | Always between Home and the servers; written "3 online", not in capitals. |
 | shikiCodeblocks | — | built in | Phoenix colours code itself, with a copy button. Shiki's themes aren't offered. |
 | showAllMessageButtons | — | built in | Phoenix shows every button without Shift, as far as its code tells. |
-| [showConnections](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showConnections) | ShowConnections | data | From the person's menu, in a notice. |
+| [showConnections](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showConnections) | ShowConnections | native | Icons with names in the small profile. No setting for their size or spacing. |
 | [showHiddenChannels](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showHiddenChannels) | ShowHiddenChannels | native | Linux and Windows so far. Discord keeps most names and roles to itself: those channels show as "No Access". Opening one shows a notice, not a page. |
-| [showHiddenThings](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showHiddenThings) | ShowHiddenThings | native | Timeouts are marked next to names in chat; the rest is in menus. No marks in the member list. |
+| [showHiddenThings](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showHiddenThings) | ShowHiddenThings | native | Timeouts are marked in the member list, and in chat while ShowTimeoutDuration is off (that says until when). The rest is in menus. |
 | [showMeYourName](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showMeYourName) | ShowMeYourName | data | The username isn't greyed. |
 | [showTimeoutDuration](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showTimeoutDuration) | ShowTimeoutDuration | native | The time it ends, not a countdown. |
 | [silentMessageToggle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/silentMessageToggle) | SilentMessages | native | The same. |
@@ -145,13 +146,13 @@ Phoenix has no place for a plugin's own windows and most of its buttons, so thos
 | [unlockedAvatarZoom](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unlockedAvatarZoom) | UnlockedAvatarZoom | native | Up to 4x. |
 | [unsuppressEmbeds](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unsuppressEmbeds) | UnsuppressEmbeds | data | In the message's menu; under oncord on someone else's message unless you can manage the server's messages. |
 | [userMessagesPronouns](https://github.com/Vendicated/Vencord/tree/main/src/plugins/userMessagesPronouns) | UserMessagesPronouns | native | After the name. |
-| [userVoiceShow](https://github.com/Vendicated/Vencord/tree/main/src/plugins/userVoiceShow) | UserVoiceShow | data | From the person's menu, in a notice. |
+| [userVoiceShow](https://github.com/Vendicated/Vencord/tree/main/src/plugins/userVoiceShow) | UserVoiceShow | native | In the member list and the full profile, for the voice channels that Discord told Phoenix about. No tooltip and no click there. The small profile has Phoenix's own card. |
 | [usrbg](https://github.com/Vendicated/Vencord/tree/main/src/plugins/usrbg) | USRBG | data | The same. |
 | [validReply](https://github.com/Vendicated/Vencord/tree/main/src/plugins/validReply) | ValidReply | data | The same. |
 | [validUser](https://github.com/Vendicated/Vencord/tree/main/src/plugins/validUser) | ValidUser | data | Looks up one person when the mouse rests on the message, not on the mention itself. |
 | [vcDoubleClick](https://github.com/Vendicated/Vencord/tree/main/src/plugins/vcDoubleClick) | VoiceChatDoubleClick | native | The same. |
 | [vcNarrator](https://github.com/Vendicated/Vencord/tree/main/src/plugins/vcNarrator) | VcNarrator | data | Uses your system's speech program instead of a browser voice. |
-| [viewIcons](https://github.com/Vendicated/Vencord/tree/main/src/plugins/viewIcons) | ViewIcons | data | From menus, opened in the browser. |
+| [viewIcons](https://github.com/Vendicated/Vencord/tree/main/src/plugins/viewIcons) | ViewIcons | native | From menus, in a dialog. Clicking a picture itself does what Phoenix does. |
 | [viewRaw](https://github.com/Vendicated/Vencord/tree/main/src/plugins/viewRaw) | ViewRaw | data | The button shows the data as a file on a message only you see, as Phoenix has no window for it. |
 | [voiceDownload](https://github.com/Vendicated/Vencord/tree/main/src/plugins/voiceDownload) | VoiceDownload | data | The button is over the message, not on the player. |
 | voiceMessages | — | not in oncord | Needs a way to record, or to pick a file. |

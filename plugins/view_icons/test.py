@@ -70,6 +70,32 @@ def test_parity_view_icons():
     assert "icons/9/ic9.png" in menu("server", N, "icon", "9")  # not seen: asked of Discord
     assert menu("server", N, "banner", "9") == "Nine has no banner."
 
+    # group chats and what someone wears here
+    answer(
+        "/api/v9/users/100/profile",
+        {"user": {"id": "100", "username": "bob", "avatar_decoration_data": {"asset": "a_deco"}}},
+    )
+    assert "avatar-decoration-presets/a_deco.png" in menu("user", N, "decoration", "100", "3")
+    assert "guilds/3/users/100/avatars/gav" in menu("user", N, "server-avatar", "100", "9"), "the one that is known"
+    assert "no server avatar" in menu("user", N, "server-avatar", "500")
+    dispatch("CHANNEL_CREATE", {"id": "70", "type": 3, "name": "trio", "icon": "gi"})
+    dispatch("CHANNEL_UPDATE", {"id": "71", "type": 0, "name": "text", "icon": "no"})
+    assert pl.group_has_icon("70") and not pl.group_has_icon("71")
+    assert menu("group", N, "group-icon", "70").startswith(
+        "Icon of trio: https://cdn.discordapp.com/channel-icons/70/gi."
+    )
+
+    # the dialog, when a Phoenix draws it: no browser, no text
+    shown, links = [], []
+    pl.dialogs.show = lambda *a, **k: shown.append((a, k)) or True
+    assert not menu("server", N, "banner", "3") and shown[0][0] == (N, "Banner of Three")
+    look = shown[0][1]
+    assert look["height"] < 100 and look["buttons"][0] == ("Open Original", f"open {look['picture']}"), look
+    pl.open_link = lambda link: links.append(link) or True
+    pl.on_command(look["buttons"][0][1])
+    assert links == [look["picture"]]
+    pl.dialogs.show = lambda *a, **k: False
+
     # many people: only server pictures are kept, and not without end
     def member(uid, avatar=None):
         return {"user": {"id": str(uid), "username": "u", "banner": None}, "avatar": avatar, "joined_at": "x"}

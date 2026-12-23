@@ -23,6 +23,7 @@ channels = {}  # channel id -> {"id", "type", "name", "guild_id", "parent_id", "
 #                                "owner_id", "archived", "hidden" (you can't open it), "recipients": [user]}
 my_roles = {}  # guild id -> {role id}, from your own member entry
 voice = {}  # user id -> (guild id, or None for a DM call, channel id)
+voice_off = {}  # user id -> "deaf" or "muted", also after they left
 me = {"id": None}
 role_homes = {}  # role id -> guild id
 gone = set()  # servers you left or lost: late events for them are ignored
@@ -35,6 +36,7 @@ def reset():
         channels.clear()
         my_roles.clear()
         voice.clear()
+        voice_off.clear()
         role_homes.clear()
         gone.clear()
         _asked.clear()
@@ -130,6 +132,10 @@ def _guild(g):
     props = g.get("properties") if isinstance(g.get("properties"), dict) else g
     if props.get("name"):
         info["name"] = props["name"]
+    if "icon" in props:
+        info["icon"] = props["icon"]
+    if g.get("joined_at"):
+        info["joined_at"] = g["joined_at"]
     if _id(props.get("owner_id")):
         info["owner_id"] = _id(props["owner_id"])
     if props.get("default_message_notifications") is not None:
@@ -170,6 +176,11 @@ def _voice(vs, gid=None):
     uid = _id(vs["user_id"])
     if vs.get("channel_id"):
         voice[uid] = (_id(vs.get("guild_id")) or gid, _id(vs["channel_id"]))
+        voice_off.pop(uid, None)
+        if vs.get("deaf") or vs.get("self_deaf"):
+            voice_off[uid] = "deaf"
+        elif vs.get("mute") or vs.get("self_mute"):
+            voice_off[uid] = "muted"
     else:
         voice.pop(uid, None)
 
@@ -474,6 +485,16 @@ def voice_of(uid):
     """(server id, or None for a DM call, channel id), or None."""
     with _lock:
         return voice.get(_id(uid))
+
+
+def voice_marks():
+    """{user id: "on", "muted" or "deaf"}: everyone in a voice channel that you can open, or in a DM call"""
+    with _lock:
+        return {
+            uid: voice_off.get(uid, "on")
+            for uid, (_gid, cid) in voice.items()
+            if not (channels.get(cid) or {}).get("hidden")
+        }
 
 
 def voice_counts():

@@ -7,8 +7,9 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from datetime import UTC, datetime, timedelta  # noqa: E402
 
-from helpers import FakeApi  # noqa: E402
+from helpers import FakeApi, temp_xdg, wait_for  # noqa: E402
 
+temp_xdg()  # before the plugins load, so their native-*.txt go here
 from parity_common import ME, P, answer, dispatch, menu, set_setting, turn_on  # noqa: E402
 
 
@@ -109,6 +110,34 @@ def test_servers_ready_leaves_out():
     assert len(asked) == 2, asked
 
 
+def test_marks_in_the_member_list():
+    """native.c's file: who is timed out where, without those whose timeout ended"""
+    N = "ShowHiddenThings"
+    pl = P[N]
+    turn_on(N)
+    set_setting(N, "showTimeouts", True)
+
+    def timeout(gid, uid, seconds):
+        until = (datetime.now(UTC) + timedelta(seconds=seconds)).isoformat() if seconds else None
+        member = {"guild_id": gid, "user": {"id": uid, "username": "x"}, "communication_disabled_until": until}
+        dispatch("GUILD_MEMBER_UPDATE", member)
+
+    def says():
+        return pl.FILE.path.read_text(encoding="utf-8")
+
+    pl.timeouts.clear()
+    timeout("1", "5", 600)
+    timeout("2", "5", 600)
+    timeout("1", "6", 0.2)
+    assert says() == "5\t1 2\n6\t1\n", says()
+    assert wait_for(lambda: says() == "5\t1 2\n"), says()  # no event says that one ended
+    timeout("2", "5", 0)
+    assert says() == "5\t1\n", says()
+    set_setting(N, "showTimeouts", False)
+    assert says() == "", says()
+    print("ShowHiddenThings marks ok")
+
+
 def test_marks_in_chat():
     """native.chat.c's file: the messages of people who are timed out there, and until when"""
     N = "ShowHiddenThings"
@@ -147,5 +176,6 @@ def test_marks_in_chat():
 
 if __name__ == "__main__":
     test_marks_in_chat()
+    test_marks_in_the_member_list()
     test_parity_show_hidden_things()
     test_servers_ready_leaves_out()

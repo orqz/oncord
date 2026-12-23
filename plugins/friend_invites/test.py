@@ -40,7 +40,7 @@ def test_parity_friend_invites():
         gateway._on_ready({"user": {"id": uid}})
     ids = [i for p, _a, m, i in menu_when_lines() if p == N]
     turn_on(N)
-    assert ids == [ME, ME] and shows("user", N, "make", ME) and not shows("user", N, "cancel", "7"), ids
+    assert ids == [ME] * 3 and shows("user", N, "make", ME) and not shows("user", N, "cancel", "7"), ids
     calls.clear()
     replies["POST"] = (200, INV)
     out = menu("user", N, "make", ME)
@@ -58,6 +58,31 @@ def test_parity_friend_invites():
     assert "https://discord.gg/xyz" in menu("user", N, "make", ME)
     replies["POST"] = (429, None)
     assert menu("user", N, "make", ME) == "Couldn't make a friend invite link (429)." and len(got) == 3
+
+    # the list: a dialog, or a notice where none can be drawn
+    shown = []
+    fi.dialogs.show = lambda *a, **k: shown.append((a, k)) or True
+    replies["GET"] = (200, [INV, {"code": "def", "uses": 1, "max_uses": 0, "expires_at": None}, {"uses": 1}])
+    assert not menu("user", N, "view", ME) and calls[-1] == ("GET", "/users/@me/invites", None)
+    (_args, look) = shown[0]
+    until = f"{when.day} {when.strftime('%b at %H:%M')}"
+    assert look["fields"] == [
+        ("discord.gg/abc", f"Used 2 of 5 times, runs out on {until}"),
+        ("discord.gg/def", "Used 1 time"),
+    ], look
+    assert look["buttons"][0] == ("Copy discord.gg/abc", "copy https://discord.gg/abc")
+    copied = []
+    fi.copy_text = lambda t: copied.append(t) or True
+    fi.notify = lambda t: copied.append(t)
+    fi.on_command("copy https://discord.gg/abc")
+    assert copied == ["https://discord.gg/abc", "Copied: https://discord.gg/abc"]
+    fi.dialogs.show = lambda *a, **k: False
+    assert menu("user", N, "view", ME).endswith("discord.gg/def: Used 1 time")
+    replies["GET"] = (200, [])
+    assert menu("user", N, "view", ME) == "You have no friend invite links."
+    replies["GET"] = (500, None)
+    assert menu("user", N, "view", ME) == "Couldn't read your friend invite links (500)."
+
     replies["DELETE"] = (204, None)
     assert menu("user", N, "cancel", ME) == "Every friend invite link is cancelled now."
     assert calls[-1] == ("DELETE", "/users/@me/invites", None)

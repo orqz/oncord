@@ -22,6 +22,9 @@ spaces. "Whole" files are replaced in one step, so a reader never sees half of o
 | `native-pin-dms.txt` | proxy, whole | `plugins/pin_dms/native.c`: `#number⇥RRGGBB or -⇥name` per group, then `channel id⇥group number⇥place` per DM (place 0: Phoenix's order), for the account signed in |
 | `native-hidden-channels.txt` | ShowHiddenChannels' drawing, whole | `core/hidden_channels.py`: Phoenix's pid, then a line per listed channel you can't open: `channel id⇥server id⇥type⇥o or -⇥roles let in⇥roles kept out⇥people let in⇥name`. `o`: Discord sent it without name and roles. Role ids end in commas |
 | `native-fake-nitro.txt` | FakeNitro's native part, appended; emptied when Phoenix starts using it | `plugins/fake_nitro/plugin.py`: Phoenix's pid, then a line per emoji or sticker it let through and per channel you may use them in. The lines are described at the top of `plugins/fake_nitro/native.c` |
+| `native-profile-<name>.txt` | `core/profile_lines.py`, whole, when a profile's answer passes | `preload/native/profile.h`: a line per person, `user id⇥server id or 0⇥look⇥shown at first or 0⇥heading⇥item⇥…`. Look: `b` buttons, `p` labels, `r` rows. An item is a text, a picture, a command, a second line and a colour with `0x1f` between them |
+| `native-dialog.txt` | `core/dialogs.py`, whole | `preload/native/dialog.h`: `dialog⇥number⇥Plugin`, `title⇥text⇥second line`, then `icon⇥address`, `picture⇥address⇥height in % of its width`, `field⇥label⇥value` and `button⇥label⇥command` lines. A new number opens it |
+| `native-dialog-active` | `preload/native/dialog.h` | proxy: the pid of a Phoenix that draws dialogs |
 | `native-notices-active` | `plugins/in_app_notices/native.c` | proxy: the pid of a Phoenix that draws banners, 0 once it can't |
 
 Other native plugins have a data file of their own, `native-<name>.txt`, described at the top of their `plugin.py` or `native.c`.

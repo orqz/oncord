@@ -32,22 +32,22 @@ def test_parity_server_list_indicators():
     def shown():
         return f.read_text(encoding="utf-8")
 
-    assert "@text\t1 online\n" in shown()
+    assert "@friends\t1 online\n" in shown() and "@servers\t\n" in shown()
     dispatch("PRESENCE_UPDATE", {"user": {"id": "11"}, "status": "dnd"})
     dispatch("PRESENCE_UPDATE", {"user": {"id": "10"}, "status": "online", "guild_id": "1"})  # server presence: ignored
-    assert "@text\t2 online\n" in shown()
+    assert "@friends\t2 online\n" in shown()
     dispatch("RELATIONSHIP_REMOVE", {"id": "11", "type": 1})
-    assert "@text\t1 online\n" in shown()
+    assert "@friends\t1 online\n" in shown()
     set_setting(N, "mode", "3")
     dispatch("GUILD_CREATE", {"id": "3"})
     dispatch("GUILD_DELETE", {"id": "1", "unavailable": True})
     dispatch("GUILD_DELETE", {"id": "2"})
-    assert "@text\t1 online · 2 servers\n" in shown()
+    assert "@friends\t1 online\n" in shown() and "@servers\t2 servers\n" in shown()
     set_setting(N, "mode", "Servers")
-    assert "@text\t2 servers\n" in shown()
+    assert "@friends\t\n" in shown() and "@servers\t2 servers\n" in shown()
     set_setting(N, "mode", "3")
     dispatch("GUILD_CREATE", {"id": "4"})
-    assert "@text\t1 online · 3 servers\n" in shown()
+    assert "@friends\t1 online\n" in shown() and "@servers\t3 servers\n" in shown()
     assert pl.NATIVE is True and pl.RESTART_NEEDED is False
     print("ServerListIndicators ok")
 

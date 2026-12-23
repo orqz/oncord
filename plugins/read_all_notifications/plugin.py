@@ -3,18 +3,30 @@
 
 core/oncord_guilds.py knows each channel's newest message, this file how far you've read and which threads you're in.
 After a yes it sends /read-states/ack-bulk in batches of 100. A channel Discord gave no read mark for is left alone.
+native.c draws the button under Home; the servers' menus have the same question.
 """
 
 import re
+import threading
+import time
 
+import chat_rows
 import oncord_guilds
 from account import me
-from oncord_api import Ask, api, ask_menu, define_settings, id_number, json_body, send_event
+from oncord_api import Ask, api, ask_menu, define_settings, id_number, json_body, notify, send_event, user_action
 
 NAME = "ReadAllNotifications"
 DESCRIPTION = "Marks what is unread in all your servers as read, after asking you"
 CATEGORY = "Servers & Members"
-HOW = "Right-click any server, then oncord"
+NATIVE = True
+PARTLY_NATIVE = True
+HOW = None
+RESTART_NEEDED = False
+
+FILE = chat_rows.ChatFile("read-all")  # @text: what the button says
+READ_ALL, SURE = "Read All", "Sure?"
+ASK_FOR = 20.0  # seconds the button says "Sure?"
+NOT_BEFORE = 1.0  # a double click on "Read All" is no yes
 
 SETTINGS = define_settings(
     NAME,
@@ -189,4 +201,63 @@ def ask_all(_gid):
     )
 
 
+# The button
+
+button_lock = threading.Lock()
+question = {"ask": None, "since": 0.0}
+
+
+def label(text):
+    if FILE.option("text", text):
+        FILE.write()
+
+
+def close_question(ask):
+    """Back to "Read All", unless another question is open by now."""
+    with button_lock:
+        if question["ask"] is ask:
+            question["ask"] = None
+            label(READ_ALL)
+
+
+def on_button(text):
+    """A click on the button while it said `text`. The first one asks, a second one within ASK_FOR is the yes."""
+    with button_lock:
+        open_ask, age = question["ask"], time.monotonic() - question["since"]
+        if text == SURE:
+            if open_ask is None or age < NOT_BEFORE:
+                return None
+            question["ask"] = None
+            label(READ_ALL)
+        elif open_ask is not None:
+            return None
+        else:
+            ask = ask_all(None)
+            if not isinstance(ask, Ask):
+                return ask
+            question.update(ask=ask, since=time.monotonic())
+            label(SURE)
+    if text == SURE:
+        return open_ask.do()
+    end = threading.Timer(ASK_FOR, close_question, (ask,))
+    end.daemon = True
+    end.start()
+    return f'{ask.text} If so, click "{SURE}" within {ASK_FOR:.0f} seconds.'
+
+
+def on_command(args):
+    """ "click <what the button said>", from native.c"""
+    text = args.removeprefix("click ")
+    if text not in (READ_ALL, SURE):
+        return
+
+    def run():
+        answer = on_button(text)
+        if answer:
+            notify(answer)
+
+    threading.Thread(target=user_action(run), daemon=True, name="oncord-read-all").start()
+
+
+label(READ_ALL)
 ask_menu("server", NAME, "all", "Mark All Servers as Read", ask_all)

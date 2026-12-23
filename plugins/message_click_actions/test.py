@@ -30,7 +30,7 @@ assert "RESTART_NEEDED = False" in py
 for key, default in (("enableDoubleClickToEdit", "1"), ("enableDoubleClickToReply", "1"), ("requireModifier", "0")):
     assert f'"{key}"' in py and f'"{key}", {default})' in src, key
 assert "native_on(MCA_NAME)" in src and "delete" not in src.split("#include")[1].lower()
-# the stubs keep every argument register and return (1, 0) when an event is taken
+# the stubs keep every argument register; they return (1, 0) for CP_TAKE and (0, 1) for CP_SWALLOW
 for abi, regs in (("NATIVE_WINDOWS", ("rcx", "rdx", "r8", "r9")), ("#else", ("rdi", "rsi", "rdx", "rcx", "r8", "r9"))):
     part = (
         pane.split(abi, 1)[1].split("#endif", 1)[0]
@@ -39,13 +39,18 @@ for abi, regs in (("NATIVE_WINDOWS", ("rcx", "rdx", "r8", "r9")), ("#else", ("rd
     )
     for r in regs:
         assert f"push %{r}" in part and f"pop %{r}" in part, (abi, r)
-    assert "mov $1, %eax" in part and "xor %edx, %edx" in part and "jmp *oncord_cp_orig_dispatch(%rip)" in part
+    assert (
+        "mov $1, %eax" in part
+        and "lea -1(%rax), %edx" in part
+        and "sub %edx, %eax" in part
+        and "jmp *oncord_cp_orig_dispatch(%rip)" in part
+    )
 # arm64: x0-x8 kept, (1, 0) in x0/x1, the trampoline authenticated on arm64e
 arm = pane.split("#elif NATIVE_MAC", 1)[1].split("void oncord_cp_dispatch_stub", 1)[0]
 for pair in ("x0, x1", "x2, x3", "x4, x5", "x6, x7"):
     assert f"stp {pair}" in arm and f"ldp {pair}" in arm, pair
 assert "str x8" in arm and "ldr x8" in arm and "bl _oncord_cp_event" in arm
-assert "mov x0, #1" in arm and "mov x1, #0" in arm and "braaz x16" in arm and "br x16" in arm
+assert "sub w1, w9, #1" in arm and "eor w0, w1, #1" in arm and "braaz x16" in arm and "br x16" in arm
 assert "CP_MOUSE_CMD" in src and "#define CP_MOUSE_CMD (NATIVE_MAC ? CP_MOUSE_PLATFORM : CP_MOUSE_CTRL)" in pane
 
 HARNESS = r"""

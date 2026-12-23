@@ -119,7 +119,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **CallTimer** | Shows how long you've been in the current call | [callTimer](https://github.com/Vendicated/Vencord/tree/main/src/plugins/callTimer) | native |
 | **DisableCallIdle** | Keeps you in quiet calls that Discord would end or move you out of | [disableCallIdle](https://github.com/Vendicated/Vencord/tree/main/src/plugins/disableCallIdle) | native |
 | **SecretRingToneEnabler** | Rings with Discord's rare secret ringtone on every call | [secretRingTone](https://github.com/Vendicated/Vencord/tree/main/src/plugins/secretRingTone) | native, restart |
-| **UserVoiceShow** | Tells you which voice channel someone is in. Right-click a person, then oncord | [userVoiceShow](https://github.com/Vendicated/Vencord/tree/main/src/plugins/userVoiceShow) |  |
+| **UserVoiceShow** | Shows who is in voice, and in which channel | [userVoiceShow](https://github.com/Vendicated/Vencord/tree/main/src/plugins/userVoiceShow) | native |
 | **VcNarrator** | Reads out who joins, leaves or moves in your voice channel. On Linux it needs spd-say or the free program espeak-ng | [vcNarrator](https://github.com/Vendicated/Vencord/tree/main/src/plugins/vcNarrator) |  |
 | **VoiceChatDoubleClick** | Waits for a double click before joining a voice channel | [vcDoubleClick](https://github.com/Vendicated/Vencord/tree/main/src/plugins/vcDoubleClick) | native |
 | **VoiceDownload** | Downloads voice messages as audio files | [voiceDownload](https://github.com/Vendicated/Vencord/tree/main/src/plugins/voiceDownload) |  |
@@ -135,16 +135,16 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **BetterRoleDot** | Copies a role's colour as hex, RGB or HSL when you click its dot | [betterRoleDot](https://github.com/Vendicated/Vencord/tree/main/src/plugins/betterRoleDot) | native |
 | **ExpressionManager** | Copies custom emojis into your servers, after asking you. Right-click the emoji itself in chat | [expressionManager](https://github.com/Vendicated/Vencord/tree/main/src/plugins/expressionManager) |  |
 | **ForceOwnerCrown** | Shows the crown of the server owner even in big servers | [forceOwnerCrown](https://github.com/Vendicated/Vencord/tree/main/src/plugins/forceOwnerCrown) | native |
-| **FriendInvites** | Makes and cancels links that add you as a friend. Right-click yourself in a member list, then oncord | [friendInvites](https://github.com/Vendicated/Vencord/tree/main/src/plugins/friendInvites) |  |
+| **FriendInvites** | Makes, lists and cancels links that add you as a friend. Right-click yourself in a member list, then oncord | [friendInvites](https://github.com/Vendicated/Vencord/tree/main/src/plugins/friendInvites) | native |
 | **MemberCount** | Counts a server's members, in total and online, above the member list | [memberCount](https://github.com/Vendicated/Vencord/tree/main/src/plugins/memberCount) | native |
 | **MutedServersActivityBadge** | Shows the voice and event badges of muted servers too | [mutedServersActivityBadge](https://github.com/Vendicated/Vencord/tree/main/src/plugins/mutedServersActivityBadge) | native, restart |
 | **NewGuildSettings** | Mutes every server you join, which is saved on your account. Join a server, or right-click one you're in | [newGuildSettings](https://github.com/Vendicated/Vencord/tree/main/src/plugins/newGuildSettings) |  |
 | **OverrideForumDefaults** | Opens forum channels with the layout and order you prefer | [overrideForumDefaults](https://github.com/Vendicated/Vencord/tree/main/src/plugins/overrideForumDefaults) |  |
 | **PauseInvitesForever** | Pauses a server's invites until you turn them back on, after asking you. Right-click a server you manage | [pauseInvitesForever](https://github.com/Vendicated/Vencord/tree/main/src/plugins/pauseInvitesForever) |  |
-| **PermissionsViewer** | Copies a list of someone's permissions and the roles that give them. Right-click a person in a server, then oncord | [permissionsViewer](https://github.com/Vendicated/Vencord/tree/main/src/plugins/permissionsViewer) |  |
-| **ReadAllNotifications** | Marks what is unread in all your servers as read, after asking you. Right-click any server, then oncord | [readAllNotificationsButton](https://github.com/Vendicated/Vencord/tree/main/src/plugins/readAllNotificationsButton) |  |
+| **PermissionsViewer** | Shows someone's permissions in their profile and the roles that give them | [permissionsViewer](https://github.com/Vendicated/Vencord/tree/main/src/plugins/permissionsViewer) | native |
+| **ReadAllNotifications** | Marks what is unread in all your servers as read, after asking you | [readAllNotificationsButton](https://github.com/Vendicated/Vencord/tree/main/src/plugins/readAllNotificationsButton) | native |
 | **RelationshipNotifier** | Tells you when you lose a friend, group or server | [relationshipNotifier](https://github.com/Vendicated/Vencord/tree/main/src/plugins/relationshipNotifier) |  |
-| **ServerInfo** | Shows the owner, age, members and boosts of a server. Right-click the server, then oncord | [serverInfo](https://github.com/Vendicated/Vencord/tree/main/src/plugins/serverInfo) |  |
+| **ServerInfo** | Shows the owner, age, members and boosts of a server. Right-click the server, then oncord | [serverInfo](https://github.com/Vendicated/Vencord/tree/main/src/plugins/serverInfo) | native |
 | **ServerListIndicators** | Shows how many friends are online and how many servers you're in | [serverListIndicators](https://github.com/Vendicated/Vencord/tree/main/src/plugins/serverListIndicators) | native |
 | **ShowHiddenChannels** | Lists the channels you can't open, and who can if Discord says so | [showHiddenChannels](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showHiddenChannels) | native, Linux, Windows only, restart |
 | **ShowHiddenThings** | Shows details that Discord keeps for moderators | [showHiddenThings](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showHiddenThings) | native |
@@ -162,14 +162,14 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **EditUsers** | Gives other people names that only you see | [editUsers](https://github.com/Vendicated/Vencord/tree/main/src/plugins/editUsers) | first write names in its settings |
 | **FakeProfileThemes** | Shows the theme colours other people hide in their bio, without Nitro | [fakeProfileThemes](https://github.com/Vendicated/Vencord/tree/main/src/plugins/fakeProfileThemes) |  |
 | **MusicRichPresence** | Shows the music you scrobble as your activity | [musicRichPresence](https://github.com/Vendicated/Vencord/tree/main/src/plugins/musicRichPresence) | first fill in your application ID, username and API key in its settings |
-| **MutualGroupDMs** | Lists the group chats you share with someone. Right-click a person, then oncord | [mutualGroupDMs](https://github.com/Vendicated/Vencord/tree/main/src/plugins/mutualGroupDMs) |  |
+| **MutualGroupDMs** | Lists the group chats you share with someone | [mutualGroupDMs](https://github.com/Vendicated/Vencord/tree/main/src/plugins/mutualGroupDMs) | native |
 | **NoProfileThemes** | Hides the colours and effects of other people's profiles | [noProfileThemes](https://github.com/Vendicated/Vencord/tree/main/src/plugins/noProfileThemes) |  |
 | **OncordBadges** | Shows the badges of oncord's developers and contributors | [BadgeAPI](https://github.com/Vendicated/Vencord/tree/main/src/plugins/_api/badges) | on by default |
 | **PlatformIndicators** | Shows which devices people are online on | [platformIndicators](https://github.com/Vendicated/Vencord/tree/main/src/plugins/platformIndicators) | native |
-| **ShowConnections** | Shows the accounts someone linked to their profile. Right-click a person, then oncord | [showConnections](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showConnections) |  |
+| **ShowConnections** | Shows the accounts someone linked to their profile | [showConnections](https://github.com/Vendicated/Vencord/tree/main/src/plugins/showConnections) | native |
 | **UnlockedAvatarZoom** | Lets you zoom in further when you crop an avatar | [unlockedAvatarZoom](https://github.com/Vendicated/Vencord/tree/main/src/plugins/unlockedAvatarZoom) | native, restart |
 | **USRBG** | Shows free profile banners from the USRBG project | [usrbg](https://github.com/Vendicated/Vencord/tree/main/src/plugins/usrbg) | restart |
-| **ViewIcons** | Opens avatars, banners and icons at full size. Right-click a person, server or message, then oncord | [viewIcons](https://github.com/Vendicated/Vencord/tree/main/src/plugins/viewIcons) |  |
+| **ViewIcons** | Shows avatars, banners and icons big. Right-click a person, server or message, then oncord | [viewIcons](https://github.com/Vendicated/Vencord/tree/main/src/plugins/viewIcons) | native |
 <!-- /gen -->
 
 ## Utility

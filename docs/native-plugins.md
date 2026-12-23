@@ -142,7 +142,8 @@ a screenshot.
 
 For things more than one plugin does. Each header is included by the plugins that use it, puts its hooks in once and calls
 every plugin's callback; check your own `native_on()` there. Its first comment explains how it works. Copy the rows it
-needs from the example's `native.addr.h`.
+needs from the example's `native.addr.h`. `profile.h` and `dialog.h` have a table of their own (`profile.addr.h`,
+`dialog.addr.h`): the plugin's `native.addr.h` only includes it.
 
 | Header | For | Example |
 |---|---|---|
@@ -154,10 +155,14 @@ needs from the example's `native.addr.h`.
 | `chat_bar.h` | icons in the chat bar, left of the gift | SilentTyping |
 | `composer.h` | typing into the message box (sends nothing) | GifPaste |
 | `chat_pane.h` | starting a reply or an edit, mouse and key events in the chat | MessageClickActions, QuickReply |
+| `profile.h` | sections in a person's profile | ShowConnections, MutualGroupDMs |
+| `dialog.h` | a dialog in the middle of the window | ServerInfo, ViewIcons |
+| `node_host.h` | Phoenix's nodes, with buttons, where it builds elements | used by those two |
 | `text_colour.h` | the colour of a text | PinDMs |
 | `boxes.h` | building rows of boxes, texts and icons in Discord's colours | MemberCount |
 | `mouse.h` | boxes in the user panel, clicks and drags in them | SpotifyControls |
-| `member_list.h` | a line above the member list | MemberCount |
+| `member_list.h` | a line above the member list, and marks after the names in it | MemberCount, ShowHiddenThings, UserVoiceShow |
+| `rail.h` | a line under Home in the server list | ServerListIndicators |
 | `menu_entries.h` | right-click menus | from Python: `oncord_api.message_menu()` and the like |
 | `viewer.h` | opening a picture in Discord's own viewer | from Python: `user_menu(picture=...)` |
 
@@ -193,7 +198,7 @@ a box shows instead: [phoenix-notes.md](phoenix-notes.md#inline-pictures-in-text
 Phoenix draws a view again only when that view says it changed. Call `rd_view(slot, cx)` in its render hook and
 `rd_redraw(slot)` when something is new. `rd_on_tick(fn)` runs `fn` about twice a second, `rd_after(ms, fn)` once. All of
 it is for the UI thread. Notify the view that draws the thing, not one around it. Slots in use: 0 `panel.h`, 1
-InAppNotices, 2 Oneko, 3 PinDMs, 4 and 5 the settings, 6 `member_list.h`.
+InAppNotices, 2 Oneko, 3 PinDMs, 4 and 5 the settings, 6 `member_list.h`, 7 `rail.h`, 8 to 10 `profile.h`, 11 `dialog.h`.
 
 ### User panel rows
 
@@ -207,7 +212,7 @@ in a thread. A plugin with a panel has no room for functions of its own in its t
 `bx_row(box, gap)` and `bx_column(box, gap)` start a `bx_box` and return its style, `bx_new(box)` a plain one. Change the
 style with `bx_len`, `bx_side`, `bx_fill` and `bx_border`: lengths are pixels at 100 % and grow with the zoom. Put things in with
 `bx_text`, `bx_icon` and `bx_add`, then hand the box to Phoenix with `bx_done(box, any)`. Finish each box once.
-`bx_colour(cx, "text-muted", otherwise)` is a colour of the current theme. Call `bx_use()` first.
+`bx_colour(cx, "text-muted", otherwise)` is a colour of the current theme. `bx_click(box, "id", fn)` calls `fn()` on a click. Call `bx_use()` first.
 
 ### Mouse
 
@@ -222,6 +227,16 @@ in the window, so a drag may leave the box. `over` says if the pointer is on it,
 `ml_on_top(b, I_ROUTE, I_TOP, fn)`: `fn(any, place, cx)` makes a line above the member list of a server, a channel or a thread.
 It runs each time the list is drawn, so only read what's ready. `ml_redraw()` draws the list again.
 
+`ml_after_names(b, order, value, draw)`: a mark after each name. `value(server, user)` returns a number for what it says now,
+0 for no mark; it's asked for every drawn row twice a second. `draw(value, cx)` makes the mark with `ml_icon()`. When a value
+changes, Phoenix makes the rows again. The plugin's table starts with the `MLR_` rows.
+
+### Server list
+
+`rail_add(b, order, measure, build)` puts a line under the Home button. `measure(&stamp)` returns its height in px at 100 %
+(0: not now) and sets `stamp` to a number that changes with what it shows. It runs twice a second, so only read what's
+ready. `build(any, cx)` makes the line, at exactly that height: the list places its tiles by it. It's 72 px wide.
+
 ### Chat bar
 
 `cb_add(b, "MyPlugin", fill, click, CB_WAIT)` puts an icon in the chat bar (`-1` instead of `CB_WAIT` if the plugin has no tick).
@@ -230,6 +245,34 @@ It runs each time the list is drawn, so only read what's ready. `ml_redraw()` dr
 `click` gets the app and the handle of the chat, for `composer_type()` (`composer.h`); the keyboard is back in the message box
 by then. `cb_redraw()` draws the bar again. For a button that is one of the plugin's switches use `struct cb_switch`: its click
 calls the plugin's `on_command("on")` or `("off")`.
+
+### Profile sections
+
+`pf_add(b, "MyPlugin", "native-profile-mine.txt", PF_SMALL, 2)` shows what is in that file: `PF_SMALL` in the small profile
+and the one beside a DM, `PF_FULL` in the full one, both with `|`. The last number is the order from top to bottom. The
+Python half writes the file when Discord answers with the profile, so it costs no request:
+
+```python
+import profile_lines
+
+sections = profile_lines.Sections("mine")
+
+def on_response(req, data):
+    opened = profile_lines.opened(req, data)      # (person, server or None), or None
+    if opened:
+        items = [profile_lines.item("steam", picture="platforms/...", command="open steam")]
+        sections.set(opened[0], None, profile_lines.BUTTONS, "Accounts", items, first=9)
+    return False
+```
+
+`BUTTONS`, `LABELS` and `ROWS` are the looks. A click on an item with a `command` calls the plugin's `on_command`. In the
+full profile nothing can be clicked yet.
+
+### Dialogs
+
+`dl_add(b, "MyPlugin")` in C, and `dialogs.show(NAME, title, fields=..., buttons=...)` in Python. It returns False when no
+Phoenix can draw it: then answer with a notice. One is open at a time; X, Escape and a click beside it close it, and it
+takes the keys meanwhile (`chat_pane.h`'s callback returns `CP_SWALLOW`).
 
 ## A new Phoenix build
 

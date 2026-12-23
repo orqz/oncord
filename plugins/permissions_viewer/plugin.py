@@ -1,15 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Copies someone's roles and the permissions they add up to.
+"""Shows someone's permissions in their profile, and copies them with their roles from their menu.
 Next to each permission is the highest role that gives it, or the lowest with permissionsSortOrder. Channel
 overwrites and timeouts aren't counted."""
 
-from oncord_api import api, copy_text, define_settings, known_user, user_menu, who
+import threading
+
+import oncord_guilds
+import profile_lines
+from oncord_api import api, copy_text, define_settings, known_user, user_action, user_menu, who
 
 NAME = "PermissionsViewer"
-DESCRIPTION = "Copies a list of someone's permissions and the roles that give them"
+DESCRIPTION = "Shows someone's permissions in their profile and the roles that give them"
 CATEGORY = "Servers & Members"
-HOW = "Right-click a person in a server, then oncord"
+HOW = None
 RESTART_NEEDED = False
+NATIVE = True
+PARTLY_NATIVE = True
 
 SETTINGS = define_settings(
     NAME,
@@ -121,6 +127,65 @@ def permission_rows(g, roles, perms):
             giver = next(r for r in order if bits(r.get("permissions")) & (1 << b))
             rows.append(f"- {label} ({role_name(g, giver)})")
     return rows
+
+
+FIRST = 6  # shown in a profile before "+12 more"
+sections = profile_lines.Sections("permissions")
+seen = {}  # (person, server) -> their role ids, from the last profile answers
+
+
+def labels(g, member_roles, uid):
+    """The section's labels, each with the colour of the role that gives it. First what not everyone can do."""
+    perms, why = compute(g, member_roles, uid)
+    if why:
+        return [profile_lines.item("Everything ({})".format("owner" if uid == g.get("owner_id") else why))]
+    roles = sorted_roles(g, member_roles)
+    order = roles if SETTINGS.store.permissionsSortOrder == 0 else roles[::-1]
+    everyone = next((bits(r.get("permissions")) for r in roles if r.get("id") == g.get("id")), 0)
+    found = []
+    for b, label in sorted(PERMISSIONS.items(), key=lambda p: bool(everyone & (1 << p[0]))):
+        if perms & (1 << b):
+            giver = next(r for r in order if bits(r.get("permissions")) & (1 << b))
+            found.append(profile_lines.item(label, colour=giver.get("color") or 0x99AAB5))
+    return found
+
+
+def show(uid, gid, g=None):
+    """Write the section. Without the server's roles it is a button that asks Discord for them."""
+    member_roles = seen[uid, gid]
+    g = g or oncord_guilds.guild(gid)
+    if g and g.get("roles_known", True) and g.get("roles"):
+        roles = g["roles"]
+        g = dict(g, roles=list(roles.values()) if isinstance(roles, dict) else roles)
+        sections.set(uid, gid, profile_lines.LABELS, "Permissions", labels(g, member_roles, uid), first=FIRST)
+    else:
+        ask = profile_lines.item("Show Permissions", command=f"show {uid} {gid}")
+        sections.set(uid, gid, profile_lines.BUTTONS, "Permissions", [ask])
+
+
+def on_response(req, data):
+    opened = profile_lines.opened(req, data)
+    member = data.get("guild_member") if opened else None
+    if opened and opened[1] and isinstance(member, dict):
+        while len(seen) >= profile_lines.KEEP:
+            seen.pop(next(iter(seen)))
+        seen[opened] = [str(r) for r in member.get("roles") or []]
+        show(*opened)
+    return False
+
+
+@user_action
+def fetch(uid, gid):
+    status, g = api("GET", f"/guilds/{gid}")
+    if status == 200 and isinstance(g, dict):
+        show(uid, gid, g)
+
+
+def on_command(args):
+    """A click on "Show Permissions"."""
+    what, uid, gid = (args.split(" ") + ["", ""])[:3]
+    if what == "show" and (uid, gid) in seen:
+        threading.Thread(target=fetch, args=(uid, gid), daemon=True, name="oncord-permissions").start()
 
 
 def menu_copy(uid, gid):

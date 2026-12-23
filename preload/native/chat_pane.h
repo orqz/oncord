@@ -101,7 +101,12 @@ typedef void *(*cp_fwd_fn)(void *, void *, void *, void *, void *, void *, void 
                   void *a8, void *a9, void *a10, void *a11, void *a12, void *a13
 #define CP_PASS a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13
 
-// Gets each event before Phoenix; return 1 to take it (Phoenix never sees it).
+// Gets each event before Phoenix; return CP_TAKE to take it (Phoenix never sees it), or CP_SWALLOW so that
+// a key doesn't write its letter either.
+enum {
+    CP_TAKE = 1,
+    CP_SWALLOW
+};
 typedef int (*cp_event_cb)(void *window, uint8_t *event, void *app);
 #define CP_MAX_CBS 16
 static cp_event_cb cp_cbs[CP_MAX_CBS];
@@ -209,21 +214,22 @@ static int cp_run(int cmd, uint64_t message, void *window, void *app) {
 
 // Hooks
 
-// Called from the dispatch stub; 1 takes the event.
+// Called from the dispatch stub; CP_TAKE or CP_SWALLOW takes the event.
 CP_HIDDEN __attribute__((used, noinline)) int oncord_cp_event(void *window, uint8_t *event, void *app) {
     if (!event) return 0;
-    for (size_t i = 0; i < cp_ncbs; i++)
-        if (cp_cbs[i](window, event, app)) {
-            // Phoenix drops an event when it's done, so one we take has to be dropped here
-            ((cp_drop_fn)NATIVE_AT(cp_b, CP_DROP))(event);
-            return 1;
-        }
+    for (size_t i = 0; i < cp_ncbs; i++) {
+        int took = cp_cbs[i](window, event, app);
+        if (!took) continue;
+        // Phoenix drops an event when it's done, so one we take has to be dropped here
+        ((cp_drop_fn)NATIVE_AT(cp_b, CP_DROP))(event);
+        return took;
+    }
     return 0;
 }
 
 #if defined(__x86_64__) && (NATIVE_LINUX || NATIVE_WINDOWS)
-// The detour on CP_DISPATCH: returns (1, 0) in eax/edx if oncord_cp_event took the event, else runs
-// Phoenix's own
+// The detour on CP_DISPATCH: returns (1, 0) in eax/edx if oncord_cp_event took the event, (0, 1) if it
+// swallowed it, else runs Phoenix's own
 #if NATIVE_WINDOWS
 __asm__(
     ".text\n"
@@ -243,8 +249,9 @@ __asm__(
     "    test %eax, %eax\n"
     "    jnz 1f\n"
     "    jmp *oncord_cp_orig_dispatch(%rip)\n"
-    "1:  mov $1, %eax\n"
-    "    xor %edx, %edx\n"
+    "1:  lea -1(%rax), %edx\n"
+    "    mov $1, %eax\n"
+    "    sub %edx, %eax\n"
     "    ret\n");
 #else
 __asm__(
@@ -270,8 +277,9 @@ __asm__(
     "    test %eax, %eax\n"
     "    jnz 1f\n"
     "    jmp *oncord_cp_orig_dispatch(%rip)\n"
-    "1:  mov $1, %eax\n"
-    "    xor %edx, %edx\n"
+    "1:  lea -1(%rax), %edx\n"
+    "    mov $1, %eax\n"
+    "    sub %edx, %eax\n"
     "    ret\n");
 #endif
 void oncord_cp_dispatch_stub(void);
@@ -312,8 +320,8 @@ __asm__(
 #else
     "    br x16\n"
 #endif
-    "1:  mov x0, #1\n"
-    "    mov x1, #0\n"
+    "1:  sub w1, w9, #1\n"
+    "    eor w0, w1, #1\n"
     "    ret\n"
     "    .cfi_endproc\n");
 void oncord_cp_dispatch_stub(void);

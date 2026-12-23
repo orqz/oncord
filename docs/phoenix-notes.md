@@ -179,6 +179,15 @@ the owner arrives (`FC_REVS`, `FC_TOUCH`).
 The bold line above the message box and the plain "Several people are typing..." come from different functions. Their text
 keys sit in tables of offsets, so searching for code that loads a key finds only the plain ones.
 
+## Profiles
+
+- The small profile and the one beside a DM are one function that builds elements (Div); the full profile is another that
+  builds nodes. An older full profile is still in the program, but nothing opens it.
+- A node becomes an element with a handler for messages of type `()`. Any other type stops Phoenix ("a view tree held a
+  message of the wrong type"), and a button's message is another type, so `node_host.h` takes those first.
+- Phoenix loads some pictures (faces beside reactions, avatars in profiles) only about half a minute after it starts.
+- `NODE_IMAGE`'s sizes are zoomed by Phoenix; paddings and widths aren't.
+
 ## Gateway events sent to Phoenix
 
 - READY is partial: servers come with `data_mode: "partial"` and only `channel_updates`, because Phoenix sends

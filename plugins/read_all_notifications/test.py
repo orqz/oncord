@@ -3,8 +3,9 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from helpers import PATH, FakeApi  # noqa: E402
+from helpers import PATH, FakeApi, temp_xdg, wait_for  # noqa: E402
 
+temp_xdg()  # before the plugins load, so their native-*.txt go here
 from parity_common import ME, P, dispatch, menu, send, sent, set_setting, turn_on
 
 
@@ -129,6 +130,30 @@ def test_parity_read_all_notifications():
     assert pl.unread() == [("702", "20")]
     assert asked_for == [], asked_for
     print("ReadAllNotifications parity ok")
+
+    # The button under Home: the first click asks, a second one within the time is the yes
+    file, told = pl.FILE.path, []
+    pl.notify = told.append
+
+    def button():
+        return file.read_text(encoding="utf-8").split("\t")[1].strip()
+
+    assert button() == "Read All"
+    calls.clear()
+    assert pl.on_button("Sure?") is None and calls == []  # nothing was asked
+    assert pl.on_button("Read All").startswith("Mark 1 channel as read"), "the question"
+    assert button() == "Sure?" and calls == []
+    assert pl.on_button("Read All") is None and pl.on_button("Sure?") is None and calls == []  # a double click
+    pl.question["since"] -= 2
+    pl.on_command("click Sure?")
+    assert wait_for(lambda: told == ["Done: 1 channel now read."]), told
+    assert button() == "Read All" and len(calls) == 1 and pl.unread() == []
+    assert pl.on_button("Read All") == "Nothing unread." and button() == "Read All"
+    dispatch("MESSAGE_CREATE", {"id": "30", "channel_id": "702", "guild_id": "p", "author": {"id": "77"}})
+    pl.ASK_FOR = 0.1
+    pl.on_button("Read All")
+    assert wait_for(lambda: button() == "Read All") and pl.question["ask"] is None and len(calls) == 1
+    print("ReadAllNotifications button ok")
 
 
 if __name__ == "__main__":

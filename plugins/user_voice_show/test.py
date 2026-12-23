@@ -5,7 +5,10 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from parity_common import ME, P, dispatch, menu, turn_on  # noqa: E402
+from helpers import temp_xdg, wait_for  # noqa: E402
+
+temp_xdg()  # before the plugins load, so their native-*.txt go here
+from parity_common import ME, P, answer, dispatch, menu, set_setting, turn_on  # noqa: E402
 
 import oncord_guilds  # noqa: E402
 
@@ -92,5 +95,79 @@ def test_parity_user_voice_show():
     print("UserVoiceShow ok")
 
 
+def test_marks_in_the_member_list():
+    N = "UserVoiceShow"
+    uv = P[N]
+    turn_on(N)
+
+    def says(**want):
+        want = {k[1:]: v for k, v in want.items()}
+        text = lambda: uv.MARKS.path.read_text(encoding="utf-8")  # noqa: E731
+        return wait_for(lambda: dict(row.split("\t") for row in text().splitlines()) == want), text()
+
+    def state(uid, channel="50", **more):
+        dispatch("VOICE_STATE_UPDATE", {"guild_id": "5", "channel_id": channel, "user_id": uid, **more})
+
+    dispatch("READY", {"user": {"id": ME}, "guilds": []})
+    dispatch(
+        "GUILD_CREATE",
+        {
+            "id": "5",
+            "name": "No Matter What",
+            "channels": [{"id": "50", "name": "studio", "type": 2}],
+            "voice_states": [
+                {"channel_id": "50", "user_id": "1"},
+                {"channel_id": "50", "user_id": "2", "self_mute": True},
+            ],
+        },
+    )
+    assert all(says(_1="on", _2="muted")), says(_1="on", _2="muted")
+    state("2", self_mute=True, self_deaf=True)
+    state("1", None)
+    assert says(_2="deaf")[0], says(_2="deaf")
+    state("2")
+    assert says(_2="on")[0], says(_2="on")
+    set_setting(N, "memberList", False)
+    assert says()[0], says()
+    set_setting(N, "memberList", True)
+    assert says(_2="on")[0], says(_2="on")
+    turn_on()
+    state("1")  # while it's off, only the shared view hears it
+    assert says(_2="on")[0], says(_2="on")
+    turn_on(N)
+    uv.on_command("marks")
+    assert says(_1="on", _2="on")[0], says(_1="on", _2="on")
+    print("UserVoiceShow marks ok")
+
+
+def test_profile():
+    """The section in a profile: from Phoenix's own answer, with no request."""
+    uv = P["UserVoiceShow"]
+    turn_on("UserVoiceShow")
+    uv.sections.clear()
+
+    def text():
+        return uv.sections.path.read_text(encoding="utf-8")
+
+    dispatch(
+        "GUILD_CREATE",
+        {
+            "id": "8",
+            "name": "Home",
+            "channels": [{"id": "80", "name": "sofa", "type": 2}],
+            "voice_states": [{"channel_id": "80", "user_id": "21", "session_id": "a"}],
+        },
+    )
+    answer("/api/v9/users/21/profile", {"user": {"id": "21"}})
+    assert text().startswith("21\t0\tr\t0\tIn Voice\tsofa\x1f") and "Home" in text(), text()
+    # it follows the person while their profile may be open, and nobody else's is written
+    dispatch("VOICE_STATE_UPDATE", {"guild_id": "8", "channel_id": "80", "user_id": "22", "session_id": "b"})
+    assert "22\t" not in text()
+    dispatch("VOICE_STATE_UPDATE", {"guild_id": "8", "channel_id": None, "user_id": "21", "session_id": "a"})
+    assert text() == ""
+
+
 if __name__ == "__main__":
+    test_profile()
     test_parity_user_voice_show()
+    test_marks_in_the_member_list()

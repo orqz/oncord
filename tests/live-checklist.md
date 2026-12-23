@@ -47,7 +47,7 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | FakeProfileThemes | Someone using it shows the colours; your own needs a bio change. | **acts**: changes your profile |
 | FavoriteEmojiFirst | Type `:` and a few letters of a favourite that isn't the first suggestion: it is now. Switched off, the order is Phoenix's again. | a favourite emoji |
 | ForceOwnerCrown | In a big server, the owner's name in the member list has the crown. | a big server |
-| FriendInvites | Right-click your own name: oncord ▸ "Copy New Friend Invite Link", then "Cancel All Friend Invite Links"; neither is in other people's menus. | **acts**: changes your account |
+| FriendInvites | Right-click your own name: oncord ▸ "Copy New Friend Invite Link", "Show Friend Invite Links" (a dialog with uses and end; its button copies), then "Cancel All Friend Invite Links"; none is in other people's menus. | **acts**: changes your account |
 | FullSearchContext | Search messages, right-click a result: oncord ▸ has the message menu entries. |  |
 | GameActivityToggle | Switches your activity sharing setting. | **acts**: account setting |
 | GifPaste | Pick a GIF in the picker: its link lands in the chat bar, not sent. Clear the box. |  |
@@ -75,7 +75,7 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | MoreQuickReactions | Restart. Hover a message: more quick reactions offered. Don't click one. |  |
 | MusicRichPresence | Shows your scrobbles as your activity. | **acts**: changes presence |
 | MutedServersActivityBadge | Restart. A muted server with people in voice/an event shows the badge. | a muted server with activity |
-| MutualGroupDMs | Right-click a person: oncord ▸ "Show Mutual Groups": a notice names the shared group chats. |  |
+| MutualGroupDMs | Open the full profile of someone you share a group chat with: "Mutual Groups" above the note. Right-click them: oncord ▸ "Show Mutual Groups": a notice names them. |  |
 | NewGuildSettings | Join a server: it is muted and a notice says so. Right-click a server: "Apply New Server Settings" asks, and only "Yes, Change ..." changes it. | **acts**: join a server, or the yes |
 | NoAvatarDecorations | Avatars with decorations show without frames. | someone with a decoration |
 | NoBlockedMessages | In a channel where a blocked person wrote, no "blocked message" rows. | a blocked person's messages |
@@ -101,7 +101,7 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | OpenInApp | Click an open.spotify.com track link in chat: Spotify opens, not the browser. | Spotify (installed) |
 | OverrideForumDefaults | A forum opens with your chosen layout/order, also one that didn't change since Discord's last start; switched off, it has its own back. | a forum channel |
 | PauseInvitesForever | Right-click a server you manage: "Pause Invites Without End" is below Security Actions and asks in a notice. Without a yes nothing happens and the "Yes, ..." entry is gone after 30 s. The yes pauses, "Allow Invites Again" opens them. A server you don't manage has neither. | **acts** on the yes: changes a server |
-| PermissionsViewer | Right-click someone in a server: oncord ▸ "Copy Permissions"; paste locally: their permissions and the roles giving them. |  |
+| PermissionsViewer | In a server, click someone: "Permissions" below their roles; "+N more" shows the rest, "Show less" hides it. Right-click them: oncord ▸ "Copy Permissions"; paste locally: the permissions and the roles giving them. |  |
 | petpet | Right-click a person: oncord ▸ "Make Petpet GIF": the GIF is made on this PC, nothing is sent. |  |
 | PinDMs | Right-click a DM: oncord ▸ "Add to Important": within a second it's at the top, under that title. More below. | two DMs |
 | PlainFolderIcon | Restart. Closed server folders show a plain folder. | a server folder |
@@ -109,7 +109,7 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | QuickCSS | Themes page, Single colours: pick a colour for Chat, "Reset All Colours". Edit CSS File, save: colours change within a second. |  |
 | QuickMention | Mouse on a message: the @ button, the mention is in the chat bar. Clear it. No button where you may not write. |  |
 | QuickReply | Ctrl+↑ in a channel: reply to the last message starts, more Ctrl+↑ go up; Ctrl+↓ walks back. Wait 5 s in between. Ctrl+Shift+↑: your newest message opens for editing. The same after scrolling and in another channel; in an empty channel nothing happens. Esc, don't send. |  |
-| ReadAllNotifications | Right-click a server: oncord ▸ "Mark All Servers as Read" says how many channels. "Yes, Mark ..." clears their unread marks. | **acts** on the yes: changes read state |
+| ReadAllNotifications | "Read All" under the Home button: a click says how many channels and the button turns into "Sure?" for 20 seconds, a second click clears their unread marks. Also: right-click a server: oncord ▸ "Mark All Servers as Read" says how many channels. "Yes, Mark ..." clears their unread marks. | **acts** on the yes: changes read state |
 | RelationshipNotifier | Tells you when a friend removes you or you're removed from a server. | another person, or **acts**: leaves a server |
 | ReplaceGoogleSearch | Choose another engine in its settings. Mark text in a message and right-click it: "Search with ..." is below "Search with Google" and opens the browser. oncord ▸ "Look Up on the Web" takes the whole message. |  |
 | ReplyTimestamp | A reply shows when the replied-to message was sent. | a reply in chat |
@@ -118,11 +118,11 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | RoleColorEverywhere | Mentions show in the person's role colour. | a mention of someone with a coloured role |
 | SecretRingToneEnabler | Restart. An incoming call rings with the secret tone. | another person calls |
 | SendTimestamps | Click the clock left of the gift in the chat bar: it types the next full hour, like `` `18:00` ``, and you can go on writing. Send: it arrives with a timestamp. | **acts**: sends |
-| ServerInfo | Right-click a server: oncord ▸ "Server Info": a notice with the main facts. |  |
-| ServerListIndicators | A line above your account: online friends / servers count. |  |
-| ShowConnections | Right-click a person: oncord ▸ "Show Connections": a notice names the linked accounts. |  |
+| ServerInfo | Right-click a server: oncord ▸ "Server Info": a dialog with the main facts. It closes with X, Escape and a click beside it, and keys typed while it's open don't reach the message box. |  |
+| ServerListIndicators | Under the Home button: "N online", with the setting also "N servers". The servers below move down; nothing is cut at 150 % zoom. |  |
+| ShowConnections | Click someone with linked accounts: "Connections" at the end of the small profile; a click opens the page or copies the name. Right-click them: oncord ▸ "Show Connections": a notice names them. |  |
 | ShowHiddenChannels | Restart. A server where you can't see everything lists the rest as "No Access"; a click only shows a notice. More below. | such a server |
-| ShowHiddenThings | A red clock is after the name of someone timed out, on their messages in chat. Right-click a server: oncord ▸ "Show Hidden Things"; a member: "Show Mod View". | someone timed out |
+| ShowHiddenThings | A red clock after the names of members who are timed out, in the member list; it goes when the timeout ends. In chat too, on their messages, while ShowTimeoutDuration is off. Right-click a server: oncord ▸ "Show Hidden Things"; a member: "Show Mod View". | someone timed out |
 | ShowMeYourName | Names above messages show "username (nick)". | someone with a nickname |
 | ShowTimeoutDuration | A timed-out person's name shows "until HH:MM". | someone timed out |
 | SilentMessages | Click the bell left of the gift in the chat bar: it's white and crossed out, its tooltip says "Your next message is silent". The message you send arrives without a notification, and the bell is grey again. | **acts**: sends |
@@ -138,12 +138,12 @@ or when you changed one. One row per plugin, then longer steps for a few.
 | UnlockedAvatarZoom | Restart. The avatar crop dialog zooms further. Cancel it, don't save. |  |
 | UnsuppressEmbeds | Right-click your own message with a link preview: "Hide / Show Link Previews" is in the menu itself and edits it. On someone else's it's under oncord ▸. | **acts**: edits a message |
 | UserMessagesPronouns | Names in chat show pronouns. | someone with pronouns |
-| UserVoiceShow | Right-click a person: oncord ▸ "Find Voice Channel": a notice names it. | someone in voice |
+| UserVoiceShow | In the member list, a speaker after the names of people in voice, a crossed-out microphone or headphones if they are muted or deafened; it changes when they do. Open the full profile of one of them: "In Voice" above the note, gone when they leave. Right-click a person: oncord ▸ "Find Voice Channel": a notice names it. | someone in voice |
 | USRBG | Restart. A profile with a USRBG banner shows it. | a USRBG user |
 | ValidReply | A reply to an old message shows the original, not "could not be loaded", also in a new reply that comes in while you look, and the first time it's in search results (`has:sticker`) or pins. | such a reply |
 | ValidUser | Rest the mouse on a message with an unknown mention: the name appears. With two of them: move away and back for the second. | such a mention |
 | VcNarrator | Join a voice channel: your join is spoken; others joining too, one after the other. Leave while it talks: it stops and only says that you left. Windows and macOS use their own voice and no window flashes up. On Linux without a speech program: a notice names espeak-ng. | voice call |
-| ViewIcons | Right-click a person: oncord ▸ "Open Avatar"; a server: "Open Server Icon"; opens in the browser. |  |
+| ViewIcons | Right-click a person: oncord ▸ "Show Avatar"; a server: "Show Server Icon"; a group chat: "Show Group Icon". Each is a dialog with the picture; "Open Original" opens it in the browser. |  |
 | ViewRaw | Mouse on a message: the <> button. A message only you see has the data as a file; open it large, then dismiss it. Right-click a person, server or role: oncord ▸ "Copy Raw Data". |  |
 | VoiceChatDoubleClick | Single-click a voice channel: nothing; double-click: you join. | voice channel |
 | VoiceDownload | Mouse on a voice message: the download button, the audio opens in the browser. | a voice message |
@@ -158,7 +158,7 @@ With ViewIcons, BiggerStreamPreview, CopyUserURLs, ShowHiddenThings, ExpressionM
 1. Right-click a member: below Phoenix's rows there's a line and one "oncord ▸" row, with the entries of the plugins that are
    on. The same from a name or avatar in chat, someone in voice, and a DM.
 2. Click a few: the right person's avatar opens, the right link is copied. `oncord.log` says which plugin, person and server.
-3. Entries show only where they make sense: "Open Stream Picture" while someone streams, "Open Profile Banner" unless they
+3. Entries show only where they make sense: "Open Stream Picture" while someone streams, "Show Profile Banner" unless they
    have none, "Copy Emoji Codes" on messages with a custom emoji, "Show Picture Names" on ones with a picture.
 4. Right-click a server icon: the same line and row. Phoenix's own rows and submenus still work.
 5. Switch a plugin off: its entry is gone from the next menu. With all of them off there is no "oncord" row.

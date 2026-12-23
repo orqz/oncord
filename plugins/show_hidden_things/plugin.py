@@ -2,9 +2,11 @@
 """Shows what Discord keeps from non-moderators, in notices.
 
 Timeouts are communication_disabled_until in any member object; paused invites are a server's incidents_data and its
-INVITES_DISABLED feature. Nothing is changed on the way. native.c marks who is timed out next to their name in chat.
+INVITES_DISABLED feature. Nothing is changed on the way. native.c marks who is timed out in the member list, native.chat.c
+in chat.
 """
 
+import threading
 import time
 from datetime import datetime
 
@@ -19,6 +21,14 @@ NATIVE = True
 PARTLY_NATIVE = True
 RESTART_NEEDED = False
 
+FILE = chat_rows.ChatFile("hidden-timeouts")  # user id -> the servers they're timed out in
+
+
+def _marks(_value):
+    write_marks()
+    mark_chat()
+
+
 SETTINGS = define_settings(
     NAME,
     {
@@ -27,7 +37,7 @@ SETTINGS = define_settings(
             "label": "Timeouts",
             "description": "Marks members who are timed out",
             "default": True,
-            "on_change": lambda _value: mark_chat(),
+            "on_change": _marks,
         },
         "showInvitesPaused": {
             "type": "bool",
@@ -59,6 +69,38 @@ def epoch(ts):
         return None
 
 
+marks_lock = threading.Lock()
+marks = {"was": None, "timer": None, "dirty": False}
+
+
+def write_marks():
+    """native.c's file, rewritten only when it changes, and again when the next timeout ends."""
+    with marks_lock:
+        marks["dirty"] = False
+        now, by_user, ends = time.time(), {}, []
+        if SETTINGS.store.showTimeouts:
+            for (gid, uid), (until, _name) in list(timeouts.items()):
+                if until > now:
+                    by_user.setdefault(uid, []).append(gid)
+                    ends.append(until)
+        if marks["timer"]:
+            marks["timer"].cancel()
+            marks["timer"] = None
+        if ends:
+            # a wait of at most a day: Discord's longest timeout is four weeks
+            marks["timer"] = threading.Timer(min(min(ends) - now + 0.5, 86400), write_marks)
+            marks["timer"].daemon = True
+            marks["timer"].start()
+        lines = {uid: " ".join(gids) for uid, gids in by_user.items()}
+        if lines == marks["was"]:
+            return
+        marks["was"] = lines
+        FILE.clear()
+        for uid, gids in lines.items():
+            FILE.set(uid, gids)
+        FILE.write()
+
+
 def note_member(gid, m):
     u = m.get("user")
     if not gid or not isinstance(u, dict) or not u.get("id") or "communication_disabled_until" not in m:
@@ -68,8 +110,9 @@ def note_member(gid, m):
     if until and until > time.time():
         if key in timeouts or len(timeouts) < MAX_TIMEOUTS:
             timeouts[key] = (until, m.get("nick") or who(u))
-    else:
-        timeouts.pop(key, None)
+            marks["dirty"] = True
+    elif timeouts.pop(key, None):
+        marks["dirty"] = True
 
 
 def note_guild(g):
@@ -117,6 +160,8 @@ def on_dispatch(event, data):
             note_member(data.get("guild_id"), dict(m, user=data["author"]))
     elif event in ("GUILD_MEMBER_ADD", "GUILD_MEMBER_UPDATE", "GUILD_MEMBERS_CHUNK", "GUILD_MEMBER_LIST_UPDATE"):
         scan(data, data.get("guild_id"))
+    if marks["dirty"]:
+        write_marks()
     chat_rows.MODEL.on_dispatch(event, data)
     if event in CHAT_EVENTS:
         mark_chat()
@@ -126,7 +171,7 @@ def on_dispatch(event, data):
 CHAT = chat_rows.ChatFile("hidden-chat")  # message id -> when its author's timeout ends
 
 
-def mark_chat(_value=None):
+def mark_chat():
     """native.chat.c's file, for the messages on screen and before Phoenix draws them."""
     now, changed = time.time(), False
     show = SETTINGS.store.showTimeouts
@@ -144,6 +189,8 @@ def on_response(req, data):
             if isinstance(msg.get("member"), dict) and isinstance(msg.get("author"), dict):
                 m = chat_rows.MODEL.get(msg.get("id"))
                 note_member(m and m.guild, dict(msg["member"], user=msg["author"]))
+        if marks["dirty"]:
+            write_marks()
         mark_chat()
     return False
 
@@ -161,6 +208,8 @@ def member_facts(gid, uid):
     if status != 200 or not isinstance(m, dict):
         return f"Couldn't read that member ({status or 'no answer'})."
     note_member(gid, m)
+    if marks["dirty"]:
+        write_marks()
     lines = [f"**{m.get('nick') or who(m.get('user'))}** in {server_name(gid)}"]
     joined = epoch(m.get("joined_at"))
     if joined:
@@ -218,5 +267,6 @@ def menu_server(gid):
     return "\n".join(lines) if len(lines) > 1 else f"Nothing hidden seen in {server_name(gid)}."
 
 
+write_marks()
 user_menu(NAME, "modview", "Show Mod View", menu_mod_view)
 server_menu(NAME, "hidden", "Show Hidden Things", menu_server)

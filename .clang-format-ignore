@@ -2,4 +2,5 @@
 macos/native_builds.h
 plugins/*/native.addr.h
 preload/core/builds_linux.h
+preload/native/*.addr.h
 windows/native_builds.h
