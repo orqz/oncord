@@ -47,7 +47,6 @@ enum {
 
 #define CP_HANDLE 32
 #define CP_SCAN 0x20000          // how far up the stack to look for the pane handle
-#define CP_SEEN 512
 
 #if defined(_WIN32)
 #define CP_ABI __attribute__((ms_abi))
@@ -101,31 +100,14 @@ static int cp_row_bar;
 // The chat pane's handle, once found.
 static uint8_t cp_pane[CP_HANDLE];
 static int cp_have_pane;
-struct cp_seen {
-    uint64_t id;
-    long long when;
-    uint8_t edit, reply;
-};
-static struct cp_seen cp_seen[CP_SEEN];
-static size_t cp_nseen;
+// Told after a message's row was built, with its buttons (QuickReply).
+typedef void (*cp_row_cb)(uint64_t id, int edit, int reply);
+static cp_row_cb cp_on_row;
+// Told when the pane's handle was found, while cp_row (or 0) is drawn.
+static void (*cp_on_pane)(void);
 static long long cp_last_row, cp_last_scan;   // when a row was drawn / the stack searched
 
 // Messages
-
-static void cp_remember(uint64_t id, uint8_t edit, uint8_t reply, long long when) {
-    for (size_t i = 0; i < cp_nseen; i++)
-        if (cp_seen[i].id == id) {
-            cp_seen[i] = (struct cp_seen){id, when, edit, reply};
-            return;
-        }
-    if (cp_nseen == CP_SEEN) {
-        size_t old = 0;
-        for (size_t i = 1; i < cp_nseen; i++)
-            if (cp_seen[i].when < cp_seen[old].when) old = i;
-        cp_seen[old] = cp_seen[--cp_nseen];
-    }
-    cp_seen[cp_nseen++] = (struct cp_seen){id, when, edit, reply};
-}
 
 // A row's props (MessageRow's own input), or NULL if it holds something else.
 static const uint8_t *cp_row_props(const uint8_t *row) {
@@ -168,6 +150,7 @@ static __attribute__((noinline)) int cp_find_pane(void) {
                 if (!cp_have_pane) LOG("chat pane: found its handle %#zx above the hover bar\n", off + i - 16);
                 memcpy(cp_pane, buf + i - 16, CP_HANDLE);
                 cp_have_pane = 1;
+                if (cp_on_pane) cp_on_pane();
                 return 1;
             }
     }
@@ -329,9 +312,9 @@ static void *CP_ABI cp_row_hook(CP_PARAMS) {
     }
     void *r = cp_orig_row(CP_PASS);
     if (id && !cp_row_bar && cp_hover == id) cp_hover = 0;   // redrawn without its hover bar
-    if (id && props) {
+    if (id && props && cp_on_row) {
         uint8_t f[2];
-        if (mem_read(f, props + CP_PROPS_EDIT, 2)) cp_remember(id, f[0] != 0, f[1] != 0, cp_last_row);
+        if (mem_read(f, props + CP_PROPS_EDIT, 2)) cp_on_row(id, f[0] != 0, f[1] != 0);
     }
     cp_row = outer;
     cp_row_bar = outer_bar;

@@ -53,6 +53,8 @@ def websocket_message(flow):
     elif msg.injected:
         if msg.content.startswith(injector.INJECT_MARK):
             msg.content = stream.encode(msg.content[len(injector.INJECT_MARK) :])
+        elif msg.content.startswith(injector.HELD_MARK):
+            msg.content = stream.encode(injector.take_held(flow, msg.content))
     else:
         _on_server_message(flow, stream, msg)
 
@@ -95,16 +97,20 @@ def _on_server_message(flow, stream, msg):
     if isinstance(payload, dict) and payload.get("op") == 0:
         if payload.get("s") is not None:
             flow.metadata["oncord_seq"] = payload["s"]
-        result = _dispatch(payload.get("t"), payload.get("d"))
+        works = []
+        result = _dispatch(payload.get("t"), payload.get("d"), works)
         if result is oncord_api.DROP:
             msg.drop()  # not encoded, so our stream stays in sync
             return
-        if result:
+        if (works and injector.hold_event(flow, payload, works)) or injector.wait_behind(flow, payload):
+            msg.drop()  # goes in later, see injector.py
+            return
+        if result or works:
             text = injector.compact(payload)
     msg.content = stream.encode(text)
 
 
-def _dispatch(event, d):
+def _dispatch(event, d, works=None):
     changed = False
     try:
         oncord_guilds.on_dispatch(event, d)  # before plugins can change it
@@ -133,7 +139,10 @@ def _dispatch(event, d):
         if result is oncord_api.DROP:
             log.info("%s dropped %s", getattr(p, "NAME", "?"), event)
             return result
-        if result:
+        if isinstance(result, oncord_api.Later):
+            if works is not None:
+                works.append(result.work)
+        elif result:
             changed = True
     if debug():
         log.info("GW event %s%s", event, " (changed by plugin)" if changed else "")

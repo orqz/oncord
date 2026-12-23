@@ -240,6 +240,11 @@ for t in threads():
 assert notes == ["That message isn't in a server."], notes
 assert not any(m == "POST" for m, _p, _y in calls)
 oncord_native.REQUESTS.write_text("?ExpressionManager\tclone\t10\t20\n")
+oncord_native.apply_requests()
+for t in threads():
+    t.join(10)
+assert not any(m == "POST" for m, _p, _y in calls), "it asks first"
+oncord_native.REQUESTS.write_text("?ExpressionManager\tclone-yes\t10\t20\n")
 del notes[:]
 oncord_native.apply_requests()
 for t in threads():

@@ -3,10 +3,11 @@
 import re
 import threading
 
-from oncord_api import api, define_settings, json_body, log_line, user_action
+import oncord_guilds
+from oncord_api import api, define_settings, json_body, log_line, notify, user_action
 
 NAME = "NewGuildSettings"
-DESCRIPTION = "Sets the notifications of every server you join the way you like"
+DESCRIPTION = "Mutes every server you join, which is saved on your account"
 LABEL = "New Server Settings"
 CATEGORY = "Servers & Members"
 
@@ -59,16 +60,20 @@ def settings_body():
     return body
 
 
-def apply(guild_id):
+def apply(guild_id, name=None):
     if not str(guild_id).isdigit():
         return
     status, _ = api("PATCH", f"/users/@me/guilds/{guild_id}/settings", settings_body())
     log_line(f"NewGuildSettings: sent, Discord said {status}")
+    if 200 <= status < 300:
+        name = name or oncord_guilds.guild_name(guild_id) or "the new server"
+        done = f"Muted {name}" if SETTINGS.store.guild else f"Changed the notifications of {name}"
+        notify(f"{done}. This is saved on your account; you can change it in the server's notification settings.")
 
 
-def apply_later(guild_id):
+def apply_later(guild_id, name=None):
     # clicking Join is your action, so api() lets the PATCH through
-    threading.Thread(target=user_action(apply), args=(guild_id,), daemon=True).start()
+    threading.Thread(target=user_action(apply), args=(guild_id, name), daemon=True).start()
 
 
 def lurking(req):
@@ -91,4 +96,5 @@ def joined(req, data):
 def on_response(req, data):
     g = joined(req, data)
     if g:
-        apply_later(g)
+        guild = data.get("guild") if isinstance(data, dict) else None
+        apply_later(g, guild.get("name") if isinstance(guild, dict) else None)

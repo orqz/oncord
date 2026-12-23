@@ -31,7 +31,15 @@ def test_parity_expression_manager():
         },
         calls,
     )
-    out = menu("message", N, "clone", "1", "2")
+    dispatch("GUILD_CREATE", {"id": "7", "name": "Home"})
+
+    def yes():
+        return menu("message", N, "clone-yes", "1", "2")
+
+    asked = menu("message", N, "clone", "1", "2")
+    assert asked.startswith("Add a1, a2 to Home?") and "Yes, Add 2 Emojis to Home" in asked, asked
+    assert not fetched and all(method == "GET" for method, _path, _body in calls), "nothing is added before the yes"
+    out = yes()
     assert out == "Cloned a1 as <:new:900>\nCloned a2 as <a:new:900>", out
     first, second = (body for method, path, body in calls if (method, path) == ("POST", "/guilds/7/emojis"))
     assert first == {"name": "a1", "image": "data:image/png;base64,UE5H"}
@@ -42,7 +50,16 @@ def test_parity_expression_manager():
 
     # only those the server doesn't have
     have[:] = ["101"]
-    assert menu("message", N, "clone", "1", "2") == "Cloned a2 as <a:new:900>"
+    assert menu("message", N, "clone", "1", "2").startswith("Add a2 to Home?")
+    assert yes() == "Cloned a2 as <a:new:900>"
+    # only what was named, and never more than the notice can show
+    have[:] = []
+    kept, msg["content"] = msg["content"], " ".join(f"<:{'long_name_' * 3}{i}:{200 + i}>" for i in range(12))
+    asked = menu("message", N, "clone", "1", "2")
+    named = asked.split(" to Home?")[0].count("long_name_long")
+    assert 1 < named < 10 and f"({13 - named} more after that)" in asked and len(asked) <= 300, asked
+    msg["content"] = kept
+    assert yes().count("Cloned") == named
     have[:] = ["101", "102"]
     assert "No custom emoji there" in menu("message", N, "clone", "1", "2")
     assert menu("message", N, "clone", "5", "2") == "That message isn't in a server."

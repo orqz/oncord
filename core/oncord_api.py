@@ -47,6 +47,8 @@ from discord_data import (  # noqa: F401
 from discord_users import fetch_profile, find_user, known_user  # noqa: F401
 from host import api_hooks as hooks  # noqa: F401
 from menus import (  # noqa: F401
+    Ask,
+    ask_menu,
     group_menu,
     menu_click,
     menu_entries,

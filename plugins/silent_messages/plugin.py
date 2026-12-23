@@ -2,14 +2,28 @@
 
 import re
 
+from host import config
 from oncord_api import SEND_MESSAGE, SUPPRESS_NOTIFICATIONS, define_settings, json_body, set_json_body
 
 NAME = "SilentMessages"
-DESCRIPTION = "Sends your messages without a notification"
+DESCRIPTION = "Sends your next message without a notification"
 CATEGORY = "Chat"
 SETUP = "turn on Send silently in its settings"
 
 NEW_POST = re.compile(r"^/channels/(\d+)/threads$")  # in a forum, with its first message inside
+
+
+def switched(on):
+    state["channel"] = None
+    if on and "autoDisable" not in config(NAME):  # so kept_on() can tell this switch from an old one
+        SETTINGS.set("autoDisable", SETTINGS.store.autoDisable)
+
+
+def kept_on():
+    if "autoDisable" not in config(NAME):
+        SETTINGS.set("autoDisable", False)
+    return not SETTINGS.store.autoDisable
+
 
 SETTINGS = define_settings(
     NAME,
@@ -17,9 +31,9 @@ SETTINGS = define_settings(
         "silent": {
             "type": "bool",
             "label": "Send silently",
-            "description": "Sends your messages without a sound or notification",
+            "description": "Sends your next message without a sound or notification",
             "default": False,
-            "on_change": lambda _on: state.update(channel=None),
+            "on_change": switched,
         },
         "persistState": {
             "type": "bool",
@@ -30,8 +44,8 @@ SETTINGS = define_settings(
         "autoDisable": {
             "type": "bool",
             "label": "Turn off after one",
-            "description": "Switches off again after one silent message",
-            "default": False,
+            "description": "Switches off again after one silent message, or stays on when this is off",
+            "default": True,
         },
     },
 )
@@ -55,7 +69,7 @@ def on_request(req):
         elif state["channel"] != channel:  # another channel: off again
             SETTINGS.set("silent", False)
             return
-    if SETTINGS.store.autoDisable:
+    if not kept_on():
         SETTINGS.set("silent", False)
     if isinstance(message, dict) and not (message.get("flags") or 0) & SUPPRESS_NOTIFICATIONS:
         message["flags"] = (message.get("flags") or 0) | SUPPRESS_NOTIFICATIONS

@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import threading
+import re
 
 import oncord_guilds
 from account import me
-from oncord_api import api, define_settings, id_number, notify, send_event, server_menu, user_action
+from oncord_api import Ask, api, ask_menu, define_settings, id_number, json_body, send_event
 
 NAME = "ReadAllNotifications"
-DESCRIPTION = "Clears the unread marks of all your servers"
+DESCRIPTION = "Marks what is unread in all your servers as read, after asking you"
 CATEGORY = "Servers & Members"
 
 SETTINGS = define_settings(
@@ -25,7 +25,9 @@ SETTINGS = define_settings(
 THREAD_TYPES = (10, 11, 12)
 CATEGORY_CHANNEL = 4
 
-read = {}
+ACK = re.compile(r"^/channels/(\d+)/messages/(\d+)/ack$")
+
+read = {}  # channel id -> last read message id; "0": never read, but it has a ping for you
 kind = {}
 
 
@@ -54,7 +56,8 @@ def note_read_states(rs):
     entries = rs.get("entries") if isinstance(rs, dict) else rs
     for e in entries or []:
         if isinstance(e, dict) and e.get("id") and e.get("read_state_type", 0) == 0:
-            read[e["id"]] = e.get("last_message_id") or "0"
+            if id_number(e.get("last_message_id") or "0") or e.get("mention_count"):
+                read[e["id"]] = e.get("last_message_id") or "0"
 
 
 def on_dispatch(event, data):
@@ -95,9 +98,23 @@ def on_dispatch(event, data):
             kind[c] = "dm"
         if (data.get("author") or {}).get("id") == me.get("id"):
             read[c] = data["id"]
-    elif event == "MESSAGE_ACK" and data.get("channel_id"):
-        read[data["channel_id"]] = data.get("message_id") or "0"
+    elif event == "MESSAGE_ACK" and data.get("channel_id") and data.get("message_id"):
+        read[data["channel_id"]] = data["message_id"]
     return False
+
+
+def on_request(req):
+    """What Phoenix itself marks as read (or, by hand, as unread)."""
+    if req.method != "POST":
+        return
+    m = ACK.match(req.oncord_path)
+    if m:
+        read[m.group(1)] = m.group(2)
+    elif req.oncord_path == "/read-states/ack-bulk":
+        body = json_body(req)
+        for r in (body.get("read_states") if isinstance(body, dict) else None) or []:
+            if isinstance(r, dict) and r.get("read_state_type", 0) == 0 and r.get("channel_id") and r.get("message_id"):
+                read[str(r["channel_id"])] = str(r["message_id"])
 
 
 def kind_of(c):
@@ -119,7 +136,8 @@ def unread():
         for c in oncord_guilds.all_channels()
         if c["last_message_id"]
         and kind_of(c) in kinds
-        and id_number(c["last_message_id"]) > id_number(read.get(c["id"], "0"))
+        and c["id"] in read
+        and id_number(c["last_message_id"]) > id_number(read[c["id"]])
     ]
 
 
@@ -142,34 +160,27 @@ def mark(todo):
     return done, None
 
 
-def unseen_servers():
-    return [g for g in oncord_guilds.guild_ids() if not (oncord_guilds.guild(g) or {}).get("channels_known")]
-
-
-def finish(servers):
-    for gid in servers:
-        oncord_guilds.channels_in(gid, ask=True)
-    done, error = mark(unread())
-    notify(error or "Done: {} now read.".format(plural(done, "more channel")))
-
-
 def plural(n, word):
     return "{} {}{}".format(n, word, "" if n == 1 else "s")
 
 
-def read_all():
-    todo = unread()
-    servers = unseen_servers()
+def read_all(todo):
+    todo = [(c, m) for c, m in todo if id_number(m) > id_number(read.get(c, "0"))]  # or read since the question
     done, error = mark(todo)
-    if error:
-        return error
-    answer = "Done: {} now read.".format(plural(done, "channel")) if todo else "Nothing unread."
-    if servers:
-        threading.Thread(target=user_action(finish), args=(servers,), daemon=True, name="oncord-readall").start()
-        answer += " Asking Discord for the channels of {} oncord hasn't seen whole…".format(
-            plural(len(servers), "server")
-        )
-    return answer
+    return error or "Done: {} now read.".format(plural(done, "channel"))
 
 
-server_menu(NAME, "all", "Mark All Servers as Read", lambda _gid: read_all())
+def ask_all(_gid):
+    todo = unread()  # the yes marks these, up to the messages they have now
+    if not todo:
+        return "Nothing unread."
+    count = plural(len(todo), "Channel")
+    dms = " and DMs" if SETTINGS.store.includeDMs else ""
+    return Ask(
+        f"Mark {count.lower()} as read, in all your servers{dms}? You can't undo it.",
+        f"Yes, Mark {count} as Read",
+        lambda: read_all(todo),
+    )
+
+
+ask_menu("server", NAME, "all", "Mark All Servers as Read", ask_all)

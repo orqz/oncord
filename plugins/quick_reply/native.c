@@ -3,10 +3,39 @@
 #include "native.addr.h"
 
 #define QR_NAME "QuickReply"
-#define QR_FRESH 2000
+#define QR_ROWS 512              // rows remembered, on screen or not
+#define QR_LISTS 8               // message lists remembered (chat, thread, ...)
+#define QR_GO 100
+#define QR_FRAME 3
+#define QR_STACK 0x2e30          // in the window: the views being drawn, Vec<entity id> (QR_VIEW reads it)
 #define QR_IDLE 30000            // ms without a step: start from the newest again
 
-static uint64_t qr_target;
+// A row of a message list: a gpui view (its entity) that shows one message.
+struct qr_row {
+    uint64_t entity, id;
+    float x;                     // its left edge in the window: which list it's in
+    uint32_t last, prev;
+    uint8_t edit, reply;
+};
+static struct qr_row qr_rows[QR_ROWS];
+static size_t qr_nrows;
+static uint32_t qr_clock;        // counts rows placed
+struct qr_list {
+    float x, y;
+    long long busy;
+    uint32_t go;
+};
+static struct qr_list qr_lists[QR_LISTS];
+static float qr_x;               // the list the pane's handle came from
+static int qr_have_x;
+static struct {
+    uint64_t entity;
+    float x, y;
+    long long ms;
+} qr_next;
+static void *qr_window;
+static uint64_t qr_target;      // the message the last step went to
+static int qr_edit;             // that step was an edit
 static long long qr_last;
 static const struct native_build *qr_b;
 
@@ -26,76 +55,267 @@ static int qr_cancel(void *window, void *app) {
     return 1;
 }
 
-static int qr_can(const struct cp_seen *s, int edit) {
-    return edit ? s->edit : s->reply || s->edit;
+// The rows on screen
+
+static int qr_same_x(float a, float b) { return a - b < 1 && b - a < 1; }
+
+static struct qr_row *qr_find(uint64_t entity) {
+    for (size_t i = 0; i < qr_nrows; i++)
+        if (qr_rows[i].entity == entity) return &qr_rows[i];
+    return NULL;
 }
 
-static uint64_t qr_pick(const struct cp_seen *seen, size_t n, uint64_t from, int up, int edit) {
-    long long newest = 0;
-    for (size_t i = 0; i < n; i++)
-        if (seen[i].when > newest) newest = seen[i].when;
-    int from_shown = 0;
-    for (size_t i = 0; i < n; i++)
-        if (seen[i].id == from && seen[i].when >= newest - QR_FRESH) from_shown = 1;
+static struct qr_row *qr_add(uint64_t entity) {
+    size_t at = 0;
+    if (qr_nrows < QR_ROWS)
+        at = qr_nrows++;
+    else   // the one placed longest ago goes
+        for (size_t i = 1; i < qr_nrows; i++)
+            if (qr_rows[i].last < qr_rows[at].last) at = i;
+    qr_rows[at] = (struct qr_row){.entity = entity};
+    return &qr_rows[at];
+}
+
+static struct qr_list *qr_list_at(float x) {
+    size_t at = 0;
+    for (size_t i = 0; i < QR_LISTS; i++) {
+        if (qr_lists[i].busy && qr_same_x(qr_lists[i].x, x)) return &qr_lists[i];
+        if (qr_lists[i].busy < qr_lists[at].busy) at = i;
+    }
+    qr_lists[at] = (struct qr_list){.x = x};
+    return &qr_lists[at];
+}
+
+static void qr_place(struct qr_row *r, float x, float y, long long ms) {
+    struct qr_list *l = qr_list_at(x);
+    if (ms - l->busy > QR_GO || (ms - l->busy >= QR_FRAME && y < l->y)) l->go = qr_clock + 1;
+    l->busy = ms;
+    l->y = y;
+    if (r->last && qr_have_x && qr_same_x(r->x, qr_x)) qr_x = x;   // the list moved sideways
+    r->x = x;
+    r->prev = r->last;
+    r->last = ++qr_clock;
+}
+
+static void qr_drawn(uint64_t entity, uint64_t id, int edit, int reply) {
+    if (!entity) return;
+    struct qr_row *r = qr_find(entity);
+    if (!r) {
+        r = qr_add(entity);
+        if (qr_next.entity == entity) qr_place(r, qr_next.x, qr_next.y, qr_next.ms);
+    }
+    r->id = id;
+    r->edit = edit != 0;
+    r->reply = reply != 0;
+}
+
+static int qr_alive(uint64_t entity) {
+    uint64_t counts, c[6], slot[2];
+    if (!cp_have_pane || !cp_handle_ok(cp_pane)) return 0;
+    memcpy(&counts, cp_pane + 8, 8);
+    if (!mem_read(c, (const void *)(uintptr_t)counts, sizeof c) || entity >> 32 >= c[5]) return 0;
+    if (!mem_read(slot, (const void *)(uintptr_t)(c[4] + (entity >> 32) * 16), sizeof slot)) return 0;
+    return (uint32_t)slot[1] == (uint32_t)entity && slot[0];
+}
+
+static int qr_shown(const struct qr_row *r) {
+    if (!r->last || !qr_have_x || !qr_same_x(r->x, qr_x) || r->last < qr_list_at(qr_x)->go) return 0;
+    for (size_t i = 0; i < qr_nrows; i++)
+        if (qr_same_x(qr_rows[i].x, r->x) && qr_rows[i].prev > r->last) return 0;
+    return qr_alive(r->entity);
+}
+
+static int qr_can(const struct qr_row *r, int edit) {
+    return edit ? r->edit : r->reply || r->edit;
+}
+
+static int qr_on_screen(uint64_t id) {
+    for (size_t i = 0; i < qr_nrows; i++)
+        if (id && qr_rows[i].id == id && qr_shown(&qr_rows[i])) return 1;
+    return 0;
+}
+
+static uint64_t qr_pick(uint64_t from, int up, int edit) {
+    int from_shown = qr_on_screen(from);
     uint64_t best = 0;
-    for (size_t i = 0; i < n; i++) {
-        const struct cp_seen *s = &seen[i];
-        if (s->when < newest - QR_FRESH || !qr_can(s, edit)) continue;
+    for (size_t i = 0; i < qr_nrows; i++) {
+        const struct qr_row *r = &qr_rows[i];
+        if (!qr_can(r, edit) || !qr_shown(r)) continue;
         if (!from_shown) {
-            if (up && s->id > best) best = s->id;                       // the newest
-        } else if (up ? s->id < from && s->id > best : s->id > from && (!best || s->id < best)) {
-            best = s->id;
+            if (up && r->id > best) best = r->id;                       // the newest
+        } else if (up ? r->id < from && r->id > best : r->id > from && (!best || r->id < best)) {
+            best = r->id;
         }
     }
     return best;
 }
 
-static int qr_past_newest(const struct cp_seen *seen, size_t n, uint64_t from, int up, int edit) {
-    if (up || edit || !from) return 0;
-    long long newest = 0;
-    for (size_t i = 0; i < n; i++)
-        if (seen[i].when > newest) newest = seen[i].when;
-    for (size_t i = 0; i < n; i++)
-        if (seen[i].id == from && seen[i].when >= newest - QR_FRESH) return 1;
-    return 0;
+static int qr_past_newest(uint64_t from, int up, int edit) {
+    return !up && !edit && qr_on_screen(from);
 }
+
+// Hooks
+
+// The view being drawn, as Window::current_view() has it; 0 if it can't be read.
+static uint64_t qr_view(void) {
+    uint64_t v[3], entity = 0;
+    if (!qr_window || !mem_read(v, (const uint8_t *)qr_window + QR_STACK, sizeof v)) return 0;
+    if (!v[2] || v[2] > v[0] || v[0] > 4096) return 0;
+    return mem_read(&entity, (const void *)(uintptr_t)(v[1] + 8 * (v[2] - 1)), 8) ? entity : 0;
+}
+
+static void qr_on_row(uint64_t id, int edit, int reply) {
+    uint64_t entity = qr_view();
+    qr_drawn(entity, id, edit, reply);
+    const struct qr_row *r = qr_find(entity);
+    if (r && r->last && (!qr_have_x || !qr_same_x(r->x, qr_x))) cp_last_scan = 0;   // another list: look whose it is
+}
+
+// The pane's handle was found above the row being drawn: that row's list is the pane's.
+static void qr_on_pane(void) {
+    uint64_t entity = qr_view();
+    const struct qr_row *r = qr_find(entity);
+    if (!entity || !(qr_next.entity == entity || (r && r->last))) return;
+    qr_x = qr_next.entity == entity ? qr_next.x : r->x;
+    qr_have_x = 1;
+}
+
+CP_HIDDEN __attribute__((used, noinline)) void oncord_qr_place(uint32_t gen, uint32_t index, const float *bounds, void *window) {
+    qr_window = window;
+    qr_next.entity = gen | (uint64_t)index << 32;
+    qr_next.x = bounds[0];
+    qr_next.y = bounds[1];
+    qr_next.ms = oncord_now_ms();
+    struct qr_row *r = qr_find(qr_next.entity);
+    if (r) qr_place(r, qr_next.x, qr_next.y, qr_next.ms);
+}
+
+CP_HIDDEN void *oncord_qr_orig_place;
+#if CP_HAVE_STUB
+#if NATIVE_WINDOWS
+__asm__(
+    ".text\n"
+    ".p2align 4\n"
+    "oncord_qr_place_stub:\n"        // (out: rcx, generation: edx, index: r8d, r9, then the stack)
+    "    push %rcx\n"
+    "    push %rdx\n"
+    "    push %r8\n"
+    "    push %r9\n"
+    "    sub $0x28, %rsp\n"
+    "    mov %edx, %ecx\n"
+    "    mov %r8d, %edx\n"
+    "    mov 0x70(%rsp), %r8\n"
+    "    mov 0xb8(%rsp), %r9\n"
+    "    call oncord_qr_place\n"
+    "    add $0x28, %rsp\n"
+    "    pop %r9\n"
+    "    pop %r8\n"
+    "    pop %rdx\n"
+    "    pop %rcx\n"
+    "    jmp *oncord_qr_orig_place(%rip)\n");
+#elif NATIVE_LINUX
+__asm__(
+    ".text\n"
+    ".p2align 4\n"
+    ".hidden oncord_qr_place_stub\n"
+    "oncord_qr_place_stub:\n"        // (out: rdi, generation: esi, index: edx, rcx, bounds: r8, r9, then the stack)
+    "    push %rdi\n"
+    "    push %rsi\n"
+    "    push %rdx\n"
+    "    push %rcx\n"
+    "    push %r8\n"
+    "    push %r9\n"
+    "    sub $8, %rsp\n"
+    "    mov %esi, %edi\n"
+    "    mov %edx, %esi\n"
+    "    mov %r8, %rdx\n"
+    "    mov 0x78(%rsp), %rcx\n"
+    "    call oncord_qr_place\n"
+    "    add $8, %rsp\n"
+    "    pop %r9\n"
+    "    pop %r8\n"
+    "    pop %rcx\n"
+    "    pop %rdx\n"
+    "    pop %rsi\n"
+    "    pop %rdi\n"
+    "    jmp *oncord_qr_orig_place(%rip)\n");
+#else
+__asm__(
+    ".text\n"
+    ".p2align 2\n"
+    ".private_extern _oncord_qr_place_stub\n"
+    "_oncord_qr_place_stub:\n"       // (out: x8, generation: w0, index: w1, x2, bounds: x3, .., x7, then the stack)
+    "    .cfi_startproc\n"
+    "    stp x29, x30, [sp, #-0x60]!\n"
+    "    mov x29, sp\n"
+    "    .cfi_def_cfa w29, 0x60\n"
+    "    .cfi_offset w30, -0x58\n"
+    "    .cfi_offset w29, -0x60\n"
+    "    stp x0, x1, [sp, #0x10]\n"
+    "    stp x2, x3, [sp, #0x20]\n"
+    "    stp x4, x5, [sp, #0x30]\n"
+    "    stp x6, x7, [sp, #0x40]\n"
+    "    str x8, [sp, #0x50]\n"
+    "    mov x2, x3\n"
+    "    ldr x3, [sp, #0x80]\n"
+    "    bl _oncord_qr_place\n"
+    "    ldp x0, x1, [sp, #0x10]\n"
+    "    ldp x2, x3, [sp, #0x20]\n"
+    "    ldp x4, x5, [sp, #0x30]\n"
+    "    ldp x6, x7, [sp, #0x40]\n"
+    "    ldr x8, [sp, #0x50]\n"
+    "    ldp x29, x30, [sp], #0x60\n"
+    "    adrp x16, _oncord_qr_orig_place@PAGE\n"
+    "    ldr x16, [x16, _oncord_qr_orig_place@PAGEOFF]\n"
+#if defined(__arm64e__)
+    "    braaz x16\n"
+#else
+    "    br x16\n"
+#endif
+    "    .cfi_endproc\n");
+#endif
+void oncord_qr_place_stub(void);
+#define QR_STUB ((void *)oncord_qr_place_stub)
+#else
+#define QR_STUB NULL
+#endif
 
 static int qr_event(void *window, uint8_t *event, void *app) {
     uint32_t tag;
     memcpy(&tag, event, 4);
-    if (tag != CP_TAG_KEY_DOWN || !event[CP_KEY_CMD] || event[CP_KEY_ALT] || event[CP_KEY_NOT_CMD]) return 0;
+    if (tag != CP_TAG_KEY_DOWN) return 0;
     const char *key;
     size_t len;
     memcpy(&key, event + CP_KEY_PTR, sizeof key);
     memcpy(&len, event + CP_KEY_LEN, sizeof len);
-    char k[5] = {0};
-    if (len < 2 || len > 4 || !mem_read(k, key, len)) return 0;
+    char k[8] = {0};
+    if (len < 2 || len >= sizeof k || !mem_read(k, key, len)) return 0;
+    if (!strcmp(k, "escape") || !strcmp(k, "enter")) qr_target = 0;   // closed or sent
+    if (!event[CP_KEY_CMD] || event[CP_KEY_ALT] || event[CP_KEY_NOT_CMD]) return 0;
     int up = !strcmp(k, "up");
     if (!up && strcmp(k, "down")) return 0;
     if (!native_on(QR_NAME)) return 0;
     int edit = event[CP_KEY_SHIFT] != 0;
     long long now = oncord_now_ms();
-    if (now - qr_last > QR_IDLE) qr_target = 0;
-    uint64_t to = qr_pick(cp_seen, cp_nseen, qr_target, up, edit);
-    if (!to && qr_past_newest(cp_seen, cp_nseen, qr_target, up, edit)) {   // down past the newest
+    if (now - qr_last > QR_IDLE || edit != qr_edit) qr_target = 0;
+    uint64_t to = qr_pick(qr_target, up, edit);
+    if (!to && qr_past_newest(qr_target, up, edit)) {   // down past the newest
         if (!qr_cancel(window, app)) return 0;
         LOG("QuickReply: reply closed\n");
         qr_target = 0;
         return 1;
     }
     if (!to) {   // why not, for the log: what's on screen
-        long long newest = 0;
         int shown = 0, can = 0;
-        for (size_t i = 0; i < cp_nseen; i++)
-            if (cp_seen[i].when > newest) newest = cp_seen[i].when;
-        for (size_t i = 0; i < cp_nseen; i++)
-            if (cp_seen[i].when >= newest - QR_FRESH) shown++, can += qr_can(&cp_seen[i], edit);
+        for (size_t i = 0; i < qr_nrows; i++)
+            if (qr_shown(&qr_rows[i])) shown++, can += qr_can(&qr_rows[i], edit);
         LOG("QuickReply: no message to %s (%d on screen, %d of them can be; from %llu)\n", edit ? "edit" : "reply to",
             shown, can, (unsigned long long)qr_target);
         return 0;
     }
     if (!cp_run(edit ? CP_CMD_EDIT : CP_CMD_REPLY, to, window, app)) return 0;
     qr_target = to;
+    qr_edit = edit;
     qr_last = now;
     LOG("QuickReply: %s %llu\n", edit ? "editing" : "replying to", (unsigned long long)to);
     return 1;
@@ -104,6 +324,10 @@ static int qr_event(void *window, uint8_t *event, void *app) {
 static void qr_install(const struct native_build *b) {
     qr_b = b;
     if (cp_install(b, qr_event)) return;
+    oncord_qr_orig_place = native_hook(b, QR_PLACE, QR_STUB);
+    if (!oncord_qr_orig_place) return;   // no row is ever on screen, so no key is taken
+    cp_on_row = qr_on_row;
+    cp_on_pane = qr_on_pane;
     LOG("QuickReply: %s+Up/Down to reply, with Shift to edit\n", NATIVE_MAC ? "Cmd" : "Ctrl");
 }
 

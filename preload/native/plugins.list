@@ -34,6 +34,7 @@
 #include "../../plugins/no_middle_click_paste/native.c"
 #include "../../plugins/no_mosaic/native.c"
 #include "../../plugins/no_pending_count/native.c"
+#include "../../plugins/no_reply_mention/native.c"
 #include "../../plugins/no_server_emojis/native.c"
 #include "../../plugins/no_typing_animation/native.c"
 #include "../../plugins/no_unblock_to_jump/native.c"

@@ -95,6 +95,13 @@ class Lookups:
             self._asked.popleft()
         return 60 - (now - self._asked[0]) if len(self._asked) >= self._per_minute else 0
 
+    def forget(self, keys):
+        """Take keys that nobody is looking up yet off the queue (lock held). Returns those."""
+        left = [k for k in keys if k in self._keys]
+        for key in left:
+            self._keys.remove(key)
+        return left
+
     def claim(self, key):
         with self._lock:
             if key not in self._keys:

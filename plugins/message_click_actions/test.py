@@ -67,10 +67,8 @@ typedef void (CP_ABI *cp_type_fn)(uint8_t out[16], const void *self);
 static void cp_type_of(uintptr_t fn, uint8_t out[16], const void *self) { ((cp_type_fn)CODE(fn))(out, self); }
 %(defs)s
 static uint8_t cp_pane[CP_HANDLE];
+static void (*cp_on_pane)(void);
 static int cp_have_pane;
-struct cp_seen { uint64_t id; long long when; uint8_t edit, reply; };
-static struct cp_seen cp_seen[CP_SEEN];
-static size_t cp_nseen;
 static int mca_edit = 1, mca_reply = 1, mca_modifier = 0;
 %(fns)s
 static uint64_t counts[6] = {1, 3, 0, 0, 0x1000, 40};   // strong, weak, lock, -, slots, len
@@ -114,14 +112,6 @@ int main(int argc, char **argv) {
         printf("%%llu %%d\n", (unsigned long long)got, cp_row_props(row) == NULL);
         return 0;
     }
-    if (!strcmp(what, "seen")) {
-        for (uint64_t i = 1; i <= CP_SEEN + 10; i++) cp_remember(i * 10, i & 1, 1, (long long)i);
-        cp_remember(5000, 1, 0, 9999);   // already there: updated, not added
-        uint64_t lo = ~0ull; int has5000 = 0;
-        for (size_t i = 0; i < cp_nseen; i++) { if (cp_seen[i].id < lo) lo = cp_seen[i].id; if (cp_seen[i].id == 5000) has5000 = cp_seen[i].edit && !cp_seen[i].reply; }
-        printf("%%zu %%llu %%d\n", cp_nseen, (unsigned long long)lo, has5000);
-        return 0;
-    }
     if (!strcmp(what, "decide")) {
         mca_edit = atoi(argv[2]); mca_reply = atoi(argv[3]); mca_modifier = atoi(argv[4]);
         printf("%%d\n", mca_decide(atoi(argv[5]), atoi(argv[6]), atoi(argv[7])));
@@ -131,10 +121,10 @@ int main(int argc, char **argv) {
 }
 """
 code = HARNESS % {
-    "defs": defines(pane, "CP_HANDLE", "CP_SCAN", "CP_SEEN", "CP_ROW_RC", "CP_ROW_VT", "CP_PROPS_ID")
+    "defs": defines(pane, "CP_HANDLE", "CP_SCAN", "CP_ROW_RC", "CP_ROW_VT", "CP_PROPS_ID")
     + "\nenum { CP_PANE_TYPE, CP_ROW_TYPE };\nenum { CP_CMD_REPLY, CP_CMD_EDIT };",
     "fns": "\n".join(
-        [function(pane, f) for f in ("cp_remember", "cp_row_props", "cp_handle_ok")]
+        [function(pane, f) for f in ("cp_row_props", "cp_handle_ok")]
         + [function(pane, "cp_find_pane"), function(src, "mca_decide")]
     ),
 }
@@ -158,7 +148,6 @@ assert r("find") == "0 0 0"
 # a row's props only when the type is MessageRow's props'
 assert r("props", "row") == "1234 1"
 assert r("props", "other") == "0 1"
-assert r("seen") == "512 110 1"
 # a double click: edit (1) on your own, reply (0) on others', -1 for nothing
 assert r("decide", 1, 1, 0, 1, 1, 0) == "1"
 assert r("decide", 1, 1, 0, 0, 1, 0) == "0"

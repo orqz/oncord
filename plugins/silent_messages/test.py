@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import json
 import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from parity_common import P, send, set_setting, turn_on
+from parity_common import P, oncord, send, set_setting, turn_on
 
 
 def test_parity_silent_messages():
     sm = P["SilentMessages"]
     turn_on("SilentMessages")
-    assert sm.SETTINGS.store.persistState is True and sm.SETTINGS.store.autoDisable is False
+    assert sm.SETTINGS.store.persistState is True and sm.SETTINGS.store.autoDisable is True
     A, B = "/api/v9/channels/9/messages", "/api/v9/channels/10/messages"
 
     def silent(b):
@@ -18,11 +19,23 @@ def test_parity_silent_messages():
 
     _, b = send("POST", A, {"content": "hi"})
     assert not silent(b), "the toggle starts off"
+    for channel in (A, B):  # one message in any channel, each time it's switched on
+        set_setting("SilentMessages", "silent", True)
+        assert silent(send("POST", channel, {"content": "shh"})[1])
+        assert not silent(send("POST", channel, {"content": "loud"})[1])
+    # set to stay on: it does
+    set_setting("SilentMessages", "autoDisable", False)
     set_setting("SilentMessages", "silent", True)
     for channel in (A, B, A):
         assert silent(send("POST", channel, {"content": "shh"})[1])
     set_setting("SilentMessages", "silent", False)
     assert not silent(send("POST", A, {"content": "loud"})[1])
+    # switched on in an older oncord, where it stayed on: it still does
+    old = {"plugins": {"SilentMessages": True}, "config": {"SilentMessages": {"silent": True}}}
+    oncord.CONFIG.write_text(json.dumps(old))
+    for channel in (A, B, A):
+        assert silent(send("POST", channel, {"content": "shh"})[1])
+    assert sm.SETTINGS.store.autoDisable is False, "and the page says so"
     # Vencord's button: off again after one message, or in another channel
     set_setting("SilentMessages", "autoDisable", True)
     set_setting("SilentMessages", "persistState", False)

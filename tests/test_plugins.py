@@ -628,15 +628,17 @@ def test_plugins():
                 }
             ],
             "private_channels": [{"id": "d1", "type": 1, "last_message_id": "30"}],
-            "read_state": {"entries": [{"id": "c1", "last_message_id": "10"}, {"id": "c2", "last_message_id": "5"}]},
+            "read_state": {
+                "entries": [{"id": i, "last_message_id": m} for i, m in (("c1", "10"), ("c2", "5"), ("d1", "1"))]
+            },
         },
     )
     ra.SETTINGS.set("includeDMs", True)
     assert sorted(c for c, _ in ra.unread()) == ["c1", "d1"]
-    assert "2 channels" in ra.read_all()
+    assert "2 channels" in ra.read_all(ra.unread())
     assert calls[0][1] == "/read-states/ack-bulk" and len(calls[0][2]["read_states"]) == 2
     assert sum(1 for e, _ in sent if e == "MESSAGE_ACK") == 2
-    assert ra.read_all() == "Nothing unread."
+    assert ra.unread() == [] and ra.ask_all("g") == "Nothing unread."
 
     turn_on("FriendInvites")
     fi = P["FriendInvites"]

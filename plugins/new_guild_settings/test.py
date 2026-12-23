@@ -6,7 +6,7 @@ import sys
 import threading
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from parity_common import ME, P, answer, dispatch, set_setting, turn_on
+from parity_common import ME, P, answer, dispatch, notes, set_setting, turn_on
 
 
 def test_parity_new_guild_settings():
@@ -20,7 +20,7 @@ def test_parity_new_guild_settings():
                 th.join(2)
 
     turn_on("NewGuildSettings")
-    assert ng.DESCRIPTION
+    assert "Mutes" in ng.DESCRIPTION and "account" in ng.DESCRIPTION
     d = ng.SETTINGS.defs
     want = {
         "guild": ("bool", True, "Mutes the server"),
@@ -51,10 +51,11 @@ def test_parity_new_guild_settings():
     }
 
     # invite accepted, defaults: one PATCH, no message_notifications, no mobile_push
-    answer("/api/v9/invites/abc", {"guild_id": "555", "guild": {"id": "555"}}, method="POST")
+    answer("/api/v9/invites/abc", {"guild_id": "555", "guild": {"id": "555", "name": "Home"}}, method="POST")
     settle()
     assert calls == [("PATCH", S, ALL_ON)], calls
     assert ng.settings_body() == ALL_ON
+    assert len(notes) == 1 and notes[0].startswith("Muted Home.") and "account" in notes[0], notes
 
     # already a member: nothing
     calls.clear()
@@ -82,6 +83,7 @@ def test_parity_new_guild_settings():
             },
         ),
     ], calls
+    assert notes[-1].startswith("Changed the notifications of the new server."), notes
     for k in ("guild", "everyone", "role", "highlights", "events"):
         set_setting("NewGuildSettings", k, True)
     for v, label in ((0, "All messages"), (2, "Nothing")):
@@ -90,6 +92,12 @@ def test_parity_new_guild_settings():
         ng.apply("555")
         assert calls == [("PATCH", S, {**ALL_ON, "message_notifications": v})], calls
     set_setting("NewGuildSettings", "messages", 3)
+
+    # Discord said no: nothing changed, so no notice
+    kept, ng.api, n = ng.api, lambda *a, **k: (403, None), len(notes)
+    ng.apply("555")
+    assert len(notes) == n
+    ng.api = kept
 
     # lurker join (query or body): nothing
     calls.clear()

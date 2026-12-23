@@ -2,6 +2,7 @@
 
 import re
 import threading
+import time
 
 from discord_api import user_action
 from host import api_hooks, log_line, notify
@@ -11,11 +12,14 @@ MENUS = ("message", "user", "server", "role", "group")
 _menu = {}  # (menu, plugin, action) -> {"label", "icon", "handler", "when", "unknown", "unless"}
 _answers = {}  # (menu, plugin, action) -> {id: True/False}, newest last
 MENU_KEEP = 5000  # answers kept per entry
+ASK_FOR = 30.0  # seconds a question of ask_menu() stays open
+_asked = {}  # (menu, plugin, action) -> (id, the Ask, time.monotonic() it ends); one question per entry
+_PLACES = {"message": "message", "user": "person", "server": "server", "role": "role", "group": "group chat"}
 _menu_lock = threading.Lock()
 _MENU_WORD = re.compile(r"^[A-Za-z0-9_.-]{1,40}$")
 
 
-def _add_entry(menu, plugin, action, label, handler, icon, when=None, shown_unknown=False, unless=None):
+def _add_entry(menu, plugin, action, label, handler, icon, when=None, shown_unknown=False, unless=None, last=False):
     if (
         not _MENU_WORD.match(str(plugin))
         or not _MENU_WORD.match(str(action))
@@ -35,6 +39,7 @@ def _add_entry(menu, plugin, action, label, handler, icon, when=None, shown_unkn
             "when": when,
             "unknown": bool(shown_unknown),
             "unless": str(unless or ""),
+            "last": last,
         }
         _answers.pop(key, None)
     api_hooks["menu_changed"]()
@@ -58,6 +63,53 @@ def role_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=
 
 def group_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=False):
     _add_entry("group", plugin, action, label, handler, icon, when, shown_unknown)
+
+
+class Ask:
+
+    def __init__(self, text, yes, do):
+        self.text, self.yes, self.do = text, yes, do
+
+
+def ask_menu(menu, plugin, action, label, question, icon="", when=None, shown_unknown=False):
+    key = (menu, str(plugin), str(action))
+
+    def item_of(ids):
+        return str(ids[1] if menu in ("message", "role") else ids[0])
+
+    def is_open(item):
+        got = _asked.get(key)
+        return got is not None and got[0] == item and time.monotonic() < got[2]
+
+    def add_yes(text):
+        _add_entry(menu, plugin, f"{action}-yes", text, yes, icon, is_open, last=True)
+
+    def ask(*ids):
+        got = question(*ids)
+        if not isinstance(got, Ask):
+            return got
+        item = item_of(ids)
+        with _menu_lock:
+            _asked[key] = (item, got, time.monotonic() + ASK_FOR)
+        add_yes(got.yes)
+        menu_update(menu, item)
+        end = threading.Timer(ASK_FOR + 0.1, menu_update, (menu, item))
+        end.daemon = True
+        end.start()
+        where = _PLACES[menu]
+        return f'{got.text} If so, right-click the {where} again within {ASK_FOR:.0f} seconds and pick "{got.yes}".'
+
+    def yes(*ids):
+        item = item_of(ids)
+        with _menu_lock:
+            asked = _asked.pop(key) if is_open(item) else None  # taken out: a second click does nothing
+        menu_update(menu, item)
+        if asked is None:
+            return "Nothing was changed, as that question is over. Start again from the menu."
+        return asked[1].do()
+
+    _add_entry(menu, plugin, action, label, ask, icon, when, shown_unknown)
+    add_yes("Yes")
 
 
 def remove_entries(menu, plugin):
@@ -86,7 +138,7 @@ def menu_entries():
                 "" if e["when"] is None else "show" if e["unknown"] else "hide",
                 e["unless"],
             )
-            for (m, p, a), e in _menu.items()
+            for (m, p, a), e in sorted(_menu.items(), key=lambda entry: entry[1]["last"])
         ]
 
 

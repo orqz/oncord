@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from oncord_api import api, server_menu
+import oncord_guilds
+from oncord_api import Ask, api, ask_menu, server_menu
 
 NAME = "PauseInvitesForever"
-DESCRIPTION = "Pauses a server's invites until you turn them back on"
+DESCRIPTION = "Pauses a server's invites until you turn them back on, after asking you"
 CATEGORY = "Servers & Members"
 RESTART_NEEDED = False
 
@@ -28,5 +29,14 @@ def change(gid, pause):
     return f"Invites to {name} are " + ("paused until you turn them back on." if pause else "open again.")
 
 
-server_menu(NAME, "pause", "Pause Invites", lambda gid: change(gid, True))
+def ask_pause(gid):
+    name = oncord_guilds.guild_name(gid, ask=True) or "this server"
+    return Ask(
+        f"Pause invites to {name[:60]}? Nobody new can join until you pick Allow Invites Again.",
+        f"Yes, Pause Invites to {name}",
+        lambda: change(gid, True),
+    )
+
+
+ask_menu("server", NAME, "pause", "Pause Invites", ask_pause)
 server_menu(NAME, "resume", "Allow Invites Again", lambda gid: change(gid, False))

@@ -7,22 +7,24 @@ import oncord_guilds
 from logs import log, what
 from oncord_api import (
     CDN,
+    Ask,
     Recent,
     api,
+    ask_menu,
     download,
     fetch_message,
     menu_update,
-    message_menu,
     messages_in,
 )
 
 NAME = "ExpressionManager"
-DESCRIPTION = "Copies the custom emojis of a message into its server"
+DESCRIPTION = "Copies the custom emojis of a message into its server, after asking you"
 CATEGORY = "Servers & Members"
 RESTART_NEEDED = False
 
 EMOJI = re.compile(r"<(a?):(\w+)(?:~\d+)?:(\d+)>")
 MAX_CLONES = 10
+NAMES_MAX = 120  # characters of names in the question: a notice cuts long texts, and it has to show them all
 KEEP = 5000
 message_emojis = Recent(KEEP)  # message id -> (server id or None, {custom emoji id})
 server_emojis = {}  # server id -> {emoji id}; a missing server isn't known yet
@@ -61,7 +63,15 @@ def clone(emoji, gid):
     )
 
 
-def menu_clone(cid, mid):
+def fitting(emojis):
+    """The first emojis whose names fit in the question, at least one."""
+    chosen = emojis[:MAX_CLONES]
+    while len(chosen) > 1 and len(", ".join(e[0] for e in chosen)) > NAMES_MAX:
+        chosen.pop()
+    return chosen
+
+
+def ask_clone(cid, mid):
     status, ch = api("GET", f"/channels/{cid}")
     gid = ch.get("guild_id") if status == 200 and isinstance(ch, dict) else None
     if not gid:
@@ -76,7 +86,13 @@ def menu_clone(cid, mid):
         emojis = [e for e in emojis if str(e[1]) not in ids]
     if not emojis:
         return "No custom emoji there that this server doesn't have."
-    return "\n".join(clone(e, gid) for e in emojis[:MAX_CLONES])
+    chosen, server = fitting(emojis), oncord_guilds.guild_name(gid, ask=True) or "this server"
+    names, left = ", ".join(e[0] for e in chosen), len(emojis) - len(chosen)
+    return Ask(
+        f"Add {names} to {server[:40]}?" + (f" ({left} more after that)" if left else ""),
+        f"Yes, Add {len(chosen)} Emoji{'' if len(chosen) == 1 else 's'} to {server}",
+        lambda: "\n".join(clone(e, gid) for e in chosen),
+    )
 
 
 def note_message(msg):
@@ -144,4 +160,4 @@ def on_response(req, data):
     return False
 
 
-message_menu(NAME, "clone", "Clone Emojis Into This Server", menu_clone, icon="ReactionPlus", when=can_clone)
+ask_menu("message", NAME, "clone", "Clone Emojis Into This Server", ask_clone, icon="ReactionPlus", when=can_clone)
