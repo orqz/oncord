@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""FakeNitro: what is sent instead of emojis and stickers that need Nitro, and native.c with stand-ins for
+Phoenix's functions. How the pickers look needs a signed-in live test."""
 
 import os
 import pathlib
@@ -349,8 +351,8 @@ def test_native():
         slow_file(program.replace(header + code, "#define fputs slow_fputs\n" + header + code + "\n#undef fputs\n"))
 
 
-# Phoenix asks about the same emojis on several threads while the disk is slow: each is written once, all may be used,
-# and the threads that wait don't keep a processor busy.
+# Phoenix asks about the same emojis on several threads while the disk is slow: each is written once, all may
+# be used, and the threads that wait don't keep a processor busy.
 THREADS = r"""
 #include <pthread.h>
 static int locked;

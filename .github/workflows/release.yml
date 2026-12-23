@@ -1,3 +1,18 @@
+# Builds and publishes a release when a version tag is pushed, or a beta when beta.yml calls it.
+#
+#   oncord-installer.exe / -macos.zip / -linux / -linux-arm64   what people download
+#   oncord-update-*              what the installer and the updater fetch: the Windows setup (x64 and arm64 proxy, both
+#                                with both hooks) and the source with prebuilt libraries for Linux and macOS
+#   oncord-setup.exe, oncord-linux.tar.gz, oncord-macos.zip   the same files under the names that oncord up to v0.1.4
+#                                downloads: without them those installs stop updating
+#   SHA256SUMS                   "<sha256>  <file name>" of each; oncord refuses a file that differs
+#
+# What a build uses is pinned: actions by commit, the rest by hash in tools/ci/.
+#
+# A tag with a dash is a pre-release and never becomes "latest", the only one most updaters look at:
+#   v0.2.2-beta.1    a beta. The built files get the full number in VERSION (the commit says 0.2.2), or oncord would
+#                    update to it again and again. Only the newest one stays, see old-betas
+#   v0.0.0-mac-test  only a build: VERSION isn't checked and nobody is updated to it
 name: Release
 on:
   push:
@@ -25,6 +40,7 @@ env:
 
 jobs:
   linux-arm64:
+    # network hooks only: the native Settings page is x86-64 on Linux
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -89,6 +105,8 @@ jobs:
           path: oncord-linux.tar.gz
 
   windows-arm64:
+    # PyInstaller needs an ARM64 Python for ARM64 programs; the windows job puts them in
+    # oncord-setup-arm64.exe
     runs-on: windows-11-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -230,8 +248,10 @@ jobs:
         run: bash tests/macos/smoke.sh
 
   installer:
+    # the installer app, one file with Python and Tk bundled (the macos job builds its own)
     strategy:
       matrix:
+        # the x64 installer also runs on Windows on ARM and fetches the ARM64 setup there
         os: [ubuntu-26.04, ubuntu-24.04-arm, windows-2025]
     runs-on: ${{ matrix.os }}
     steps:
@@ -334,21 +354,9 @@ jobs:
             out/oncord-linux.tar.gz
             out/SHA256SUMS
           body_path: ${{ contains(env.TAG, '-') && 'notes.md' || '' }}
+          # what's new is written by hand on top of this
           body: |
-
-            | Your system | Download this |
-            |---|---|
-            | **Windows** | [**oncord-installer.exe**](https://github.com/orqz/oncord/releases/latest/download/oncord-installer.exe) |
-            | **macOS** | [**oncord-installer-macos.zip**](https://github.com/orqz/oncord/releases/latest/download/oncord-installer-macos.zip) |
-            | **Linux** | [**oncord-installer-linux**](https://github.com/orqz/oncord/releases/latest/download/oncord-installer-linux) |
-            | **Linux on ARM64** | [**oncord-installer-linux-arm64**](https://github.com/orqz/oncord/releases/latest/download/oncord-installer-linux-arm64) |
-
-            Windows on ARM: the same oncord-installer.exe installs the ARM64 build. On ARM64 (Windows and Linux) the plugins work; oncord's own Settings page and native plugins are x86-64 only for now.
-
-            Open it, press **Install**, and open Discord as usual. Run it again to Repair or Uninstall.
-
-            That's the only file you need: everything else on this page is used by oncord's installer and auto-updater.
-          generate_release_notes: ${{ !inputs.version }}
+            **Download:** `oncord-installer.exe` for Windows, `oncord-installer-macos.zip` for Mac, `oncord-installer-linux` for Linux
           prerelease: ${{ contains(env.TAG, '-') }}
           make_latest: ${{ !contains(env.TAG, '-') }}
           fail_on_unmatched_files: true

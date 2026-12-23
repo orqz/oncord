@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Small tools for plugins: a bounded dict, a download, and a lookup queue."""
 
 import collections
 import http.client
@@ -24,6 +25,7 @@ class Recent(collections.OrderedDict):
 
 
 def download(url, timeout=10, agent="oncord", limit=None):
+    """The bytes at a URL, at most `limit`. OSError if it fails. Not for Discord's API, use api() for that."""
     req = urllib.request.Request(url, headers={"user-agent": agent})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -33,6 +35,7 @@ def download(url, timeout=10, agent="oncord", limit=None):
 
 
 class Lookups:
+    """A queue of keys for a plugin's background thread. lock: the plugin's own, held when calling add()."""
 
     def __init__(self, lock, per_minute=None):
         self._lock = lock
@@ -50,6 +53,8 @@ class Lookups:
         self._some.set()
 
     def start(self, look, name, pause=0.3):
+        """Look up every key with look(key) in one background thread, pause seconds apart. Only the first
+        call counts (lock held)."""
         if self._thread:
             return
 
@@ -103,6 +108,8 @@ class Lookups:
         return left
 
     def claim(self, key):
+        """Take key off the queue to look it up now (for hold()). False: not queued. None: over per_minute,
+        so it stays for the worker. Don't hold the lock when calling this."""
         with self._lock:
             if key not in self._keys:
                 return False
@@ -119,6 +126,12 @@ HOLD_AT_ONCE = 3  # lookups made at the same time for it
 
 
 def hold(lookups, keys, look, ready, seconds=HOLD_SECONDS, at_once=HOLD_AT_ONCE):
+    """Look keys up now, at_once at a time, for answers a MESSAGE_UPDATE can't fix afterwards
+    (APART_LISTS). Call it from later()'s work.
+
+    look(key) looks up and stores like the worker would; ready(key) says whether it's known. Returns after `seconds` at
+    most and leaves the rest to the worker. True if every key is ready.
+    """
     keys = list(dict.fromkeys(keys))
     end = time.monotonic() + seconds
     todo = collections.deque(k for k in keys if not ready(k))

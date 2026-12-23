@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""MessageLogger's native half: the file it reads, which pieces of a message's text get a mark, and the
+colour a mark turns into. Phoenix's own functions are stand-ins."""
 
 import os
 import pathlib

@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Keeps what oncord made up on this PC: its own messages and the user "oncord".
+
+Discord must never hear of them: a report or block about them would come from the user's account. keep_home()
+answers every request that names one of those ids. Only requests about other things as well are sent, and only if
+all our ids could be taken out.
+"""
 
 import base64
 import json
@@ -18,10 +24,12 @@ _messages = {}  # ids of oncord's messages and their files, newest last
 
 _NUMBER = re.compile(rb"(?<!\d)\d{17,20}(?!\d)")
 _SETTINGS = re.compile(r"/users/@me/settings-proto/\d+")
+# about many things: our ids are taken out and the rest is sent
 BATCHES = re.compile(
     r"/science|/metrics(/.*)?|/read-states/ack-bulk|/channels/preload-messages"
     r"|/users/@me/guilds/(@me/|\d+/)?settings|/users/@me/message-requests/supplemental-data"
 )
+# paging: here an id is only a point in time
 _PAGE = re.compile(r"/channels/\d+/messages")
 _PAGE_FROM = ("before", "after", "around")
 # requests that create something: Phoenix waits for the result, so these fail
@@ -40,6 +48,7 @@ def is_ours(value):
 
 
 def beside(value, step):
+    """The nearest id in that direction (step 1 or -1) that isn't ours."""
     number = int(value) + step
     while is_ours(number):
         number += step
@@ -72,11 +81,13 @@ def keep_home(req):
 
 
 def _body(req):
+    """Empty for a big upload to a file server."""
     body = req.get_content(strict=False) or b""
     return body if len(body) < MAX_UPLOAD or req.host.endswith("discord.com") else b""
 
 
 def _clean_headers(req):
+    """Drop headers that name our ids: Phoenix adds where the user was to unrelated requests."""
     for name in ("referer", "x-context-properties"):
         value = req.headers.get(name)
         if not value:
@@ -90,6 +101,7 @@ def _clean_headers(req):
 
 
 def _in_settings(req, body):
+    """There they are numbers in a packed protobuf."""
     if not _SETTINGS.fullmatch(getattr(req, "oncord_path", "")) or not body:
         return False
     packed = _packed(body)
@@ -152,6 +164,8 @@ def _json_bytes(value):
 
 
 def strip(value, keep_empty=False):
+    """value without the parts about us, or GONE if nothing else is in it. An object with one of our ids in
+    a field is about us as a whole; lists and tables by id only lose the entry."""
     if isinstance(value, list):
         left = [item for item in (strip(i, keep_empty) for i in value) if item is not GONE]
         return left if left or not value or keep_empty else GONE
@@ -204,6 +218,8 @@ IDENTIFY, RESUME, ASK_MEMBERS = 2, 6, 8
 
 
 def may_send(payload):
+    """Check a message Phoenix sends over the gateway: (True, changed) with our ids taken out, or (False,
+    False) if it is only about us and must not be sent."""
     if not names_ours(json.dumps(payload)):
         return True, False
     data = payload.get("d")

@@ -1,8 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Draw every picture of oncord's logo from assets/logo.svg. Needs rsvg-convert and ImageMagick.
+With a folder of the bunny emotes (emotes/*.gif, static/*.png): only the pages' bunnies. Needs ffmpeg too.
+
+Phoenix keeps badge icons by name, so a changed badge needs a new name (also in site/badges.json). It shows only the
+first frame of an animated one.
+"""
 
 import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -10,7 +17,9 @@ ROOT = Path(__file__).resolve().parent.parent
 ASSETS, SITE = ROOT / "assets", ROOT / "site"
 BLUE, DARK = "#4043ee", "#01000b"
 BADGES = {"oncord-dev-8": BLUE, "oncord-contributor-8": "#1f9e74"}  # name -> colour of the bubble
-BADGE_SIZE = 64
+BADGE_SIZE = 64  # what Phoenix asks for: a bigger one gets blurry
+BUNNIES = ("party", "think", "hype", "nom", "dance", "confused", "sleep", "cool", "love", "salute")
+FPS = 15  # half the emotes' own
 
 logo = (ASSETS / "logo.svg").read_text(encoding="utf-8")
 x, y, w, h = map(float, re.search(r'viewBox="([^"]+)"', logo)[1].split())
@@ -39,6 +48,7 @@ def png(svg, size, out):
 
 
 def mask():
+    """Phoenix draws an svg in one colour: what is dark in the logo becomes a hole."""
     parts = re.findall(r'<(path|circle) fill="(#\w+)" ([^>]*)/>', drawing)
     sparks, head, ears, face, bubble, dots = parts[:2], parts[2:4], parts[4:6], parts[6:9], parts[10], parts[11:]
     paws = [parts[3], parts[9]]
@@ -94,6 +104,35 @@ def tiles(svg, count, name):
         subprocess.run(["magick", whole, "-crop", "256x256", "+repage", *out], check=True)
 
 
+def bunnies(folder):
+    """The bunnies on oncord's pages. The page shows the first frame when they rest, so that is the one most like
+    the emote's still picture."""
+    for name in BUNNIES:
+        with tempfile.TemporaryDirectory() as tmp:
+            gif = str(folder / f"emotes/{name}.gif")
+            subprocess.run(["ffmpeg", "-v", "error", "-i", gif, "-vf", f"fps={FPS}", f"{tmp}/%03d.png"], check=True)
+            frames = sorted(Path(tmp).glob("*.png"))
+            still = f"{tmp}/still"
+            subprocess.run(
+                ["magick", str(folder / f"static/{name}.png"), "-resize", "128x128", f"png:{still}"], check=True
+            )
+
+            def unlike(frame, still=still):
+                cmd = ["magick", str(frame), f"png:{still}", "-background", DARK, "-alpha", "remove"]
+                cmd += ["-metric", "RMSE", "-compare", "-format", "%[distortion]", "info:"]
+                return float(subprocess.run(cmd, capture_output=True, text=True, check=True).stdout)
+
+            first = frames.index(min(frames, key=unlike))
+            for i, frame in enumerate(frames[first:] + frames[:first]):
+                frame.rename(f"{tmp}/turned-{i:03}.png")
+            out = ["-c:v", "libwebp_anim", "-loop", "0", "-q:v", "70", "-compression_level", "6"]
+            out.append(str(ASSETS / f"page/{name}.webp"))
+            subprocess.run(
+                ["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i", f"{tmp}/turned-%03d.png", *out],
+                check=True,
+            )
+
+
 def main():
     tiles(clouds(), 4, "clouds")
     tiles((ASSETS / "banner-bunny.svg").read_text(encoding="utf-8"), 2, "bunny")
@@ -126,4 +165,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    bunnies(Path(sys.argv[1])) if len(sys.argv) > 1 else main()

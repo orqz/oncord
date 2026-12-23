@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""oncord's address tables: reads one build's entries, works out the next build's, and adds them (see
+port.py).
+A new entry is a copy of the old one's text with other numbers, without comments that name an old address.
+"""
 
 import re
 import struct
@@ -18,6 +22,7 @@ PAGE_FILE = {
     "mac": "macos/native_builds.h",
 }
 TITLE_FILE = {**PAGE_FILE, "windows": "windows/native_win.h"}
+# lists of one address per build outside those tables: (plugin, file, name of the list, OSes)
 LISTS = (
     ("PlatformIndicators, the Friends rows", "plugins/platform_indicators/native.c", "FRIEND_PATCHES", OS_MACRO),
     ("WhoReacted, the pill's closure", "plugins/who_reacted/native.c", "PILL_CLOSURES", OS_MACRO),
@@ -100,8 +105,6 @@ class Porter:
             self.plain[path] = blank(self.text[path])
         return self.text[path], self.plain[path]
 
-    # reading
-
     def regions(self, path):
         """The parts of a native.addr.h for this OS, as (start, end)."""
         _, plain = self.load(path)
@@ -119,6 +122,7 @@ class Porter:
         return (start + m.start(), closing(plain, start + m.start()) + 1) if m else None
 
     def has(self, path, start, end):
+        """Is the new build's entry there already?"""
         return (
             self.new_version not in (None, self.version) and self.entry(path, start, end, self.new_version) is not None
         )
@@ -196,7 +200,6 @@ class Porter:
                 if int(x, 16) >= 0x100000 and self.old.section_of(int(x, 16)):
                     yield m.group(1), int(x, 16)
                     break
-
 
     def place(self, addr, size=0):
         key = (addr, size)
@@ -399,7 +402,8 @@ class Porter:
         return self.new.read(there, len(code)) if self.m.same(self.new, old, [there]) else None
 
     def moved(self, code, at, there, t):
-        """The same instructions for another place: what they point at has moved too. None if that isn't known."""
+        """The same instructions for another place: what they point at has moved too. None if that isn't
+        known."""
         out = bytearray(code)
         for r in self.snippet(code, at).refs:
             p = next((i.place for i in t.items if i.old == r.target), None) or self.place(r.target)
@@ -465,6 +469,7 @@ class Porter:
         return fnv1a(names)
 
     def page_starts(self, t):
+        """The page's START arrays: one for each function, used for every build."""
         for m in re.finditer(r"static const uint8_t (\w+)_START\[\d+\] = (?=\{)", self.plain[t.path]):
             name = START_OF.get(m.group(1), m.group(1))
             item = next((i for i in t.items if i.name == name), None)
@@ -489,7 +494,6 @@ class Porter:
             t.items.append(Item("page title text", text, q))
             if q.kind != NOT_FOUND:
                 t.edits.append(Edit(m.start(6), m.end(6), f"{q.addr:#x}"))
-
 
     def new_entry(self, t):
         """The new build's entry, from the old one's text."""

@@ -160,6 +160,7 @@ def test_parity_relationship_notifier():
     dispatch("READY", {"user": {"id": "43"}, "relationships": [], "guilds": [], "private_channels": []})
     assert notes == []
 
+    # a partial READY has no server names; they come from one request for all of them, in the background
     import time
 
     import oncord_api

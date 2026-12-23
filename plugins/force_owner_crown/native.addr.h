@@ -1,4 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// ForceOwnerCrown: where Phoenix builds a member list row.
+
+// One function loads the crown's "GUILD_OWNER" / "GROUP_OWNER" texts. Its four callers are the
+// copies of one row builder, row(out, &props, ...) (macOS: out in x8, props in x0), which read the
+// "owns the server" byte at their start.
+
+// Two props layouts: the owner byte at +0x28e with the user id at +0x260, or both 0x10 further on
+// (FC_OWNER_AT in native.c). Both start with the server as an Option: 1 at +0 (0 in a group DM),
+// its id at +8. On Linux: the member list (0xda7bc0a, 0xda7ebb6), the role popout (0x1143d443),
+// group DMs and private threads (0x11440376). Checked whole, for the offsets.
+
+// FC_REVS and FC_TOUCH are TypingIndicator's TI_REVS and TI_TOUCH (typing_indicator/native.addr.h).
+// FC_REVS is the members' own copy, with "mana_members" in its panic, the row numbers at
+// FC_VIEW_REVS in the view and the user id as a row's key. FC_TOUCH is the same function as the
+// channel list's; it takes the numbers at FC_TOUCH_REVS.
 
 enum { FC_ROW0, FC_ROW1, FC_ROW2, FC_ROW3, FC_ROWS, FC_REVS = FC_ROWS, FC_TOUCH, FC_NFN };
 enum { FC_NDATA };

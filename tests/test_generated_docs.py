@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The docs tools/gen_docs.py writes match core/changelog.txt and plugins/."""
 
 import re
 import sys

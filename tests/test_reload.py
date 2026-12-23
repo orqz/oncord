@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""mitmproxy loads core/oncord.py again after the updater swapped the files: every module
-is new then, and what Phoenix told the old ones is kept."""
+"""mitmproxy loads core/oncord.py again after the updater swapped the files: every module is new then, and
+what Phoenix told the old ones is kept."""
 
 import sys
 import types

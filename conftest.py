@@ -1,4 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""pytest support for tests/ and plugins/<name>/test*.py.
+
+The test files are scripts that share state through module globals, so each runs in its own child process: by pytest if
+it has test_* functions, else as a script. To collect one file normally:
+
+    ONCORD_TEST_CHILD=1 python -m pytest plugins/unindent/test.py
+"""
 
 import ast
 import os

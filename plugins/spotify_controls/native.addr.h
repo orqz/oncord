@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// SpotifyControls: panel.h's table, as in call_timer/native.addr.h, which says how each was found
 
 enum {
     SC_NFN = PANEL_NFN,

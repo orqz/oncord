@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The shared native headers hold a fixed number of data files, callbacks and ticks. One too many would
+silently do nothing."""
 
 import re
 from pathlib import Path

@@ -92,6 +92,8 @@ def gh(method, path):
 
 
 def old_betas(releases, tags, tag):
+    """(release ids, tags) to delete now that `tag` is out: only betas before it, and drafts of stopped
+    builds."""
     if not is_beta(tag):
         raise SystemExit(f"{tag} isn't a beta")
     out = next((r for r in releases if r["tag_name"] == tag and not r["draft"]), None)

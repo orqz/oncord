@@ -28,7 +28,7 @@ CATEGORY_CHANNEL = 4
 ACK = re.compile(r"^/channels/(\d+)/messages/(\d+)/ack$")
 
 read = {}  # channel id -> last read message id; "0": never read, but it has a ping for you
-kind = {}
+kind = {}  # channel id -> "thread" (one you're in) | "dm"
 
 
 def note_thread(t):

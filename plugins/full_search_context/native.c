@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// FSC_BUILD is hooked as MessageMenuAPI does. No Reply, Edit, Forward, reactions or threads:
+// Phoenix runs those on the channel's open chat pane, which a search result doesn't have.
+
 #include "../../preload/native/menu_entries.h"
 #include "native.addr.h"
 
@@ -27,6 +30,8 @@ __attribute__((unused)) static void *fsc_build(void *out, void *input, void *a, 
 #define FSC_STR_(x) #x
 #define FSC_STR(x) FSC_STR_(x)
 #if NATIVE_MAC
+// arm64: out in x8, the input in x0, the rest in x1..x5, nothing on the stack. The stub keeps the
+// two ids, runs the trampoline with the argument registers untouched, then adds our rows to out.
 __attribute__((used, visibility("hidden"))) void *oncord_fsc_orig;
 __attribute__((used, visibility("hidden"))) void oncord_fsc_after(void *out, uint64_t channel, uint64_t message) {
     if (channel && message && native_on(FSC_NAME))

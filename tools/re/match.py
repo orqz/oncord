@@ -1,4 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Finds the functions and data of one Phoenix build in another (see port.py).
+
+A function is EXACT when its code, apart from the addresses in it, is in both programs exactly once. Otherwise other
+evidence has to name one function, and nothing may speak against it:
+
+    callers      functions that are EXACT call (or load) it at the same place
+    neighbours   the functions before and after it are EXACT and as many functions apart as before
+    pointers     the entries around it in a table of pointers (a vtable) are EXACT
+    targets      among copies of the same code, the only one that uses the same functions and data
+    text         the only function that uses a text only it used before
+    start        its first bytes are in both programs exactly once
+
+What evidence can't settle is NOT_FOUND, with the nearest candidates.
+"""
 
 import difflib
 import re
@@ -15,8 +29,8 @@ ALIKE = 0.6  # how much of a changed function's code must be the same
 VERY_ALIKE = 0.9  # the same, when only one kind of evidence names it
 
 Place = namedtuple("Place", "kind addr why notes changed near", defaults=(None, "", (), False, ()))
-# kind: see above; addr: the new address; why: the evidence; notes: what a person should look at;
-# changed: its code isn't the same; near: candidates as (address, reason)
+# kind: see above; addr: the new address; why: the evidence; notes: what a person should look at; changed: its
+# code isn't the same; near: candidates as (address, reason)
 
 
 class Changes:
@@ -99,7 +113,6 @@ class Matcher:
         self._changes = {}
         self._alike = {}
 
-
     def same(self, img, fn, starts):
         """Those of `starts` in img where fn's code is, apart from the addresses in it."""
         starts = np.asarray(starts, dtype=np.int64)
@@ -152,6 +165,8 @@ class Matcher:
         return self._quick[start]
 
     def alike(self, a, img, b, depth=3):
+        """Is what's at old address a also at b in img? None when that can't be told. Follows code `depth`
+        calls deep."""
         key = (a, img is self.new, b, depth)
         if key not in self._alike:
             self._alike[key] = self._compare(a, img, b, depth)
@@ -192,10 +207,12 @@ class Matcher:
         return True
 
     def doubt(self, fn, start):
+        """The same code, but more of the texts and data it uses differ than agree."""
         refs = [r for r in fn.refs if not self.old.is_code(r.target)]
         says = Counter(self.alike(r.target, self.new, self.new.target(start, r), 1) for r in refs)
         return says[False] > says[True]
 
+    # evidence: each returns the new address it names (or None) and how, in words
 
     def by_targets(self, fn, there):
         """Of the copies `there` of fn's code, the only one that uses the same things."""
@@ -277,7 +294,8 @@ class Matcher:
         return g, f"used at the same place by {n} unchanged function{'s' * (n > 1)}", [g]
 
     def anchor(self, start):
-        """The new start of an unchanged old function, by what can be told without searching the code for its users."""
+        """The new start of an unchanged old function, by what can be told without searching the code for
+        its users."""
         if self.old.index(start) is None:
             return None
         there = self.quick(start)
@@ -305,6 +323,8 @@ class Matcher:
         return there
 
     def fits_best(self, fn, copies, goal, sure=False):
+        """Is goal one of the copies, and does no other copy use more of what fn used? If another fits as
+        well with other things, that's enough only when sure."""
         if goal not in copies:
             return False
         targets = [(r, self.new.resolve(self.new.target(goal, r))) for r in fn.refs]
@@ -326,6 +346,9 @@ class Matcher:
         return True
 
     def by_neighbours(self, start, copies=()):
+        """The function as far from the same EXACT ones, on both sides. If it has copies, or those are far
+        away, every function between them must have stayed too: one more here and one less there would
+        shift them."""
         i, sides = self.old.index(start), []
         for way in (-1, 1):
             for k in range(1, MOST_BETWEEN):
@@ -541,6 +564,7 @@ class Matcher:
     # data
 
     def data(self, addr, size=0):
+        """With size, only those bytes count, so any copy that the same code uses will do."""
         want = self.old.read(addr, size) if size else b""
         plain = size and not any(self.old.pointer(a) is not None for a in range(addr - addr % 8, addr + size, 8))
         if size >= 16 and plain:

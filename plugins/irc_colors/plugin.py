@@ -116,6 +116,7 @@ def xxh64(data, seed=0):
 
 
 def color(user_id):
+    """The user's colour as "RRGGBB"."""
     s = SETTINGS.store
     hue = xxh64(f"{user_id}{s.seed}".encode()) % 360
 

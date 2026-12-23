@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""XSOverlay: messages that would notify you go out over the WebSocket API or UDP. XSOverlay is a tiny
+server on 127.0.0.1; Discord and the avatars are faked."""
 
 import base64
 import hashlib

@@ -47,6 +47,8 @@ on_dispatch = role_info.on_dispatch
 on_response = role_info.on_response
 
 
+# They also show for a role oncord doesn't know yet. BetterRoleDot's colour entry has a choice of format, so
+# its one wins.
 role_menu(
     NAME,
     "colour",

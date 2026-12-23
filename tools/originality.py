@@ -1,4 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Does oncord's text read like a copy of Vencord, phoecord or Sunbird?
+
+    python tools/originality.py scan [--refs DIR] [--root DIR]   list findings
+    python tools/originality.py build --refs DIR                 rebuild both fingerprint files
+
+DIR holds vencord/, phoecord/ and sunbird/. Findings in strings (plugins/*/plugin.py, core/*.py):
+  - prose (3+ words): the same words, or enough shared word 3-grams (half of ours, 60% of theirs)
+  - regex (18+ characters): the same pattern, or 70%+ shared character 5-grams
+  - table: 6 numbers or 5 strings in the same order
+Comments and documents: 10+ words in the same order (three 8-word shingles in a row).
+
+Only salted, truncated hashes of the references are kept: tests/data/originality-refs.json (strings) and the Bloom
+filter originality-shingles.bin (comments, about 1% false hits per shingle).
+"""
 
 import ast
 import hashlib
@@ -45,6 +59,7 @@ PLACEHOLDER = re.compile(r"\$?\{[\w.:]*\}|%[sd]")
 
 
 def words(text):
+    """Lower-case words without format placeholders, so "Deleted {}!" and "Deleted ${name}!" compare equal."""
     return WORD.findall(PLACEHOLDER.sub(" ", text).lower())
 
 
@@ -62,6 +77,7 @@ def char_grams(text, n=5):
 
 
 def counting(run):
+    """An even step or ratio (0,1,2,3 or 128,256,512), too common to mean anything."""
     try:
         vals = [float(v) for v in run]
     except ValueError:
@@ -72,6 +88,7 @@ def counting(run):
 
 
 def is_prose(text):
+    """Three or more words with letters, not a URL, CSS name, format string or identifier."""
     return sum(1 for t in text.split() if re.search(r"[A-Za-z]{2}", t) and "://" not in t) >= PROSE_WORDS
 
 
@@ -101,6 +118,7 @@ RE_LIT = re.compile(
 )
 NEW_REGEXP = re.compile(r'new RegExp\(\s*["\'`]((?:[^"\'`\\]|\\.)+)["\'`]')
 RUST_REGEX = re.compile(r'Regex::new\(\s*r#*"((?:[^"])+)"')
+# a bracketed list of numbers only: [1, 2.5, 0x10, -3]
 NUM_LIST = re.compile(
     r"[\[{(]\s*-?(?:0[xX][0-9a-fA-F_]+|\d[\d_.]*)(?:\s*,\s*-?(?:0[xX][0-9a-fA-F_]+|\d[\d_.]*))+\s*,?\s*[\]})]"
 )
@@ -121,6 +139,8 @@ def _unescape(s):
 
 
 def build(refs_dir, compact=False):
+    """Fingerprints of the reference projects under refs_dir. compact: only the plugin folders of phoecord
+    and Sunbird."""
     prose_whole, prose = set(), []  # prose: list of [gram hashes] per string
     regex_whole, regexes = set(), []
     num_runs, str_runs = set(), set()
@@ -392,12 +412,14 @@ _HASH_COMMENT_EXT = {".py", ".sh", ".yml", ".yaml", ".toml", ""}
 
 
 def prose_words(text):
+    """Words of prose: code blocks and links taken out, identifiers split at underscores."""
     text = _TICKS.sub(r" \1 ", _FENCE.sub(" ", text))
     text = _URL.sub(" ", text).replace("_", " ")
     return [w.lower().strip("'") for w in _TOKEN.findall(text)]
 
 
 def text_words(text, suffix, comments_only=False):
+    """[(word, line)] of a document, or of a source file's comments and (unless comments_only) strings."""
     if suffix in DOC_EXT:
         pieces = [(0, text)]
     else:
@@ -485,6 +507,7 @@ def build_shingles(refs_dir):
 
 
 def load_shingles(refs_dir=None):
+    """From the sources when ONCORD_REF_SRC (or refs_dir) names them, else the Bloom filter file."""
     refs_dir = refs_dir or os.environ.get("ONCORD_REF_SRC")
     if refs_dir and all((Path(refs_dir) / p).is_dir() for p in PROJECTS):
         return ref_shingle_keys(refs_dir), f"sources in {refs_dir}"

@@ -26,11 +26,18 @@ def set_plugin(name, on):
         resend_presence()  # it may change your presence: apply it now
 
 
+# Hooks that only affect what comes next: a plugin with only these works the moment it's switched (set_plugin
+# resends your presence for on_send).
 LIVE_HOOKS = ("on_command", "on_request", "on_send")
 ALL_HOOKS = LIVE_HOOKS + ("on_dispatch", "on_response", "on_cdn")
 
 
 def restart_needed(name):
+    """Does switching this plugin need a Discord restart to fully apply?
+
+    RESTART_NEEDED in the plugin decides. Without it: yes for anything beyond LIVE_HOOKS, since Phoenix may have loaded
+    the events, answers or images already, and yes for a plugin without hooks (a native one).
+    """
     p = plugin_loader.find(name)
     if p is None:
         return False
@@ -47,6 +54,7 @@ _restart_lock = threading.Lock()
 
 
 def page_flipped(name, now=None):
+    """Schedule the restart prompt if this plugin needs one."""
     if not notices.DESKTOP_ALERTS or not restart_needed(name):
         return
     if now is None:
@@ -85,6 +93,7 @@ _stop_notice = {"names": set(), "timer": None}
 
 
 def plugin_stopped(name):
+    """plugin_loader stopped a failing plugin: one notice for all that stop within RESTART_DELAY."""
     if not notices.DESKTOP_ALERTS:
         return
     with _restart_lock:

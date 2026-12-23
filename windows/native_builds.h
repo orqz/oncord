@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// The Windows builds (Discord.exe, x64), found by strings, callers and code shaped like Linux's.
+// Struct layouts are Linux's; the sidebar render's frame isn't (logout_entries, logout_state).
 
 static const struct build BUILDS[] = {
     {"2.0.101989", {
@@ -84,11 +86,13 @@ static const struct build BUILDS[] = {
        0x205627e8},   // and the built-in themes: what the only `n * 0xc28` lookups index
 };
 
+// THEME's first bytes, up to its first call, which the trampoline makes again (hook_call)
 #define HAVE_THEME_START
 static const uint8_t THEME_START[13] = {        // push rsi, rdi, rbx; sub rsp, 0x80; mov rsi, rcx (then call)
     0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0x80, 0x00, 0x00, 0x00, 0x48, 0x89, 0xce,
 };
 
+// The first bytes of each function we hook: nothing rip-relative, so a copy runs anywhere
 static const uint8_t ROW_START[19] = {          // push rbp, rsi, rdi, rbx; sub rsp, 0xa8; lea rbp, [rsp+0x80]
     0x55, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0xa8, 0x00, 0x00, 0x00, 0x48, 0x8d, 0xac, 0x24, 0x80, 0x00, 0x00, 0x00,
 };

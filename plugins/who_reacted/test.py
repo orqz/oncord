@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""WhoReacted: who reacted is fetched and written for the native side. Phoenix gets no message a second
+time."""
 
 import os
 import pathlib

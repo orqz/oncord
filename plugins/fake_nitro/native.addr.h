@@ -1,4 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// FakeNitro: where Phoenix decides whether you may use an emoji or a sticker.
+
+// FNIT_EMOJI    (where, server, roles, nroles, emoji) -> u8, for the picker, the suggestions, a
+//               click and a typed ":name:": 0xff usable, 0 not allowed here, 1 its server lost it,
+//               2 needs Nitro, 3 not for this place, 4 and 5 for a server subscription
+// FNIT_WHERE    (out, store, channel, use) fills `where`. use: 0 a reaction, 1 a status, 3 a
+//               message.
+// FNIT_STICKER  (where, sticker) -> u8: 0 usable, 1 needs Nitro, 2 not here, 3 its server lost it
+// FNIT_ALLOWED  (store, channel) -> your permissions there, as Discord's bits
+
+// FNIT_STICKER starts with a jump back out (Linux, macOS), which can't be moved. The hook goes
+// right behind it, where registers and stack are as at the start.
+
+// To find them: FNIT_EMOJI is the only function that reads bytes 0x48, 0x49 and 0x4a of one struct
+// and compares (byte 0x1c of another, or 2) with 0xe. FNIT_WHERE is called right before it, stores
+// that byte 0x1c, calls FNIT_ALLOWED and keeps bit 18 of it. FNIT_STICKER reads the bytes 0x119 and
+// 0x118 of a sticker and 0x30 and 0x31 of its other argument. The offsets are the same on every OS.
 
 enum { FNIT_EMOJI, FNIT_WHERE, FNIT_STICKER, FNIT_ALLOWED, FNIT_NFN };
 enum { FNIT_NDATA };

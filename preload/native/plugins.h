@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Native plugins: plugins/<plugin>/native.c and native.addr.h, listed in plugins.list. Adding one:
+// docs/native-plugins.md.
+
+// A plugin runs only if it has a table for the running build and every function, data entry and
+// patch in it has the expected bytes, checked before any hook goes in.
 
 #if defined(ONCORD_NO_TABLES)   // no OS at all, as on an Intel Mac (tests/test_native_no_tables.py)
 #define NATIVE_LINUX 0
@@ -32,11 +37,15 @@
 #define NATIVE_MAX_DATA 8
 #define NATIVE_MAX_PATCHES 16
 
+// A function (or its start), or a constant: {addr, len, fnv}. Linux and macOS vaddr, Windows RVA.
 struct native_fn {
     uintptr_t addr;
     size_t len;
     uint64_t fnv;
 };
+// The first bytes, START(...), which hook() moves to the trampoline. x86-64: 14 or more, whole
+// instructions, nothing rip-relative, no relative jumps or calls. arm64: exactly 16, no branches or
+// pc-relative loads.
 struct native_start {
     const uint8_t *p;
     size_t n;
@@ -66,16 +75,27 @@ struct native_build {
 struct native_plugin {
     const char *name;                    // NAME in plugins/<plugin>/plugin.py: its switch in native-state.txt
     const struct native_build *builds;   // this OS's table, ended by {NULL}
+    // fn[0..nfn) and data[0..ndata) must be in every build entry. Entries past those are for one OS
+    // only, and checked where present.
     int nfn, ndata;
+    // Called once at start, if the build fits, even when the plugin is off: a hook that checks
+    // native_on() each time makes the switch work live. A plugin read only at start does nothing
+    // then (RESTART_NEEDED in its plugin.py).
     void (*install)(const struct native_build *b);
     struct native_plugin *prev;          // the list (see NATIVE_PLUGIN)
     const struct native_build *b;        // the entry for the running build, once checked
 };
 
+// Registers a plugin, at the end of its native.c. Each links to the one before it:
+//     NATIVE_PLUGIN(my_plugin, "MyPlugin", MY_BUILDS, MY_NFN, MY_NDATA, my_install);
+//     #undef NATIVE_PLUGINS
+//     #define NATIVE_PLUGINS (&my_plugin)
 #define NATIVE_PLUGIN(var, name_, builds_, nfn_, ndata_, install_) \
     static struct native_plugin var = {name_, builds_, nfn_, ndata_, install_, NATIVE_PLUGINS, NULL}
 #define NATIVE_PLUGINS NULL
 
+// The same for a plugin that is only byte patches (FROM/TO in its native.addr.h), written at start
+// if it's on. what_ says what they do, for the log. Its install is var##_install.
 #define NATIVE_PATCH_PLUGIN(var, name_, builds_, nfn_, ndata_, what_) \
     static void var##_install(const struct native_build *b) { \
         if (!native_on(name_)) return; \
@@ -86,6 +106,7 @@ struct native_plugin {
 
 // What plugins call
 
+// Is the plugin on? Cheap enough to call per frame.
 static int native_on(const char *name) { return plugin_on(name); }
 
 // Function i of the plugin's build (cast it to its type to call it).
@@ -93,6 +114,7 @@ static int native_on(const char *name) { return plugin_on(name); }
 // A data entry: its address in memory.
 #define NATIVE_DATA(b, i) ((const void *)(base + (b)->data[i].addr))
 
+// Hooks function i with its START bytes. Returns the trampoline, or NULL if it couldn't.
 __attribute__((unused)) static void *native_hook(const struct native_build *b, int i, void *detour) {
     const struct native_start *s = &b->start[i];
     if (!s->p) return NULL;
@@ -146,6 +168,7 @@ static int native_patch_all(const struct native_build *b) {
 
 static struct native_plugin *const native_plugin_list = NATIVE_PLUGINS;
 
+// The index of the first entry that doesn't fit (data: 100 + index, a patch: 200 + index), or -1
 static int native_misfit(const struct native_plugin *p, const struct native_build *b) {
     for (int i = 0; i < NATIVE_MAX_FNS; i++) {
         const struct native_fn *f = &b->fn[i];
@@ -157,6 +180,7 @@ static int native_misfit(const struct native_plugin *p, const struct native_buil
         if (s->p && (s->n > f->len || memcmp((const uint8_t *)(base + f->addr), s->p, s->n)))
             return i;
     }
+    // data is in the image whose functions were just checked, so its address is mapped
     for (int i = 0; i < NATIVE_MAX_DATA; i++) {
         const struct native_fn *f = &b->data[i];
         if (!f->addr && i >= p->ndata) continue;
@@ -167,6 +191,8 @@ static int native_misfit(const struct native_plugin *p, const struct native_buil
     return -1;
 }
 
+// Finds and checks each plugin's entry for the running build. Must run before any hook goes in: a
+// hook changes the bytes a later check would read.
 static void native_plugins_check(void) {
     for (struct native_plugin *p = native_plugin_list; p; p = p->prev) {
         const struct native_build *b = p->builds;

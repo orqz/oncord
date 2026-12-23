@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""hook() in preload/core/hook_x86.c: trampolines share 4 KB pages, and a full page must give way to a new
+one. Calls 300 hooked functions through detour and trampoline. x86-64 Linux only."""
 
 import pathlib
 import platform

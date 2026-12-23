@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// The page's parts, built from Phoenix's own
 
 static void *view_text(node_text_fn f, const char *s, void *style) {
     buf t;
@@ -26,6 +27,8 @@ static int have_looks(void) {
     return looks;
 }
 
+// Lets a node shrink below its text's one-line width (min-width 0). Without the looks there is no
+// MIN_W.
 static void *may_shrink(void *node) {
     return have_looks() ? ((node_f_fn)at(MIN_W))(node, 0) : node;
 }
@@ -42,6 +45,7 @@ static void *view_group(void **rows, size_t n) {
     return ((group_fn)at(GROUP))(&v);
 }
 
+// A section heading: Discord's text style 7, semibold, in the title's colour
 enum {
     HEADING_STYLE = 7
 };
@@ -63,6 +67,7 @@ static void *view_divider(void *style) {
 // Cards, sections and buttons, laid out like Vencord's page
 
 #define NEW() (((node0_fn)at(NODE_NEW))())
+// Every child may shrink, so text wraps and a row's control stays at the right edge
 #define ADD(a, b) (((node2_fn)at(NODE_ADD))((a), may_shrink(b)))
 #define COL(n) (((node1_fn)at(NODE_COL))(((node1_fn)at(NODE_FLEX))(n)))
 #define ROW(n) (((node1_fn)at(NODE_FLEX))(n))
@@ -100,9 +105,10 @@ enum {
 
 // A section: a heading (with an optional hint under it), then its content.
 static void *view_section(const char *title, const char *hint, void *content, void *style) {
-    void *s = GAP(COL(NEW()), ((rem_fn)at(REM))(2));
-    s = ADD(s, view_heading_as(title, SUBHEADING_STYLE, style));
-    if (hint) s = ADD(s, DESC(hint));
+    void *s = GAP(COL(NEW()), ZOOMED(12)), *top = GAP(COL(NEW()), 2);
+    top = ADD(top, view_heading_as(title, SUBHEADING_STYLE, style));
+    if (hint) top = ADD(top, DESC(hint));
+    s = ADD(s, top);
     return content ? ADD(s, content) : s;
 }
 
@@ -141,30 +147,44 @@ static void *view_grid(void **cells, size_t n, size_t per, float gap) {
     for (size_t i = 0; i < n; i += per) {
         void *r = GAP(ROW(NEW()), gap);
         for (size_t k = 0; k < per; k++)
-            r = ADD(r, DO(OVERFLOW_HIDDEN, F(MIN_W, DO(FLEX_1, i + k < n ? cells[i + k] : NEW()), 0)));
+            r = ADD(r, DO(OVERFLOW_HIDDEN, F(MIN_W, DO(FLEX_1, i + k < n ? cells[i + k] : view_card(0, 0xffffff00, NULL)), 0)));
         g = ADD(g, r);
     }
     return g;
 }
 
+// Something to do: a name, a sentence and a button at the right (or below, without room).
+static void *view_action(const char *name, const char *desc, void *button, void *style) {
+    void *words = GAP(COL(NEW()), 2);
+    words = ADD(ADD(words, view_heading_as(name, SUBHEADING_STYLE, style)), DESC(desc));
+    void *r = GAP(DO(FLEX_WRAP, DO(ITEMS_CENTER, ROW(NEW()))), 12);
+    return ADD_FIXED(ADD_FIXED(r, F(MIN_W, DO(FLEX_1, words), ZOOMED(180))), DO(FLEX_NONE, button));
+}
+
+// Equally wide buttons, as many to a line as fit.
+static void *view_tiles(void **b, size_t n) {
+    void *r = GAP(DO(FLEX_WRAP, ROW(NEW())), 8);
+    for (size_t i = 0; i < n; i++) r = ADD_FIXED(r, F(MIN_W, DO(FLEX_1, b[i]), ZOOMED(180)));
+    return r;
+}
+
 // Adds a section with a line above it (our own line: Discord's brings a 40 px margin).
 static void *view_next(void *page, void *section, void *style) {
     if (!section) return page;
-    void *line = U(BG, COL(NEW()), *(uint32_t *)((uint8_t *)style + STYLE_DIVIDER));
-    return ADD(ADD(page, F(PAD, line, 0.5f)), section);
+    // the gap between two empty nodes: half a px of padding on both sides rounds to nothing at 100 %
+    void *line = ADD(ADD(GAP(COL(NEW()), 1), NEW()), NEW());
+    return ADD(ADD(page, U(BG, line, *(uint32_t *)((uint8_t *)style + STYLE_DIVIDER))), section);
 }
 
-static void *view_note(uint32_t bg, uint32_t edge, const char *title, const char *const *lines, void *style) {
-    void *c = GAP(view_card(bg, edge, style), 4);
-    c = ADD(c, view_heading_as(title, SUBHEADING_STYLE, style));
-    for (; *lines; lines++) c = ADD(c, DESC(*lines));
-    return c;
-}
-
-#define OWN_PICTURE(n) "https://cdn.discordapp.com/avatars/1000000000000000001/a_2000000000000000000000000000000" n ".webp"
-#define LOGO_PICTURE OWN_PICTURE("0")
-#define CLOUD_PICTURES OWN_PICTURE("1"), OWN_PICTURE("2"), OWN_PICTURE("3"), OWN_PICTURE("4")
-#define BUNNY_PICTURES OWN_PICTURE("5"), OWN_PICTURE("6")
+// oncord's own pictures, by their place in ONCORD_PICTURES (core/host.py); the proxy answers these
+// addresses. Phoenix keeps a picture by its address: when one changes, raise the number after a_.
+#define OWN_PICTURE(n) "https://cdn.discordapp.com/avatars/1000000000000000001/a_200000000000000000000000000000" n ".webp"
+#define LOGO_PICTURE OWN_PICTURE("00")
+#define CLOUD_PICTURES OWN_PICTURE("01"), OWN_PICTURE("02"), OWN_PICTURE("03"), OWN_PICTURE("04")
+#define BUNNY_PICTURES OWN_PICTURE("05"), OWN_PICTURE("06")
+#define BUNNY_FACES \
+    OWN_PICTURE("07"), OWN_PICTURE("08"), OWN_PICTURE("09"), OWN_PICTURE("10"), OWN_PICTURE("11"), \
+        OWN_PICTURE("12"), OWN_PICTURE("13"), OWN_PICTURE("14"), OWN_PICTURE("15"), OWN_PICTURE("16")
 static void *view_picture(const char *address, float side, int moves) {
     if (!fits(B, NODE_IMAGE) || !fits(B, NODE_PUSH)) return NULL;
     static uint8_t leaf[0xc0] __attribute__((aligned(16)));

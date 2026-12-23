@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// PlatformIndicators' icons after names in message headers (the "messages" switch), as
+// chat_rows.h's header labels: a node per device. Included after preload/native/plugins.h.
+
+// The author comes from native-platform-authors.txt ("message id<TAB>user id"; none for bots and
+// oncord). A row keeps the icons of the moment it was built.
 
 #include "../../preload/native/chat_rows.h"
 
+// The same rows as plugins/user_messages_pronouns/native.addr.h (a test checks they match)
 enum {
     PIC_NAME,
     PIC_NODE_NEW,
@@ -75,6 +81,7 @@ static const struct native_build PIC_BUILDS[] = {
 
 #define PIC_ICON_PX 16.0f   // about the name's text height
 #define PIC_SVG_COLOUR 0x8  // Svg: u32 1 when it has a colour, then the colour (0xRRGGBBAA)
+// An icon centres itself on the labels' row, which is as tall as the name's line
 #define PIC_S_ALIGN_SELF 0x27a   // StyleRefinement: u8, 4 centre
 
 static struct cr_table *pic_authors;

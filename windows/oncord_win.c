@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// oncord.dll, loaded into Phoenix by oncord-inject.exe: the Windows oncord_preload.c. It swaps
+// getaddrinfo() and connect() in Phoenix's import table.
+
+// Part of Phoenix asks Windows about certificates (rustls-platform-verifier), so the two checks are
+// wrapped too: a chain signed by oncord's CA (ONCORD_CA) counts as trusted, inside Phoenix only.
+// Windows checks every other one as before, and its trust store isn't touched.
 
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
@@ -83,6 +89,8 @@ static int WINAPI my_connect(SOCKET s, const struct sockaddr *addr, int len) {
 
 // Certificates
 
+// Is this the end of a chain oncord's proxy made: oncord's CA, or a certificate really signed by
+// it?
 static int ours(PCCERT_CONTEXT c) {
     if (!ca || !c) return 0;
     if (c->cbCertEncoded == ca->cbCertEncoded && same(c->pbCertEncoded, ca->pbCertEncoded, c->cbCertEncoded)) return 1;
@@ -99,6 +107,8 @@ static int chain_is_ours(PCCERT_CHAIN_CONTEXT chain) {
     return ours(simple->rgpElement[simple->cElement - 1]->pCertContext);
 }
 
+// What Windows may still say about a chain of ours (our CA has no revocation list). Anything else,
+// like expired or wrong use, stays an error.
 #define OURS_OK (CERT_TRUST_IS_UNTRUSTED_ROOT | CERT_TRUST_IS_PARTIAL_CHAIN | CERT_TRUST_REVOCATION_STATUS_UNKNOWN | CERT_TRUST_IS_OFFLINE_REVOCATION)
 
 static BOOL WINAPI my_chain(HCERTCHAINENGINE engine, PCCERT_CONTEXT cert, LPFILETIME time, HCERTSTORE extra,
@@ -128,6 +138,8 @@ static BOOL WINAPI my_policy(LPCSTR oid, PCCERT_CHAIN_CONTEXT chain, PCERT_CHAIN
     return ok;
 }
 
+// A variable's value into out (n bytes). 0 if it isn't set or doesn't fit; out may then hold
+// anything.
 static int env(const char *name, char *out, DWORD n) {
     DWORD got = GetEnvironmentVariableA(name, out, n);
     return got && got < n;
@@ -182,6 +194,8 @@ static void *patch(HMODULE mod, const char *dll, const char *name, void *mine) {
 
 // Restarts
 
+// Phoenix restarts itself (Ctrl+R, its own updates) by starting a new Discord.exe. We start that
+// one suspended and load this DLL into it, as oncord-inject.exe does. It inherits our environment.
 typedef BOOL(WINAPI *create_fn)(LPCWSTR, LPWSTR, LPSECURITY_ATTRIBUTES, LPSECURITY_ATTRIBUTES, BOOL, DWORD,
     LPVOID, LPCWSTR, LPSTARTUPINFOW, LPPROCESS_INFORMATION);
 static create_fn real_create;
@@ -252,6 +266,8 @@ static void install(void) {
     }
     load_ca();
     HMODULE exe = GetModuleHandleA(NULL);
+    // if an entry isn't in Phoenix's import table, ask the DLL, so ours still has the real one to
+    // call
     real_getaddrinfo = patch(exe, "ws2_32.dll", "getaddrinfo", (void *)my_getaddrinfo);
     real_connect = patch(exe, "ws2_32.dll", "connect", (void *)my_connect);
     real_chain = patch(exe, "crypt32.dll", "CertGetCertificateChain", (void *)my_chain);

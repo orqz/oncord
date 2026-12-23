@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""OpenInApp: the address table on every OS, and the link rewrite and settings reader compiled on their own.
+
+With the Phoenix binaries at hand also the hand-off: on Linux and Windows its first call is the check that loads
+"refused to hand a link to the OS handler", on macOS the small open wrapper tail-calls it.
+"""
 
 import os
 import pathlib
@@ -116,6 +121,8 @@ URL_FILE = pathlib.Path(tempfile.mkdtemp()) / "url"
 
 
 def rw(url, apps=31):
+    """The plugin's rewrite of url, or "-". Through a file: a command line on Windows would turn the
+    Cyrillic "а" below into its code page's "?"."""
     URL_FILE.write_bytes(url.encode())
     return run(code, "rw", str(apps), URL_FILE).strip()
 

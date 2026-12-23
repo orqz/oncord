@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// oncord-inject.exe <path\to\oncord.dll> <path\to\Discord.exe> [Phoenix's arguments...]
+// Starts Phoenix suspended, loads oncord.dll into it with a LoadLibraryW thread, then lets it run,
+// so the hooks are in before its first connection.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -71,6 +74,7 @@ void start(void) {
         TerminateProcess(pi.hProcess, 1);
         fail(L"couldn't reach into Phoenix");
     }
+    // valid in the child too: Windows maps kernel32 at one base per boot, shared by all processes
     LPTHREAD_START_ROUTINE load =
         (LPTHREAD_START_ROUTINE)(void *)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "LoadLibraryW");
     HANDLE t = CreateRemoteThread(pi.hProcess, NULL, 0, load, remote, 0, NULL);

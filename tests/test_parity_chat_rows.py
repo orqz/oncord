@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""IrcColors' and ReplyTimestamp's Python halves: the colours (xxh64 + hsl), the reply times, and the
+native-*.txt files."""
 
 import datetime
 import os

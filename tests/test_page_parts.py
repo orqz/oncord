@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The Themes and Backup & Restore pages' lines in native-state.txt, and what their buttons do."""
 
 import os
 import pathlib

@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""core/discord_users.py: people by id from what the proxy saw, else GET /users/{id}/profile. Never GET
+/users/{id}, which Discord refuses to user accounts."""
 
 import pathlib
 import re

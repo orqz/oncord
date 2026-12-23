@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// The four row builders are hooked to set the "owns the server" byte of the row's props. Owners
+// come from native-owner-crown.txt ("server id<TAB>owner id"). The list keeps the rows it made, so
+// a tick has the rows of the old and the new owner made again.
+
 #include "../../preload/native/chat_rows.h"
 #include "../../preload/native/redraw.h"
 #include "native.addr.h"
@@ -30,6 +34,8 @@ static const uint16_t FC_OWNER_AT[FC_ROWS] = {
 static struct cr_table *fc_file;
 static void *fc_orig[FC_ROWS];
 
+// What a list keeps about its rows: a key each (here the user's id), and a number that changes when
+// the row must be made again
 struct fc_rev {
     uint64_t key, rev;
 };
@@ -43,12 +49,14 @@ typedef void (*fc_touch_fn)(void *list, const uint64_t *rows, size_t count);
 static fc_revs_fn fc_orig_revs;
 static fc_touch_fn fc_touch;
 
+// The member list drawn last, its rows' owner, and whose rows to make again. UI thread only.
 static struct {
     void *app;
     uint32_t id[2];
     uint64_t server, owner, again[2];
 } fc_list;
 
+// Set the owner byte of `props` (row i's layout) if owner_of(server) (0: not known) is its member
 static void fc_mark(uint8_t *props, unsigned at, uint64_t (*owner_of)(uint64_t)) {
     uint64_t tag, server, user;
     if (!props || at < FC_USER_BEFORE) return;
@@ -112,6 +120,8 @@ static void fc_tick(void) {
 }
 
 #if NATIVE_MAC
+// arm64: out in x8, the props in x0. Each stub calls fc_before(i, props) with every argument
+// register and x8 saved, then jumps to the trampoline, so stack arguments stay in place.
 __attribute__((used, visibility("hidden"))) void oncord_fc_before(int i, uint8_t *props) { fc_before(i, props); }
 __attribute__((used, visibility("hidden"))) void *oncord_fc_orig[FC_ROWS];
 #define FC_STUB(n) \
@@ -148,6 +158,8 @@ void oncord_fc_stub0(void), oncord_fc_stub1(void), oncord_fc_stub2(void), oncord
 static void *const fc_detour[FC_ROWS] = {(void *)oncord_fc_stub0, (void *)oncord_fc_stub1,
     (void *)oncord_fc_stub2, (void *)oncord_fc_stub3};
 #else
+// x86-64: out first, the props second (Linux rsi, Windows rdx). Twelve words are handed on, more
+// than the builders take.
 #define FC_ARGS uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d, uintptr_t e, uintptr_t f, \
                 uintptr_t g, uintptr_t h, uintptr_t i, uintptr_t j, uintptr_t k, uintptr_t l
 typedef void *(*fc_row_fn)(FC_ARGS);

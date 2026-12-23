@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Adds "Get Voice Message File" to a voice message's menu, which opens its .ogg in your browser.
-
+"""Adds "Get Voice Message File" to a voice message's menu, which opens its .ogg in your browser. Same idea
+as Vencord's voiceDownload.
 Discord signs these links, so the message is fetched again each time to get a fresh one."""
 
 from oncord_api import (

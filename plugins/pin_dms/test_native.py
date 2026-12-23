@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""PinDMs' native half: the file it reads, the order it makes, which rows get a title, and what goes into
+such a row. Phoenix's own functions and lists are stand-ins."""
 
 import os
 import pathlib

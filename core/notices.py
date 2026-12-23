@@ -21,6 +21,10 @@ DESKTOP_ALERTS = paths.background_work()
 
 
 def show_notice(title, body="", in_app_only=False, wait=0.0):
+    """Show a banner inside Discord if the running Phoenix draws them, else a desktop notification. True if
+    shown.
+    in_app_only: no desktop notification. wait: seconds to give a Phoenix that is still starting.
+    """
     if plugin_loader.is_on("InAppNotices") and oncord_native.notice(title, body, wait=wait):
         log.info("in-app notice shown")
         return True
@@ -29,6 +33,7 @@ def show_notice(title, body="", in_app_only=False, wait=0.0):
     return desktop_notify(body or title, title=title if body else "oncord")
 
 
+# plugins write chat formatting, but a notice is plain text
 _FORMATTING = re.compile(r"^```\w*\n?|^> |[*`]", re.M)
 _LINK = re.compile(r"<(https?:[^<> ]+)>")
 _MENTION = re.compile(r"<(#|@[!&]?)(\d+)>")
@@ -94,12 +99,14 @@ _loaded_lock = threading.Lock()
 
 
 def _show_loaded(text):
+    # READY can come before Phoenix's first frame, when the native side can't draw banners yet
     wait = 5.0 if oncord_native.active() else 0.0
     if not show_notice("oncord", text[len("oncord ") :], in_app_only=True, wait=wait):
         desktop_notify(text)
 
 
 def loaded_notification():
+    """ "oncord vX loaded · N plugins on", at the first READY of this proxy run. Returns the text, or None."""
     with _loaded_lock:
         if _loaded["done"]:
             return None

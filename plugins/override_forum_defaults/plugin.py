@@ -123,9 +123,9 @@ def override_all(data):
 
 
 def show(cid, values):
-    """Hand Phoenix the channel with these values ({}: the real ones). A
-    CHANNEL_UPDATE is the whole channel, and needs a server and a version newer
-    than Phoenix's: without one (Discord's API has none) Phoenix hangs up."""
+    """Hand Phoenix the channel with these values ({}: the real ones). A CHANNEL_UPDATE is the whole
+    channel, and needs a server and a version newer than Phoenix's: without one (Discord's API has none)
+    Phoenix hangs up."""
     with lock:
         c = forums.get(cid)
         gid = c and (c.get("guild_id") or (oncord_guilds.channel(cid) or {}).get("guild_id"))
@@ -154,6 +154,7 @@ def ask(cid):
 
 
 def fetch(cid):
+    """True if it's a forum, None if it can't be seen or isn't one, False: no answer."""
     status, c = api("GET", f"/channels/{cid}")
     if status == 200 and isinstance(c, dict):
         if not wanted(c):
@@ -174,6 +175,8 @@ def look_up(cid):
 
 
 def give_back():
+    """Every forum gets its real values. One that Discord doesn't answer for stays in the file, for the
+    next time."""
     for cid in list(ours):
         while not oncord_api.hooks["connected"]():
             time.sleep(2)  # Phoenix isn't there to be told

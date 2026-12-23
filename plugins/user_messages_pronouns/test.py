@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""UserMessagesPronouns: pronouns from loaded profiles become header labels, and the messages go on
+unchanged."""
 
 import pathlib
 import sys

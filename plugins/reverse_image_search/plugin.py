@@ -18,6 +18,7 @@ DESCRIPTION = "Searches the web for a picture in a message"
 CATEGORY = "Utility"
 RESTART_NEEDED = False
 
+# a saved setting holds one of these names: don't rename or remove any
 ENGINES = {
     # any picture
     "Google": "https://lens.google.com/uploadbyurl?url=",

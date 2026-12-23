@@ -15,6 +15,7 @@ MAX_WORD = 25  # longer ones are ids
 
 
 def gif_words(filename):
+    """Without numbers and ids, which say nothing about the picture."""
     stem = re.sub(r"(?i)^SPOILER_|\.gif$", "", filename)
     words = (part.strip("0123456789") for part in re.split(r"[\s_.,+()\[\]-]+", stem))
     words = [w for w in words if 0 < len(w) <= MAX_WORD and not re.search(r"\d", w)]

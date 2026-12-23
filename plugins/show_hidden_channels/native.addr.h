@@ -1,4 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// ShowHiddenChannels: where Phoenix builds a server's channel list.
+
+// SHC_LIST(out, store, server, opt, channel) -> Vec of rows: the server's channels in order,
+// without those you can't see. The list builder (SHC_BUILDER) calls it, which the sidebar
+// (SHC_SIDEBAR) and "jump to the next channel" (channel_jump.rs) share. It is three calls:
+//   SHC_VIEWER(ctx, store, server)       who is looking: your id, roles, base permissions
+//   SHC_VISIBLE(refs, ctx, opt, channel) the channels that viewer sees (SHC_FILTER, SHC_ALLOWED:
+//   the check itself)
+//   SHC_ROWS(out, refs)                  the rows made of them
+
+// SHC_ALLOWED returns at once for a viewer with every permission, before it looks at a channel's
+// flags or overwrites. It and SHC_FILTER are only checked, since the plugin relies on that. On
+// Windows SHC_LIST has the first two inlined; the plugin calls the separate copies.
+
+// SHC_CAN_SEE   (store, channel id): Phoenix's own "may I see this channel"
+// SHC_CHANNEL   (&store.channels, &id): the channel, or NULL
+// SHC_MODEL     (out, store, x, server, row, y, z): what a row shows. Its name is "No Access" (in
+//               your language) for a channel with the OBFUSCATED flag (byte +0x8a, bit 1).
+// SHC_NAVIGATE  VDC_NAVIGATE (vc_double_click/native.addr.h)
+
+// To find them: SHC_CAN_SEE is the short function that takes bit 10 of the permission function's
+// answer. The builder calls it, SHC_CHANNEL and SHC_LIST in that order. The rest follow from
+// SHC_LIST's calls; SHC_ALLOWED is the only small function with both 0x3f7fffffffffff and the bit
+// set 0xc1c0a. SHC_MODEL calls the function that reads "NO_ACCESS", and stores 2 when there's no
+// channel. The offsets are the same on every OS.
 
 enum {
     SHC_LIST,

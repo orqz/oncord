@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""SilentMessages: when the switch goes off by itself, and when it stays on."""
 
 import json
 import pathlib

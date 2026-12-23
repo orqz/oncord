@@ -28,7 +28,12 @@ PALETTE = DIR / "native-palette.txt"
 TOKENS = Path(__file__).with_name("quick_css_tokens.txt").read_text(encoding="utf-8").split()
 TOKEN_SET = set(TOKENS)
 
+# Discord web variable -> the Phoenix tokens it sets: older names Vencord themes use, and ones that set
+# several tokens. Any other variable sets the token of the same name.
 ALIASES = {
+    # surfaces: Phoenix draws the chat and the member list with background-base-lower, the server and channel
+    # lists with background-base-lowest, the account panel and Settings with background-base-low, the chat bar
+    # with chat-background-default
     "background-primary": ("background-base-lower", "chat-background"),
     "bg-base-primary": ("background-base-lower", "chat-background"),
     "background-secondary": ("background-base-lowest", "channel-background-default"),
@@ -358,6 +363,9 @@ def declarations(css):
 
 
 def resolve(value, defined, known, depth=0):
+    """Put in var(--x) and var(--x, fallback) from the file's own variables. None if one isn't there, they
+    lead back to each other, or the value gets too long. known: the variables resolved so far, filled in
+    here."""
 
     def sub(m):
         name, fallback = m.group(1).lower(), m.group(2)
@@ -385,7 +393,8 @@ def tokens_for(name):
 
 
 def compile_css(css):
-    """{"colors": {token: 0xRRGGBBAA}} of a CSS file. Variables that aren't a colour or a token are skipped."""
+    """{"colors": {token: 0xRRGGBBAA}} of a CSS file. Variables that aren't a colour or a token are
+    skipped."""
     decls = declarations(css)
     defined = dict(decls)
     colors, known, found = {}, {}, {}
@@ -431,6 +440,7 @@ def ensure_file():
 
 
 def open_file():
+    """The path of quickcss.css, made if missing. Works with the plugin off too."""
     ensure_file()
     return CSS
 
@@ -457,8 +467,8 @@ def layer_colors():
 
 
 def sync():
-    """Write native-palette.txt from the other plugins' layers and, if QuickCSS is on, quickcss.css and the picked
-    colours."""
+    """Write native-palette.txt from the other plugins' layers and, if QuickCSS is on, quickcss.css and the
+    picked colours."""
     with _lock:
         colors = layer_colors()
         if not enabled():

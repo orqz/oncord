@@ -27,6 +27,7 @@ SETTINGS = define_settings(
     },
 )
 
+# token -> lightness step from the base, in percentage points (HSL)
 STEPS = {
     "chat-background": 0.0,
     "chat-background-default": 0.0,

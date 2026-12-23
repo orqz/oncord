@@ -1,4 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// AlwaysTrust: where Phoenix decides what a link click does.
+
+// AT_CLASSIFY, classify(out, ...) -> out (ops-chat masked_links.rs), writes a verdict to *out: 0x4c
+// opens, 0x4d asks first (+0x38: web link or app protocol), 0x4f warns about a download, 0x50
+// refuses a blocked domain. It checks the download, the blocked domain, then the trusted sites or
+// protocols.
+
+// The first AT_NDOMAIN patches of a build are the domain set, the rest the file set:
+//   domain  no trusted site found: go to the "open" exit, where the verdict register already holds
+//           0x4c and the url is still owned
+//   file    instead of 0x4f, go on to the blocked-domain check
+// Never patch the blocked-domain check or the protocol check.
 
 enum { AT_CLASSIFY, AT_NFN };
 enum { AT_NDATA };

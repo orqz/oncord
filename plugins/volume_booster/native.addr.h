@@ -1,4 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// VolumeBooster: the 200 % ceilings of user and stream volume. A volume is an amplitude in percent,
+// shown on a curve (docs/phoenix-notes.md): the slider's 400 % is 794.3.
+
+// Limits on the slider's percent, 200.0 -> 400.0:
+//   MENU          the menus' volume slider, range(0, 200, value), called by the function holding
+//                 "USER_VOLUME"
+//   DRAG, FILL, KEYS  the stream button's slider (voice/stream_volume.rs: line 313 drag, 142/503
+//                     fill, 269 keys)
+//   SHOWN         amplitude -> slider percent, min(200, v). Called by the callers of MENU, and by
+//                 FILL and KEYS.
+// Limits on the amplitude, 200.0 -> 800.0 (native.c holds the exact top):
+//   USER_CLAMP, STREAM_CLAMP  the voice store's (ops/local_audio.rs, lines 104/245/263; they load
+//                             "user" and "stream")
+//   ENGINE        the voice driver's clamp of a keyed local volume (call/driver.rs lines
+//                 2349/2378/2773)
+
+// ACTION, hooked: (media engine, its vtable, action) hands a voice action to the media engine. A
+// jump table over the action's tag; its caller holds "voice: dropped a media action queued". The
+// tags and vtable offsets are the same on every OS.
+
+// x86-64 reads each limit through [rip + disp32], which is pointed at a 400.0 or 800.0 already in
+// rodata (a data entry, checked). arm64 has it as an immediate.
 
 enum { VB_USER_CLAMP, VB_STREAM_CLAMP, VB_ENGINE, VB_MENU, VB_DRAG, VB_FILL, VB_KEYS, VB_SHOWN, VB_ACTION, VB_NFN };
 // x86-64 only: the numbers the loads are pointed at (arm64 needs none)

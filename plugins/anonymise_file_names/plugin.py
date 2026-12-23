@@ -14,6 +14,7 @@ CATEGORY = "Privacy"
 RANDOM, CONSISTENT, TIMESTAMP = 0, 1, 2
 CHARS = string.ascii_lowercase + string.digits
 MAX_LENGTH = 64
+# only what looks like a file type: in "Letter to Dr. Smith" the end is part of the name
 EXTENSION = re.compile(r"(?i)(?<=.)(\.tar)?\.[a-z0-9]{1,12}$")
 UPLOAD_SLOTS = re.compile(r"^/channels/\d+/attachments$")
 NEW_POST = re.compile(r"^/channels/\d+/threads$")  # in a forum, with its first message inside
@@ -66,6 +67,7 @@ STEMS = {
 
 
 def new_name(name):
+    """Nothing of the old name stays but its extension."""
     kept = EXTENSION.search(name)
     return STEMS[SETTINGS.store.method]() + (kept[0] if kept else "")
 
@@ -80,8 +82,7 @@ def anon(name):
 
 
 def rename(items, done=False):
-    """done: this is the message itself, so forget the names; the same file
-    uploaded again gets a new one."""
+    """done: this is the message itself, so forget the names; the same file uploaded again gets a new one."""
     changed = False
     used = []
     for a in items or []:

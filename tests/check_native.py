@@ -1,4 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Does oncord's native code fit a Phoenix binary of any OS? For checking a new Phoenix before starting it.
+
+    .venv/bin/python tests/check_native.py [path to discord-phoenix]
+
+Makes the checks of the page and native_plugins_check() from outside: a feature is only turned on when every function it
+uses has exactly the bytes in one of the known builds' tables.
+"""
 
 import glob
 import mmap
@@ -39,6 +46,8 @@ MAC_STARTS["SIDEBAR_ROW"] = MAC_STARTS.pop("ROW")
 MAC_STARTS["NAME_RENDER"] = MAC_STARTS.pop("NAME")
 MAC_STARTS["SIDEBAR_RENDER"] = MAC_STARTS.pop("SIDEBAR")
 MAC_SITES = dict(re.findall(r'\{"([\d.]+)", \{(0x[0-9a-f]+, 0x[0-9a-f]+, 0x[0-9a-f]+)\}\}', MAC_SRC))
+# what each feature needs, as install_* in oncord_native.c checks it; first the page where settings pages are
+# views (install_view_page)
 VIEWS = re.findall(r"^\s*(\w+),", re.search(r"enum \{.*?\n\s*(PHX_RENDER,.*?)NVIEW", SRC, re.S).group(1), re.M)
 # the test aid (install_showcase): ONCORD_NATIVE_SHOWCASE draws a page in the sign-in form's place
 SHOWCASE = re.findall(
@@ -136,6 +145,8 @@ def _part(block, name):
 
 
 def native_plugins():
+    """{file stem: {"name", "var", "nfn", "ndata", "os": {"linux"|"windows"|"mac": {version: table}}}}, in
+    the order of preload/native/plugins.list."""
     listed = re.findall(
         r'^#include "\.\./\.\./plugins/(\w+)/native\.c"', (NATIVE / "plugins.list").read_text(encoding="utf-8"), re.M
     )
@@ -234,6 +245,7 @@ def check_lists(osname, version, read):
 
 
 def check_plugins(osname, version, read, out=print):
+    """As native_plugins_check() does. True if every plugin ported to this OS and build fits."""
     ok = True
     for p in native_plugins().values():
         t = p["os"].get(osname, {}).get(version)
@@ -299,7 +311,8 @@ def main(exe):
     return 0 if plugins_ok else 1
 
 
-# the page title's site (Linux: ui/page_title.c, Windows: rename_page in native_win.h): {"version", {addr, len, fnv}
+# the page title's site (Linux: ui/page_title.c, Windows: rename_page in native_win.h): {"version", {addr,
+# len, fnv}
 PAGE_NAMES = re.compile(r'\{"([\d.]+)", \{(0x[0-9a-f]+), (0x[0-9a-f]+), (0x[0-9a-f]+)\}')
 
 

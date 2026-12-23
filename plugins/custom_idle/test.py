@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""CustomIdle's timeout, staying idle and Exit Idle, and that Phoenix's own afk mark is never changed. No
+network."""
 
 import json
 import pathlib

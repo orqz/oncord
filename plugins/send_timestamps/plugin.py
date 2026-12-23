@@ -45,6 +45,7 @@ def minutes_into_day(hour, minute, half):
 def next_unix(minutes, now):
     """When the clock next shows this time, as a unix time. The minute we are in counts."""
     midnight = datetime.combine(now.date(), time())
+    # counted without a time zone, so a clock change in between doesn't shift the hour
     today, tomorrow = (int((midnight + timedelta(days=d, minutes=minutes)).timestamp()) for d in (0, 1))
     return today if today + 60 > now.timestamp() else tomorrow
 

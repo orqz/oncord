@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""A Phoenix program of any OS, as port.py needs it: Linux and Windows x86-64, macOS arm64.
+Addresses are the tables' own: vaddr in ELF and Mach-O, RVA in PE. Needs capstone and numpy.
+"""
 
 import mmap
 import re
@@ -8,6 +11,9 @@ from collections import namedtuple
 import capstone
 import numpy as np
 
+# A place in a function that holds an address outside it: `at` and `size` are the bytes, `kind` how it's
+# written ("rel" x86-64; "b26", "b19", "b14", "adr", "lo12" arm64), `extra` what the kind needs, `target` the
+# address.
 Ref = namedtuple("Ref", "ins at kind extra target")
 Ins = namedtuple("Ins", "off size name ops")
 
@@ -29,6 +35,7 @@ class Section:
 
 
 class Function:
+    """`mask` is 0 where an address is written."""
 
     def __init__(self, start, code, mask, ins, refs):
         self.start, self.code, self.mask, self.ins, self.refs = start, code, mask, ins, refs
@@ -74,6 +81,7 @@ class Binary:
         self.md.skipdata = True
         self._functions = {}
 
+    # the three file formats: sections, function bounds, pointers (slots) and what they hold (values)
 
     def _elf(self):
         m = self.m
@@ -177,8 +185,8 @@ class Binary:
         self.slots, self.values = np.concatenate(slots), np.concatenate(values)
 
     def _leaves(self):
-        """Windows lists no bounds for functions without a stack frame: add each run of code between two known
-        functions, cut where int3 padding ends at a multiple of 16."""
+        """Windows lists no bounds for functions without a stack frame: add each run of code between two
+        known functions, cut where int3 padding ends at a multiple of 16."""
         order = np.argsort(self.starts, kind="stable")
         starts, ends = self.starts[order], self.ends[order]
         reach = np.maximum.accumulate(ends)

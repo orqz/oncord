@@ -1,4 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Hooks for plugins that change how an @mention in a message is drawn (docs/native-plugins.md).
+
+// The walk turns a message's markup into styled text: walk(resolver, nodes, count, &style, builder,
+// flag), nodes of 0x58 bytes. It calls itself for nested markup, and emits each piece via
+//     run(builder, text, len, &style, &link)
+// A user mention is one run with the link {6, user id} (@everyone: 7). Its style (0x60 bytes) has
+// the pill's look in a u32 at +0x28 (2: blurple, 0: a pill in the 0xRRGGBB at +0x3c).
+
+// The resolver is a trait object {data, vtable}. Its slot 0x50 is a member's colour in the
+// message's server: colour(data, user) -> Option<u32>, the tag in the first return register.
 #ifndef ONCORD_MENTIONS_H
 #define ONCORD_MENTIONS_H
 
@@ -11,11 +21,13 @@
 #define MN_COLOUR_SLOT 0x50    // the resolver's member colour method
 #define MN_MAX_CALLBACKS 4
 
+// Hooked functions take MN_ARGS words and pass them all on (the walk has 6, the run 5; no floats)
 #define MN_PARAMS void *a0, void *a1, void *a2, void *a3, void *a4, void *a5, void *a6, void *a7, \
                   void *a8, void *a9, void *a10, void *a11
 #define MN_PASS a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11
 typedef void *(*mn_fwd_fn)(MN_PARAMS);
 
+// Edits a user mention's `style` (a copy, MN_STYLE bytes) and returns 1, or 0 to leave it
 typedef int (*mn_style_fn)(uint64_t user, uint8_t *style);
 static mn_style_fn mn_style_cbs[MN_MAX_CALLBACKS];
 static size_t mn_nstyle;
@@ -29,6 +41,8 @@ THREAD_VAR(const uintptr_t *, mn_resolver)      // the running walk's {data, vta
 
 // The member's colour
 
+// colour() returns in two registers. C reads a 16-byte struct from those on Linux and arm64;
+// Windows returns such a struct through memory, hence the stub.
 #if NATIVE_WINDOWS
 __asm__(
     ".text\n"
@@ -60,6 +74,7 @@ static uint64_t mn_pair(uintptr_t method, uintptr_t data, uint64_t user) {
 }
 #endif
 
+// The member's colour (0xRRGGBB) in the server of the message being walked, or 0
 static uint32_t mn_member_colour(uint64_t user) {
     const uintptr_t *r = *mn_resolver();
     if (!r || !r[0] || !r[1] || !user) return 0;
@@ -78,6 +93,7 @@ static uint32_t mn_u32(const uint8_t *p) {
     return v;
 }
 
+// Turns a plain user mention's style into a pill in `rgb`. 0: left alone.
 static int mn_recolour(uint8_t *style, uint32_t rgb) {
     rgb &= 0xffffff;
     if (!rgb || mn_u32(style + MN_VARIANT_AT) != MN_PLAIN) return 0;
@@ -112,13 +128,17 @@ static void *mn_run_hook(MN_PARAMS) {
     return mn_orig_run(MN_PASS);
 }
 
+// For a before callback: pushes text (copied by the builder) with the mention's style and link, so
+// it's part of the pill. The callbacks don't see it.
 __attribute__((unused)) static void mn_push_run(void *builder, const char *text, size_t len, const uint8_t *style) {
     if (!*mn_run_link() || !mn_orig_run) return;
     mn_orig_run(builder, (void *)text, (void *)len, (void *)style, (void *)*mn_run_link(), 0, 0, 0, 0, 0, 0, 0);
 }
 
+// Hooks the walk and the run once. 0 when in.
 static int mn_hook_runs(const struct native_build *b, int i_walk, int i_run) {
     if (!mn_orig_run) {
+        // the walk first: without it the run never sees a resolver
         if (!mn_orig_walk) mn_orig_walk = (mn_fwd_fn)native_hook(b, i_walk, (void *)mn_walk_hook);
         if (!mn_orig_walk) return -1;
         mn_orig_run = (mn_fwd_fn)native_hook(b, i_run, (void *)mn_run_hook);

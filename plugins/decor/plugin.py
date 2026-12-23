@@ -63,6 +63,7 @@ def raw_token(url):
 
 
 def decoration_for(asset, real=None):
+    """The avatar_decoration_data Phoenix gets, None for an asset we don't show. real: the person's own."""
     if not isinstance(asset, str):
         return None
     if asset.startswith(CDN_URL):
@@ -192,6 +193,7 @@ threading.Thread(target=_ask, daemon=True, name="oncord-decor").start()
 
 
 def image_url(asset, animate):
+    """A raw decoration's own link, or a file at Decor, whose still version has no "a_"."""
     if asset in raw_urls:
         return raw_urls[asset]
     name = asset if animate else asset.removeprefix("a_")
@@ -225,6 +227,8 @@ def on_cdn(req):
 
 
 def real_picture(req, real, kind):
+    """For when Decor's picture can't be had: the person's real decoration, or none. Discord never sees the
+    made-up id."""
     sku = str((real or {}).get("sku_id") or "")
     log.info("Decor: no picture for a decoration, %s", "showing the real one" if sku.isdecimal() else "showing none")
     if not sku.isdecimal():

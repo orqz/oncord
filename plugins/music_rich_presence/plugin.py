@@ -230,6 +230,7 @@ def failed(key):
 
 
 def answered(status):
+    """It isn't there, or was refused. Anything else may be over soon."""
     return 200 <= status < 500 and status != 429
 
 
@@ -247,6 +248,7 @@ def lastfm_url(path):
 
 
 def lastfm_track():
+    """The track Last.fm marks as playing now, or None. KeyRefused when the API key is turned down."""
     s = SETTINGS.store
     q = urllib.parse.urlencode(
         {
@@ -455,8 +457,8 @@ def status_name(t):
 
 
 def artwork(t, service, title):
-    """The activity's pictures. "<service>-large", "<service>-small" and "placeholder" are
-    names of pictures the user uploads to their application."""
+    """The activity's pictures. "<service>-large", "<service>-small" and "placeholder" are names of
+    pictures the user uploads to their application."""
     s = SETTINGS.store
     logo, cover = service + "-large", t.get("imageURL")
     if not s.showAlbumCover or not cover or LASTFM_NO_ART in cover:
@@ -503,6 +505,7 @@ def build_activity(t):
 
 
 def missing():
+    """Which setting the user still has to fill in, or None."""
     s = SETTINGS.store
     if not app_id():
         return "no Discord application ID in its settings yet, which also say how to get one"

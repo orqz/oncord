@@ -1,11 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
+# oncord installer for macOS (../install.sh runs this on a Mac). It never touches Discord's own app
+# or your keychain's trust settings.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 . launchers/environment.sh
 install_options "$@"
 
+# macOS won't load a library that is "quarantined" (from a browser download) into Phoenix. These are
+# oncord's own files only.
 xattr -dr com.apple.quarantine "$ROOT" 2>/dev/null || true
 
 if [ "$PREPARED" = 0 ]; then
@@ -33,6 +37,8 @@ BIN=$HOME/.local/bin
 mkdir -p "$BIN"
 ln -sf "$ROOT/macos/oncord" "$BIN/oncord"
 
+# ~/Applications/oncord.app, for Launchpad and Spotlight: its program is a script that runs the
+# launcher.
 APP=$HOME/Applications/oncord.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

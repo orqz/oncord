@@ -4,6 +4,7 @@
 ARCHS ?= -arch arm64 -arch arm64e -arch x86_64  # Phoenix on Apple Silicon is arm64e
 CFLAGS ?= -O2 -Wall -Wextra -mmacosx-version-min=13.0
 
+# oncord_native.c, shared with Linux, includes native_mac.c when built for macOS
 SRC = oncord_mac.c ../preload/oncord_native.c
 
 # ../plugins/*/native.*: native plugins, built into oncord_native.c (docs/native-plugins.md)

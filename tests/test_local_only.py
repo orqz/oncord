@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Nothing oncord made up reaches Discord: requests with its ids in the path, query or body are answered on
+this PC."""
 
 import base64
 import itertools
@@ -27,6 +29,7 @@ IDS = (USER, CHANNEL, MESSAGE, LOCAL)
 
 
 def ask(method, path, body=None, host="discord.com", headers=()):
+    """(what Phoenix got, or None if it went on to Discord; the request as it would go out)."""
     flow = tflow.tflow()
     content = body if isinstance(body, bytes) else b"" if body is None else json.dumps(body).encode()
     flow.request = tutils.treq(method=method.encode(), path=path.encode(), host=host, port=443, content=content)
@@ -42,8 +45,8 @@ def clean(req):
     return not any(i in text for i in IDS)
 
 
-# What Phoenix 2.0.101989 can ask for about a person, a channel or a message
-# ({} is the id), plus some that no version asks for.
+# What Phoenix 2.0.101989 can ask for about a person, a channel or a message ({} is the id), plus some that no
+# version asks for.
 PATHS = """
 /users/{} /users/{}/profile /users/{}/relationships /users/{}/mutual-friends /users/{}/unknown/thing
 /users/@me/relationships/{} /users/@me/notes/{} /users/@me/game-relationships/{} /users/@me/dms/{} /users/@me/mentions/{}

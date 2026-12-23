@@ -73,6 +73,7 @@ def marked(now):
 
 
 def write_rows():
+    """Write the file if it changed, and run again when the next person stops counting as typing."""
     now = time.time()
     for k, v in list(typing.items()):
         if v[0] <= now:

@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""oncord's auto-updater: checks GitHub shortly after the proxy starts, then every 6 hours.
+
+Linux and macOS build a new copy beside the old one and swap the two; on Windows windows/oncord.py runs the setup at the
+next start. A git checkout is only told. With "Get beta versions" off, a beta goes back to the newest full release.
+A download has to match SHA256SUMS. The check is an anonymous GET; nothing about the user is sent.
+"""
 
 import contextlib
 import hashlib
@@ -23,6 +29,7 @@ API_ALL = f"https://api.github.com/repos/{REPO}/releases?per_page=30"
 CHECK_EVERY = 6 * 3600
 
 FROZEN = getattr(sys, "frozen", False)
+# the install folder; on Windows the proxy runs from its proxy\ subfolder
 _EXE_DIR = Path(sys.executable).resolve().parent
 ROOT = (_EXE_DIR.parent if _EXE_DIR.name == "proxy" else _EXE_DIR) if FROZEN else Path(__file__).resolve().parent.parent
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # holds VERSION in a PyInstaller build
@@ -66,6 +73,7 @@ BETA = re.compile(r"[vV]?(\d+(?:\.\d+)*)-beta\.(\d+)")
 
 
 def order(v):
+    """Sorts as 0.2.1, 0.2.2-beta.1, 0.2.2-beta.2, 0.2.2."""
     beta = BETA.fullmatch(str(v).strip())
     return (parse(beta[1]), 0, int(beta[2])) if beta else (parse(v), 1, 0)
 
@@ -90,11 +98,14 @@ def install_kind():
     return "linux"
 
 
+# The release files to install, best first. "oncord-update-" keeps people from taking them for the installer;
+# releases up to v0.1.4 used the second names.
 ASSETS = {
     "linux": ("oncord-update-linux.tar.gz", "oncord-linux.tar.gz"),
     "macos": ("oncord-update-macos.zip", "oncord-macos.zip"),
     "windows": ("oncord-update-windows.exe", "oncord-setup.exe"),
 }
+# The setup with an ARM64 proxy. Older releases don't have it; there the x64 one runs emulated.
 WINDOWS_ARM64_ASSET = "oncord-update-windows-arm64.exe"
 
 
@@ -107,6 +118,7 @@ class BadDownload(RuntimeError):
 
 
 def windows_arm64():
+    """IsWow64Process2 tells the real machine, so an emulated x64 oncord also moves to the ARM build."""
     if os.name != "nt":
         return False
     try:
@@ -165,6 +177,8 @@ def latest_release():
 
 
 def latest_from_page():
+    """Without GitHub's API, which allows 60 requests an hour per address (shared by everyone behind one
+    VPN): github.com's "latest release" page leads to the version."""
     with _get(f"https://github.com/{REPO}/releases/latest") as r:
         found = re.search(r"/releases/tag/v([^/?#]+)$", r.geturl())
     if not found:
@@ -175,6 +189,7 @@ def latest_from_page():
 
 
 def published_sha256(assets, name, version):
+    """None for a release from before there was a list."""
     try:
         with _get(assets[SUMS]) as r:
             lines = r.read().decode("utf-8").splitlines()
@@ -200,13 +215,40 @@ def _download(url, dest, sha256=None):
     tmp = dest.with_name(dest.name + ".part")
     try:
         with _get(url, timeout=60) as r, open(tmp, "wb") as f:
-            shutil.copyfileobj(r, f)
+            size, got = int(r.headers.get("Content-Length") or 0), 0
+            while part := r.read(256 * 1024):
+                f.write(part)
+                got += len(part)
+                _progress(got, size)
         if sha256 and _sha256(tmp) != sha256:
             raise BadDownload(f"{dest.name} doesn't match {SUMS}")
         tmp.replace(dest)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
+
+
+def _progress(got, size):
+    """For the page, in steps of 5 %."""
+    percent = got * 20 // size * 5 if size else 0
+    if status["state"] == "updating" and percent > (status.get("percent") or 0):
+        _set(percent=percent)
+
+
+def _fail(title, hint, error, install=True):
+    """title and hint: for the page. install: Try Again also installs, whatever "Update automatically" says."""
+    _set(state="error", title=title, hint=hint, error=error, install=install)
+
+
+def check_now(force=False):
+    """The page's button: shows at once that it's looking."""
+    if status["state"] in ("current", "available", "error"):
+        _set(state="checking")
+    check_once(force)
+
+
+def try_again():
+    check_now(force=bool(status.get("install")))
 
 
 def _set(**kw):
@@ -222,6 +264,8 @@ def _set(**kw):
 
 @contextlib.contextmanager
 def _update_lock():
+    """One update at a time. The programs an update starts hold the lock too: they go on when the proxy
+    stops."""
     import fcntl
 
     DATA.mkdir(parents=True, exist_ok=True)
@@ -330,6 +374,7 @@ def apply_windows(url, version, sha256=None):
 
 
 def drop_pending():
+    """Forgets a waiting setup that the "Get beta versions" switch no longer allows."""
     try:
         p = json.loads(PENDING.read_text(encoding="utf-8"))
         unwanted = p.get("back") if hooks["test_versions"]() else is_beta(p["version"])
@@ -354,6 +399,8 @@ def pending_windows_update():
 
 
 def start_pending(options):
+    """Starts the waiting setup. False if there is none or Windows won't start it; then oncord goes on as
+    it is."""
     exe = pending_windows_update()
     if not exe:
         return False
@@ -383,6 +430,8 @@ BETA_WARNING = (
 
 
 def test_versions_changed(on):
+    """The "Get beta versions" switch: gets the newest beta, or the newest full release again, for the next
+    start."""
     if on:
         hooks["notify"](BETA_WARNING)
     drop_pending()  # now, as check_once() may have to wait for a download
@@ -393,6 +442,7 @@ _one_check = threading.Lock()  # so the last click on a switch is also the last 
 
 
 def check_once(force=False):
+    """force: also with automatic updates off."""
     with _one_check:
         _check(force)
 
@@ -406,7 +456,7 @@ def _check(force, again=False):
         latest, assets = latest_release()
     except Exception as e:
         _log("couldn't check for updates: %s", e)
-        _set(state="error", error="GitHub couldn't be reached")
+        _fail("Can't reach GitHub", "Check your internet connection", "GitHub couldn't be reached", install=False)
         return
     if kind == "windows":
         drop_pending()
@@ -425,13 +475,15 @@ def _check(force, again=False):
     if status.get("state") == "ready" and status.get("latest") == latest:
         return
     if kind == "windows" and blocked(latest) and not force:
-        _set(state="error", latest=latest, error=f"Windows (Smart App Control) blocked the update to v{latest}")
+        _set(latest=latest)
+        error = f"Windows (Smart App Control) blocked the update to v{latest}"
+        _fail("Windows blocked the update", f"Smart App Control stopped v{latest}", error)
         return
     asset = next((a for a in asset_names(kind) if a in assets), None)
     if not asset:
         _set(state="available", latest=latest)
         return
-    _set(state="updating", latest=latest)
+    _set(state="updating", latest=latest, percent=None)
     _log("updating %s -> %s", current, latest)
     try:
         sha256 = published_sha256(assets, asset, latest)
@@ -445,31 +497,65 @@ def _check(force, again=False):
         if gone and not again:
             return _check(force, again=True)
         if isinstance(e, BadDownload) and not gone:
+            title = "The download was broken"
             error = f"The download of v{latest} isn't the file that was released, so it wasn't installed"
         else:
-            error = f"The update to v{latest} didn't work"
-        _set(state="error", error=error)
+            title, error = "The update didn't work", f"The update to v{latest} didn't work"
+        _fail(title, f"v{latest} wasn't installed", error)
         return
     _set(state="ready", latest=latest)
     hooks["notify"](f"oncord v{latest} is installed. Restart Discord to use it.")
 
 
 def can_apply():
+    """Can the page's button install the update, or restart Discord on it?"""
     return install_kind() in ("linux", "windows") and status["state"] in ("available", "ready")
 
 
 def apply_now():
+    """Install the newest version if needed, then restart Discord through oncord."""
     if not can_apply():
         return
     if status["state"] == "available":
-        check_once(force=True)
+        check_now(force=True)
     if status["state"] == "ready":
         _set(state="restarting")
         _log("restarting Discord on v%s", status.get("latest"))
         hooks["restart"]()
 
 
+CHECK = ("check_updates", "Check for Updates")
+AGAIN = ("try_again", "Try Again")
+
+
+def strip():
+    """The top of the Updater page: (bunny, headline, small line, the button's action, its label)."""
+    s, latest = status["state"], f"v{status.get('latest')}"
+    if s == "checking":
+        return "think", "Looking for updates\u2026", "", "", ""
+    if s == "current":
+        return "party", "You're up to date", f"checked at {status['checked']}" if status.get("checked") else "", *CHECK
+    if s == "available":
+        how = {"git": "Get it with git pull", "macos": "Switch on Update automatically to get it"}
+        button = ("apply_update", "Update Now") if can_apply() else CHECK
+        return "hype", f"{latest} is here", how.get(install_kind(), ""), *button
+    if s == "updating":
+        done = status.get("percent")
+        if done == 100:
+            return "nom", f"Installing {latest}\u2026", "", "", ""
+        return "nom", f"Downloading {latest}\u2026" + (f" {done}%" if done else ""), "", "", ""
+    if s == "ready":
+        button = ("apply_update", "Restart Discord") if can_apply() else ("", "")
+        return "dance", "Restart Discord to finish", f"{latest} is ready", *button
+    if s == "restarting":
+        return "dance", "Restarting Discord\u2026", f"{latest} is next", "", ""
+    if s == "off":
+        return "sleep", "Updates are off", "This install doesn't update itself", "", ""
+    return "confused", status.get("title") or "That didn't work", status.get("hint") or "", *AGAIN
+
+
 def about_lines():
+    """The Updater page's lines: the version, the status in one sentence, then what the page is made of."""
     v = current_version()
     s, latest = status["state"], status.get("latest")
     kind = install_kind()
@@ -495,35 +581,41 @@ def about_lines():
     else:
         lines.append(f"{status.get('error')}.")
     if can_apply():
-        lines.append("!apply")
-    changes = whats_new(v)
-    if changes:  # the page shows "*" as a heading and "-" as a list item
-        lines.append(f"*What's new in v{v}")
+        lines.append("!apply")  # an update waits: the button in the strip gets it
+    lines += [
+        f"!{key} {text}" for key, text in zip(("bunny", "title", "line", "do", "button"), strip(), strict=True) if text
+    ]
+    if is_beta(v):
+        lines.append("!beta")
+    for version, changes in news(v):  # the page shows "*" as a heading and "-" as a list item
+        lines.append(f"*What's new in v{version}")
         lines += ["-" + c for c in changes]
     return lines
 
 
-def whats_new(version):
-    beta = BETA.fullmatch(version)
-    version = beta[1] if beta else version
+def _changelog():
+    """core/changelog.txt as [(version, [change])], newest first."""
     for d in (Path(__file__).resolve().parent, BUNDLE / "core", ROOT / "core"):
         try:
             text = (d / "changelog.txt").read_text(encoding="utf-8")
         except OSError:
             continue
-        out, mine = [], False
-        for line in text.splitlines():
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
+        out = []
+        for line in map(str.strip, text.splitlines()):
             if line.startswith("v") and line[1:2].isdigit():
-                if mine:
-                    break
-                mine = line[1:] == version
-            elif mine:
-                out.append(line)
+                out.append((line[1:], []))
+            elif line and not line.startswith("#") and out:
+                out[-1][1].append(line)
         return out
     return []
+
+
+def news(version, most=2):
+    """[(version, its changes)], this one and the one before. A beta has the changes of the release it's for."""
+    log, beta = _changelog(), BETA.fullmatch(version)
+    release = beta[1] if beta else version
+    at = next((i for i, (v, _) in enumerate(log) if v == release), len(log))
+    return [(version if v == release else v, changes) for v, changes in log[at : at + most]]
 
 
 def _loop():

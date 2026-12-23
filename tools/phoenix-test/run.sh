@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
+# Start a second Phoenix with oncord in a headless gamescope (no window), on copies of your Phoenix
+# data and oncord settings and through its own test proxy. Then use click.sh.
+#
+#   tools/phoenix-test/run.sh            start (replaces a running test copy)
+#   tools/phoenix-test/run.sh stop       stop the copy and its proxy
+#   GDB=cmds.gdb tools/phoenix-test/run.sh   run Phoenix under gdb with that script
 set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 T=${ONCORD_TEST_DIR:-$HOME/.cache/oncord/test}

@@ -1,4 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// oncord_mac.dylib, loaded into Phoenix with DYLD_INSERT_LIBRARIES: the macOS oncord_preload.c.
+// Hooks go in the __interpose section, so our own calls still reach the original.
+
+// Certificates: Phoenix asks Apple's Security framework, not a PEM file. We add oncord's CA
+// (ONCORD_CA) as an extra anchor inside Phoenix only; the system keychain isn't touched.
+
+// Sign-in: Discord keeps it in the keychain under its team's access group, which our re-signed copy
+// can't use. So we drop the group, and it lands in the login keychain.
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>
@@ -156,6 +164,8 @@ INTERPOSE(my_SecTrustEvaluateWithError, SecTrustEvaluateWithError);
 
 // Keychain
 
+// A keychain query without Discord's access group and the data protection keychain, which an ad hoc
+// signed app can't use. NULL when nothing needs to change.
 static CFDictionaryRef without_access_group(CFDictionaryRef d) {
     if (!d || CFGetTypeID(d) != CFDictionaryGetTypeID()) return NULL;
     const void *drop[] = {kSecAttrAccessGroup, kSecUseDataProtectionKeychain, kSecAttrAccessible,
@@ -203,5 +213,7 @@ static OSStatus my_SecItemDelete(CFDictionaryRef query) {
 INTERPOSE(my_SecItemDelete, SecItemDelete);
 
 __attribute__((constructor)) static void hello(void) {
+    // DYLD_INSERT_LIBRARIES stays set for when Phoenix restarts itself. Its helper apps are
+    // hardened, so macOS ignores it for them.
     if (debug_on()) fprintf(stderr, "[oncord] loaded into Phoenix\n");
 }

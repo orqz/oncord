@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""InAppNotices, the proxy's half: notices go to the Phoenix that draws them (native-notices.txt), or
+become desktop notifications when none can. No real notifications."""
 
 import datetime
 import os
@@ -195,6 +197,8 @@ def test_in_app_notices():
 
 
 def test_sign_in_checks():
+    """The sign-in banners' node functions are optional: address 0 where a table lacks one. So each OS's
+    ian_nodes must check every one it calls."""
     import re
 
     src = (ROOT / "plugins/in_app_notices/native.c").read_text(encoding="utf-8")

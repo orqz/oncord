@@ -1,4 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// SecretRingToneEnabler: Phoenix's ringtone picker (discord-desktop-platform's sounds.rs).
+
+// SR_PICK, the one function loading "call_ringing_beat". In the normal season it tests a random u64
+// for a multiple of 1000 (multiply by the inverse of 125, rotate right 3, compare with
+// 0x4189374bc6a7f0; x86-64 `jae`, arm64 `b.hs` to the plain "call_ringing"). The patch removes that
+// branch. Bit 32 then picks "call_ringing_beat" or "call_ringing_snow_halation". The Halloween and
+// winter tones are left.
+
+// SR_SNOW (onlySnow) takes the bit as 1. x86-64: the `shr rcx, 0x20` that gets it becomes `xor ecx,
+// ecx; inc ecx`, and the cmove to the beat a nop. arm64: both csels take the snow side.
 
 enum { SR_PICK, SR_NFN };
 enum { SR_NDATA };

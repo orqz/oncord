@@ -1,4 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// DisableCallIdle: the timers that leave a call on their own. Each is an async block whose
+// Future::poll is slot 3 of its future vtable (drop, size, align, poll). Poll<()> is one byte: 0 =
+// Ready.
+
+// DCI_DM              the one function that loads "call_idle_disconnect"; vtable size 0x38
+// DCI_AFK_MOVE        the one that loads "afk move" (ops-voice guild_afk_timeout.rs); size 0x38
+// DCI_AFK_DISCONNECT  the one that loads "afk disconnect"; size 0x48
 
 enum { DCI_DM, DCI_AFK_MOVE, DCI_AFK_DISCONNECT, DCI_NFN };
 enum { DCI_NDATA };

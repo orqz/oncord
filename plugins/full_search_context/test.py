@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""FullSearchContext's table on every OS (the item helpers must be MessageMenuAPI's), and with the Phoenix
+binaries at hand that the hooked function is the search result menu. Seeing the entries needs a logged-in
+live test."""
 
 import os
 import pathlib

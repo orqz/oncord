@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Reads and writes settings.json: {"plugins": {name: on}, "config": {plugin: its settings}, "ui": {...},
+"debug": ...}
+The settings window, the native page and the user all change it, so call settings() each time instead of keeping a copy.
+"""
 
 import json
 import locale
@@ -14,6 +18,7 @@ CONFIG = paths.config_dir() / "settings.json"
 
 
 def read_settings():
+    """Raises if the file can't be read or parsed."""
     try:
         raw = retry(CONFIG.read_bytes)
     except FileNotFoundError:
@@ -39,6 +44,8 @@ _write_lock = threading.Lock()
 
 
 def edit_settings(change):
+    """change(data) edits the dict in place, under a lock. A broken file is kept as settings.broken.json;
+    one that can't be read at all is left alone (OSError)."""
     with _write_lock:
         try:
             data = read_settings()
@@ -55,6 +62,8 @@ def save_config(plugin, cfg):
     edit_settings(lambda data: data.setdefault("config", {}).update({plugin: cfg}))
 
 
+# The file is read again only when its mtime, size or file id changed. Two writes in one clock tick (16 ms on
+# Windows) have the same mtime, so one changed in the last 2 seconds is always re-read.
 FRESH = 2 * 10**9  # nanoseconds
 _NEVER = object()
 _cache = {"stamp": _NEVER, "data": {"plugins": {}}}

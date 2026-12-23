@@ -1,8 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The proxy functions the plugin API needs, as a table of hooks. wire() in core/oncord.py fills it in;
+until then (plugins loading, tests) the entries do nothing."""
 
+# Made-up ids: valid snowflakes from 2022 that shouldn't match anything real. core/local_only.py keeps them on
+# this PC.
 ONCORD_USER_ID = "1000000000000000001"  # the author of oncord's messages
-ONCORD_AVATAR = "0" * 31 + "2"
-ONCORD_PICTURES = ("logo", "clouds-0", "clouds-1", "clouds-2", "clouds-3", "bunny-0", "bunny-1")
+ONCORD_AVATAR = "0" * 31 + "2"  # made up; Phoenix keeps pictures by it, so a new picture needs a new one
+# pictures on oncord's page, assets/page/ (preload/ui/widgets.c)
+ONCORD_PICTURES = (
+    *("logo", "clouds-0", "clouds-1", "clouds-2", "clouds-3", "bunny-0", "bunny-1"),
+    *("party", "think", "hype", "nom", "dance", "confused", "sleep", "cool", "love", "salute"),
+)
+# The chat of older versions, which synced settings may still name.
 OLD_CHAT_ID = "1000000000000000003"
 
 api_hooks = {
@@ -27,6 +36,7 @@ def log_line(text):
 
 
 def notify(text):
+    """A banner in Discord, else a desktop notification."""
     api_hooks["notify"](text)
 
 

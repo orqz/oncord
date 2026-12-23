@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The message tables (chat_rows.h) and native-state.txt read again thousands of times while other threads
+read them: every answer must be one a file gave, a text must outlive its table, and memory must not grow.
+Again with sanitizers.
+
+    python tests/test_native_reload.py [reloads]
+"""
 
 import pathlib
 import subprocess

@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""oncord.log: one logger for the whole proxy.
+
+People paste it into public bug reports: no setting values, message text or names. Log a request with where() and
+an error with what().
+"""
 
 import logging
 import os
@@ -19,6 +24,7 @@ _TOKENS = re.compile(r"(/(?:webhooks|interactions)/\d+/)[^/]+")
 
 
 def what(error):
+    """Its type, and its text if that can't have private data in it."""
     name = type(error).__name__
     if isinstance(error, OSError):
         return f"{name}: {error.strerror}" if error.strerror else name
@@ -26,6 +32,7 @@ def what(error):
 
 
 def where(path):
+    """A path for the log, without tokens or the query (a search has its text there)."""
     return _TOKENS.sub(r"\1...", path.split("?")[0])
 
 
@@ -67,7 +74,7 @@ class _LogFile(RotatingFileHandler):
             self.stream.close()
         try:
             os.replace(self.baseFilename, self.baseFilename + ".1")
-        except OSError:
+        except OSError:  # open in another program on Windows: go on in this file
             pass
         self.stream = self._open()
 

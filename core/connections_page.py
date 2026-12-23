@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Settings -> Connections as a list of plugin switches: the fallback when the native oncord page isn't
+loaded.
+
+Each plugin becomes a fake card; its "Display on profile" switch sends PATCH /users/@me/connections/<type>/<id>.
+Requests for fake cards are answered here and never reach Discord. Real connections are left alone.
+"""
 
 import json
 import re
@@ -28,6 +34,7 @@ def connection_id(name):
 
 
 def is_ours(conn):
+    """No real domain ends in .oncord."""
     return isinstance(conn, dict) and conn.get("type") == CONN_TYPE and str(conn.get("id", "")).endswith(CONN_SUFFIX)
 
 
@@ -52,6 +59,7 @@ def fake_connections():
 
 
 def on_connections_response(conns):
+    """Put the plugin cards at the top of a connections list, in place. True if it changed."""
     if not isinstance(conns, list) or hooks["native_page"]():
         return False
     conns[:] = fake_connections() + [c for c in conns if not is_ours(c)]
@@ -80,6 +88,7 @@ def on_connection_request(req):
     if req.method == "DELETE":  # "Disconnect" turns the plugin off
         hooks["set_plugin"](name, False)
         hooks["flipped"](name)
+    # makes Phoenix download the list again, so the cards show their new state
     if req.method in ("PATCH", "DELETE"):
         hooks["send_event"]("USER_CONNECTIONS_UPDATE", {"user_id": me.get("id")})
     if req.method == "DELETE":

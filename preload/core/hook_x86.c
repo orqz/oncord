@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// x86-64 inline hooks. The arm64 ones are in macos/native_mac.c.
 
 static void *hook(uint8_t *fn, const uint8_t *expect, size_t n, void *detour);
 static int replace(uint8_t *fn, size_t len, void *with);
@@ -18,6 +19,8 @@ static int make_writable(void *at_, size_t n, int on) {
     return mprotect((void *)s, e - s, PROT_READ | PROT_EXEC | (on ? PROT_WRITE : 0));
 }
 
+// Moves fn's first n bytes to a trampoline, which it returns, and jumps to detour instead. The
+// bytes must be `expect` and must not depend on where they run.
 static void *hook(uint8_t *fn, const uint8_t *expect, size_t n, void *detour) {
     if (n < 14 || memcmp(fn, expect, n)) return NULL;
     static uint8_t *tramps;
@@ -56,6 +59,9 @@ static int replace(uint8_t *fn, size_t len, void *with) {
 
 
 #ifdef HAVE_THEME_START   // (the build tables say where THEME starts)
+// hook() for a function whose first bytes end before a relative call: the trampoline makes that
+// call again. It is direct (e8 rel32: Windows) or through a GOT slot (ff 15 rel32: Linux). rax is
+// free at a call. macOS doesn't need it.
 #ifndef __APPLE__
 static void *hook_call(uint8_t *fn, const uint8_t *expect, size_t n, void *detour) {
     if (memcmp(fn, expect, n)) return NULL;

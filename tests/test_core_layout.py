@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""How core/ is put together: names that can't clash, modules that import on their own, and what the frozen
+Windows builds include."""
 
 import ast
 import importlib.metadata

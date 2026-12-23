@@ -33,6 +33,7 @@ MimeType=x-scheme-handler/discord;
         os.environ["USERPROFILE"] = str(home)  # Path.home() on Windows
         return home
 
+    # Linux: .desktop files, a bash script and Unix modes, so it runs on Linux only
     launcher.WINDOWS, launcher.MAC = False, False
     if sys.platform.startswith("linux"):
         # the user has their own discord.desktop (like the Wayland flags one)
@@ -112,8 +113,8 @@ MimeType=x-scheme-handler/discord;
         assert launcher._desktop_quote("/home/a b/oncord") == '"/home/a b/oncord"'
         assert launcher._desktop_quote("/x/100%") == "/x/100%%"
 
-        # the oncord script: `oncord inject` / `status` / `uninject`, and `--discord`
-        # without Phoenix opens the normal Discord (skipping our own wrapper)
+        # the oncord script: `oncord inject` / `status` / `uninject`, and `--discord` without Phoenix opens
+        # the normal Discord (skipping our own wrapper)
         home = fresh_home()
         env = dict(os.environ, ONCORD_PHOENIX=str(home / "no-phoenix"))
         for k in ("DISPLAY", "WAYLAND_DISPLAY"):  # nothing started here may open a window
@@ -140,6 +141,7 @@ MimeType=x-scheme-handler/discord;
         subprocess.run([str(REPO / "oncord"), "uninject"], env=env, check=True, capture_output=True)
         assert not (home / ".local/bin/discord").exists()
 
+    # Windows: shortcuts are fake .lnk files holding JSON; the real ones go through PowerShell
 
     class FakeLinks:
         def read(self, path):
@@ -232,6 +234,12 @@ MimeType=x-scheme-handler/discord;
     assert launcher.enabled() and "no Discord shortcuts" in notes[0]
     launcher.uninject()
 
+    if sys.platform == "win32":  # a real shortcut, of somebody with a ü in their name
+        links, lnk, target = launcher.PowerShellLinks(), win / "Discord.lnk", r"C:\Users\Jürgen\Discord\Update.exe"
+        links.write(lnk, target, "--processStart Discord.exe", target + ",0", "C:\\")
+        assert links.read(lnk)["target"] == target, links.read(lnk)
+
+    # macOS: the Dock's settings as a plist in memory; the real one goes through `defaults`
     import plistlib
 
     class FakeDock:

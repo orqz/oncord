@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The colours picked under Your Colours on the Themes page.
+
+Kept in settings.json: config -> QuickCSS -> "colours": {"chat": "2a1f3d"}. They win over quickcss.css, which
+wins over themes, which win over ClientTheme.
+"""
 
 import plugin_loader
 import settings_store
@@ -189,6 +194,9 @@ def rows(part):
 
 
 def change(key, value):
+    """A click in the section: a part's new colour or a ready-made set ("" for neither), or the switch.
+    Picking one switches QuickCSS on.
+    """
     on = plugin_loader.is_on(PLUGIN)
     if key == "on":
         _switch(value == "1")

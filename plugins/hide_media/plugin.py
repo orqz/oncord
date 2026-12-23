@@ -29,7 +29,7 @@ MAX_HIDDEN = 1000  # past that the oldest is shown again
 
 seen = Recent(2000)  # message id -> untouched copy, to send again
 lock = threading.Lock()
-ROW_TEXT = "media hidden"
+ROW_TEXT = "media hidden"  # not LABEL: that would be the plugin's own name
 COLOR = "949ba4"  # Discord's muted grey
 
 FILE = chat_rows.ChatFile("hide-media")

@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The messages the proxy has seen (MODEL), and the native-<name>.txt files of the chat-row plugins.
+
+Phoenix draws a chat row once and keeps it until the message changes, so write the text while handling the
+event or answer that brings the message. File format: docs/native-plugins.md, "Chat rows".
+"""
 
 import collections
 import re
@@ -28,6 +33,7 @@ class Message:
 
 
 class Model:
+    """The messages seen, the server of each channel, and the channels whose history Phoenix has loaded."""
 
     def __init__(self):
         self.messages = collections.OrderedDict()
@@ -41,6 +47,7 @@ class Model:
                     self.guild_of[str(c["id"])] = str(g["id"])
 
     def note(self, msg):
+        """Remember a message and the one it replies to. Returns the Message, or None if msg isn't one."""
         if not isinstance(msg, dict) or not msg.get("id"):
             return None
         mid = str(msg["id"])
@@ -77,6 +84,7 @@ class Model:
             return [x for x in (self.note(msg) for msg in data) if x]
 
     def on_dispatch(self, event, data):
+        """The Message of a MESSAGE_CREATE / MESSAGE_UPDATE that may be on screen, else None."""
         if not isinstance(data, dict):
             return None
         if event == "READY":
@@ -132,6 +140,7 @@ class ChatFile:
                 pass
 
     def write_when_ready(self, write):
+        """Call write() now, and again once the settings are wired up: plugins are imported before that."""
         stub = host.api_hooks["settings"]
         write()
 

@@ -78,6 +78,8 @@ def test_parity_read_all_notifications():
     dispatch("MESSAGE_CREATE", {"id": "70", "channel_id": "c1", "guild_id": "g", "author": {"id": "77"}})
     assert pl.unread() == []
 
+    # A partial READY lists only channels with new messages. Nothing more is asked for, and a channel without
+    # a read mark is left alone, unless it has a ping for you.
     import oncord_api
 
     asked_for = []

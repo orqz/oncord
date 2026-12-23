@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""launchers/common.sh and the mitmdump command line (core/proxy_args.py). The macOS branches run here with
+a fake `uname` and a BSD-style `stat`."""
 
 import os
 import shutil
@@ -77,6 +79,7 @@ shutil.copytree(root, tmp / "bare")
 shutil.rmtree(tmp / "bare" / "plugins")
 assert sh("code_stamp; echo still here", ONCORD_DIR=str(tmp / "bare")) == "-1700000000.0000000000\nstill here\n"
 
+# big logs are cut to their end, also while the proxy runs; the program writing one goes on in it
 logs = home / ".local/share/oncord"
 (logs / "small.log").write_text("kept\n")
 with open(logs / "phoenix.log", "a") as writer:
@@ -98,6 +101,8 @@ assert "trim_logs" in COMMON.read_text(encoding="utf-8").split("run_proxy_daemon
 t = time.time()
 assert sh("wait_until true; wait_while false; echo ok") == "ok\n" and time.time() - t < 5
 
+# restart_stale_proxy: a stand-in "daemon" (a shell with a listening child), and proxy-stamp saying which code
+# it runs
 with socket.socket() as s:
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
@@ -139,6 +144,7 @@ assert d.wait(timeout=10) is not None
 # nothing listening: nothing to do
 assert sh(no_phoenix + "restart_stale_proxy; echo done", ONCORD_PORT=str(port)) == "done\n"
 
+# core/proxy_args.py run as a program becomes mitmdump (here a stand-in that prints its arguments)
 sys.path.insert(0, str(REPO / "core"))
 import proxy_args
 
@@ -170,6 +176,7 @@ assert lines[0] == f"pid {p.pid}", (lines[0], p.pid)  # exec: the same process
 assert lines[1:] == expected[1:], lines
 assert subprocess.run([sys.executable, str(REPO / "core/proxy_args.py")], capture_output=True).returncode != 0
 
+# the shell launchers' daemon goes through it too
 venv_bin = root / ".venv" / "bin"
 venv_bin.mkdir(parents=True)
 (venv_bin / "python").symlink_to(sys.executable)
@@ -195,7 +202,7 @@ r = subprocess.run(
     },
 )
 out = r.stdout.splitlines()
-assert out[1:] == [
+assert out[1:] == [  # exit status not checked: the EXIT trap kills a mitmdump that is gone
     "-q",
     "--listen-host",
     "127.0.0.1",
@@ -231,6 +238,7 @@ win.DATA, win.CONFDIR, win.PORT = tmp / "win", tmp / "win" / "mitmproxy", port
 win.ROOT = tmp / "winroot"
 (win.ROOT / "proxy").mkdir(parents=True)
 (win.ROOT / "proxy" / "oncord-proxy.exe").write_text("")
+# it waits for native-ready: the port opens before the addon has written native-state.txt
 os.environ["XDG_CONFIG_HOME"] = str(tmp / "wincfg")
 ready = tmp / "wincfg" / "oncord" / "native-ready"
 ready.parent.mkdir(parents=True)
@@ -277,6 +285,7 @@ win.fail = lambda text: (_ for _ in ()).throw(AssertionError(text))
 win.start_proxy()
 assert len(started) == 1 and 100 <= len(n) <= 102, len(n)
 
+# common.sh's start_proxy waits the same way (a stand-in that writes native-ready a little later)
 cfg = home / ".config" / "oncord"
 cfg.mkdir(parents=True, exist_ok=True)
 (cfg / "native-ready").write_text("old\n")

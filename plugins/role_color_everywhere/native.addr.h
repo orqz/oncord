@@ -1,4 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// RoleColorEverywhere: the markup walk and its text run push (mentions.h says what they do).
+
+// RCE_WALK  the one function loading both UNKNOWN_GAME_PLACEHOLDER and CHANNEL_BROWSER_TITLE. For a
+//           user mention it calls the resolver's slot 0x40 (the name) and, for plain text, 0x50
+//           (the colour, stored at style +0x20) with (data, user). A role mention writes 0 at style
+//           +0x28 and its colour at +0x3c.
+// RCE_RUN   the callee it hands a link of kind 6 ({6, user id}, built on its stack just before); on
+//           Linux called through a pointer
 
 enum { RCE_WALK, RCE_RUN, RCE_NFN };
 enum { RCE_NDATA };

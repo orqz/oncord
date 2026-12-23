@@ -127,6 +127,7 @@ def needs_premium(answer):
 
 
 def player():
+    """Spotify's player state, {} for nothing, None if it couldn't be asked."""
     status, data = call("GET", "")
     if status == 204 or (status == 200 and not data):
         return {}
@@ -279,6 +280,7 @@ def paused(track, now=None):
 
 
 def activity(a):
+    """Your Spotify activity now; None when it's gone. Makes no request, since nobody clicked."""
     if a:
         show(with_modes(from_activity(a)))
     elif shown["track"]:

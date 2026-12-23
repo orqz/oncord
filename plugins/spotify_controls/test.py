@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""SpotifyControls: the buttons, the player row's file, and that nothing is asked of Spotify or Discord
+without a click. No network."""
 
 import io
 import pathlib

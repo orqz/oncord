@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""ImageLink: the message reaches Phoenix as Discord sent it, and the patch on every OS makes a check that
+sometimes jumps away always do it."""
 
 import pathlib
 import sys

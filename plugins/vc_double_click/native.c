@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// A channel row's click goes through a small wrapper that calls Phoenix's navigation with its "join
+// if it's a call" flag. The hook does the same, but sets the flag only for a second click within
+// VDC_WINDOW_MS. So it can only hold a join back, never start one.
+
 #include "native.addr.h"
 
 #define VDC_WINDOW_MS 500
@@ -12,6 +16,7 @@ static vdc_side_fn vdc_orig;
 static uint64_t vdc_last;      // the channel clicked once, 0 after a double click
 static long long vdc_last_ms;
 
+// Does this click join? One that does starts the count over. UI thread only.
 static int vdc_click(uint64_t channel, long long now) {
     if (channel && channel == vdc_last && now >= vdc_last_ms && now - vdc_last_ms <= VDC_WINDOW_MS) {
         vdc_last = 0;

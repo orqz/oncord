@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The gateway websocket: passes events from Discord and messages from Phoenix through the plugins.
+
+Each connection is one continuous compressed stream, so every server message is recompressed with a stream of our
+own, changed or not.
+"""
 
 import json
 from urllib.parse import parse_qs, urlparse
@@ -34,6 +39,7 @@ def connect(flow):
     if supported(compress):
         flow.metadata["oncord_gw"] = GatewayStream(compress)
     else:
+        # plugins won't see this connection's events
         log.error("unsupported gateway compression %s; gateway plugins off", compress)
     log.info("gateway connect %s (compress=%s)", flow.request.pretty_host, compress)
 
@@ -60,6 +66,9 @@ def websocket_message(flow):
 
 
 def send_plugin_event(event, data):
+    """oncord_api.send_event. A message sent this way never went past the plugins that change how people
+    look: on_resend does that. Phoenix ignores a server message without guild_id, so it is added when
+    known."""
     if event in ("MESSAGE_CREATE", "MESSAGE_UPDATE") and not data.get("guild_id"):
         home = (oncord_guilds.channel(data.get("channel_id")) or {}).get("guild_id")
         if home:
@@ -111,6 +120,8 @@ def _on_server_message(flow, stream, msg):
 
 
 def _dispatch(event, d, works=None):
+    """Pass one event to oncord's own modules, then the plugins. True if d was changed, oncord_api.DROP to
+    hide it from Phoenix. What plugins return as later(work) is added to works."""
     changed = False
     try:
         oncord_guilds.on_dispatch(event, d)  # before plugins can change it
@@ -178,6 +189,7 @@ def _on_ready(d):
 
 
 def on_client_message(msg):
+    """A message from Phoenix (plain JSON). Returns DROP to keep it from Discord."""
     try:
         payload = json.loads(msg.content)
     except Exception:

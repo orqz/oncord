@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""MessageLogger: the menus, the edit history, requests about deleted messages, and the file for the
+drawing side. Keeping and showing messages is in tests/test_plugins.py."""
 
 import pathlib
 import sys
@@ -152,6 +154,8 @@ def test_native_part_draws():
 
 
 def test_deleted_is_different():
+    """Phoenix keeps what it made of a message that is still the same, so the update for a deleted one has
+    to differ."""
     setup()
     ACTIVE.write_text(f"{os.getpid()}\n")
     create("181", flags=4)
@@ -174,6 +178,7 @@ def test_deleted_is_different():
 
 
 def test_sent_again_by_others():
+    """From the plugin's own copy: the history and the look stay, and so do other flags."""
     setup()
     ACTIVE.write_text(f"{os.getpid()}\n")
     create("191", attachments=[{"id": "5"}])

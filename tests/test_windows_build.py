@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The Windows parts that can be checked anywhere: oncord-inject.exe's command line (windows/inject.c), and
+that the hooks for a second, test Phoenix are only in oncord-test.dll."""
 
 import pathlib
 import shutil

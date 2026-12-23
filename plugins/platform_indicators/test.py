@@ -52,6 +52,7 @@ def test_parity_platform_indicators():
             ],
         },
     )
+    # not written until READY_SUPPLEMENTAL (the friends' presences): the old file keeps the icons meanwhile
     assert not pi.FILE.exists()
     dispatch("READY_SUPPLEMENTAL", {})
     text = pi.FILE.read_text(encoding="utf-8").splitlines()

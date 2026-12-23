@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Exports the settings to one file and imports it again, here or on another PC.
+
+{"oncord_backup": 1, "version": "0.1.6", "settings": {...}, "quickcss": "..." or null, "themes": {name: text}}
+
+Secrets and account data (LEFT_OUT, _looks_secret) are never exported; importing keeps this PC's.
+"""
 
 import base64
 import datetime
@@ -43,6 +49,7 @@ LEFT_OUT_TEXT = (
     "Leaves out API keys and other secrets you gave to plugins, your list of logins, "
     "and your saved list of friends and servers."
 )
+# secrets of any other plugin, custom ones too
 _SECRET_NAME = re.compile(
     r"token|secret|passw(or)?d|webhook|api[_-]?key|(?<!hot)(?<!shortcut)key$|credential|cookie"
     r"|bearer|auth(?!or)|session|login",
@@ -115,6 +122,7 @@ SHAPES = {
 
 
 def _text(path):
+    """Bytes that aren't UTF-8 survive the way there and back."""
     return retry(path.read_bytes).decode("utf-8", errors="surrogateescape")
 
 
@@ -194,6 +202,7 @@ def _today():
 
 
 def export_settings():
+    """Write oncord-backup-<date>.json to Downloads; returns its path. Raises OSError."""
     try:
         text = _snapshot(settings_store.read_settings())
     except ValueError as e:
@@ -289,6 +298,8 @@ def _ask_linux(start):
 
 
 def pick_file():
+    """The .json picked in the system's file dialog, or None. Blocks up to PICK_TIMEOUT: call it on its own
+    thread."""
     if not _picking.acquire(blocking=False):
         return None
     try:
@@ -376,6 +387,7 @@ def _merge(data, new):
 
 
 def _replace(settings, contents):
+    """On an error, everything is rolled back and it raises."""
     before = {path: retry(path.read_bytes) if path.is_file() else None for path in contents}
     staged, swapped = {}, []
     try:
@@ -408,6 +420,9 @@ _importing = threading.Lock()
 
 
 def import_settings(path):
+    """(worked, message for the user). The current settings are saved beside settings.json first.
+    Themes that aren't in the backup stay in the folder, switched off.
+    """
     with _importing:
         try:
             settings, contents = _load(path)

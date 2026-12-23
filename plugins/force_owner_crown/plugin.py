@@ -62,6 +62,7 @@ def note(guilds):
 
 
 def ask(gid):
+    """Ask Discord who owns the server. False to try again later (offline, rate limit, plugin off)."""
     status, data = api("GET", f"/guilds/{gid}")
     if status == 200 and isinstance(data, dict):
         if not note([data]) and FILE.set(gid, NONE):  # an answer without an owner

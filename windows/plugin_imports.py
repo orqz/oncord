@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Prints every module the plugins import, one per line, for windows/build.ps1: PyInstaller doesn't see
+them, as the proxy loads plugins by path."""
 
 import ast
 import importlib.util

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Betas: their numbers, texts and clean-up (tools/ci/beta.py), and how the updater gets one and goes back."""
 
 import json
 import os
@@ -130,7 +131,7 @@ def test_clean_up():
         assert "stay" in stops(beta.old_betas, [*not_out, *releases[2:]], tags, "v0.2.3-beta.10")
 
 
-# --- the updater
+# the updater
 
 DOWNLOAD = updater._download  # set_up() puts a fake in its place
 switch = {"beta": False, "auto": True}
@@ -223,6 +224,7 @@ def test_switch_windows():
 
 
 def test_deleted_beta():
+    """It goes away while it is downloaded: the next one comes, or nothing changes."""
     for by_list in (False, True):
         set_up("linux", "0.2.2")
         switch["beta"] = True
@@ -257,6 +259,8 @@ def test_deleted_beta():
 
 def test_half_a_download():
     class Cut:
+        headers = {}
+
         def __enter__(self):
             return self
 

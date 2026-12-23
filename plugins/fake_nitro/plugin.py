@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Sends emojis and stickers that need Nitro as a link to their picture, from Vencord's fakeNitro.
+
+native.c lets the pickers choose them and writes what may be used where to native-fake-nitro.txt (format at its top).
+They're swapped here before a message, an edit or a new thread is sent. All or nothing: if one can't be swapped, the
+message goes out as Phoenix made it, and a notice says why. Nothing tells Discord that you have Nitro.
+"""
 
 import re
 import threading
@@ -42,6 +48,7 @@ SETTINGS = define_settings(
 THREADS = re.compile(r"^/channels/(\d+)/(?:messages/\d+/)?threads$")
 CHANNEL = re.compile(r"^/channels/(\d+)/")
 EMOJI = r"<(?P<animated>a?):(?P<name>\w{2,32}):(?P<id>\d{15,21})>"
+# left to right: what isn't an emoji comes first, so an emoji inside it isn't found
 PIECES = re.compile(
     r"\\."  # an escaped character
     r"|(?<!`)(?P<ticks>`+)(?!`).+?(?<!`)(?P=ticks)(?!`)"  # code
@@ -84,7 +91,8 @@ class Known:
                 self.places[kind][rest[0]] = (server, links, rest[3] == "1", rest[4:] == ["1"])
 
     def place(self, kind, channel_id):
-        """(server or None for a DM, links, everywhere, animated) of a channel or the one its thread is in, or None."""
+        """(server or None for a DM, links, everywhere, animated) of a channel or the one its thread is in,
+        or None."""
         other = "stickers" if kind == "emojis" else "emojis"
         seen = oncord_guilds.channel(channel_id) or {}
         for cid in (channel_id, seen.get("parent_id")):

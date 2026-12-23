@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""oncord's launcher for Windows, like the `oncord` shell script on Linux: starts the proxy, builds the
+certificate bundle only Phoenix trusts (system roots are not touched), and starts Phoenix with oncord.dll
+injected.
+
+    oncord.exe [stop | inject | uninject | status]     (core/launcher.py)
+"""
 
 import importlib
 import os
@@ -18,6 +24,8 @@ LOCAL = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Discord"
 
 
 def fail(msg):
+    """Shows what went wrong and exits. Started from a shortcut, our console closes as we exit, so the
+    error also goes in a message box and in launcher.log."""
     try:
         DATA.mkdir(parents=True, exist_ok=True)
         with open(DATA / "launcher.log", "a", encoding="utf-8") as f:
@@ -33,10 +41,12 @@ def fail(msg):
 
 
 def version_key(path):
+    # numbers, not text: phoenix-2.0.101989 > phoenix-2.0.99999
     return [int(n) for n in re.findall(r"\d+", path.name)]
 
 
 def installed_phoenix():
+    """Where DiscordPhoenixSetup.exe put it, from its entry under Apps & features."""
     try:
         import winreg
 
@@ -73,6 +83,7 @@ def tasklist(*args):
             ["tasklist", "/fo", "csv", "/nh", *args],
             capture_output=True,
             text=True,
+            errors="replace",  # its messages are in Windows' language and the console's code page
             creationflags=subprocess.CREATE_NO_WINDOW,
             timeout=10,
         ).stdout
@@ -82,6 +93,8 @@ def tasklist(*args):
 
 
 def discord_without_oncord():
+    """Phoenix and the normal Discord open only once: a new one hands over to the running one and quits, so
+    oncord would seem to do nothing."""
     running = tasklist("/fi", "imagename eq Discord.exe")
     ours = set()
     for _inject, dll in HOOKS.values():
@@ -89,6 +102,8 @@ def discord_without_oncord():
     return bool(running - ours)
 
 
+# The hook pair for each kind of Phoenix. DLL and injector must match its CPU type: the x64 Phoenix emulated
+# on an ARM64 PC still gets the x64 pair. The native Settings page is x86-64 only.
 MACHINE_X64, MACHINE_ARM64 = 0x8664, 0xAA64
 HOOKS = {
     MACHINE_X64: ("oncord-inject.exe", "oncord.dll"),
@@ -125,6 +140,7 @@ def port_open():
 
 
 def proxy_cmd():
+    # beside us before v0.1.6
     for exe in (ROOT / "proxy" / "oncord-proxy.exe", ROOT / "oncord-proxy.exe"):
         if exe.exists():
             return [str(exe)]
@@ -137,6 +153,8 @@ def start_proxy():
     if port_open():
         return
     DATA.mkdir(parents=True, exist_ok=True)
+    # The proxy writes this once native-state.txt is its own. The port isn't enough: mitmproxy opens it before
+    # the addon has loaded.
     ready = core_module("paths").config_dir() / "native-ready"
     ready.unlink(missing_ok=True)
     for name in ("proxy.log", "launcher.log"):
@@ -167,6 +185,8 @@ def stop_proxy():
 
 
 def run_pending_update():
+    """Installs a new version the proxy downloaded, before Discord opens. The installer stops the old
+    proxy, replaces our files and starts oncord again; we exit so it can replace this .exe."""
     if not getattr(sys, "frozen", False):
         return
     sys.path.insert(0, str(HERE / "core"))
@@ -192,6 +212,8 @@ def launcher_module():
     return core_module("launcher")
 
 
+# Programs we start are PyInstaller programs too. With this one's settings, a child that outlives us would
+# look for our deleted temp folder ("Failed to load Python DLL").
 os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
 
 
@@ -202,6 +224,8 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] in ("inject", "uninject", "repair", "status"):
         sys.exit(launcher_module().main(sys.argv))
     if len(sys.argv) > 1 and sys.argv[1] == "restart":
+        # Apply Update: close Discord and the old proxy, then start as usual, which installs the waiting
+        # update
         subprocess.run(
             ["taskkill", "/F", "/T", "/IM", "Discord.exe"],
             capture_output=True,
@@ -242,6 +266,8 @@ def main():
     subprocess.Popen(
         [str(inject), str(dll), str(phoenix)] + sys.argv[1:], env=env, creationflags=subprocess.CREATE_NO_WINDOW
     )
+    # Discord's updater can put its own shortcuts back. After Discord is starting, so this never slows it
+    # down.
     try:
         launcher_module().refresh()
     except Exception:
@@ -249,6 +275,7 @@ def main():
 
 
 if __name__ == "__main__":
+    # a windowless build has no stdout/stderr, and the first print would crash
     for _name in ("stdout", "stderr"):
         if getattr(sys, _name) is None:
             setattr(sys, _name, open(os.devnull, "w"))

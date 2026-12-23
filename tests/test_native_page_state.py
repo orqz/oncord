@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The Plugins tab's data: plugin lines in native-state.txt with and without their "%Name<TAB>*" lines,
+settings, which switches need a restart, and the search."""
 
 import pathlib
 import sys

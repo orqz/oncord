@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""CustomRPC's settings, profiles and the activity it sends. No network."""
 
 import json
 import pathlib

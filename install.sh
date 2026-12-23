@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
+# oncord installer for Linux. It never touches Discord's own files or your system trust store.
+#   ./install.sh --no-inject   keep the normal Discord entry as it is (otherwise it opens Discord
+#                              with oncord; undo any time with `oncord uninject`)
+#   ./install.sh --update      (the auto-updater) keep the entry as it is now
+#   ./install.sh --prepare DIR (updates) only set up and build this copy, which then replaces DIR
+#   ./install.sh --prepared    (updates) --prepare was run, do the rest
 set -euo pipefail
 ROOT=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 cd "$ROOT"
@@ -25,6 +31,7 @@ if [[ -n $PREPARE ]]; then exit 0; fi
 BIN=${XDG_BIN_HOME:-$HOME/.local/bin}
 mkdir -p "$BIN"
 ln -sf "$ROOT/oncord" "$BIN/oncord"
+# app launcher entry
 APPS=${XDG_DATA_HOME:-$HOME/.local/share}/applications
 mkdir -p "$APPS"
 cat > "$APPS/oncord.desktop" <<EOF
@@ -39,6 +46,8 @@ Terminal=false
 Categories=Network;InstantMessaging;
 StartupWMClass=discord
 EOF
+# Make the normal "Discord" entry and `discord` command open oncord. A reinstall or update keeps
+# what you chose; only a first install run by a person (output to a terminal) turns it on by itself.
 STATE=${XDG_DATA_HOME:-$HOME/.local/share}/oncord
 if [[ " $* " == *" --no-inject "* ]]; then
   if [[ -e "$STATE/launcher.json" ]]; then python3 core/launcher.py uninject; fi

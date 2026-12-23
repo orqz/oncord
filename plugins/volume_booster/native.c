@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Phoenix's own limits are patched at start, but the media engine, a library of its own, holds
+// every volume to 200 again. It also multiplies with a source gain per person, up to 10x, so the
+// part above 200 goes there. Phoenix uses the source gain too (0 to 1); vb_people remembers both
+// parts.
+
 #include "native.addr.h"
 
 #define VB_ENGINE_MAX 200.0f              // the media engine's own limit
@@ -25,6 +30,7 @@ typedef void (*vb_action_fn)(void *engine, void *const *vtable, struct vb_action
 typedef void (*vb_gain_fn)(void *engine, const char *id, size_t id_len, float gain);
 static vb_action_fn vb_action_orig;
 
+// People whose boost or source gain isn't 1. Calls and streams have a thread each, hence the lock.
 static struct vb_person {
     void *engine;                         // NULL: free
     char id[VB_ID_MAX];

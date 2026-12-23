@@ -1,19 +1,50 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// InAppNotices: what the banners are built from. Which functions to look for came from Sunbird's
+// notices (facts only).
+
+// OVERLAYS       (sret Vec<AnyElement>, ?, ?, scope: u8, window, cx: &Context<Workspace>), scope
+//                0xff for the main window: the one function that loads "overlay-dialog" and calls
+//                the loader of "nav-overlay-popout-layer"
+// DIV_NEW, DIV_INTO_ANY, CHILDREN_PUSH, RUST_ALLOC  as in oncord's own table
+// RUST_DEALLOC   __rust_dealloc(ptr, size, align), right after __rust_alloc
+// DIV_FLEX       Div::flex. Its bytes pin two offsets: the boxed Interactivity at div + 8, the
+//                boxed StyleRefinement at +0x448 there.
+
+// STYLE_DEBUG, TEXT_DEBUG  StyleRefinement's and TextStyleRefinement's Debug, which load each
+//                          field's name next to its offset (tools/re/debug_fields.py prints them;
+//                          the IAN_S_* offsets in native.c). Whole, so a layout change turns the
+//                          banners off.
+// TEXT_NEW       Mana's text: (out[0x328], style: u16, &SharedString, &Location), a StyleRefinement
+//                at +0x10, the style at +0x320. The settings' "phoenix-upload-logs" row calls it.
+// TEXT_INTO_ANY  Text::into_any_element(out, &text), what many of its call sites call next
+// APP_NOTIFY     App::notify(app, entity id)
+
+// AUTH_PAGE      (theme state, flag, &args) -> its root node: the one function loading
+//                "auth-backdrop" and "auth/welcome-background.svg" that calls the builder loading
+//                "auth-box-content" (another screen's copy doesn't)
+// NODE_STYLE     (&node) -> the node's StyleRefinement, made unique (Rc::make_mut): what every node
+//                setter calls first
 
 enum {
     IAN_OVERLAYS, IAN_DIV_NEW, IAN_DIV_INTO_ANY, IAN_CHILDREN_PUSH, IAN_RUST_ALLOC,
     IAN_RUST_DEALLOC, IAN_DIV_FLEX, IAN_TEXT_NEW, IAN_TEXT_INTO_ANY, IAN_STYLE_DEBUG,
     IAN_TEXT_DEBUG, IAN_NFN,
+    // optional: without them the banners show in fixed colours, and go at Phoenix's next frame
     IAN_APP_NOTIFY = IAN_NFN, IAN_THEME,
     // optional: banners on the sign-in screen too
     IAN_AUTH_PAGE, IAN_NODE_STYLE,
+    // Linux only: Poller::wait for redraw.h's tick, the same entry as panel.h's PANEL_WAIT
     IAN_WAIT,
+    // macOS only: the text-node setters, which oncord's own table has on Linux and Windows
     IAN_NTEXT_STYLE = IAN_WAIT, IAN_NTEXT_COLOR, IAN_NTEXT_SET,
 };
 enum { IAN_NDATA };
 
 static const struct native_build IAN_BUILDS[] = {
 #if NATIVE_LINUX
+    // OVERLAYS is called with scope 0xff by 0x11d5fde6, 0x11d6002f, 0x11ac500f and 0x11dd4172, with
+    // 2 by 0xc632ff0 (a popout). TEXT_NEW is called by 0x10c01ad3 with style 0xf. AUTH_PAGE's other
+    // copy is 0x117b76c0.
     {"2.0.101989",
      .fn = {
         [IAN_OVERLAYS]      = {0x11d602de, 0x40,  0x418829492f88fd55},
@@ -39,6 +70,9 @@ static const struct native_build IAN_BUILDS[] = {
         [IAN_WAIT] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x53, 0x48, 0x83, 0xec, 0x18, 0x48, 0x89, 0xf3, 0x49, 0x89, 0xfe),   // push rbp, r15, r14, rbx; sub rsp, 0x18; mov rbx, rsi; mov r14, rdi
      }},
 #elif NATIVE_WINDOWS
+    // OVERLAYS is called with scope 0xff by 0x89e7b76, 0x89e7e2c and 0x8a52acc, with 2 by
+    // 0x2103150; window and cx come on the stack ([rsp + 0x28], [rsp + 0x30]). AUTH_PAGE's other
+    // copy is 0x8539b75.
     {"2.0.101989",
      .fn = {
         [IAN_OVERLAYS]      = {0x89e80df,  0x40,  0x9bb0155d1f2a8a5c},
@@ -62,6 +96,14 @@ static const struct native_build IAN_BUILDS[] = {
         [IAN_OVERLAYS] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0x48, 0x0a, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rsi, rdi, rbx; sub rsp, 0xa48
      }},
 #elif NATIVE_MAC
+    // Most are in oneko/native.addr.h and macos/native_builds.h. Here only:
+    // TEXT_NEW       out in x8, style w0, &text x1, &Location x2; called by 0x105fde974 with style
+    //                0xf
+    // TEXT_INTO_ANY  out in x8, copies 0x328 bytes
+    // TEXT_DEBUG     the one function loading "TextStyleRefinement" (colour at +0x88)
+    // NTEXT_*        what the settings title (TITLE_TEXT, 0x105d92c74) calls, in Linux's order:
+    //                style (node, w1), colour (node, w1 rgba), then a tail call to the text setter
+    //                (node, &text)
     {"2.0.101989",
      .fn = {
         [IAN_OVERLAYS]      = {0x106faaa9c, 0x40,  0x5751312807ff122c},

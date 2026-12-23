@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// It's Phoenix's own counter, normally shown only near the limit: CC_NEW is made to show it
+// whenever there is text, and CC_ITOA (the number) and CC_COLOR are replaced when called from
+// CC_RENDER. The edit and forward boxes keep Phoenix's rule but use our format.
+
 #include "native.addr.h"
 
 #define CC_NAME "CharacterCounter"
@@ -14,6 +18,8 @@
 #define CC_HIDDEN 2
 #define CC_SHOWN 1
 
+// The text's length in UTF-16 units, as Discord counts it: two for a 4-byte UTF-8 sequence, else
+// one
 static size_t cc_units(const uint8_t *s, size_t n) {
     size_t units = 0;
     for (size_t i = 0; s && i < n; i++) {
@@ -42,6 +48,7 @@ static int cc_text(char *out, size_t n, uint64_t count, uint64_t limit) {
     return snprintf(out, n, "%llu/%llu", (unsigned long long)count, (unsigned long long)limit);
 }
 
+// The warning colour (0xRRGGBBAA; Discord's yellow, orange and red), or 0 to keep Phoenix's
 static uint32_t cc_tone(uint64_t count, uint64_t limit) {
     if (!limit) return 0;
     uint64_t pct = count * 100;
@@ -62,6 +69,7 @@ static cc_render_fn cc_orig_render;
 static cc_itoa_fn cc_orig_itoa;
 static cc_color_fn cc_orig_color;
 
+// What CC_RENDER is drawing right now. UI thread only.
 static int cc_drawing;
 static uint64_t cc_count, cc_limit;
 
@@ -127,6 +135,8 @@ static void *cc_color_hook(void *node, uint32_t rgba) {
 }
 
 #if NATIVE_MAC
+// arm64: CC_NEW and CC_ITOA return through x8, which the stubs make the first argument. The return
+// address stays in x30 for cc_caller.
 __asm__(
     ".text\n"
     ".p2align 2\n"

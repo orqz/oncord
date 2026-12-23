@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Native code that several of Phoenix's threads share: PlatformIndicators' devices, a header's labels
+(chat_rows.h) and mem_read. Run again with the sanitizers where the compiler has them."""
 
 import pathlib
 import sys

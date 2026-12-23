@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// SHC_LIST      makes the list as if you owned the server, only when SHC_BUILDER asks for the
+//               sidebar (SHC_SIDEBAR): "jump to the next channel" uses the same builder and must
+//               skip them
+// SHC_MODEL     adds "(No Access)" to the name of a hidden channel that Discord sent in full
+// SHC_NAVIGATE  doesn't open a listed hidden channel; plugin.py says what is known about it
+
+// Their ids are in native-hidden-channels.txt before Phoenix gets the list; core/hidden_channels.py
+// answers what Phoenix asks about them. If that can't be written, they aren't listed.
+
 #include "../../preload/native/panel.h"
 #include "native.addr.h"
 
@@ -25,6 +34,8 @@ static shc_sidebar_fn shc_orig_sidebar;
 static shc_model_fn shc_orig_model;
 static shc_nav_fn shc_orig_nav;
 
+// Is this thread making the sidebar's list? Phoenix makes lists on several threads at the same
+// time.
 THREAD_VAR(int, shc_in_sidebar)
 
 struct shc_channel {
@@ -51,6 +62,8 @@ static const uint8_t *shc_channel_of(void *store, uint64_t id) {
     return ((shc_channel_fn)NATIVE_AT(shc_b, SHC_CHANNEL))((uint8_t *)store + SHC_CHANNELS, &id);
 }
 
+// Which roles a channel's overwrites let in and keep out, and how many people they let in, as
+// "<allowed>\t<denied>\t<people>" with role ids between commas
 static void shc_who(char *out, size_t n, const uint8_t *ch) {
     const uint8_t *arc = *(const uint8_t *const *)(ch + SHC_CH_OVERWRITES);
     const uint8_t *ow = arc ? *(const uint8_t *const *)(arc + 0x18) : NULL;
@@ -74,6 +87,7 @@ static void shc_who(char *out, size_t n, const uint8_t *ch) {
     if (at + 12 < n) snprintf(out + at, n - at, "%u", people);
 }
 
+// The names given out, each once and kept: a drawn row may still hold one.
 struct shc_name {
     struct shc_name *next;
     size_t len;
@@ -124,6 +138,9 @@ static int shc_describe(struct shc_channel *c, uint64_t id, uint64_t server, con
     return 1;
 }
 
+// Finds the rows Phoenix itself would have left out (found has room for n). 0 if one couldn't be
+// noted. A category you can't see is also listed when it has a channel you can; those come right
+// after it. Without a lock, as this asks Phoenix.
 static int shc_look(void *store, uint64_t server, const uint8_t *rows, size_t n, struct shc_channel *found, size_t *nfound) {
     shc_can_see_fn can_see = (shc_can_see_fn)NATIVE_AT(shc_b, SHC_CAN_SEE);
     for (size_t i = 0; i < n; i++) {
@@ -141,6 +158,9 @@ static int shc_look(void *store, uint64_t server, const uint8_t *rows, size_t n,
     return 1;
 }
 
+// Puts what list number `list` found of a server in the table. What a list begun later noted stays:
+// a channel too many is only not opened, one too few could be asked for. Takes the lines. -1 if
+// there's no room, 1 if the table changed.
 static int shc_merge(uint64_t server, unsigned list, struct shc_channel *found, size_t n) {
     int changed = 0;
     size_t kept = 0;
@@ -200,6 +220,7 @@ static int shc_write(const char *path, const char *text) {
     return !fclose(f) && !bad && !rename(tmp, path);
 }
 
+// Notes what a list found, in the table and the file. 0 if it couldn't: then none may be listed.
 static int shc_note(uint64_t server, unsigned list, struct shc_channel *found, size_t n) {
     char path[512];
     path_of(path, sizeof path, SHC_FILE);

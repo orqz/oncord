@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shared pieces for tests/. Doesn't import oncord or change the environment, so a test can call temp_xdg()
+before it imports parity_common."""
 
 import copy
 import os
@@ -12,6 +14,15 @@ METHOD_PATH = lambda method, path, body: (method, path)  # noqa: E731
 
 
 class FakeApi:
+    """Stands in for a plugin's `api(method, path, body=None, timeout=10)`.
+
+    routes: {(method, path): answer}, first match wins. A path ending in "*" matches by prefix; a plain path as the
+    key matches any method. An answer is (status, body) or a function (method, path, body) -> (status, body). No
+    match: fallback(method, path, body) if given, else `miss`.
+
+    Each call is appended to `calls` as record(method, path, body). fresh=True hands out deep copies, for plugins that
+    edit what they get.
+    """
 
     def __init__(self, routes=None, calls=None, record=None, fallback=None, miss=(404, None), fresh=False):
         self.routes = dict(routes or {})
@@ -36,6 +47,7 @@ class FakeApi:
 
 
 def message(mid="1", channel_id="5", content="hi", author="7", username=None, **fields):
+    """A gateway/REST message dict: author is an id (with optional username) or a full dict."""
     if not isinstance(author, dict):
         author = {"id": author} if username is None else {"id": author, "username": username}
     m = {"id": mid, "channel_id": channel_id, "content": content, "author": author}
@@ -76,8 +88,8 @@ def temp_xdg(*kinds):
 
 
 def temp_home(prefix="oncord-test-"):
-    """A fresh temp HOME with XDG_DATA_HOME / XDG_BIN_HOME under ~/.local and
-    XDG_DATA_DIRS at ~/usr/share (folders are not created); returns it."""
+    """A fresh temp HOME with XDG_DATA_HOME / XDG_BIN_HOME under ~/.local and XDG_DATA_DIRS at ~/usr/share
+    (folders are not created); returns it."""
     home = Path(tempfile.mkdtemp(prefix=prefix))
     os.environ.update(
         HOME=str(home),

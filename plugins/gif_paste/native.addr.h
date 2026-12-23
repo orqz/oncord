@@ -1,4 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// GifPaste: the GIF picker's send, and Phoenix's way of typing into the message box (composer.h).
+// Which function sends a picked GIF came from Sunbird's and phoecord's locators (facts only).
+
+// GP_SEND  <ChatPaneView as PanePickers>::chat_send_gif_link(pane, a, link: &String, c, d, e, cx:
+//          &mut Context), nothing returned. The one caller of the entity update that runs the async
+//          block of that name (the block's poll loads it). The App is the first word of the
+//          Context.
+// GP_DROP_GIF, GP_DROP_TEXT  the drops the send ends with, for when it's skipped: the fifth
+//                            argument goes to GIF, the fourth to TEXT unless its first word is -1
+//                            (None), the link to TEXT. The rest is borrowed.
+
+// composer.h's rows:
+// GP_UPDATE       gpui's entity update, what the send calls first
+// GP_NAME (data)  the type name it gets
+// GP_VTABLE (data)  the vtable it gets: the first three words here, the call slot (+0x20) before
+//                   each use
+// GP_INSERT       the function in that slot; calls RichTextState::insert_text(state, ptr, len, &cx)
+// GP_EDITOR (data)  `lea reg, [pane + off]` right before that update: the message box's offset in
+//                   ChatPaneView
 
 enum { GP_SEND, GP_UPDATE, GP_INSERT, GP_DROP_GIF, GP_DROP_TEXT, GP_NFN };
 enum { GP_NAME, GP_VTABLE, GP_EDITOR, GP_NDATA };

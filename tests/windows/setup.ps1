@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# Installs the setup silently, uninstalls it silently and checks what is left: the settings and what
+# the user made, nothing else. For CI only: it writes into this user's real folders.
+#
+#   powershell -File tests\windows\setup.ps1 oncord-setup.exe
 param([Parameter(Mandatory)][string]$Setup)
 $ErrorActionPreference = "Stop"
 $env:ONCORD_NO_DIALOG = "1"

@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""VolumeBooster: the address table on every OS, and the C that gives the media engine a volume above 200
+%, with a stand-in engine that has the real one's limits."""
 
 import pathlib
 import re

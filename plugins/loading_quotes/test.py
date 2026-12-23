@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""LoadingQuotes: the address table on every OS, our own lines (none from Vencord's list), and the C that
+splits lines, picks one and reads the settings."""
 
 import os
 import pathlib
@@ -26,7 +28,7 @@ ours = re.findall(r'^    "(.*)",$', src.split("LQ_OURS[] = {")[1].split("};")[0]
 assert len(ours) >= 15 and all("$[" not in q for q in ours)  # "$[" would be read as a key mark
 work = pathlib.Path(os.environ.get("ONCORD_PHX_DIR", pathlib.Path.home() / "Downloads/oncord-work-unzip/oncord-work"))
 vq = work / "src/vencord/src/plugins/loadingQuotes/quotes.txt"
-if vq.exists():
+if vq.exists():  # no line of ours shares four words in a row with Vencord's
     theirs = vq.read_text(errors="ignore").lower()
     for q in ours:
         w = q.lower().split()

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Just enough of the C library for preload/oncord_native.c in oncord.dll, which has no C runtime
+// (-nostdlib). stderr is the file named by ONCORD_LOG, else the debugger output.
 #ifndef ONCORD_NATIVE_LIBC_H
 #define ONCORD_NATIVE_LIBC_H
 
@@ -59,6 +61,9 @@ int remove(const char *path);
 
 int getpid(void);
 
+// This thread's own zeroed block of n bytes, freed when the thread ends (there is no __thread
+// without a C runtime). *slot: 0 before the first call. shared: returned if Windows has no slot or
+// memory left.
 void *oncord_thread_var(unsigned long *slot, size_t n, void *shared);
 
 // what oncord_native.c's inline hooks use

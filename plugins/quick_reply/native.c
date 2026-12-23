@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Phoenix draws a row again only when it changed, but places every row in view each time the list
+// is laid out (QR_PLACE): that is what's on screen, see qr_shown. A row that changed by itself is
+// placed alone, from QR_ALONE, which says nothing about the others. Ids grow with time, so "above"
+// is the next smaller id.
+
+// Closing runs the listener of the reply bar's X (QR_LISTEN with QR_CANCEL), which needs neither
+// the event nor the window. The walk starts from the newest again after Escape, Enter or QR_IDLE,
+// and when going from replying to editing or back.
+
 #include "native.addr.h"
 
 #define QR_NAME "QuickReply"
@@ -29,6 +38,7 @@ static struct qr_list qr_lists[QR_LISTS];
 static uint32_t qr_frame = 1;
 static float qr_x;               // the list the pane's handle came from
 static int qr_have_x;
+// The view placed last. A message's row that is new or changed is drawn right after.
 static struct {
     uint64_t entity;
     float x;
@@ -40,6 +50,7 @@ static int qr_edit;             // that step was an edit
 static long long qr_last;
 static const struct native_build *qr_b;
 
+// The pane's listener closure, as cx.listener() builds it: the pane's handle, then the handler
 struct qr_listener {
     uint8_t pane[CP_HANDLE];
     uintptr_t fn;
@@ -87,6 +98,8 @@ static struct qr_list *qr_list_at(float x) {
     return &qr_lists[at];
 }
 
+// A list put this row at x. Lists place from the top or from the bottom, so only the frame says
+// which rows belong together. `alone`: not the list did it.
 static void qr_place(struct qr_row *r, float x, int alone) {
     if (!alone) {
         struct qr_list *l = qr_list_at(x);
@@ -98,6 +111,8 @@ static void qr_place(struct qr_row *r, float x, int alone) {
     r->last = ++qr_clock;
 }
 
+// A message was drawn in this view. Rows drawn only to be measured aren't placed. A deleted message
+// fades out inside the row above it, right after that row's own: only the first one counts.
 static void qr_drawn(uint64_t entity, uint64_t id, int edit, int reply) {
     if (!entity) return;
     struct qr_row *r = qr_find(entity);
@@ -113,6 +128,8 @@ static void qr_drawn(uint64_t entity, uint64_t id, int edit, int reply) {
     r->reply = reply != 0;
 }
 
+// Does Phoenix still have this view? It lets a channel's rows go when it leaves the channel. The
+// entities' counts are {count u64, generation u32}, 16 bytes each.
 static int qr_alive(uint64_t entity) {
     uint64_t counts, c[6], slot[2];
     if (!cp_have_pane || !cp_handle_ok(cp_pane)) return 0;
@@ -122,11 +139,14 @@ static int qr_alive(uint64_t entity) {
     return (uint32_t)slot[1] == (uint32_t)entity && slot[0];
 }
 
+// On screen, in the list the pane belongs to? Not once that list was laid out without it.
 static int qr_shown(const struct qr_row *r) {
     if (!r->last || !qr_have_x || !qr_same_x(r->x, qr_x) || r->last < qr_list_at(qr_x)->go) return 0;
     return qr_alive(r->entity);
 }
 
+// Can a step land on this row? The hover bar shows Edit in place of Reply on your own messages, so
+// replies take either.
 static int qr_can(const struct qr_row *r, int edit) {
     return edit ? r->edit : r->reply || r->edit;
 }
@@ -137,6 +157,7 @@ static int qr_on_screen(uint64_t id) {
     return 0;
 }
 
+// The message to step to from `from` (0: none yet), up (older) or down. 0 when there's none.
 static uint64_t qr_pick(uint64_t from, int up, int edit) {
     int from_shown = qr_on_screen(from);
     uint64_t best = 0;
@@ -152,6 +173,7 @@ static uint64_t qr_pick(uint64_t from, int up, int edit) {
     return best;
 }
 
+// Has a step down from `from` gone past the newest message on screen? Then the reply is closed.
 static int qr_past_newest(uint64_t from, int up, int edit) {
     return !up && !edit && qr_on_screen(from);
 }
@@ -205,6 +227,8 @@ CP_HIDDEN __attribute__((used, noinline)) void oncord_qr_place(uint32_t gen, uin
     if (r) qr_place(r, qr_next.x, qr_next.alone);
 }
 
+// The detour on QR_PLACE: calls oncord_qr_place, then goes on with everything as it was. Its
+// arguments: (out, generation, index, _, bounds, ...), the window is the 14th.
 CP_HIDDEN void *oncord_qr_orig_place;
 #if CP_HAVE_STUB
 #if NATIVE_WINDOWS

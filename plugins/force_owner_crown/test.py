@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""ForceOwnerCrown: the owners learned from traffic, the C that sets a row's owner byte with fake props of
+both layouts, and which rows are made again when the owner arrives. The crown on a big server needs a
+logged-in live test."""
 
 import json
 import os
@@ -50,6 +53,7 @@ fc.clock = lambda: now[0]
 
 
 def open_server(gid, *others):
+    """Open channel <gid>0: Phoenix names both, and Discord sends its member list (and those of others)."""
     asked.clear()
     ask = {"op": 37, "d": {"subscriptions": {gid: {"channels": {gid + "0": [[0, 99]]}}}}}
     gateway.on_client_message(SimpleNamespace(content=json.dumps(ask).encode()))
@@ -58,6 +62,8 @@ def open_server(gid, *others):
     return [path for _method, path in asked]
 
 
+# Phoenix's real READY: partial servers without properties or owner_id; one changed server still has its
+# properties
 partial = [{"id": g, "data_mode": "partial", "partial_updates": {}} for g in ("30", "31", "32", "33", "34")]
 full = {"id": "10", "data_mode": "full", "properties": {"owner_id": "20", "name": "x"}, "roles": [], "channels": []}
 dispatch("READY", {"user": {"id": ME}, "guilds": [*partial, full], "merged_members": [[]] * 6})
@@ -155,6 +161,7 @@ for at in ("28e", "29e"):
     assert run(code, at, 0, 10, 20, 0).split() == ["0", "0"]  # a group DM: left as Phoenix has it
     assert run(code, at, 1, 10, 21, 1).split() == ["1", "0"]  # Phoenix's own crown stays
 
+# a new owner, or the switch, has the old and the new owner's rows made again, once
 addr = (NATIVE.parent.parent / "plugins" / "force_owner_crown" / "native.addr.h").read_text(encoding="utf-8")
 LIST = (
     r"""

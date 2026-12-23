@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// NoMiddleClickPaste: App::read_from_primary, which every PastePrimary handler reads. Linux only.
+
+// To find it: the one function loading "X11: Failed to read from clipboard (primary)" is slot 0x260
+// of the Platform vtable (0x1b07b9f0), and this is the one 39-byte wrapper that tail-calls `jmp
+// [rcx + 0x260]` through App's Rc<dyn Platform> (App + 0x300). It returns Option<ClipboardItem>
+// through rdi; None's first word is -1.
 
 enum { NMCP_READ_PRIMARY, NMCP_NFN };
 enum { NMCP_NDATA };

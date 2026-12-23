@@ -1,4 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// TypingIndicator: where Phoenix draws a server channel's row in the channel list, same layouts on
+// every OS. macOS: TI_LIST, TI_RENDER, TI_BUILD and TI_LABEL take out in x8.
+
+// Text channels, news, forums and threads (discord_desktop_channel_list::mana_list):
+// TI_ROW    (row, theme, ...), draws one row ("sidebar-channel", "channel-row"). It only reads the
+//           row: + 0x78 the name and + 0x90 its screen reader text, both SharedStrings, + 0xd8 the
+//           channel id, + 0xfc its type.
+// TI_LIST   (out, captures, app, i), the list's "make row i" closure, which ends up in TI_ROW for
+//           these
+// TI_REVS   (view, app), lends the list its row numbers (rows as 16 bytes, key and number; the Vec
+//           is first). view is the ChannelListRetained's entity id, two u32; the result is the view
+//           + TI_VIEW_REVS. A row is kept while its number stays the same.
+// TI_TOUCH  (view, indices, count), "make these rows again" (12 or 13 callers, all in the list's
+//           updates)
+
+// Voice and stage channels, a view each:
+// TI_RENDER  ChannelRowView's render (channel_row_view.rs), (out, row, window, cx): the App at cx
+//            +0, the row's entity id at +8
+// TI_BUILD   the row's content (rows.rs, loads "ch-name"), (out, props, window, cx). props + 0x48
+//            is the channel model: + 0x80/+ 0x88 its name as an Arc<str>, + 0x90 its id (props +
+//            TI_PROPS_ID), + 0xb4 its type (u16, 2 voice, 13 stage).
+// TI_LABEL   a text element from an Arc<str>, (out, builder, arc, len). The Arc is moved in: up to
+//            23 bytes are copied inline and it's released, longer text keeps it. The channel name
+//            is the call at TI_NAME_SITE in TI_BUILD (its return address: the call's end).
+
+// TI_NOTIFY and TI_WAIT (Linux only) are redraw.h's, as in call_timer/native.addr.h.
 enum { TI_RENDER, TI_BUILD, TI_LABEL, TI_LIST, TI_ROW, TI_REVS, TI_NFN, TI_NOTIFY = TI_NFN, TI_TOUCH, TI_WAIT };
 enum { TI_NAME_SITE, TI_NDATA };
 #define TI_PROPS_ID 0xd8

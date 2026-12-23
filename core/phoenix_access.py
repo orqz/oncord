@@ -1,4 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Lets an account use Phoenix before Discord's rollout has reached it.
+
+Phoenix shows "No Access" unless one of two experiments, app access and rollout, has variant 1. Only app access is
+changed, and only for an account Discord hasn't let in. They come in READY and GET /apex/experiments:
+
+    {"assignments": {"1": {user id: {"evaluation_id": ..., "assignments": [
+        [murmur3 of the experiment's name, variant, flags, revision, ...], ...]}}}}
+
+"phoenix_access": false in settings.json, or ONCORD_PHOENIX_ACCESS=0, turns this off.
+"""
 
 import os
 from datetime import UTC, datetime
@@ -32,6 +42,8 @@ def murmur3(text):
 
 
 def _names(kind, suffixes, now=None):
+    """The hashes of an experiment's names. Discord starts one now and then, named after its month, so
+    every month until the next one is listed: Phoenix ignores unknown hashes."""
     now = now or datetime.now(UTC)
     months = range(FIRST_MONTH, now.year * 12 + now.month + 1)
     return [murmur3(f"{m // 12}-{m % 12 + 1:02}-phoenix-{kind}{s}") for m in months for s in suffixes]
@@ -54,6 +66,7 @@ def _open_for(assignments):
     given = {a[0]: a for a in assignments if isinstance(a, list) and len(a) >= 4 and isinstance(a[0], int)}
 
     def variant(name):
+        """An assignment that only says "could be in it" counts as none, as in Phoenix."""
         return given[name][1] if name in given and not given[name][2] & ELIGIBILITY_ONLY else None
 
     access = rollout = None

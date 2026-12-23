@@ -1,4 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""A plugin's own settings, stored in settings.json -> "config" -> NAME.
+
+    SETTINGS = define_settings(NAME, {
+        "showCount": {"type": "bool", "description": "Put the number next to the name", "default": True},
+        "colour": {"type": "select", "description": "Which red to use", "default": "soft",
+                   "options": [("soft", "A soft red"), ("loud", "A loud red")]},
+    })
+
+Read them with SETTINGS.store.showCount or SETTINGS.get("showCount"). Other types: "string", and "color" (six hex
+digits; "" puts the default back). "on_change": fn is called with the new value.
+"""
 
 import math
 import re
@@ -9,6 +20,7 @@ TYPES = ("bool", "select", "string", "number", "color")
 
 
 def read_colour(text):
+    """'#2A1F3D', '2a1f3d' or '#abc' -> '2a1f3d', else ValueError."""
     m = re.fullmatch(r"#?([0-9a-f]{3}|[0-9a-f]{6})", str(text).strip().lower(), re.A)
     if not m:
         raise ValueError("a colour such as #2a1f3d")
@@ -49,6 +61,8 @@ class PluginSettings:
             return d.get("default")
 
     def parse(self, key, value):
+        """Convert a value, also typed text like "on", to this setting's type. ValueError if it doesn't
+        fit."""
         d = self.defs[key]
         t = d["type"]
         if t == "bool":

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// ServerListIndicators: panel.h's table, as in call_timer/native.addr.h, which says how each was
+// found
 
 enum { SLI_NFN = PANEL_NFN };
 enum { SLI_NDATA };

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""BetterFolders: the switch, and that closeOthers reaches native-state.txt in the form native.c reads."""
 
 import pathlib
 import sys

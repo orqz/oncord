@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""No text, regex, table, comment or document in oncord may be a copy or near-copy of Vencord, phoecord or
+Sunbird (docs/originality.md). Uses the reference sources in ONCORD_REF_SRC, else the fingerprints in
+tests/data/."""
 
 import sys
 import tempfile
@@ -8,7 +11,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import originality as O
 
+# findings that are fine, with the reason
 ALLOW = {
+    ("updater.py", "Check for Updates"): "a button many apps have",
     ("show_connections.py", "League of Legends"): "a product's own name, as Discord shows it",
     ("message_logger.py", "Message Edit History"): "a menu entry's name, kept so people find it",
     ("message_logger.py", "Toggle Deleted Highlight"): "a menu entry's name, kept so people find it",
@@ -16,6 +21,7 @@ ALLOW = {
     ("message_logger.py", "Clear Message Log"): "a menu entry's name, kept so people find it",
     ("backup.py", "Software\\Microsoft\\Windows"): "a registry key of Windows",
 }
+# comment/document runs that are facts, by (file, start of the matched words): reason
 ALLOW_DOCS = {}
 
 

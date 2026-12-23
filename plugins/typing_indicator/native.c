@@ -1,5 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// The list has two kinds of rows, and a tick (redraw.h) has them drawn again when typing starts or
+// stops:
+//   text, threads, forums  TI_ROW draws one from a struct, and gets a copy with another name.
+//                          TI_LIST says which row it is, TI_REVS whose list. The list keeps it
+//                          until TI_TOUCH.
+//   voice and stage        a view each: TI_RENDER remembers which, TI_BUILD reads the channel id
+//                          from the props, TI_LABEL adds the dots at the name's call site
+
+// The new name is an Arc<str> of ours, never freed: its count is too high for Phoenix's releases to
+// reach zero. The Arc Phoenix passed in is released once; its caller holds another reference.
+
 #include "../../preload/native/chat_rows.h"
 #include "../../preload/native/redraw.h"
 #include "native.addr.h"
@@ -18,6 +29,8 @@ typedef void *(*ti_render_fn)(void *out, void *row, void *window, void **cx);
 typedef void *(*ti_build_fn)(void *out, const uint8_t *props, void *window, void *cx);
 typedef void *(*ti_label_fn)(void *out, void *builder, uint64_t *arc, size_t len);
 
+// What a list keeps about its rows: a key each, and a number that changes when the row must be made
+// again
 struct ti_rev {
     uint64_t key, rev;
 };
@@ -41,8 +54,11 @@ static ti_label_fn ti_orig_label;
 static uintptr_t ti_name_site;
 static struct cr_table *ti_table;
 
+// The row view being drawn (TI_RENDER) and its channel (TI_BUILD); 0 outside them. UI thread only.
 static void **ti_cx;
 static uint64_t ti_channel;
+// The list that last asked for its rows' numbers (TI_REVS), its view and App, and the row it makes
+// now (TI_LIST), -1 outside one
 static struct ti_revs *ti_revs;
 static uint32_t ti_list_id[2];
 static void *ti_list_app;
@@ -60,6 +76,7 @@ static size_t ti_nstale;                // rows the tick wants made again
 
 static size_t ti_slot(uint64_t id) { return (size_t)((id * 0x9e3779b97f4a7c15ull) >> 23) & (TI_ROWS - 1); }
 
+// The slot for a row. If the short probe finds none free, the first one is reused.
 static struct ti_row *ti_row(uint64_t id) {
     size_t i = ti_slot(id);
     for (int k = 0; k < 8; k++, i = (i + 1) & (TI_ROWS - 1))
@@ -112,6 +129,9 @@ static uint64_t *ti_dotted(const char *name, size_t len) {
     return ti_arc_of(buf, len + dots);
 }
 
+// The same for a SharedString: its first byte is the length of a short text that follows, or says
+// that a pointer (+ 8) and a length (+ 0x10) do. The one written is ours, so nothing needs to
+// release it.
 static void ti_dot_name(uint8_t *name) {
     size_t len = name[0];
     const char *text = (const char *)name + 1;
@@ -151,6 +171,7 @@ static __attribute__((used)) void *ti_build(void *out, const uint8_t *props, voi
     return r;
 }
 
+// A text channel's row. TI_ROW only reads the row, so a copy with another name does.
 static __attribute__((used)) void *ti_text_row(const uint8_t *row, void *a, void *b, void *c, void *d, void *e,
     void *f) {
     uint64_t channel = *(const uint64_t *)(row + TI_ROW_ID);
@@ -176,6 +197,7 @@ static __attribute__((used)) void *ti_list(void *out, void *list, void *app, siz
     return r;
 }
 
+// Asked for by the list before it draws. The struct is in the list's view, which TI_TOUCH needs.
 static struct ti_revs *ti_list_revs(const uint32_t *view, void *app) {
     rd_start();
     struct ti_revs *revs = ti_orig_revs(view, app);
@@ -222,6 +244,8 @@ static void ti_tick(void) {
 }
 
 #if NATIVE_MAC
+// arm64: all three return through x8. Each stub makes that the first argument and branches, so
+// ti_label still sees Phoenix's return address.
 #define TI_STUB(name, target) \
     __asm__(".text\n.p2align 2\n.private_extern _" #name "\n_" #name ":\n" \
             "    mov x3, x2\n    mov x2, x1\n    mov x1, x0\n    mov x0, x8\n    b _" #target "\n"); \

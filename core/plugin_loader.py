@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Loads the plugins once, when the proxy starts, knows which ones are on, and calls them. Whether one is
+on is checked for each request and event, so switching works while Discord is running."""
 
 import importlib.util
 import sys
@@ -57,6 +59,7 @@ def label(name):
 
 
 def call(plugin, fn, *args):
+    """Call a plugin's function if it has it. A crash is logged and returns None."""
     f = getattr(plugin, fn, None)
     if f is None:
         return None
@@ -74,6 +77,8 @@ def call(plugin, fn, *args):
         return None
 
 
+# Discord may change what a plugin reads, and it then fails at every event: this many errors in this many
+# seconds switch it off until Discord restarts or the user switches it again.
 MOST_ERRORS, ERROR_TIME = 20, 300
 _errors = {}  # NAME -> the times of its last errors
 _stopped = frozenset()
@@ -123,6 +128,8 @@ def is_on(name):
 
 
 class ActivePlugins:
+    """The plugins that are on for one version of the settings, and which of them have a hook or want an
+    event."""
 
     def __init__(self, data):
         self.made_for = self._version(data)
@@ -159,6 +166,7 @@ _active = ActivePlugins({})
 
 
 def active():
+    """Rebuilt only when the settings changed."""
     global _active
     data = settings_store.settings()
     current = _active

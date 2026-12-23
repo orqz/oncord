@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// ImageLink: where Phoenix decides whether a message's text is left out.
+
+// IL_ONLY_LINK, only_link(parts, how many, embeds, how many, ...) -> bool: true for a text of one
+// part, a link, with one embed of the type "image" or "gifv" that will be drawn. It starts by
+// comparing the number of embeds with 1 and jumping to its "false" end; the patch always jumps
+// there.
 
 enum { IL_ONLY_LINK, IL_NFN };
 enum { IL_NDATA };

@@ -1,4 +1,49 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// ContextMenuAPI: where Phoenix builds the menus of a person, a server, a role and a group chat.
+// Which functions to look for came from Sunbird's and phoecord's menu locators (facts only).
+
+// Several of these are shared with other menus, so rows go in only when the call came from one of
+// the CMD_*_SITE call instructions (checked byte for byte; the return address is right after). On
+// arm64 every hooked function returns through x8 and takes the rest in x0 on.
+
+// The person's menu (a member, an avatar or a name in chat, a voice user, a DM):
+// CM_USER   entry(out, user: u64, server: Option<u64> as (tag, id), input: &_, cx, vtable): the one
+//           caller of the builder that loads "GuildUserContextMenu" and "DMUserContextMenu"
+// CM_ROWS   fn(out, &Vec<MenuItem>), length at +0x10: makes the menu Phoenix draws. Shared, hence
+//           CMD_USER_SITE and CMD_DM_SITE.
+// CM_PROPS, CM_WITH_ID, CM_WITH_ICON, CM_GROW, CM_CORE, CM_SUBNEW  MenuItem's functions, see
+//     message_menu_api/native.addr.h
+
+// The server's menu. Its rows are another type, 0x4b0 bytes each, with a string id:
+// CM_SROWS   fn(out, &Vec<Row>): what its builder (loading "mark-guild-read" and "MOVE_TO_MENU")
+//            ends on. A row whose first word is 4 is a separator. Shared, hence CMD_SERVER_SITE
+//            (Windows has the builder's tail twice: CMD_SERVER_SITE2).
+// CM_SNEW    Row::new(out, id: *const u8, len, label: &SharedString); copies the label
+// CM_SGROW   RawVec<Row>::grow_one
+// CM_SELECT  the menu's Rc<dyn Fn> for a row's click handler: select(out, &server_id, &id) writes
+//            [0, Rc, vtable]. A short id is inline: the length, then the text.
+// CM_SBUILD  the builder: build(out, &_, server: u64, flag, _), hooked to keep the server id while
+//            it runs
+
+// CM_SSUB    its other Rc<dyn Fn>: submenu(out, &self, _, id: *const u8, len) -> Vec<Row>, the
+//            submenu of the row with that id ("mute-guild"; a jump table on the length)
+// CMD_SUBMENU_FLAG, CMD_STAY_FLAG  the bytes Phoenix's "Mute Server" row sets, +0x4a4 and +0x49f;
+//                                  our "oncord" row sets both
+
+// The role's menu, optional (entries past CM_NFN / CMD_NDATA). Its rows are MenuItems:
+// CM_RMENU     a mention's builder: build(out: &mut Option<Vec>, server: Option<u64> as (tag, id),
+//              role: u64, _, _, _). None is a first word of -1. The one function loading
+//              "ROLE_MENTION_OPEN_IN_SERVER_SETTINGS".
+// CM_RPROFILE  the profile's role-click closure, call(&self, ...) with self -> &Option<&u64>: the
+//              role's id, read before the closure takes it. The one caller of the profile crate's
+//              "Copy Role ID" label maker.
+// CM_RDEPLOY   what that closure ends on: deploy(cx, &title, &mut Vec<MenuItem>, &_, x: f32, y:
+//              f32); on Windows x, y come before the Vec. Shared, hence CMD_RPROFILE_SITE.
+
+// The group chat's menu, optional too:
+// CM_GMENU  build(out: &mut Vec<MenuItem>, channel: u64, cx): the one function that loads
+//           "EDIT_GDM", "INSTANT_INVITES", "LEAVE_GROUP_DM" and "COPY_ID_CHANNEL". No code calls it
+//           directly: it's at +0x38 of a table of nine functions its crate registers.
 
 enum { CM_USER, CM_ROWS, CM_PROPS, CM_WITH_ID, CM_WITH_ICON, CM_GROW, CM_CORE, CM_SUBNEW,
        CM_SROWS, CM_SNEW, CM_SGROW, CM_SELECT, CM_SBUILD, CM_SSUB, CM_NFN,

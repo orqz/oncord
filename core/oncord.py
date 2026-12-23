@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The mitmproxy addon between Discord Phoenix and Discord. mitmdump loads this file (core/proxy_args.py).
+
+HTTP requests go through http_traffic.py to plugin.on_request(req), gateway events through gateway.py to
+plugin.on_dispatch(event, data). docs/how-it-works.md lists what each module does.
+"""
 
 import sys
 from pathlib import Path
@@ -7,6 +12,8 @@ CORE = Path(__file__).resolve().parent
 ROOT = CORE.parent
 
 
+# The updater swaps files while the proxy runs, and mitmproxy then loads this file again. The other modules
+# are imported anew here, and what they learned from Phoenix is carried over: Discord won't send it again.
 LEARNED = {
     "oncord_api": ("API_HEADERS", "API_BASE"),
     "account": ("me",),
@@ -118,6 +125,7 @@ def wire():
             plugin_commands.set_plugin_setting(name, key, value)
 
     plugin_loader.hooks.update(stopped=plugin_switch.plugin_stopped)
+    # Settings -> Connections, without the native page
     connections_page.hooks.update(
         plugins=plugin_rows,
         label=plugin_loader.label,

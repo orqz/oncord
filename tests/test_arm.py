@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""ARM64 support: launchers pick the hooks for Phoenix's CPU, updater and installer the right Windows
+setup, and the native parts build to a stub where they have no port. No network."""
 
 import os
 import shutil
@@ -6,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "core"))
@@ -61,6 +64,17 @@ def test_arm():
     if real:
         assert win_launcher.pe_machine(real) == 0xAA64, hex(win_launcher.pe_machine(real) or 0)
 
+    # Windows: tasklist answers in the console's code page. Its 0x81 is a German ü, and nothing in cp1252
+    run = subprocess.run
+    for answer, ids in ((b"INFORMATION: ausgef\x81hrt.", set()), (b'"Discord.exe","12","Console","1","9 K"', {"12"})):
+        prints = [sys.executable, "-c", f"import sys; sys.stdout.buffer.write({answer!r})"]
+        fake = lambda _cmd, prints=prints, **kw: run(prints, **{**kw, "encoding": "cp1252"})  # noqa: E731
+        with (
+            mock.patch.object(subprocess, "run", fake),
+            mock.patch.object(subprocess, "CREATE_NO_WINDOW", 0, create=True),
+        ):
+            assert win_launcher.tasklist() == ids, answer
+
     # Windows: the setup the updater and the installer download
     updater.windows_arm64 = lambda: True
     assert updater.asset_names("windows")[0] == "oncord-update-windows-arm64.exe"
@@ -99,6 +113,9 @@ def test_arm():
         w = planned("-C", str(ROOT / "windows"), "CC=x86_64-w64-mingw32-gcc")
         assert "-o oncord.dll" in w and "-o oncord-inject.exe" in w
 
+    # Linux launcher: Phoenix's ELF machine picks the library, and the development channel's
+    # bin/DiscordDevelopment is found. It's the other CPU's library, which isn't built here, so the launcher
+    # stops before starting anything.
     if sys.platform.startswith("linux") and shutil.which("make") and shutil.which("cc"):
         host_arm = os.uname().machine in ("aarch64", "arm64")
         other_lib = ROOT / "preload" / ("oncord_preload.so" if host_arm else "oncord_preload.aarch64.so")

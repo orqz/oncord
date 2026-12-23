@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Your Colours on the Themes page, and settings of type "color"."""
 
 import json
 import os

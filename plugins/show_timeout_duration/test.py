@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""ShowTimeoutDuration: when a timeout ends, as a header label (native-timeouts.txt). No network."""
 
 import datetime
 import pathlib

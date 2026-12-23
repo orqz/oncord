@@ -9,6 +9,7 @@ DESCRIPTION = "Searches the web with the engine you choose"
 CATEGORY = "Utility"
 RESTART_NEEDED = False
 
+# a saved setting holds one of these names: don't rename or remove any
 DEFAULT_ENGINES = {
     # the whole web
     "Google": "https://www.google.com/search?q=",
@@ -56,6 +57,7 @@ SETTINGS = define_settings(
 
 
 def engine_address():
+    """Google's while your own engine has no name or address."""
     s = SETTINGS.store
     if s.replacementEngine == "custom" and s.customEngineName.strip() and s.customEngineURL.strip():
         return s.customEngineURL.strip()

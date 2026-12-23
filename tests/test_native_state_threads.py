@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""preload/core/state.c: native-state.txt read from two threads while the file is rewritten
+(NotificationVolume asks on Phoenix's sound threads). A cached switch must cost well under a microsecond."""
 
 import pathlib
 import sys

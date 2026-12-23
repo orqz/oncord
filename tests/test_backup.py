@@ -60,6 +60,7 @@ def fresh():
 
 
 def everything():
+    """Without native-*: plugins loaded here may write those at any moment."""
     files = [p for p in paths.config_dir().rglob("*") if not p.name.startswith("native-")]
     return {str(p): p.read_bytes() for p in files if p.is_file()}
 

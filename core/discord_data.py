@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Helpers for Discord's data: ids, links, flags, message lists, server names."""
 
 import re
 import time
@@ -16,6 +17,8 @@ IS_VOICE_MESSAGE = 1 << 13
 OBFUSCATED = 1 << 17  # channel flag: you can't open it, so Discord left out the name and the roles
 
 MESSAGE_LISTS = re.compile(r"^/channels/(\d+)/messages(?:/pins|/search)?$|^/guilds/\d+/messages/search$")
+# Phoenix keeps pins and search results apart from the channel's history, and a MESSAGE_UPDATE doesn't reach
+# them: change their messages before the answer is passed on.
 APART_LISTS = re.compile(r"^/channels/\d+/messages/(?:pins|search)$|^/guilds/\d+/messages/search$")
 
 
@@ -48,12 +51,15 @@ def fetch_message(channel_id, message_id):
 
 
 def is_message(d):
+    """Messages inside a forward have no id and don't count."""
     return (
         isinstance(d, dict) and "id" in d and "channel_id" in d and "content" in d and isinstance(d.get("author"), dict)
     )
 
 
 def top_messages(node, is_message=is_message):
+    """The messages in an event or API answer, without those nested inside other messages. Takes a list,
+    search's list of lists, or pins' {"items": [{"message": ...}]}."""
     if isinstance(node, dict):
         if is_message(node):
             return [node]
@@ -88,6 +94,7 @@ class OpenedChannel:
 
 
 def default_avatar(user_id, discriminator=None):
+    """For a user who has none of their own."""
     if discriminator and discriminator != "0" and str(discriminator).isdigit():
         n = int(discriminator) % 5
     else:

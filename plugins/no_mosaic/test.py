@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""NoMosaic: the address table on every OS, and nm_split compiled on its own with stand-ins for Phoenix's
+functions.
+Whether Phoenix's one-item path copes with several calls per row needs a logged-in live test.
+"""
 
 import pathlib
 import sys

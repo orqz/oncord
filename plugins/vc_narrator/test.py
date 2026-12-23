@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""VcNarrator: settings, templates, readable names, events, and that a name never becomes part of a
+command. Silent."""
 
 import json
 import pathlib
@@ -370,6 +372,7 @@ open(sys.argv[1], "a", encoding="utf-8").write(json.dumps(heard) + chr(10))
 
 
 def test_names_are_never_commands():
+    """The program and its arguments stay the same; only the data changes."""
     vn = P["VcNarrator"]
     turn_on("VcNarrator")
     programs = {

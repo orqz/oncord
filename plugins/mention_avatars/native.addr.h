@@ -1,4 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// MentionAvatars: where Phoenix builds a message's styled text and draws its custom emojis. More in
+// docs/native-plugins.md ("Mentions").
+
+// MA_WALK, MA_RUN  the same rows as in role_color_everywhere (mentions.h hooks them)
+// MA_INLINE   inline(builder, &item, &style): the walk's one callee that stores U+FFFC (0xbcbfef)
+//             in the text. The 0x48-byte item goes into the builder's inline list (+0x60, entries
+//             0x50: the text offset, then the item). A custom emoji's is {u64::MAX, name: String,
+//             id, animated: u8 at +0x28}.
+// MA_URL      url(out, &media, id, animated, &options) -> out (a String): the wrapper that only
+//             reorders arguments for the one function loading "/emojis/<id>.webp?size="
+// MA_DEALLOC  __rust_dealloc(ptr, size, align), right after __rust_alloc; frees the String we
+//             replace
+
+// MA_CONTENT  a builder of a message's content, (out, ...) with six more arguments. It calls the
+//             paragraph walker for each paragraph, and itself for quotes and lists. Entered from
+//             outside only by the message preparation, for one kind of content.
+// MA_PREP     where that preparation builds an ordinary message's text, through the generic markup
+//             builder (Linux 0x12760bcf, Windows 0xdb68305, macOS 0x107b13e30). That one also
+//             builds text drawn without inline pictures, so the preparation's own call is hooked.
+//             Windows inlined it: there the builder is hooked, and counted only when it returns to
+//             one of the two calls MA_D_SITE1 and MA_D_SITE2 (their ends are the return addresses).
+
+// The walk's other entries, where no avatar may go: system messages (Linux 0x12761089), reply
+// previews (0x1276d2bc), channel topics and thread titles (0x127609e2, 0x12760e5b), held messages.
+
+// macOS: MA_URL is the 20-byte function that reaches the emoji URL builder by a plain b. It,
+// MA_CONTENT and MA_PREP take out in x8 (MA_PREP also one stack argument), hence the stubs.
 enum { MA_WALK, MA_RUN, MA_INLINE, MA_URL, MA_DEALLOC, MA_CONTENT, MA_PREP, MA_NFN };
 enum { MA_NDATA, MA_D_SITE1 = MA_NDATA, MA_D_SITE2 };   // the sites: Windows only
 

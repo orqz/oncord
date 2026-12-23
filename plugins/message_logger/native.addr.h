@@ -1,4 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// MessageLogger: where Phoenix makes a message's text and its colours.
+
+// MLOG_PREP    prep(out, &Message, ...), the message preparation: calls the markup builder of
+//              mention_avatars/native.addr.h (MA_PREP) with the message's id, at +0x1e8
+// MLOG_PUSH    push(builder, text, len, &style): text into the builder's string (+0), a run {len,
+//              style} into its list (+0x18, 0x68 bytes each). The first call in MA_RUN.
+// MLOG_COLOR   color(out Hsla, theme, flags, &inherited, &style): the one function that reads the
+//              style's flags 0x57, 0x54, 0x55, 0x53, 0x4a (link), the mention look 0x28, then the
+//              custom colour 0x20/0x24
+// MLOG_BACK    back(node, &{ptr, u32 tag, u32 back, u32 bar}) -> node: with tag 1 a row's
+//              background and the bar at its left, 0xRRGGBBAA. In MessageRow's render (CP_ROW), the
+//              call after the row's byte 0x25f is read.
+
+// MLOG_KIND    kind(store, &Message, in a server) -> u8, why a message is hidden: 0 suspended, 1
+//              blocked, 2 ignored, 3 spam, 4 unlinked player, 0xff shown. The one caller of the
+//              function that tests the message's byte 0x212 with 2. The answer is kept at the chat
+//              message's +0x6c9 (timeline.rs line 939 counts the group). Id +0x1e8, type +0x2ab.
+// MLOG_LABEL   label(out, kind, count, authors, n): the one function with BLOCKED_MESSAGE_COUNT
+// MLOG_GROUP   called with a group {first's place, first's id, count, u8 kind} right before its
+//              label: authors(out, &group, messages, n). macOS: that one branches too early to
+//              hook, so its caller.
+// MLOG_FOLDED  folded(out, self, &{authors, n, first's id, count, u8 kind}, ...): the row
+//              "collapsed-label" (discord-desktop-chat's gates.rs)
+// The CP_ rows are chat_pane.h's.
 #include "../../preload/native/chat_pane.h"
 
 enum { MLOG_PREP = CP_NFN, MLOG_PUSH, MLOG_COLOR, MLOG_BACK, MLOG_KIND, MLOG_LABEL, MLOG_GROUP, MLOG_FOLDED, MLOG_NFN };

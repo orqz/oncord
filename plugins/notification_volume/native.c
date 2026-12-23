@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Every sound goes through one player that takes its volume as a float, which the hook scales by
+// "@volume" of native-notification-volume.txt. Sounds may play from several threads: one at a time
+// reads the file, the others use the last value.
+
 #include "../../preload/native/chat_rows.h"
 #include "native.addr.h"
 

@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Adds small things to chat messages (a colour, a text, an icon) for native plugins. How to use it,
+// and why it changes Phoenix's own nodes: docs/native-plugins.md.
+
+// A row is painted from a cached copy until the message changes, so what a hook adds must be known
+// at its first build. Each hook goes in once; every plugin's callback checks its own switch.
 #ifndef ONCORD_CHAT_ROWS_H
 #define ONCORD_CHAT_ROWS_H
 
@@ -11,6 +16,8 @@ struct cr_entry {
     uint64_t id;
     const char *text;
 };
+// What a file says (struct nf_file). The texts are keep()'s: a node made of one may stay in
+// Phoenix's tree.
 struct cr_data {
     struct nf_data file;
     size_t mask, nopts;
@@ -31,6 +38,8 @@ static void cr_path(char *out, size_t n, const char *file) {
 
 static struct nf_data *cr_parse(FILE *f, const struct nf_data *was);
 
+// The table read from oncord's file `file`, made on first use. NULL when all CR_MAX_TABLES are in
+// use.
 static struct cr_table *cr_table(const char *file) {
     char path[512];
     cr_path(path, sizeof path, file);
@@ -114,6 +123,8 @@ static const char *cr_opt(struct cr_table *t, const char *key) {
     return value;
 }
 
+// Reads one option from `file` right now ("@key<TAB>value"), without a table slot, for a plugin
+// that looks only at start. NULL if it's missing.
 __attribute__((unused)) static const char *cr_read_opt(const char *file, const char *key, char *out, size_t n) {
     char path[512];
     cr_path(path, sizeof path, file);
@@ -174,6 +185,7 @@ static void cr_hsla(uint32_t rgba, float out[4]) {
 
 // Nodes
 
+// Phoenix's node functions, the same in every plugin's table; the first plugin sets them
 typedef void *(*cr_node0_fn)(void);
 typedef void *(*cr_node2_fn)(void *node, void *child);
 typedef void *(*cr_text_fn)(void *node, void *smol);
@@ -183,6 +195,8 @@ static cr_node2_fn cr_node_add;
 static cr_text_fn cr_text_set;
 static cr_hsla_fn cr_text_hsla;
 
+// Indexes into the plugin's build entry: node_new() -> node, child_node(node, child) -> node,
+// push_text(node, &SmolStr) -> node, text colour(node, &Hsla) -> node
 static void cr_nodes(const struct native_build *b, int i_new, int i_add, int i_text, int i_hsla) {
     if (cr_node_new) return;
     cr_node_add = (cr_node2_fn)NATIVE_AT(b, i_add);
@@ -191,6 +205,8 @@ static void cr_nodes(const struct native_build *b, int i_new, int i_add, int i_t
     cr_node_new = (cr_node0_fn)NATIVE_AT(b, i_new);
 }
 
+// A SmolStr (24 bytes) that owns nothing: up to 23 bytes inline (the first byte is their length),
+// longer text as a &'static str that is kept for good
 static void cr_smol(uint8_t out[24], const char *s) {
     size_t n = strlen(s);
     memset(out, 0, 24);
@@ -202,6 +218,7 @@ static void cr_smol(uint8_t out[24], const char *s) {
     smol_static(out, intern(s, n));
 }
 
+// A node holding `text` in `rgba` (0: inherited). NULL if the node functions aren't known.
 static void *cr_text_node(const char *text, uint32_t rgba) {
     if (!cr_node_new) return NULL;
     void *n = cr_node_new();
@@ -223,6 +240,14 @@ static void *cr_add(void *node, void *child) {
 
 // Labels on the name's line
 
+// line(&metrics, lead, name, &extras) -> node lays out `lead`, the name and the extras
+// (Option<node>s, NULL is none) as a run of inline text. The name is as wide as its text whatever
+// it holds, so labels go in the first extra, in a row of ours: [icons..., labels..., the extra that
+// was there].
+
+// An svg has no baseline, so the row starts with a zero-width space in the labels' font.
+
+// StyleRefinement offsets, the same on every OS:
 #define CR_S_GROW 0xf0          // Option<f32>: u32 tag 1, then the f32
 #define CR_S_SHRINK 0xf8
 #define CR_S_GAP 0x1b8          // column gap: Option<DefiniteLength>, u32 tag 0 = px, then the f32
@@ -248,6 +273,8 @@ static void cr_put(uint8_t *s, size_t at, uint32_t tag, float v) {
 static char cr_line_token;   // what the label callbacks are given (cr_label_fn)
 THREAD_VAR(void *, cr_row)   // our row, once a label went in
 
+// Puts label after the name, on its line, and returns the row it went in. `line` is &cr_line_token
+// or what this returned before. No label without the style function.
 static void *cr_after_name(void *line, void *label) {
     if (!line || !label || !cr_node_style || !cr_node_new) return line;
     if (line != *cr_row()) {
@@ -277,6 +304,9 @@ static void *cr_after_name(void *line, void *label) {
 
 // Hooks with many arguments
 
+// These functions take more arguments than fit in registers, all words (no floats). The detours
+// pass on CR_ARGS words; those past Phoenix's own are its caller's stack, never read. arm64: x0-x7,
+// then the stack's words.
 #define CR_ARGS 14
 #define CR_PARAMS void *a0, void *a1, void *a2, void *a3, void *a4, void *a5, void *a6, void *a7, \
                   void *a8, void *a9, void *a10, void *a11, void *a12, void *a13
@@ -285,18 +315,29 @@ typedef void *(*cr_fwd_fn)(CR_PARAMS);
 
 // Names in message headers
 
+// Each display mode's header builder (they load "header-app-tag-{id}") first calls
+//     producer(message id, ?, ?, &Option<Hsla>, ...) -> node
+// The fourth argument is the name's role colour: a u32 tag, 0 for none, then the Hsla.
+
+// A callback returns 1 and sets *rgba, or 0 to leave the colour. `coloured`: there is a role
+// colour.
 typedef int (*cr_name_fn)(uint64_t message, int coloured, uint32_t *rgba);
 #define CR_MAX_CALLBACKS 16
 static cr_name_fn cr_name_cbs[CR_MAX_CALLBACKS];
 static size_t cr_nname;
 static cr_fwd_fn cr_orig_name;
 
+// A header label is a node after the name. The producer's hook notes the message, the line
+// builder's runs the callbacks, icons first, with &cr_line_token. A callback returns what
+// cr_after_name returned, or the line it was given.
 typedef void *(*cr_label_fn)(void *line, uint64_t message);
 static cr_label_fn cr_label_cbs[CR_MAX_CALLBACKS];
 static size_t cr_nlabel;
 // Icons (cr_hook_icons) are labels that go right after the name, before the others.
 static cr_label_fn cr_icon_cbs[CR_MAX_CALLBACKS];
 static size_t cr_nicon;
+// The message whose name was just made, or 0. A header is built on one thread, maybe not always the
+// same.
 THREAD_VAR(uint64_t, cr_line_message)
 
 static void *cr_name_hook(CR_PARAMS) {
@@ -319,6 +360,7 @@ static void *cr_name_hook(CR_PARAMS) {
     return r;
 }
 
+// The line builders' hook. A header builder calls the producer first and its line builder last.
 typedef void *(*cr_line_fn)(void *metrics, void *lead, void *name, void **extras);
 static cr_line_fn cr_orig_line[2];
 
@@ -342,8 +384,8 @@ static void *cr_line_hook1(void *metrics, void *lead, void *name, void **extras)
     return cr_orig_line[1](metrics, lead, name, extras);
 }
 
-// Hook the name producer (function i_name of the plugin's build) once, and add
-// the plugin's colour. 0 when in.
+// Hook the name producer (function i_name of the plugin's build) once, and add the plugin's colour.
+// 0 when in.
 static int cr_hook_names(const struct native_build *b, int i_name, cr_name_fn f) {
     if (!cr_orig_name) {
         cr_orig_name = (cr_fwd_fn)native_hook(b, i_name, (void *)cr_name_hook);
@@ -355,6 +397,7 @@ static int cr_hook_names(const struct native_build *b, int i_name, cr_name_fn f)
     return 0;
 }
 
+// Hook the name producer and both line builders once, and add f to `list`. 0 when in.
 static int cr_hook_line(const struct native_build *b, int i_name, int i_line, int i_line2,
     cr_label_fn *list, size_t *n, cr_label_fn f) {
     if (!cr_orig_name) {
@@ -380,6 +423,7 @@ static int cr_hook_icons(const struct native_build *b, int i_name, int i_line, i
     return cr_hook_line(b, i_name, i_line, i_line2, cr_icon_cbs, &cr_nicon, f);
 }
 
+// A label plugin's text for a message, after the name, in its "@color" option (none: the name's)
 static void *cr_label(void *line, uint64_t message, struct cr_table *t) {
     const char *text = cr_get(t, message);
     if (!text || !*text || !cr_node_style) return line;
@@ -388,6 +432,9 @@ static void *cr_label(void *line, uint64_t message, struct cr_table *t) {
 
 // Reply previews
 
+// The builder of the preview above a reply (it loads "reply-name-{id}"):
+//     reply(node, &preview, message id, &cx, ...) -> node
+// The id is the reply's own. It returns the preview's row; plugins may add nodes at its end.
 typedef void *(*cr_reply_fn)(void *node, uint64_t message);
 static cr_reply_fn cr_reply_cbs[CR_MAX_CALLBACKS];
 static size_t cr_nreply;

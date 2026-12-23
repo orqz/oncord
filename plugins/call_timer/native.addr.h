@@ -1,4 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// CallTimer: the user panel's functions. This is panel.h's table; every user panel plugin repeats
+// it.
+
+// PANEL_RENDER    UserPanelView::render(out, &self, window, cx) (macOS: out in x8): the only caller
+//                 of the function loading "user-panels-host", "user-panels-card" and "voice-panel"
+// PANEL_ACCOUNT   account(&state, style, &args) -> node: the one function loading
+//                 "user-panel-account" and "user-panel-account-trigger"
+// PANEL_DISPATCH  UserPanelView's message handler (handler, msg): calls the downcast helper that
+//                 panics with "discord_desktop_user_panel_view::msg::UserPanelMsg", then the
+//                 handler's [vtable+0x28]. msg, &Rc<dyn Any>, is its fourth argument.
+// PANEL_NOTIFY    App::notify(app, entity id lo, hi). macOS: the function that inlined cx.notify()
+//                 sites call with "ldr x0, [cx]; ldp w1, w2, [cx, #8]", hashing the id into
+//                 App+0x578.
+
+// PANEL_NODE_*, PANEL_MARGIN_LEFT  oncord's own NODE_* functions
+// PANEL_TEXT_SET, PANEL_TEXT_HSLA  as in plugins/reply_timestamp/native.addr.h
+// PANEL_BUTTON_*  oncord's own BUTTON_* functions. macOS: BUTTON_CLICK is the one function storing
+//                 a 0x48-byte Rc at button+0x1e8 with SystemMsg's Any vtable at +0x1f0; NEW and
+//                 RENDER are the calls around it on the System page ("system-discord-stats").
+
+// PANEL_WAIT      Linux only: polling::Poller::wait (redraw.h has its arguments). The function with
+//                 the binary's only raw epoll_pwait2 / epoll_pwait syscalls is the deadline
+//                 variant; this is its one caller, 88 bytes. Called on the UI thread and by
+//                 async-io's reactor.
 
 enum { CT_NFN = PANEL_NFN };
 enum { CT_NDATA };

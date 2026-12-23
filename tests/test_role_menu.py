@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The role menu (ContextMenuAPI), BetterRoleContext and BetterRoleDot: entries, clicks, finding the server
+when Phoenix doesn't say, and the native half's table and hooks."""
 
 import pathlib
 import re

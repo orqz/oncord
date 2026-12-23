@@ -1,4 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Keeps a volume above 200% (VolumeBooster) on this PC: Discord only knows volumes up to 200.
+
+Every way Phoenix tells Discord a volume is capped here, always: VolumeBooster's native part works until Phoenix
+restarts, also once switched off. The synced settings come back with that 200, so FILE remembers the real volume with
+Phoenix's time for the entry, and a newer entry from another device replaces it. Field 16 (audio_context_settings) holds
+two maps, people and streams: id -> {1 muted, 2 volume (float), 3 modified_at, ...}.
+"""
 
 import base64
 import json
@@ -69,6 +76,7 @@ def _entries(data):
 
 
 def _with(data, volumes):
+    """volumes: {place: volume}."""
     out = bytearray(data)
     for place, volume in volumes.items():
         struct.pack_into("<f", out, place, volume)

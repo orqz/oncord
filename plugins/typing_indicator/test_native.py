@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""TypingIndicator's channel-row dots: the address tables, the file plugin.py writes, and native.c's row
+code with stand-ins for Phoenix.
+
+Only the channel name's call site may be touched, Phoenix's releases must never free our Arc, the Arc passed in is
+released once, and a tick redraws only rows whose dots changed.
+"""
 
 import os
 import pathlib

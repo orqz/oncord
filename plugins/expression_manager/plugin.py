@@ -72,6 +72,7 @@ def fitting(emojis):
 
 
 def ask_clone(cid, mid):
+    """The question before cloning. This only reads, and the yes uploads just the emojis it named."""
     status, ch = api("GET", f"/channels/{cid}")
     gid = ch.get("guild_id") if status == 200 and isinstance(ch, dict) else None
     if not gid:
@@ -118,6 +119,7 @@ def note_server(gid, emojis):
 
 
 def can_clone(mid):
+    """Has the message a custom emoji its server isn't known to have? None for a message we haven't seen."""
     got = message_emojis.get(mid)
     if got is None:
         return None

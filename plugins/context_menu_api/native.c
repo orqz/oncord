@@ -1,4 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// ContextMenuAPI: adds the plugins' entries to the right-click menu of a person, a server, a role
+// and a group chat (menu_entries.h). Addresses and layouts: native.addr.h.
+
+// Person   CM_USER gets the person's and server's ids. CM_ROWS is shared by several menus, so rows
+//          go in only when the return address is one of the person menu's calls.
+// Server   the rows are another type, with a string id. CM_SROWS adds the "oncord-menu" row,
+//          CM_SSUB gives a submenu's rows by id, CM_SELECT a row's click handler. Ours are
+//          "oncord-<slot>".
+// Role     CM_RMENU for a mention; CM_RPROFILE and CM_RDEPLOY for one in a profile (server 0:
+//          unknown)
+// Group    CM_GMENU, whose argument is the channel's id
 
 #include "../../preload/native/menu_entries.h"
 #include "native.addr.h"
@@ -58,6 +69,7 @@ CM_HOOK void *cm_rows(void *out, void *items) {
 
 typedef void *(*cm_snew_fn)(void *out, const char *id, size_t len, const void *label);
 
+// The server whose menu is being built, and the last one built: a submenu opens after that.
 static uint64_t cm_sguild, cm_last_sguild;
 
 typedef void *(*cm_sbuild_fn)(void *out, void *a, uint64_t guild, uint64_t flag, void *e);
@@ -120,6 +132,8 @@ CM_HOOK void *cm_ssub(void *out, void *self, void *x, const char *id, size_t len
     return CALL_OUT(cm_orig_ssub, out, self, x, id, len);
 }
 
+// The slot in one of our rows' ids, or -1. An id this short is inline: a length byte, then the
+// text.
 static int cm_our_slot(const uint8_t *id) {
     size_t n = sizeof CM_ID_PREFIX - 1;
     if (!id || id[0] <= n || id[0] >= 24 || memcmp(id + 1, CM_ID_PREFIX, n)) return -1;
@@ -176,6 +190,8 @@ static void *cm_rmenu(void *out, uint64_t has_guild, uint64_t guild, uint64_t ro
 #define CM_RMENU_DETOUR ((void *)cm_rmenu)
 #endif
 
+// A role in a profile: the closure that makes the menu takes the role's id out of its Option, so
+// read it first. The rows go in when it passes its Vec to the shared deploy.
 static uint64_t cm_prole;
 static uintptr_t cm_rprofile_site;
 
@@ -241,6 +257,9 @@ CM_HOOK void *cm_gmenu(void *out, uint64_t channel, void *cx) {
 // ---------------------------------------------------------------- macOS stubs
 
 #if NATIVE_MAC
+// Every hooked function here returns through x8. The stubs branch, so the C functions see Phoenix's
+// return address (cm_rows and cm_srows check it). CM_USER takes one argument more than CALL_OUT
+// hands on, so it's wrapped instead: the ids are set before it runs and restored after.
 #define CM_DEPTH 4
 static uint64_t cm_was[CM_DEPTH][2];
 static int cm_depth;

@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// HideMedia: the author's name in a message header, and the functions that put a label after it.
+// The same rows in every label plugin, so user_messages_pronouns/native.addr.h says how each was
+// found.
 enum { HM_NAME, HM_NODE_NEW, HM_NODE_ADD, HM_TEXT_SET, HM_TEXT_HSLA, HM_NODE_STYLE, HM_LINE, HM_LINE2, HM_NFN };
 enum { HM_NDATA };
 

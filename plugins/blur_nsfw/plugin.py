@@ -123,6 +123,7 @@ def is_nsfw(cid):
 
 
 def blurred(cid):
+    """A channel we don't know counts as NSFW."""
     return is_nsfw(cid) is not False and not ignored(cid)
 
 
@@ -209,13 +210,14 @@ def copied(data):
 
 
 def known(cid):
+    """Can hold() stop waiting for this channel: known, or no longer being asked for?"""
     with lock:
         return is_nsfw(cid) is not None or cid not in asked
 
 
 def spoil_held(msgs):
-    """For pins and search, which take no MESSAGE_UPDATE: waits a moment for
-    the channels, then blurs what is NSFW or still unknown."""
+    """For pins and search, which take no MESSAGE_UPDATE: waits a moment for the channels, then blurs what
+    is NSFW or still unknown."""
     hold(lookups, [str(m["channel_id"]) for m in msgs], resolve, known)
     changed = False
     for m in msgs:
@@ -248,6 +250,7 @@ def on_switch(on):
 
 
 def on_request(req):
+    """Ask together with Phoenix, so the answer is there with the messages."""
     m = HISTORY.match(req.oncord_path) if req.method == "GET" else None
     if m and is_nsfw(m[1]) is None and not ignored(m[1]) and (oncord_guilds.channel(m[1]) or {}).get("guild_id"):
         ask(m[1], first=True)

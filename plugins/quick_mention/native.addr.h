@@ -1,4 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// QuickMention: chat_pane.h's rows (message_click_actions/native.addr.h says how each was found),
+// composer.h's (gif_paste/native.addr.h), and what gets from the pane's handle to the pane:
+
+// QM_UPGRADE      upgrade(out, &WeakEntity) -> Option<Entity> (32 bytes; its first u32 is 0 for
+//                 None; macOS: out in x8)
+// QM_ENTITY_DROP  drops the Entity
+// QM_PANE_NAME    the type name the pane's own updates pass (0x2e bytes)
+// All three as in the "+" button's pane update (Linux 0xe5f2552, Windows 0x5e52523, macOS
+// 0x103a3f9e8).
 
 #include "../../preload/native/chat_pane.h"
 

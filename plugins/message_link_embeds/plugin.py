@@ -206,6 +206,7 @@ def remember_seen(msg):
 
 
 def see(msg):
+    """Add the previews we know now, queue the rest. True if msg changed."""
     if not isinstance(msg, dict) or "embeds" not in msg or not msg.get("id") or not msg.get("channel_id"):
         return False
     if not msg.get("content"):
@@ -257,6 +258,7 @@ def note_guild(g):
 
 
 def fetch(key):
+    """The linked message, None if Discord won't show it, or "retry" (no answer: network, rate limit)."""
     cid, mid = key
     guild_names(max_age=NAMES_AGE)  # for the footer: READY often has no server names
     status, data = api("GET", f"/channels/{cid}/messages?limit=1&around={mid}")

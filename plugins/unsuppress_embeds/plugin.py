@@ -17,6 +17,7 @@ def snapshots_have_embeds(msg):
 
 
 def menu_toggle(cid, mid):
+    """Says nothing when it worked: you see the message change."""
     status, data = api("GET", f"/channels/{cid}/messages?limit=1&around={mid}")
     if status != 200:
         return f"Couldn't read that message (Discord said {status or 'nothing'})."

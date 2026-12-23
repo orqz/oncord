@@ -87,6 +87,8 @@ SWITCHES = {  # activity type -> the setting that hides it
 
 
 def ignored():
+    """What older versions saved: [{"id", "name"}], id None for one added by name. The oldest kept only
+    names."""
     cfg = config(NAME)
     entries = [e for e in cfg.get("ignoredActivities", []) if isinstance(e, dict) and e.get("name")]
     return entries + [{"id": None, "name": n} for n in cfg.get("names", []) if isinstance(n, str)]

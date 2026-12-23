@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""SYSTEMS in plugin.py says where a plugin can work. Elsewhere it is missing from the page and the counts,
+and a saved "on" for it stays. The docs' "Linux only" comes from it too."""
 
 import json
 import os
@@ -48,6 +50,7 @@ def test_every_plugin_names_real_systems():
 
 
 def test_left_out_elsewhere():
+    """NoMiddleClickPaste on Windows: not on the page or in the counts; its saved "on" stays."""
     oncord.CONFIG = Path(tempfile.mkdtemp()) / "settings.json"
     oncord.CONFIG.write_text(json.dumps({"plugins": {"NoMiddleClickPaste": True}}), encoding="utf-8")
     kept = plugin_info.THIS_SYSTEM, list(plugin_loader.PLUGINS)

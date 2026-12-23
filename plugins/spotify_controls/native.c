@@ -1,4 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// SpotifyControls: a small player right above the account row (panel.h), laid out like Vencord's.
+// plugin.py writes native-spotify-controls.txt:
+//     @title, @artist, @album, @cover (an address), @duration<TAB>ms, @playing and @folded<TAB>1|0
+//     @start<TAB>Unix ms the track would have started (while playing)
+//     @position<TAB>ms played (while paused)
+//     @hide<TAB>Unix ms after which a paused player goes (empty: never)
+//     @shuffle<TAB>1|0, @repeat<TAB>off|context|track   known after a click
+
+// A click writes "!SpotifyControls<TAB>panel next" to native-requests.txt, and plugin.py calls
+// Spotify. Only a click may do that, never drawing.
 
 #include "../../preload/native/panel.h"
 #include "native.addr.h"
@@ -31,6 +41,7 @@ static uint64_t sc_stamp(uint64_t h, const char *s) {
 
 static void *sc_draw(size_t row, const struct panel_row *r, void *style);
 
+// The arrow folds the player at once; @folded, which plugin.py then writes, counts when it changes.
 static int sc_folded, sc_folded_file = -1;
 
 static void sc_fill(struct panel_row *r) {
@@ -98,6 +109,7 @@ static void sc_click(int button) {
     if (button >= 0 && button < 6) panel_request("SpotifyControls", what[button]);
 }
 
+// The player. Folded, one line: the song, play / pause, and the arrow that opens it again.
 
 #define SC_COVER 48.0f
 #define SC_TITLE_STYLE 3       // Discord's text styles (TEXT_STYLE)
@@ -107,7 +119,7 @@ static void sc_click(int button) {
 static int sc_can_draw(void) {
     static int can = -1;
     static const int need[] = {NODE_NEW, NODE_ADD, NODE_FLEX, NODE_COL, NODE_GAP, BG, PAD, ROUNDED, ITEMS_CENTER, FLEX_1,
-        FLEX_NONE, MIN_W, OVERFLOW_HIDDEN, JUSTIFY_CENTER, TEXT_STYLE, TEXT_COLOR, TEXT_SET, NODE_IMAGE, NODE_PUSH};
+        FLEX_NONE, MIN_W, OVERFLOW_HIDDEN, JUSTIFY_CENTER, TEXT_STYLE, TEXT_COLOR, TEXT_SET, NODE_IMAGE, NODE_PUSH, REM};
     if (can < 0) {
         can = cr_node_style != NULL;
         for (size_t i = 0; i < sizeof need / sizeof *need; i++) can &= fits(B, need[i]);
@@ -129,7 +141,7 @@ static void *sc_line(const char *s, size_t max, int text_style, uint32_t rgba, f
     text(t, kept(fit));
     void *n = ((text_style_fn)at(TEXT_STYLE))(NEW(), (uint16_t)text_style);
     n = ((text_set_fn)at(TEXT_SET))(((text_color_fn)at(TEXT_COLOR))(n, rgba), t);
-    return DO(OVERFLOW_HIDDEN, sc_height(n, height));
+    return DO(OVERFLOW_HIDDEN, sc_height(n, ZOOMED(height)));
 }
 
 // The image and its node, as in who_reacted (whose types aren't there on every OS).

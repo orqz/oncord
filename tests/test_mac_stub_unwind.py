@@ -1,4 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The native build's top-level asm blocks assemble for each Mac target and for Linux x86-64, so one under
+the wrong #if fails here.
+
+Also: macOS arm64 stubs that make a stack frame (stp x29, x30) must have a frame description (FDE). Phoenix unwinds on
+panic; without CFI the unwinder stops at the stub and the app aborts.
+
+Needs clang and llvm-dwarfdump; skipped without them.
+"""
 
 import pathlib
 import re
@@ -112,9 +120,8 @@ with tempfile.TemporaryDirectory() as d:
         if "apple" in target and "arm64" in target:
             assert a.count(".cfi_startproc") == a.count("stp x29, x30, [sp, #-"), target
         if target.startswith("arm64e"):
-            # arm64e signs our function pointers but not Phoenix's code: a stub that
-            # reaches a trampoline with a plain br/blr needs the pointer stored
-            # without its signature (RAW), else braaz/blraaz
+            # arm64e signs our function pointers but not Phoenix's code: a stub that reaches a trampoline with
+            # a plain br/blr needs the pointer stored without its signature (RAW), else braaz/blraaz
             c_src = "\n".join(
                 f.read_text(encoding="utf-8") for d in ("preload", "plugins") for f in (ROOT / d).rglob("*.[ch]")
             )

@@ -35,6 +35,8 @@ CATEGORY = "Chat"
 NATIVE = True
 PARTLY_NATIVE = True
 KEEP = 5000
+# Phoenix makes a message's text and colours again only when something in it is different. These flags, which
+# Discord doesn't use, make a deleted one different, one for each way it is drawn.
 LOOKS = {"text": 1 << 29, "overlay": 1 << 30}
 FOLDED = 1 << 28
 EVENTS = ("MESSAGE_CREATE", "MESSAGE_UPDATE", "MESSAGE_DELETE", "MESSAGE_DELETE_BULK")
@@ -122,6 +124,8 @@ SETTINGS = define_settings(
 )
 
 cache = OrderedDict()  # message id -> the message as Discord last sent it (its real content)
+# message id -> {"edits": [{"timestamp" (when written), "content"}], "deleted": bool, "gone": [attachment],
+# "plain": bool (highlight off)}
 history = {}
 lock = threading.RLock()  # menu clicks come from threads of their own
 
@@ -129,6 +133,7 @@ STATE = paths.config_dir() / "native-message-logger.txt"
 
 
 def write_state(on=True):
+    """For native.c. Written before the message is sent to Phoenix, which draws a row once and keeps it."""
     lines = []
     with lock:
         for mid, h in history.items() if on else ():
@@ -253,6 +258,7 @@ def show_again(mid):
 
 
 def on_resend(event, data):
+    """Another plugin sends a message again: it keeps its history and looks."""
     with lock:
         mid = data.get("id")
         if event != "MESSAGE_UPDATE" or mid not in cache or not has_history(mid):
@@ -425,6 +431,8 @@ def refuse(tell=None):
 
 
 def clear(ids):
+    """Forget these messages' history: a deleted one goes away, an edited one shows its current text.
+    Returns how many had any."""
     with lock:
         cleared = [(cache[mid], history.pop(mid)) for mid in ids if has_history(mid)]
         for m, h in cleared:
@@ -451,6 +459,7 @@ LINE = 1500
 
 
 def at(timestamp):
+    """As Discord shows it, in your own time zone."""
     try:
         return f" <t:{int(datetime.fromisoformat(timestamp).timestamp())}:f>"
     except (TypeError, ValueError):

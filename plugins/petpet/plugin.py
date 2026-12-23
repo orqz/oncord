@@ -32,8 +32,8 @@ def squash(i):
 
 
 def body_box(i, res):
-    """Where the picture goes on frame i: (left, top, width, height) in px.
-    It gets wider and flatter as the hand presses, feet staying put."""
+    """Where the picture goes on frame i: (left, top, width, height) in px. It gets wider and flatter as
+    the hand presses, feet staying put."""
     s = squash(i)
     w, h = (0.78 + 0.12 * s) * res, (0.70 - 0.18 * s) * res
     bottom = 0.96 * res
@@ -42,6 +42,8 @@ def body_box(i, res):
 
 
 def paint_hand(res, top, i):
+    """A cartoon hand whose fingertips rest on `top`, the picture's upper edge. Drawn 4x large, then shrunk
+    for smooth edges."""
     from PIL import Image, ImageDraw
 
     k = 4
@@ -78,6 +80,8 @@ def make_gif(avatar):
         canvas.alpha_composite(paint_hand(res, y, i))
         frames.append(canvas)
 
+    # one shared palette of 255 colours, picked from every frame side by side; 255 is the see-through
+    # background
     strip = Image.new("RGB", (res * FRAMES, res))
     for i, fr in enumerate(frames):
         strip.paste(fr.convert("RGB"), (i * res, 0), fr)

@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// The Windows side of preload/oncord_native.c: where Rust calls differently from Linux.
+
+// Rust keeps the order of arguments, so the same C function types work. But it returns two words (a
+// &str, an Rc<dyn Any>) in rax and rdx, which a C function on Windows can't: hence the asm below.
 
 static uintptr_t code_start, code_end;   // defined again in preload/core/image.c: the same variables
 
@@ -47,6 +51,8 @@ static struct str str_of(const void *shared) {
     return (struct str){r[0], (size_t)r[1]};
 }
 
+// Rc::new(SystemMsg) returns the Rc<dyn Any> in rax, rdx. This hook retags the message
+// (msg_rc_retag), then jumps to Phoenix's function, which returns straight to its caller.
 void *oncord_orig_msg_rc;
 void oncord_msg_rc_hook(void);
 static void msg_rc_retag(uint64_t *msg);
@@ -68,6 +74,8 @@ __asm__(
     "    jmp *oncord_orig_msg_rc(%rip)\n"
     ".seh_endproc\n");
 
+// gpui's SvgRenderer::render(out, self, params, bytes, bytes_len): Linux's takes one pointer to the
+// rest (svg_render_hook in preload/ui/svg.c)
 typedef void *(*svg_render_fn)(void *out, void *self, void *params, const char *bytes, size_t len);
 static svg_render_fn orig_svg_render;
 static void *svg_render_hook(void *out, void *self, void *params, const char *bytes, size_t len) {
@@ -111,6 +119,12 @@ static void rename_page(void) {
     fprintf(stderr, "[oncord] native: page title not found, it says Phoenix\n");
 }
 
+// QuickCSS (palette_* in plugins/quick_css/native.c). A timer on the UI thread reads
+// native-palette.txt once a second, so only that thread writes the palette, between frames.
+
+// Phoenix keeps most views' last drawing, and gpui draws a whole window again after a size change.
+// So each window gets WM_SIZE for one pixel narrower, then its real size. Sent, not posted: no
+// frame is drawn in between.
 typedef void *HWND_;
 typedef int(__attribute__((ms_abi)) * enum_wnd_fn)(HWND_, intptr_t);
 typedef void(__attribute__((ms_abi)) * timer_fn)(HWND_, uint32_t, uintptr_t, uint32_t);

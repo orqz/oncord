@@ -36,7 +36,8 @@ def _number(value):
     return None if value is None else int(value)
 
 
-# account id -> {emoji key: [its own frecency, its own score (None: it has none), the frecency we gave, the score]}
+# account id -> {emoji key: [its own frecency, its own score (None: it has none), the frecency we gave, the
+# score]}
 raised = load()
 favs_of = {}
 scores_of = {}
@@ -47,7 +48,8 @@ def save():
 
 
 def account():
-    """Whose settings these are. Not known after the proxy restarted under a running Discord, but the file may tell."""
+    """Whose settings these are. Not known after the proxy restarted under a running Discord, but the file
+    may tell."""
     return my_id() or (next(iter(raised)) if len(raised) == 1 else None)
 
 
@@ -221,6 +223,7 @@ def lower_favorites(blob):
         item = entries.get(key)
         if item is None:
             continue
+        # no longer a favourite: it has scores of its own again, unless they are still exactly ours
         if favs is not None and key not in favs and get_int(item, 3) != our_f and get_int(item, 4) != our_s:
             continue
         item = set_int(set_int(item, 3, own_f), 4, own_s)
@@ -279,6 +282,7 @@ def on_request(req):
 
 
 def give_back(me):
+    """Give Phoenix the account's own emoji scores. False if they aren't known."""
     scores = scores_of.get(me)
     if scores is None:
         status, data = api("GET", "/users/@me/settings-proto/2")

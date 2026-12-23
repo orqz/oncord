@@ -1,10 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// ColorSighted: where a status mark gets its shape. Status: 0 online, 1 idle, 2 do not disturb, 3
+// offline, 4 streaming. The colour is chosen elsewhere.
+
+// CS_MARK      the mark on gpui's avatars (avatar_status.rs), (status, phone, size f32) -> its
+//              path. To find it: the function that has the VR mark's svg path ("M8.46 8.64a1 1
+//              ...") calls it for every other mark.
+// CS_GEOMETRY  the same marks as numbers, for turning one into another ("status-morph"). To find
+//              it: panic Locations at lines 836 and 838 of avatar_status.rs. It tests the status at
+//              its start and keeps it for a jump table; the patches zero both.
+// CS_AVATAR    leyline's avatars: online is a round box, every other status a picture. To find it:
+//              the only function that loads the idle, dnd, offline and streaming names. The phone,
+//              VR and typing marks branch off before the patch.
 
 enum { CS_MARK, CS_GEOMETRY, CS_AVATAR, CS_NFN };
 enum { CS_NDATA };
 
 static const struct native_build CS_BUILDS[] = {
 #if NATIVE_LINUX
+    // status in edx, kept in ebp for the test and the shape table (movzx eax, bpl at 0x1548e964).
+    // edx isn't read again before it's overwritten.
     {"2.0.101989",
      .fn = {
         [CS_MARK]     = {0x1550d6f0, 0x400, 0xa9a617bb24633891},   // the whole function

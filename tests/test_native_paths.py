@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""preload/core/paths.c: oncord's folder from XDG_CONFIG_HOME (empty counts as unset) or HOME, the same one
+the proxy writes to."""
 
 import pathlib
 import sys

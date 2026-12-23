@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""mitmproxy's HTTP hooks: runs requests and answers through oncord's own parts, then the plugins."""
 
 import json
 import re
@@ -25,6 +26,8 @@ from settings_store import debug
 
 API_RE = re.compile(r"^/api/v\d+")
 
+# The hosts Phoenix is sent here for (preload/core/hosts.h). Other programs can reach the proxy, but nothing
+# else through it.
 API_HOSTS = {"discord.com", "ptb.discord.com", "canary.discord.com"}
 CDN_HOST = "cdn.discordapp.com"
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
@@ -42,6 +45,7 @@ def request(flow):
         if res is not None:
             flow.response = res
             return
+        # without an answer from a plugin, an image is streamed (see responseheaders)
         refusal = None if req.host == CDN_HOST else http.Response.make(403, b"")
         flow.response = refusal
         waits = request_plugins(flow, req, plugin_loader.active().with_hook("on_cdn"), "on_cdn")
@@ -68,6 +72,8 @@ def request(flow):
 
 
 def _keep_home(req):
+    """An answer to requests about our own messages or hidden channels. If a check fails, the request isn't
+    sent either."""
     try:
         res = local_only.keep_home(req)
     except Exception:
@@ -82,6 +88,7 @@ def _keep_home(req):
 
 
 def _send_to_asked_host(flow):
+    """mitmproxy, as a reverse proxy, would send everything to discord.com."""
     asked = flow.request.host_header
     if asked:
         flow.request.host = asked.split(":")[0].lower()
@@ -90,10 +97,12 @@ def _send_to_asked_host(flow):
 
 
 def _own_picture(req):
+    """The pictures that Discord doesn't have: oncord's avatar, and those on its page
+    (preload/ui/widgets.c)."""
     folder, _, file = req.path.split("?")[0].rpartition("/")
     if folder != f"/avatars/{host.ONCORD_USER_ID}":
         return None
-    number = re.match(r"a_\d0{30}(\d)\.", file)
+    number = re.match(r"a_\d0{29}(\d\d)\.", file)
     if number and int(number[1]) < len(host.ONCORD_PICTURES):
         picture = ASSETS / f"page/{host.ONCORD_PICTURES[int(number[1])]}.webp"
         return http.Response.make(200, picture.read_bytes(), {"content-type": "image/webp"})
@@ -101,6 +110,8 @@ def _own_picture(req):
 
 
 def request_plugins(flow, req, plugins, hook="on_request"):
+    """Run the plugins' on_request (or on_cdn) in turn. True if one returned later(work): this flow then
+    waits while work() runs in a thread, and the remaining plugins run afterwards."""
     for i, p in enumerate(plugins):
         res = plugin_loader.call(p, hook, req)
         if isinstance(res, oncord_api.Later):
@@ -146,6 +157,8 @@ def _later(flow, req, plugin, work, rest, hook):
 
 
 def responseheaders(flow):
+    """mitmproxy hook: the headers are in, the body isn't yet."""
+    # with alt-svc Phoenix could switch to HTTP/3 (UDP), which would skip the proxy
     if flow.response:
         flow.response.headers.pop("alt-svc", None)
         if not flow.request.host.endswith("discord.com"):
@@ -179,6 +192,7 @@ def _learn_people(flow):
 
 
 def _add_connection_switches(flow):
+    """Plugin cards in Settings -> Connections, without the native page."""
     req = flow.request
     if (
         req.method == "GET"
@@ -249,10 +263,12 @@ def _write_answer(res, data):
     res.text = json.dumps(data, separators=(",", ":"), ensure_ascii=False)
 
 
-HOLD_LIMIT = 5.0
+HOLD_LIMIT = 5.0  # seconds at most
 
 
 def _hold_answer(flow, data, changed, works):
+    """For on_response returning later(work): only this answer waits while the works run, each in its own
+    thread."""
 
     def finish(p, work, out):
         try:

@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// ShowTimeoutDuration: the author's name in a message header, and the functions that put a label
+// after it. The same rows in every label plugin, so user_messages_pronouns/native.addr.h says how
+// each was found.
 enum { STD_NAME, STD_NODE_NEW, STD_NODE_ADD, STD_TEXT_SET, STD_TEXT_HSLA, STD_NODE_STYLE, STD_LINE, STD_LINE2, STD_NFN };
 enum { STD_NDATA };
 

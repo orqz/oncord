@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""ClientTheme's palette, and how QuickCSS merges it into native-palette.txt. No network."""
 
 import os
 import pathlib

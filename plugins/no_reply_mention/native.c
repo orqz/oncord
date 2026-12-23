@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// A click on Reply works out whether the ping starts on and whether the reply bar offers the
+// switch. We change only the first, on the way to the function that opens the bar, so the bar shows
+// what will be sent. With Shift held the ping starts off; without a switch it stays as it is.
+
+// native-no-reply-mention.txt has the messages by people on the list.
+// native-no-reply-mention-active gets this Phoenix's pid once the hook is in.
+
 #include "../../preload/native/chat_rows.h"
 #include "native.addr.h"
 

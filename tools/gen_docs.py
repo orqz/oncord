@@ -11,6 +11,7 @@ CHANGELOG_TXT = ROOT / "core" / "changelog.txt"
 CHANGELOG_MD = ROOT / "CHANGELOG.md"
 README = ROOT / "README.md"
 PLUGINS_MD = ROOT / "docs" / "plugins.md"
+VENCORD_MD = ROOT / "docs" / "vencord-plugins.md"
 SITE = ROOT / "site" / "index.html"
 SYSTEMS = {"LINUX": "Linux", "WINDOWS": "Windows", "MAC": "macOS"}
 # a plugin's SYSTEMS = ("linux",): where it can work at all (core/plugin_info.py works_here)
@@ -18,6 +19,10 @@ SYSTEM_KEYS = {"linux": "LINUX", "windows": "WINDOWS", "mac": "MAC"}
 # Python only, but what they do shows through another plugin's native half
 THROUGH_NATIVE = {"BetterRoleContext", "BetterRoleDot", "ClientTheme"}
 RELEASES = "https://github.com/orqz/oncord/releases/tag/"
+# a port's row in docs/vencord-plugins.md: | [noTrack](link to it in Vencord) | NoTrack | ...
+PORT = re.compile(
+    r"^\| (\[\w+\]\(https://github\.com/Vendicated/Vencord/(?:tree|blob)/main/src/plugins/[^\s)]+\)) \| (\w+) \|", re.M
+)
 
 
 def plugin_info(path):
@@ -72,9 +77,15 @@ def counts():
     return {"plugins": len(ps), "native": native, "proxy": len(ps) - native, "some": ", ".join(some) or "none"}
 
 
+def originals():
+    """{plugin: link to the Vencord plugin it's a port of}"""
+    return {name: link for link, name in PORT.findall(VENCORD_MD.read_text(encoding="utf-8"))}
+
+
 def table(category):
     """docs/plugins.md: one group's plugins."""
-    out = ["", "| Plugin | What it does | Notes |", "|---|---|---|"]
+    links = originals()
+    out = ["", "| Plugin | What it does | Vencord's | Notes |", "|---|---|---|---|"]
     for p in sorted(plugins(), key=lambda p: p["NAME"].lower()):
         if p.get("CATEGORY") != category:
             continue
@@ -88,7 +99,7 @@ def table(category):
         if p.get("SETUP"):
             notes.append("first " + p["SETUP"])
         what = p["DESCRIPTION"] + (f". {p['DOCS_NOTE']}" if p.get("DOCS_NOTE") else "")  # DOCS_NOTE: docs only
-        out.append(f"| **{p['NAME']}** | {what} | {', '.join(notes)} |")
+        out.append(f"| **{p['NAME']}** | {what} | {links.get(p['NAME'], '')} | {', '.join(notes)} |")
     return "\n".join(out) + "\n"
 
 

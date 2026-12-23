@@ -1,4 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// DontRoundMyTimestamps: where Phoenix rounds relative timestamps (crates/intl/src/relative.rs).
+// phoecord patches the same spots.
+
+// DRMT_RELATIVE(seconds) picks the unit and count, with six calls to round(). DRMT_NEXT(seconds)
+// returns how long until the label changes, round(x / unit) + 0.5 units. round() becomes floor(),
+// and the 0.5 becomes 1.0, so the label refreshes when the count changes.
+
+// To find DRMT_NEXT: the only one in that file where 0.5 is added after a round (x86-64 `call
+// round`, `addsd xmm0, [rip+...]`; arm64 `frinta`, `fmov` #0.5). Its first call is DRMT_RELATIVE.
 
 // DRMT_FLOOR and DRMT_ONE (the 1.0) are x86-64 only: arm64 has both inline
 enum { DRMT_RELATIVE, DRMT_NEXT, DRMT_NFN, DRMT_FLOOR = DRMT_NFN };
@@ -6,6 +15,9 @@ enum { DRMT_NDATA, DRMT_ONE = DRMT_NDATA };
 
 static const struct native_build DRMT_BUILDS[] = {
 #if NATIVE_LINUX
+    // round and floor are compiler-builtins', called through GOT slots: round's 0x1b54f218 ->
+    // 0xaeca740, floor's 0x1b54ed90 -> 0xaec0250 (ceil is 0xaec01d0). DRMT_RELATIVE loads round's
+    // slot once into r14.
     {"2.0.101989",
      .fn = {
         [DRMT_RELATIVE] = {0x1aa91100, 0x210, 0x52f6883edb82c5c6},   // the whole function
@@ -21,6 +33,8 @@ static const struct native_build DRMT_BUILDS[] = {
         {0x1aa92af2, FROM(0xf2, 0x0f, 0x58, 0x05, 0x46, 0xb3, 0xe9, 0xe6), TO(0xf2, 0x0f, 0x58, 0x05, 0x0e, 0x9e, 0xe9, 0xe6)},   // addsd xmm0, [0.5] -> [1.0]
      }},
 #elif NATIVE_WINDOWS
+    // round 0x13779670 and floor 0x13770d90 (roundsd with immediate 9), called with e8 rel32. ceil
+    // is 0x13770d70 (immediate 10).
     {"2.0.101989",
      .fn = {
         [DRMT_RELATIVE] = {0xf790ef5,  0x264, 0x5b122f231e9e31eb},   // the whole function
@@ -41,6 +55,7 @@ static const struct native_build DRMT_BUILDS[] = {
         {0xf792af8, FROM(0xf2, 0x0f, 0x58, 0x05, 0xb8, 0xff, 0xa7, 0x04), TO(0xf2, 0x0f, 0x58, 0x05, 0x78, 0xb4, 0xad, 0x04)},   // addsd xmm0, [0.5] -> [1.0]
      }},
 #elif NATIVE_MAC
+    // round is inline: frinta; floor is frintm with the same registers. fmov d2, #0.5 -> #1.0.
     {"2.0.101989",
      .fn = {
         [DRMT_RELATIVE] = {0x10ea1a1a4, 0x188, 0x37f9295ad4925915},  // the whole function

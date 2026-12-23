@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// A custom emoji is an inline item {u64::MAX, name, id, animated} (MA_INLINE) whose picture's
+// address comes from MA_URL. Before each user mention we push such an item with the person's id,
+// and MA_URL answers with the avatar from native-mention-avatars.txt (user id -> URL).
+
+// Only in a message's own content (MA_PREP and MA_CONTENT, counted per thread): system messages,
+// reply previews, topics and titles don't draw inline pictures and would show a U+FFFC box.
+
 #include "../../preload/native/mentions.h"
 #include "native.addr.h"
 
@@ -87,7 +94,11 @@ void oncord_ma_url_stub(void);
 #define MA_DETOUR ((void *)ma_url)
 #endif
 
+// The depth goes up while either runs; all arguments are handed on as words. On Windows MA_PREP is
+// the generic markup builder, counted only when called from the preparation's two sites.
 #if NATIVE_MAC
+// arm64: out in x8, up to eight arguments in x0 .. x7 and (MA_PREP) one word on the stack, which
+// the stub copies to sp for Phoenix's function
 __attribute__((used, visibility("hidden"))) void *oncord_ma_orig_content, *oncord_ma_orig_prep;
 __attribute__((used, visibility("hidden"))) void oncord_ma_content_in(void) { ++*ma_content_depth(); }
 __attribute__((used, visibility("hidden"))) void oncord_ma_content_out(void) { --*ma_content_depth(); }

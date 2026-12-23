@@ -11,6 +11,7 @@
 
 static struct me_item_fns mm_fns;
 
+// The f32 is in xmm0 on Linux, but in a stack slot on Windows, where a 64-bit integer copies it.
 #if NATIVE_WINDOWS
 typedef uint64_t mm_f32;
 #else
@@ -30,9 +31,8 @@ __attribute__((unused)) static void *mm_build(void *out, void *input, void *a, v
 }
 
 #if NATIVE_MAC
-// arm64: out in x8, input in x0, the f32 in s0, nothing on the stack. The stub
-// keeps the two ids, calls Phoenix's builder with every argument register as it
-// came, then adds our rows to out.
+// arm64: out in x8, input in x0, the f32 in s0, nothing on the stack. The stub keeps the two ids,
+// calls Phoenix's builder with every argument register as it came, then adds our rows to out.
 __attribute__((used, visibility("hidden"))) void *oncord_mm_orig;
 __attribute__((used, visibility("hidden"))) void oncord_mm_after(void *out, uint64_t channel, uint64_t message) {
     if (channel && message) me_add_menu_items((struct me_vec *)out, &mm_fns, ME_MESSAGE, MM_NAME, channel, message);

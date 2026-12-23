@@ -1,4 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Header labels (chat_rows.h: cr_hook_labels, cr_label) of ShowTimeoutDuration, MessageLatency and
+UserMessagesPronouns: their tables match IrcColors' and ReplyTimestamp's rows, and the name hook runs
+against stand-ins.
+
+The labels are the line builder's first extra: after the name, before the APP tag and the timestamp, icons first. An
+extra already in that slot goes after them in the row.
+"""
 
 import pathlib
 import sys

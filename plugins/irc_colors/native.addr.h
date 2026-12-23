@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// IrcColors: where Phoenix makes the author's name of a message header.
+
+// IRC_NAME, producer(id, name, ?, &Option<Hsla>, ...) -> node. The header builders of the display
+// modes (two on each OS) load the element id template "\x0fheader-app-tag-\xc0", formatted with the
+// message id. The first call each makes is to the producer, which only those two call. It takes 10
+// words, no floats (Windows 4 + 6 on the stack, Linux 6 + 4, macOS 8 + 2).
 
 enum { IRC_NAME, IRC_NFN };
 enum { IRC_NDATA };

@@ -1,4 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// MessageLogger's looks: a deleted message in red (text or row, deleteStyle), earlier versions of
+// an edited one darker than the text. native-message-logger.txt:
+//     message id<TAB>channel id<TAB>flags<TAB>number of old versions
+// Flags: d (deleted), h (its highlight is off), - (none). plugin.py puts the old versions above the
+// text as subtext lines, each ending in "(edited)".
+
+// Text: MLOG_PREP turns a message's markup into one string and a list of runs, all through
+// MLOG_PUSH, and MLOG_COLOR gives a run its colour when the row is drawn. So PREP says which
+// message it is, PUSH gets a style whose custom colour is a mark of ours, and COLOR answers for the
+// mark. Phoenix keeps the prepared message until something in it is different, hence the flag
+// plugin.py adds (LOOKS).
+
+// Red row: MessageRow's render hands every row to MLOG_BACK with an optional background.
+
+// collapseDeleted: Phoenix folds messages in a row with the same "why hidden" value. MLOG_KIND says
+// "blocked" for ours; MLOG_GROUP and MLOG_FOLDED note the group before MLOG_LABEL makes its text.
+
+// native-message-logger-active gets this Phoenix's pid once the hooks are in, 0 if they couldn't.
 
 #include "../../preload/native/chat_rows.h"
 #include "native.addr.h"          // and chat_pane.h
@@ -86,6 +104,8 @@ static int mlog_red(struct mlog_entry e) {
 #define MLOG_S_PILL 0x28          // u32: a mention's look, -1 none
 #define MLOG_S_SUBTEXT 0x4d       // u8: a "-# " line
 #define MLOG_S_SPECIAL 0x57       // u8: a chip with colours of its own
+// Our marks: a colour Phoenix never has (its own are 0xRRGGBB), near ours should anything else read
+// it
 #define MLOG_RED 0xf04747u
 #define MLOG_MARK_RED 0x5a000000u
 #define MLOG_MARK_OLD 0x5b000000u
@@ -124,6 +144,8 @@ static int mlog_blank(const char *s, size_t n) {
     return !n;
 }
 
+// The mark for this piece of text, 0 for none. The earlier versions are the subtext the message
+// starts with, up to the last "(edited)".
 static uint32_t mlog_mark(struct mlog_text *t, const char *s, size_t n, const uint8_t *style) {
     static const char END[] = "(edited)";
     int old = 0;
@@ -277,6 +299,8 @@ static void mlog_relabel(struct mlog_label *out, uint8_t kind, uint64_t count) {
 // ---------------------------------------------------------------- the detours
 
 #if NATIVE_MAC
+// arm64: prep(out: x8, message: x0, .. x7, a float in s0, five words on the stack). The stub keeps
+// all of them and copies the stack's words (six, to stay aligned).
 __attribute__((used, visibility("hidden"))) void *oncord_mlog_orig_prep;
 __attribute__((used, visibility("hidden"))) void oncord_mlog_enter(const void *message) { mlog_enter(message); }
 __attribute__((used, visibility("hidden"))) void oncord_mlog_leave(void) { mlog_leave(); }
@@ -302,6 +326,8 @@ __attribute__((used, visibility("hidden"))) void *oncord_mlog_color(float *out, 
 __asm__(".text\n.p2align 2\n.private_extern _oncord_mlog_color_stub\n_oncord_mlog_color_stub:\n"
         "    mov x4, x3\n    mov x3, x2\n    mov x2, x1\n    mov x1, x0\n    mov x0, x8\n    b _oncord_mlog_color\n");
 void oncord_mlog_color_stub(void);
+// group(group: x0, ...) and folded(self: x0, props: x1, ...), out in x8: look at the group, then go
+// on with everything as it was
 __attribute__((used, visibility("hidden"))) void *oncord_mlog_orig_group, *oncord_mlog_orig_folded;
 __attribute__((used, visibility("hidden"))) void oncord_mlog_see(const uint8_t *g) {
     mlog_see((const struct mlog_group *)g);
@@ -342,6 +368,8 @@ void oncord_mlog_label_stub(void);
 #define MLOG_PREP_DETOUR ((void *)oncord_mlog_prep_stub)
 #define MLOG_COLOR_DETOUR ((void *)oncord_mlog_color_stub)
 #else
+// prep(out, message, ...): 15 words on Windows, its float among those on the stack; on Linux 14
+// words and the float in xmm0
 #if NATIVE_WINDOWS
 #define MLOG_PARAMS CR_PARAMS, void *a14, void *a15
 #define MLOG_PASS CR_PASS, a14, a15

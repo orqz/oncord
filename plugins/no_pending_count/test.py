@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""NoPendingCount: the address table on every OS (each patch lies inside a checked function and zeroes a
+register), and the switch."""
 
 import pathlib
 import sys

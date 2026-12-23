@@ -1,4 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// BetterGifPicker: the message handler of the chat bar's GIF picker, in
+// discord-desktop-expressions. To find it: the picker's "SEARCH_KLIPY" text and its back button.
+
+// The view's page is the byte at +0x480: 0xff the front page (every opening starts there), 0
+// trending, 1 favourites, others a category or a search.
+
+// BGP_HANDLE  handle(view, &message, cx), hooked. The message's first byte: 0 the search text
+//             changed, 1 Back, 2 a front-page tile clicked (its index at +8); 6 and 10 come by
+//             themselves. cx: the App at +0, the entity id at +8 (slot and version, never reused).
+// BGP_TILE    only checked: view+0x410 leads to the tiles, the list at +0x18, its length at +0x20,
+//             0x38 bytes a tile
+// BGP_KIND    only checked: a tile's kind, its byte at +0x31: 0 Favorites, 1 Trending, others a
+//             category
 
 enum { BGP_HANDLE, BGP_TILE, BGP_KIND, BGP_NFN };
 enum { BGP_NDATA };

@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Tells the user, once per Phoenix version, which of their plugins don't work after a Discord update.
+The native side checks at each start what still fits and writes native-fit.txt (docs/native-ipc.md).
+"""
 
 import threading
 
@@ -11,7 +14,7 @@ import themes
 from files import write_atomic
 from logs import log
 
-MOST_NAMES = 5
+MOST_NAMES = 5  # all a desktop notification has room for; oncord.log has the rest
 TITLE = "Discord updated"
 
 _lock = threading.Lock()
@@ -25,6 +28,7 @@ def is_off(name):
 
 
 def names_off(fit):
+    """What the user has on and doesn't work: what they switched on themselves first."""
     data = settings_store.settings()
     off = [
         p
@@ -73,6 +77,7 @@ def _tell(version, text):
     with _lock:  # a reconnect can come while the first one still waits for its banner
         if _told() == version:
             return
+        # Phoenix may still be starting and can't draw banners yet
         if not notices.show_notice(TITLE, text, wait=5.0):
             return  # nothing could show it: the next connection tries again
         try:
@@ -82,6 +87,7 @@ def _tell(version, text):
 
 
 def on_ready():
+    """Returns the notice it shows, or None."""
     fit = oncord_native.fit()
     if fit is None:
         return None

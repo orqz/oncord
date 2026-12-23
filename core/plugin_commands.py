@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Passes the user's actions (settings, native panel buttons, menu clicks) on to plugins, in
+discord_api.user_context, so their requests may change things."""
 
 import menus
 import plugin_loader
@@ -13,11 +15,13 @@ def plugin_settings(plugin):
 
 
 def plugin_command(name, args):
+    """A click on a plugin's native panel."""
     with user_context():
         return plugin_loader.call(plugin_loader.find(name), "on_command", args)
 
 
 def plugin_setting_rows():
+    """For the native page: [(plugin, key, type, value, label, description, [(value, label)])]."""
     rows = []
     for p in plugin_loader.PLUGINS:
         s = plugin_settings(p)
@@ -48,6 +52,7 @@ def _set_plugin_setting(name, key, value):
 
 
 def menu_click(plugin, action, a, b, menu="message"):
+    """Run the handler of a plugin's menu entry ("?" lines in core/oncord_native.py)."""
     if not plugin_loader.is_on(plugin):
         return
     log.info("%s menu: %s %s", menu, plugin, action)

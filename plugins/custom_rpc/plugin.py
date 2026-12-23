@@ -45,6 +45,9 @@ TIMESTAMP_OPTIONS = [
 ]
 
 
+# checks of the fields: each returns what the value must be if it isn't, else None
+
+
 def _max(n, required=False):
     def check(v):
         if required and not v:
@@ -107,6 +110,7 @@ def _n(label, desc):
     return {"type": "number", "label": label, "description": desc, "default": 0, "check": _positive}
 
 
+# The keys are in people's saved profiles, so they can't change.
 PROFILE_DEFS = {
     "label": _s("Profile name", "What you call this activity in the list"),
     "type": {
@@ -173,6 +177,7 @@ def _cfg():
 
 
 def selected_profile(cfg=None):
+    """The first one if the picked one is gone, None without any."""
     if cfg is None:
         cfg = _cfg()
     profiles = cfg.get("profiles") or []
@@ -224,6 +229,8 @@ def edit_profile(key, value):
 
 
 class RpcSettings(PluginSettings):
+    """The selected profile's fields as settings, for the native page. Only enablePresence is a normal one;
+    picking "add" in selectedProfileId makes a new profile."""
 
     def _refresh(self):
         cfg = _cfg()
@@ -373,6 +380,7 @@ def _timer(p):
     return {"start": _since - int((clock - today).total_seconds()) * 1000}
 
 
+# fields that belong together: Discord's name for the size, picture, text, link; and a button's text, link
 PICTURES = (
     ("large", "imageBig", "imageBigTooltip", "imageBigURL"),
     ("small", "imageSmall", "imageSmallTooltip", "imageSmallURL"),
@@ -390,6 +398,8 @@ def _pictures(p, app_id):
 
 
 def _buttons(p):
+    """[(text, link)]. Discord wants two separate lists, so a half-filled button would shift the other's
+    link."""
     return [(p[text], p[link]) for text, link in BUTTONS if p.get(text) and p.get(link)]
 
 

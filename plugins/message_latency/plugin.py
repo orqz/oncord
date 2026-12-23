@@ -92,6 +92,7 @@ def timing(msg):
 
 
 def in_words(ms):
+    """ "1 minute 5 seconds": the two biggest units, or with showMillis all, down to "5.25 seconds"."""
     exact = SETTINGS.store.showMillis
     rest, parts = ms, []
     for unit, size in (("day", DAY), ("hour", DAY // 24), ("minute", 60000)):

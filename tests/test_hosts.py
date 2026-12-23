@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""preload/core/hosts.h, compiled as on Linux and macOS: Discord's API, gateways and file server (unless
+ONCORD_CDN=0) go through oncord, nothing else."""
 
 import pathlib
 import re
@@ -63,21 +65,36 @@ def test_own_avatar():
         r'define OWN_PICTURE\(n\) "(.+)" n "(.+)"', (ROOT / "preload/ui/widgets.c").read_text("utf-8")
     ).groups()
     for n, name in enumerate(host.ONCORD_PICTURES):  # on oncord's page
-        path = f"{base}{n}{end}".removeprefix("https://cdn.discordapp.com").encode()
+        path = f"{base}{n:02}{end}".removeprefix("https://cdn.discordapp.com").encode()
         flow = tflow.tflow(req=tutils.treq(path=path, headers=((b"host", b"cdn.discordapp.com"),)))
         http_traffic.request(flow)
         assert flow.response.content == (ROOT / f"assets/page/{name}.webp").read_bytes(), name
 
 
 def test_banner_moves():
-    """The logo on oncord's page has frames to play, and the clouds still cover it at the end of their drift."""
+    """The logo on oncord's page has frames to play, and the clouds still cover it at the end of their
+    drift."""
     assert (ROOT / "assets/page/logo.webp").read_bytes().count(b"ANMF") > 1
-    page = (ROOT / "preload/ui/page.c").read_text("utf-8")
+    page = (ROOT / "preload/ui/strip.c").read_text("utf-8")
     height, tiles, turn = (
-        float(re.search(rf"#define {name} ([\d.]+)", page)[1])
-        for name in ("BANNER_HEIGHT", "BANNER_CLOUDS", "CLOUDS_TURN")
+        float(re.search(rf"#define {name} ([\d.]+)", page)[1]) for name in ("STRIP_HEIGHT", "SKY_CLOUDS", "CLOUDS_TURN")
     )
     assert tiles * height - turn >= 740  # the page's width at most
+
+
+def test_bunnies():
+    """Each bunny the pages name is one of theirs, at the place of its picture, small and moving."""
+    strip = (ROOT / "preload/ui/strip.c").read_text("utf-8")
+    names = re.findall(r'"(\w+)"', re.search(r"names\[\] = \{(.+?)\}", strip)[1])
+    faces = re.search(r"define BUNNY_FACES((?:.*\\\n)+.*)", (ROOT / "preload/ui/widgets.c").read_text("utf-8"))[1]
+    places = [int(n) for n in re.findall(r'OWN_PICTURE\("(\d+)"\)', faces)]
+    assert [host.ONCORD_PICTURES[n] for n in places] == names, (places, names)
+    asked = re.findall(r'(?:view_strip\(|bunny = )"(\w+)"', (ROOT / "preload/ui/page.c").read_text("utf-8"))
+    asked += re.findall(r'return "(\w+)", ', (ROOT / "core/updater.py").read_text("utf-8"))
+    assert len(asked) > 10 and set(asked) == set(names), (asked, names)
+    for name in names:
+        data = (ROOT / f"assets/page/{name}.webp").read_bytes()
+        assert data.count(b"ANMF") > 10 and len(data) < 100_000, name
 
 
 def test_hosts():
@@ -113,4 +130,5 @@ if __name__ == "__main__":
     test_the_proxy_takes_the_same_hosts()
     test_own_avatar()
     test_banner_moves()
+    test_bunnies()
     test_hosts()

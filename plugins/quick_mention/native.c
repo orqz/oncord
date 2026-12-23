@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// plugin.py writes native-quick-mention.txt ("number<TAB>unix seconds<TAB>text"). On the next mouse
+// or key event (which gives the App) the chat pane is updated with a callback of ours that types
+// the text (composer.h). A request older than QM_FRESH is dropped.
+
 #include "../../preload/native/chat_rows.h"          // cr_path: where oncord's files are
 #include "../../preload/native/redraw.h"            // rd_wall_ms: the request's time is a Unix time
 #include "native.addr.h"
@@ -15,6 +19,7 @@ struct qm_request {
     char text[QM_TEXT_MAX];
 };
 
+// One request line. 0 if it isn't one, or the text isn't a single user mention ("<@digits> ").
 static int qm_parse(const char *line, struct qm_request *r) {
     char *end;
     r->seq = strtoull(line, &end, 10);
@@ -32,6 +37,7 @@ static int qm_parse(const char *line, struct qm_request *r) {
     return 1;
 }
 
+// A new, fresh request to act on? `last` is updated either way, so each is looked at once.
 static int qm_take(const struct qm_request *r, unsigned long long *last, long long now) {
     if (r->seq == *last) return 0;
     *last = r->seq;
@@ -51,6 +57,7 @@ typedef void(CP_ABI *qm_drop_fn)(uint8_t *entity);
 typedef void(CP_ABI *qm_update_fn)(void *app, uint8_t *entity, const char *name, size_t len, void *closure,
     const void *vtable);
 
+// Called by Phoenix's update with the pane borrowed: (closure, the pane, its Any vtable, the App)
 static void CP_ABI qm_call(void *closure, uint8_t *pane, const uintptr_t *any, void *app) {
     struct qm_job *job = closure;
     uint8_t type[16];
@@ -60,6 +67,7 @@ static void CP_ABI qm_call(void *closure, uint8_t *pane, const uintptr_t *any, v
         app, pane, job->text, job->len);
 }
 
+// The closure's vtable as Phoenix's update reads it: drop, size, align, then the call at +0x20
 static const uintptr_t qm_vtable[5] = {0, sizeof(struct qm_job), 8, 0, 0};
 static uintptr_t qm_vt[5];
 

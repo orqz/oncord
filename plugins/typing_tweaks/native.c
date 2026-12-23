@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// typing_line makes the chat's line from a list of names, typing_text the one for a list of
+// channels. For more than three we pass a copy with three: the first two and "N others", which is
+// always English. The names are text only, so there are no pictures or colours.
+
 #include "native.addr.h"
 
 #define TT_NAME "TypingTweaks"

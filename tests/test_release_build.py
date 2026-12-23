@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The GitHub workflows: only the release jobs can write to the repo, what a release is built with is
+pinned, and SHA256SUMS covers every file."""
 
 import re
 import subprocess
@@ -35,7 +37,7 @@ for name, workflow in loaded.items():
         assert re.fullmatch(r"[\w/-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+", action), (name, action)
     assert not re.search(r"api repos/\S+/releases/latest", runs(workflow)), name
 
-# --- the release's own tools
+# the release's own tools
 
 commands = runs(release)
 assert "choco" not in commands and "-latest" not in str([j["runs-on"] for j in release["jobs"].values()])
@@ -63,7 +65,7 @@ for lock, want in (
     entries = re.split(r"\n(?=[a-z0-9])", (CI / lock).read_text(encoding="utf-8"))[1:]
     assert len(entries) == len(have) and all("--hash=sha256:" in e for e in entries), lock
 
-# --- betas: only when the checks passed, never "latest", and with their number in every build
+# betas: only when the checks passed, never "latest", and with their number in every build
 
 jobs = loaded["beta.yml"]["jobs"]
 assert set(jobs["beta"]["needs"]) == {"checks", "number"} and jobs["beta"]["uses"].endswith("/release.yml")
@@ -82,7 +84,7 @@ if sys.platform == "linux":
         done = subprocess.run(["bash", "-ec", guard["run"]], env={"BETA": version, "PATH": "/usr/bin:/bin"})
         assert (done.returncode == 0) == fine, version
 
-# --- SHA256SUMS
+# SHA256SUMS
 
 steps = release["jobs"]["release"]["steps"]
 script = "\n".join(s["run"] for s in steps if "cd out" in s.get("run", "")).replace("cd out", "cd $OUT")

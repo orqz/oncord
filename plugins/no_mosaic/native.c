@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Phoenix's media builder draws a single item unscaled. So the hook calls it once per item, with
+// the model's items pointer moved and its count set to 1, and adds each element under the first.
+// The other attachments and the clip notice wait for the last call, so they appear once.
+
 #include "native.addr.h"
 
 #define NM_ITEM 0x2d8         // an item's size (NM_ROWS' stride)

@@ -1,3 +1,6 @@
+# Runs the real Windows Phoenix through oncord.exe: the proxy runs, Phoenix stays up and its traffic
+# goes through the proxy. phoenix-arm64 does the same on Windows on ARM, where the native Settings
+# page must report itself off. Start it from the Actions tab, or push a change to windows/.
 name: Checks (Windows)
 on:
   workflow_dispatch:

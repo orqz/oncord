@@ -76,6 +76,7 @@ def from_gif_site(link):
 
 
 def picture_names(msg):
+    """A line for each picture that has something to say."""
     pictures = dict([*attached(msg), *embedded(msg)])
     whole = SETTINGS.store.showFullUrl
     lines = [link if from_gif_site(link) or (name and whole) else name for link, name in pictures.items()]

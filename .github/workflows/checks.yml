@@ -1,3 +1,5 @@
+# Builds the native parts and runs the tests on Linux, Windows and macOS, x86-64 and ARM64. For a
+# push to `dev`, beta.yml runs these.
 name: Checks
 on:
   push:
@@ -22,6 +24,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
+      # the versions tools/lint.sh pins (clang-format from PyPI, not Ubuntu's)
       - name: ruff, clang-format, generated docs (tools/lint.sh)
         run: |
           pip install ruff==0.12.0 clang-format==23.1.5
@@ -48,6 +51,7 @@ jobs:
           if [ "$(uname -m)" = aarch64 ]; then
             test "$lib" = preload/oncord_preload.aarch64.so
             file $lib | grep -q 'ARM aarch64'
+            # only the stub may be there
             nm $lib | grep -q oncord_native_off
             if nm $lib | grep -E 'oncord_native_start|rename_page'; then echo "x86-only code in the ARM64 library"; exit 1; fi
           else
@@ -59,6 +63,7 @@ jobs:
         run: |
           sudo apt-get install -y gcc-mingw-w64-x86-64
           make -C windows CC=x86_64-w64-mingw32-gcc
+          # llvm-mingw: clang for aarch64-w64-mingw32
           bin=$(bash tools/ci/llvm-mingw.sh)
           PATH="$bin:$PATH"
           make -C windows ARCH=aarch64 CC=aarch64-w64-mingw32-clang

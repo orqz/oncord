@@ -25,6 +25,7 @@ def open_path(target):
 
 
 def edit_text(path):
+    """Open a text file in the editor for its type, else Notepad or TextEdit."""
     path = str(path)
     if os.name != "nt":
         cmd = ["open", "-t", path] if sys.platform == "darwin" else ["xdg-open", path]
@@ -36,6 +37,8 @@ def edit_text(path):
         subprocess.Popen(["notepad.exe", path])
 
 
+# A toast needs a registered app id; every Windows has PowerShell's own. The texts come in as environment
+# variables and become XML text nodes, so they can't inject anything into the script.
 _TOAST_PS = r"""
 $ErrorActionPreference = 'Stop'
 [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
@@ -49,6 +52,10 @@ $app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell
 
 
 def desktop_notify(text, title="oncord", action=None):
+    """Show a desktop notification without waiting for it. False if it can't.
+
+    action: (label, function) for a button, on Linux only.
+    """
     plain = re.sub(r"[*`]", "", text)
     if action and os.name != "nt" and shutil.which("notify-send"):
         threading.Thread(
@@ -87,6 +94,7 @@ def desktop_notify(text, title="oncord", action=None):
                 stderr=subprocess.DEVNULL,
             )
         elif shutil.which("osascript"):  # macOS
+            # passed as arguments, never put into the script
             subprocess.Popen(
                 [
                     "osascript",
@@ -111,6 +119,8 @@ def desktop_notify(text, title="oncord", action=None):
 
 
 def _notify_send_action(title, plain, action):
+    """notify-send with a button. Blocks until the notification closes. libnotify before 0.7.10 has no
+    --action: then a plain notification."""
     label, run = action
     try:
         r = subprocess.run(
@@ -137,6 +147,7 @@ def _notify_send_action(title, plain, action):
 
 
 def copy_text(text):
+    """True if it worked; Linux needs wl-copy, xclip or xsel."""
     text = str(text)
     try:
         if sys.platform == "win32":

@@ -1,4 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// NoPendingCount: where Phoenix counts incoming friend requests for its badges.
+
+// The relationship store keeps a tally by type (incoming requests are word 1) and a count of game
+// friend requests. Each patch makes their sum 0. x86-64: the load of the tally word becomes `xor
+// reg, reg` and a nop; arm64: the clamp of the sum becomes `mov reg, xzr`.
+//   NP_DM_ROW      u32 f(&store): the DM list's Friends row, the one caller near "dm-friends-link"
+//   NP_HOME_BADGE  (state, count) f(&store, _): the Home button's badge, plus message requests
+//                  (left)
+//   NP_HOME_COUNT  u32 f(&store): the Home button's count, same sum
+//   NP_TITLE       the title bar's Friends button ("title-bar:friends"): its dot is "tally word 1
+//                  != 0"
+//   NP_APP_BADGE   the app icon's badge (platform badge.rs): stores both side by side (+0x30,
+//                  +0x34)
 
 enum { NP_DM_ROW, NP_HOME_BADGE, NP_HOME_COUNT, NP_TITLE, NP_APP_BADGE, NP_NFN };
 enum { NP_NDATA };

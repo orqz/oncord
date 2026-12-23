@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Phoenix's icons, by name.
 
+// Phoenix's icons are numbered by their place in a list it builds at start (0x50 bytes each, the
+// name first): {entries, count}, or NULL before that
 static const uint64_t *icon_list(void) {
     if (!B->icon_list) return NULL;   // not known in this build
 #ifdef __APPLE__   // the list itself is at icon_list

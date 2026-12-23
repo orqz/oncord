@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""A Phoenix that oncord doesn't fully know, on the native side: native-fit.txt, what a plugin's card says,
+and that nothing is hooked by halves."""
 
 import os
 import pathlib

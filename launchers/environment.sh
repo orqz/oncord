@@ -4,8 +4,8 @@
 # Written for the bash 3.2 that macOS ships.
 
 # setup_environment PYTHON [DEST]: .venv in the current folder. DEST: this folder is going to
-# replace that one, so start from the packages there and make the programs in .venv run
-# DEST's Python.
+# replace that one, so start from the packages there and make the programs in .venv run DEST's
+# Python.
 setup_environment() {
     local python=$1 dest=${2:-} venv=$PWD/.venv
     if [ -n "$dest" ] && [ -d "$dest/.venv" ]; then

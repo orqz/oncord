@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""BetterGifPicker: the address table on every OS, and native.c compiled against a stand-in for Phoenix's
+handler.
+
+The stand-in opens like Phoenix on Windows: a new view on the front page each time, messages 6 and 10 arriving by
+themselves, and tiles that come later at the first opening but are there at once at the next.
+"""
 
 import pathlib
 import sys

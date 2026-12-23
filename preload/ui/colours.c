@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// The colour picker on oncord's page, made of buttons: Phoenix's own needs state our nodes can't
+// hold.
+// Our px don't grow with Phoenix's zoom, its buttons and text do, so a colour's height comes from
+// its button.
 
 // Page parts used here, from page.c
 static long editing;   // the setting whose field or picker is open
@@ -17,6 +21,8 @@ static long palette_token(const char *name, size_t n);   // plugins/quick_css/na
 static const int COLOUR_STEPS[] = {-10, -1, 1, 10};
 #define NCOLOUR_STEPS 4
 
+// The last pick in the open picker, or -1. It wins over the setting's value, which may still be
+// older.
 static long colour_picked = -1;
 static long colour_drawn;              // the colour the open picker shows
 static long long colour_changed_at;    // the last pick, see colours_settling
@@ -86,6 +92,7 @@ static long colour_with(long rgb, int channel, int level) {
 }
 static int colour_level(long rgb, int channel) { return (int)(rgb >> (16 - 8 * channel) & 0xff); }
 
+// Contrast below 3 to 1, with squares for the eye's curve
 static int colour_hard_to_read(long a, long b) {
     static const int eye[3] = {213, 715, 72};   // of 1000
     long light[2] = {0, 0};
@@ -145,7 +152,8 @@ static void colour_reset(size_t i) {
     set_setting(i, "");
 }
 
-// Is a pick still on its way through the proxy and back? Then the page is drawn again until it shows.
+// Is a pick still on its way through the proxy and back? Then the page is drawn again until it
+// shows.
 static int colours_settling(void) { return colour_changed_at && oncord_now_ms() - colour_changed_at < 3000; }
 
 static long colour_shown(size_t i, const uint32_t *theme) {
@@ -177,6 +185,7 @@ static const char *colour_hint(size_t i, const uint32_t *theme) {
     return NULL;
 }
 
+// A colour to click: a see-through button on a square. ring: a line around it, for the one in use.
 static void *view_colour_button(int size, const char *id, long rgb, int ring, int action, void *style) {
     void *box = F(ROUNDED, U(BG, COL(NEW()), (uint32_t)rgb << 8 | 0xff), size == LARGE ? 8 : 4);
     uint32_t edge = *(uint32_t *)((uint8_t *)style + (ring ? STYLE_TITLE : STYLE_DIVIDER));
@@ -268,6 +277,8 @@ static void *view_colour_setting(size_t i, void *style) {
     return ADD(ADD(GAP(COL(NEW()), 16), top), view_colour_picker(i, now, style));
 }
 
+// Themes: the sets, a small picture of a chat, a row per part (core/colours.py),
+// Reset all.
 #define COLOURS_PART "~colours"
 static long colours_find(const char *key) {
     const struct state_table *t = state_ui();
@@ -305,11 +316,11 @@ static void *view_colours_sample(void *style) {
 #undef PART
 }
 
-static void *view_colours(void *style) {
+// Adds the sets and the single colours to the page. An older proxy doesn't send them.
+static void *view_colours(void *page, void *style) {
     long set = colours_find("set"), on = colours_find("on");
-    if (set < 0) return NULL;
+    if (set < 0) return page;
     const struct state_table *t = state_ui();
-    void *sec = GAP(COL(NEW()), 12);
     void *b[12];
     size_t nb = 0;
     const char *c = t->set[set].choices;
@@ -319,9 +330,9 @@ static void *view_colours(void *style) {
         b[nb] = view_button_sized(MEDIUM, ui_str(id), ui_str(label), !strcmp(value, t->set[set].value) ? BLUE : GREY, NULL, ACT_CHOICE + (int)(set * 16 + (long)nb), style);
         nb++;
     }
-    void *sets = GAP(COL(NEW()), 8);
-    sets = ADD(ADD(sets, DESC("Start from a ready-made set:")), view_buttons(b, nb));
-    sec = ADD(ADD(sec, sets), view_colours_sample(style));
+    void *sets = GAP(COL(NEW()), 12);
+    page = ADD(page, view_section("Ready-made sets", NULL, ADD(ADD(sets, view_buttons(b, nb)), view_colours_sample(style)), style));
+    void *sec = GAP(COL(NEW()), 12);
     void *rows[20];
     size_t n = 0;
     if (on >= 0) {
@@ -336,5 +347,5 @@ static void *view_colours(void *style) {
         void *all = view_button("oncord-colours-reset", "Reset All Colours", GREY, "Refresh", ACT_RESET + (int)set, style);
         sec = ADD(sec, view_buttons(&all, 1));
     }
-    return view_section("Your Colours", "Click a square to change its colour. What you pick here goes over your themes and CSS file.", sec, style);
+    return view_next(page, view_section("Single colours", "Click a square to change its colour. What you pick here goes over your themes and CSS file.", sec, style), style);
 }

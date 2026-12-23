@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Switching a plugin on is enough: its default settings do what its description says, or SETUP says what
+it needs first (docs/writing-plugins.md). And every setting on the page is used."""
 
 import re
 from pathlib import Path
@@ -12,6 +14,7 @@ import plugin_info
 # choices that leave Discord as it is
 NOTHING = ("", "off", "none", "client", "default", None, False)
 
+# every setting is off or empty, but the switch alone does the job
 WORKS_ANYWAY = {
     "BlurNSFW": "blurs everywhere; the setting is a list of exceptions",
     "ImageFilename": "its menu entry shows the names; the setting adds the links",
@@ -20,12 +23,14 @@ WORKS_ANYWAY = {
     "SecretRingToneEnabler": "rings with it; the setting picks a variant",
 }
 
+# settings whose name is built at run time: the code that does it, and which ones
 BUILT_NAMES = {
     "VcNarrator": ("Message", r"(join|leave|move|(un)?mute|(un)?deafen)Message"),
 }
 
 
 def shown(plugin):
+    """{key: definition} of the settings on the page."""
     s = plugin_commands.plugin_settings(plugin)
     return {} if s is None else {key: d for key, d, _value in s.items()}
 

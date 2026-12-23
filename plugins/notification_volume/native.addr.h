@@ -1,4 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// NotificationVolume: Phoenix's sound player (discord-desktop-platform's sounds.rs).
+
+// NV_PLAY takes (a, b, c, volume: f32, play: bool, d, e, f: u8); with the bool clear it drops the
+// sound. To find it: the function logging "notification sound: playing" calls it last, the volume
+// loaded from the sound's entry (+0x38). One C prototype (nv_play_fn) fits all three:
+//   Linux    rdi, rsi, rdx, xmm0, rcx (tested first), r8, r9, [rsp+8]
+//   Windows  rcx, rdx, r8, xmm3, then four stack slots (the bool first)
+//   macOS    x0, x1, x2, s0, w3 (tbz first), x4, x5, x6
 
 enum { NV_PLAY, NV_NFN };
 enum { NV_NDATA };

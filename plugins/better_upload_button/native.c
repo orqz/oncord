@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// When the "+" popover's content is built (BUB_BUILD_A/B) right after a plain left press, we run
+// the menu's "Upload a File" (BUB_OPEN) and give the popover the empty element. It's built again on
+// each frame, so for the same press it stays empty until the builds stop for BUB_GONE ms.
+
 #include "native.addr.h"
 
 #define BUB_RECENT 1500          // ms from the press to the popover's build
@@ -18,14 +22,16 @@ struct bub_press {
     uint8_t shift;
 };
 
-// The press the dialog was opened for. spent: its popover has closed, so one
-// built later (opened from the keyboard, say) gets Phoenix's menu.
+// The press the dialog was opened for. spent: its popover has closed, so one built later (opened
+// from the keyboard, say) gets Phoenix's menu.
 struct bub_used {
     uint64_t press;
     long long last;
     uint8_t spent;
 };
 
+// What a popover build does: 0 Phoenix's menu, 1 the empty element, 2 open the dialog, then the
+// empty element
 static int bub_decide(const struct bub_press *p, struct bub_used *u, long long now) {
     long long prev = u->last;
     u->last = now;
@@ -88,6 +94,7 @@ static void *bub_build_b(void *out, uint8_t *closure, void *window, void *cx) {
 }
 
 #if NATIVE_MAC
+// arm64: the builders get `out` in x8; the thunks make it the first argument
 __asm__(
     ".text\n"
     ".p2align 2\n"

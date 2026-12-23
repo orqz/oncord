@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Tests never write to the real oncord.log: a script under tests/ gets a temp data folder, ONCORD_DATA_DIR
+picks one, and the proxy itself uses the usual place."""
 
 import os
 import subprocess

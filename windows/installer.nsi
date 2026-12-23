@@ -1,9 +1,14 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
+; oncord installer for Windows (NSIS). It never modifies Discord's files; "Open oncord when I start
+; Discord" repoints Discord's shortcuts at oncord.exe, and `oncord.exe uninject` or uninstalling
+; puts them back (core/launcher.py).
 Unicode true
 Name "oncord"
 !ifndef VERSION
   !define VERSION "0.0.0"
 !endif
+; One setup per proxy build: oncord-setup.exe (x64), and for Windows on ARM makensis
+; /DOUTFILE=oncord-setup-arm64.exe with the ARM64 proxy in proxy\. Both carry both hook pairs.
 !ifndef OUTFILE
   !define OUTFILE "oncord-setup.exe"
 !endif
@@ -35,6 +40,7 @@ Section "oncord" SecMain
   SetOutPath "$INSTDIR"
   ; an update (core/updater.py): the old proxy and launcher must let go of their files
   nsExec::Exec 'taskkill /F /IM oncord-proxy.exe'
+  ; clear the old proxy out, waiting while it still holds its files (at most 5 s)
   StrCpy $R9 0
   proxy_clear:
     Delete "$INSTDIR\oncord-proxy.exe"   ; the one-file proxy, up to v0.1.5
@@ -68,11 +74,15 @@ Section "oncord" SecMain
   ${GetParameters} $R0
   ClearErrors
   ${GetOptions} $R0 "/RELAUNCH" $R1
+  ; The launcher that started us is a PyInstaller program too and has exited. Without this,
+  ; oncord.exe inherits its settings and looks for its deleted temp folder: "Failed to load Python
+  ; DLL".
   IfErrors +3 0
     System::Call 'kernel32::SetEnvironmentVariable(t "PYINSTALLER_RESET_ENVIRONMENT", t "1")'
     Exec '"$INSTDIR\oncord.exe"'
 SectionEnd
 
+; Updates run silently and skip this: oncord.exe keeps whatever the user chose.
 Section "Open oncord when I start Discord" SecLauncher
   ${IfNot} ${Silent}
     nsExec::ExecToLog '"$INSTDIR\oncord.exe" inject'
@@ -101,6 +111,8 @@ SectionEnd
   StrCpy ${OUT} "${OUT}\oncord"
 !macroend
 
+; Settings go only if the user says so. What people made always stays: petpet's GIFs, and
+; launcher-backup, the shortcuts that uninject couldn't put back.
 Section "Uninstall"
   ; put Discord's own shortcuts back first, while oncord.exe is still here
   nsExec::ExecToLog '"$INSTDIR\oncord.exe" uninject'
@@ -120,6 +132,8 @@ Section "Uninstall"
   !insertmacro UserFolder $R1 XDG_CONFIG_HOME ".config"
   !insertmacro UserFolder $R2 XDG_DATA_HOME ".local\share"
   !insertmacro UserFolder $R3 XDG_CACHE_HOME ".cache"
+  ; the private key of the proxy's certificate, and the logs. The stopped proxy can hold its files a
+  ; moment longer (at most 5 s).
   StrCpy $R9 0
   data_clear:
     RMDir /r "$LOCALAPPDATA\oncord\mitmproxy"

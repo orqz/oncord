@@ -1,4 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Makes Phoenix draw a view again, regularly or right away. How to use it: docs/native-plugins.md,
+// "Redraw".
+
+// The tick runs on the UI thread (the one of the render hooks), with no App borrowed:
+//   Windows  a thread timer, SetTimer(NULL, ...)
+//   macOS    dispatch_after_f on the main queue, armed again each tick
+//   Linux    a hook on Poller::wait, where Phoenix's event loop sleeps (raw epoll syscalls, so
+//            preloading epoll_wait doesn't help). On the UI thread it waits no longer than the next
+//            tick; other threads use it too and are left alone.
+// App::notify outside an update only marks the window dirty; Phoenix's next frame draws it.
 #ifndef ONCORD_REDRAW_H
 #define ONCORD_REDRAW_H
 
@@ -40,6 +50,7 @@ static long long rd_wall_ms(void) {
 }
 #endif
 
+// App::notify(app, entity id low, high), the same address in every plugin's table
 static void rd_set_notify(void *fn) {
     if (!rd_notify) rd_notify = (rd_notify_fn)fn;
 }
@@ -53,6 +64,8 @@ static int rd_on_tick(rd_tick_fn fn) {
     return 0;
 }
 
+// Remembers the view a render hook is drawing: cx is its gpui Context (&mut App at +0, the entity
+// id as two u32 at +8). slot: the caller's number, below RD_MAX_VIEWS (panel.h uses 0).
 static void rd_view(int slot, void **cx) {
     if (slot < 0 || slot >= RD_MAX_VIEWS || !cx) return;
     rd_views[slot].app = cx[0];
@@ -70,6 +83,8 @@ static __attribute__((unused)) void rd_run(void) {
     for (size_t i = 0; i < rd_nticks; i++) rd_ticks[i]();
 }
 
+// Runs the rd_after calls that are due. A slot is freed before its call, so a call may ask again.
+// Returns when the next one is due, or 0.
 static __attribute__((unused)) long long rd_run_later(long long now) {
     long long next = 0;
     for (int i = 0; i < RD_MAX_AFTER; i++)
@@ -83,6 +98,7 @@ static __attribute__((unused)) long long rd_run_later(long long now) {
     return next;
 }
 
+// Notes fn to run ms from now; if it's already noted, the sooner time stays. -1 when full.
 static __attribute__((unused)) int rd_note_later(int ms, rd_tick_fn fn) {
     long long at = oncord_now_ms() + ms;
     int free_slot = -1;
@@ -154,6 +170,8 @@ static int rd_begin(void) {
     return rd_waiting;
 }
 
+// polling::Poller::wait(&self, &mut Events, timeout: Option<Duration>) -> io::Result<usize>. The
+// timeout is two words, seconds and nanoseconds (0xffffffff: None). The result is in rax:rdx.
 #define RD_NO_TIMEOUT 0xffffffffu
 struct rd_result {
     uint64_t tag, value;

@@ -1,4 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# Build dist\proxy\oncord-proxy.exe and dist\oncord.exe with PyInstaller.
+#
+#   pip install -r requirements.txt -r requirements-windows.txt
+#   powershell -File windows\build.ps1
+#
+# core\ and plugins\ are loaded from files at run time, so PyInstaller can't see what they import: every module there is
+# named as a hidden import.
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path -Parent $PSScriptRoot)
 
@@ -10,12 +17,16 @@ foreach ($f in Get-ChildItem core\*.py) {
 $needed = python windows\plugin_imports.py
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 foreach ($name in $needed) { $hidden += "--hidden-import"; $hidden += $name }
+# windows\oncord.py loads these by name (core_module). The rest of core\ is the addon's and would
+# pull in mitmproxy.
 $launcherHidden = @()
 foreach ($name in "launcher", "updater", "proxy_args") {
     $launcherHidden += "--hidden-import"; $launcherHidden += $name
 }
 $data = @("--add-data", "core;core", "--add-data", "plugins;plugins", "--add-data", "VERSION;.")
 
+# A folder: a one-file build unpacks ~30 MB on every start, 4-10 s. --windowed: a console build
+# opens a Terminal window.
 pyinstaller --noconfirm --onedir --name oncord-proxy --windowed `
     --collect-all mitmproxy --paths core @hidden @data --add-data "assets;assets" `
     windows\proxy_main.py
@@ -24,6 +35,7 @@ if (Test-Path dist\proxy) { Remove-Item -Recurse -Force dist\proxy }
 Move-Item dist\oncord-proxy dist\proxy
 Remove-Item dist\proxy\_internal\plugins\*\test*.py
 
+# --windowed: Discord's shortcuts open this, so it must never show a console
 pyinstaller --noconfirm --onefile --name oncord --windowed --icon windows\app.ico `
     --paths core @launcherHidden @data `
     windows\oncord.py

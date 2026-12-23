@@ -1,4 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// NoReplyMention: where Phoenix starts a reply.
+
+// NRM_START, start_reply(&pane {weak pane, window, app}, message id, ping: bool, offer the switch:
+// bool). To find it: the command runner (message_click_actions/native.addr.h) makes two bools for
+// command 0, Reply: ping = !(shift || your own message), offer = !(DM || your own message), a DM
+// being one of the channel types in the bit mask 0x4000a. The call after that is this function, and
+// the runner is its only caller.
 
 enum { NRM_START, NRM_NFN };
 enum { NRM_NDATA };

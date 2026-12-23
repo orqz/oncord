@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""UnlockedAvatarZoom: the address table. Both limits have to go to 4x: the slider's range, and the zoom
+the picture takes. With the first alone the bar goes on to 4x and the picture stops at 2x."""
 
 import pathlib
 import struct

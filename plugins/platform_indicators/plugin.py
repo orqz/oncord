@@ -50,7 +50,7 @@ FILE = paths.config_dir() / "native-platforms.txt"
 devices = {}  # user id -> {"desktop": "online", ...}, only the devices they're on
 dm_users = {}  # DM channel id -> the other person's user id
 bots = set()  # user ids of bots: no icons
-me = [None]
+me = [None]  # your own user id (from READY)
 _dirty = [False]  # devices or DMs changed since the last write
 
 
@@ -75,12 +75,13 @@ def remember(presence, uid):
         _dirty[0] = True
 
 
+# font 11 is gg sans (Discord's own), effect 1 a solid colour; without colours the text keeps its own
 PLAIN_STYLE = {"font_id": 11, "effect_id": 1, "colors": []}
 
 
 def walk(node, uid=None):
-    """Read presences and give plain users PLAIN_STYLE; True if that changed anything.
-    uid: whose presence it is when it doesn't say, as in {"member": {"user": ..., "presence": {...}}}."""
+    """Read presences and give plain users PLAIN_STYLE; True if that changed anything. uid: whose presence
+    it is when it doesn't say, as in {"member": {"user": ..., "presence": {...}}}."""
     changed = False
     if isinstance(node, dict):
         uid = _id_of(node) or uid
@@ -116,6 +117,7 @@ BEST_FIRST = ("online", "idle", "dnd")
 
 
 def remember_sessions(sessions):
+    """Several sessions on one device count as one, with the best status among them."""
     uid = _me()
     if not isinstance(sessions, list) or not uid:
         return
@@ -149,6 +151,8 @@ def write():
     write_atomic(FILE, "".join(line + "\n" for line in lines()))
 
 
+# The file isn't rewritten between READY and READY_SUPPLEMENTAL, which brings most presences: the icons would
+# vanish for a moment. After this many seconds the next event writes it anyway.
 HOLD_S = 10
 _hold_until = [0.0]
 
@@ -187,6 +191,7 @@ def on_response(req, data):
 
 
 def on_resend(event, data):
+    """A message another plugin sends again: its names need the style too."""
     return walk(data)
 
 

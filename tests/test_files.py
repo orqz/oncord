@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""core/files.py and the settings file: writes are whole, none is lost, and an unreadable settings.json is
+never overwritten."""
 
 import json
 import os

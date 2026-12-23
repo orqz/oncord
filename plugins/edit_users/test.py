@@ -145,6 +145,8 @@ def test_parity_edit_users():
     n = dispatch("MESSAGE_CREATE", msg())["author"]["collectibles"]["nameplate"]
     assert n["asset"] == "nameplates/x/" and n["sku_id"] == "77" and n["palette"] == "crimson"
 
+    # your account settings answer is never rewritten, and an override of yourself from an older oncord does
+    # nothing
     eu.save(
         {
             ME: {"username": "Fake Me", "pronouns": "x", "avatarUrl": "https://example.invalid/a.png"},

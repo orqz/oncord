@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Restart prompt, "oncord loaded" notification, desktop notifications. No network,
-no real notifications."""
+"""Restart prompt, "oncord loaded" notification, desktop notifications. No network, no real notifications."""
 
 import json
 import os
@@ -50,6 +49,7 @@ def test_core_prompts():
             else False
         )
 
+    # which switches need a restart: the default comes from the hooks
     assert oncord.restart_needed("ShowMeYourName") is True  # edits gateway events / answers
     assert oncord.restart_needed("CustomIdle") is False  # presence plugin: applied live
     assert oncord.restart_needed("NoTrack") is True  # has on_cdn

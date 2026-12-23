@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// oncord_preload.so, loaded into Phoenix with LD_PRELOAD. Phoenix has its own TLS (rustls), so
+// there is no libssl to hook: getaddrinfo() answers 127.77.0.1 for Discord's hosts, and connect()
+// sends that to the proxy. The launcher's SSL_CERT_FILE makes Phoenix trust its certificate.
 
 #define _GNU_SOURCE
 #include <arpa/inet.h>

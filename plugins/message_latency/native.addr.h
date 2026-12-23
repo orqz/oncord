@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// MessageLatency: the author's name in a message header, and the functions that put a label after
+// it. The same rows in every label plugin, so user_messages_pronouns/native.addr.h says how each
+// was found.
 enum { ML_NAME, ML_NODE_NEW, ML_NODE_ADD, ML_TEXT_SET, ML_TEXT_HSLA, ML_NODE_STYLE, ML_LINE, ML_LINE2, ML_NFN };
 enum { ML_NDATA };
 

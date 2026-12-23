@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Finds and removes ids in your synced Discord settings (protocol buffers). Not every field is known, so
+this works on the wire format alone: a part that names an id is left out, all other bytes stay as they are."""
 
 import struct
 
@@ -58,6 +60,8 @@ def fields(data):
 
 
 def placed(data, base=0):
+    """[(field number, wire type, value, where the value starts)], empty if data isn't a message. base:
+    data's own place in what it was taken from."""
     out, at = [], base
     for raw, kind, value, head in fields(data) or []:
         start = at + (len(raw) - len(value) if kind == BYTES else len(head))

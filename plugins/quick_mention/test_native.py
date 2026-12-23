@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""QuickMention's native.c: its address table agrees with QuickReply's and GifPaste's, request lines are
+taken once and only while fresh, and the typing path runs against stand-ins for Phoenix's functions."""
 
 import pathlib
 import sys

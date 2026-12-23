@@ -1,4 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Adds oncord's badges to the profiles of its developers and contributors. Works like Vencord's donor
+badges.
+
+Every client downloads the whole list from https://oncord.dev/badges.json, so no user id is sent anywhere:
+
+    {"<discord user id>": [{"id": "oncord-dev", "description": "oncord developer", "icon": "dev"}]}
+
+Phoenix asks Discord's CDN for /badge-icons/oncord_<icon>.png, which is answered with oncord.dev's file. To give someone
+a badge, add a line to site/badges.json and deploy the site.
+"""
 
 import json
 import os
@@ -38,6 +48,7 @@ _lock = threading.Lock()
 
 
 def fetch(url, timeout=8):
+    """Tests replace this."""
     return download(url, timeout=timeout, limit=LIMIT + 1)
 
 

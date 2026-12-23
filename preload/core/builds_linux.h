@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// The Linux builds: each function's vaddr, length checked and the fnv1a of those bytes.
+// Read by tests/check_native.py.
 static const struct build BUILDS[] = {
+    // 2026-12-19. oncord's page takes the Phoenix page's place (PHX_RENDER).
     {"2.0.101989", {
         [TRANSLATE]      = {0x155fd5a0, 0x760, 0xe0370be90b16cc3d},
         [RUST_ALLOC]     = {0xfde4146,  0x5f,  0x3bc8d49888e4cbb0},
@@ -92,11 +95,13 @@ static const uint8_t PILL_CONTENTS_START[15] = { // push rbp, r15, r14, r12, rbx
 static const uint8_t PAGE_SCROLL_START[14] = {  // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x28
     0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x28,
 };
+// THEME's first bytes, up to its first call: through a GOT slot (ff 15), made again by hook_call
 #define HAVE_THEME_START
 static const uint8_t THEME_START[12] = {        // push r15, r14, rbx; sub rsp, 0x60; mov rbx, rdi (then call [rip+..])
     0x41, 0x57, 0x41, 0x56, 0x53, 0x48, 0x83, 0xec, 0x60, 0x48, 0x89, 0xfb,
 };
 
+// The page-name list's "Phoenix", from its lea to the end of the key's hash (ui/page_title.c)
 static const struct { const char *version; struct fn site; } PAGE_NAMES[] = {
     {"2.0.101989", {0x14002863, 0x36, 0xeaacb5a037d2850d}},
 };

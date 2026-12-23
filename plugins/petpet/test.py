@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""petpet: the menu entry makes a GIF, saves it and opens its folder.
-No network: Discord and the image are faked."""
+"""petpet: the menu entry makes a GIF, saves it and opens its folder. No network: Discord and the image are
+faked."""
 
 import io
 import pathlib

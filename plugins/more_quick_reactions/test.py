@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""MoreQuickReactions: the patch's bytes on every OS, and the C that writes the count into the instruction."""
 
 import pathlib
 import shutil

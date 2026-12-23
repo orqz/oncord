@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Answers held back while a plugin looks something up (later(), hold()): only that answer waits, it always
+goes out in the end, and hold() stays within the plugin's per-minute limit. No network."""
 
 import asyncio
 import json

@@ -68,8 +68,8 @@ _NB = f"(?:(?<=[{_W}])(?=[{_W}])|(?<![{_W}])(?![{_W}]))"
 
 
 def js_pattern(src, multiline=False):
-    """A JS RegExp source as a Python `re` pattern: named groups, \\k<name>,
-    \\u{...}, [^] and [], ASCII-only \\d \\w \\b, and $ = end of input without m."""
+    """A JS RegExp source as a Python `re` pattern: named groups, \\k<name>, \\u{...}, [^] and [],
+    ASCII-only \\d \\w \\b, and $ = end of input without m."""
     out, i, in_class, n = [], 0, False, len(src)
     while i < n:
         c = src[i]
@@ -134,8 +134,8 @@ def string_to_regex(text):
     """(compiled pattern, global, sticky), read the way Vencord's stringToRegex does."""
     source, flags = text, ""
     if text and "\n" not in text:
-        # "/source/flags": the leading slash and the flags are optional (no flags: "g").
-        # The source ends at the last slash, if only flag letters follow it.
+        # "/source/flags": the leading slash and the flags are optional (no flags: "g"). The source ends at
+        # the last slash, if only flag letters follow it.
         body = text[1:] if text.startswith("/") and len(text) > 1 else text
         cut = body.rfind("/")
         if cut > 0 and set(body[cut + 1 :]) <= set("gimsuyv"):

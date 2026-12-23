@@ -5,6 +5,8 @@
 
 static char reactors_path[512];
 
+// native-reactors.txt, written by plugin.py, one line per reaction (a custom emoji is its id):
+//   "message id<TAB>emoji<TAB>avatar url<TAB>name<TAB>avatar url<TAB>name..."
 #define MAX_REACTORS 5
 struct reactors {
     uint64_t mid;
@@ -78,6 +80,10 @@ static const struct reactors *reactors_for(uint64_t mid, const char *key, size_t
 
 static int whoreacted_on(void) { return plugin_on("WhoReacted"); }
 
+// The pill's render closure (Rc<dyn Fn>): the message id at +0x308; at +0x2a0 its element id,
+// "reaction-<message>-<emoji>-n", where a custom emoji is its id (+0x2b8 has only its name). At
+// +0x2d0 the message, an Rc: its id at +0x130 from the Rc, its channel's at +0x148 (Windows; read
+// only when the id there is the pill's).
 #define PILL_MESSAGE 0x308
 #define PILL_ELEMENT 0x2a0
 #define PILL_MESSAGE_RC 0x2d0
@@ -106,6 +112,7 @@ static size_t pill_emoji(const uint8_t *self, uint64_t mid, const char **key) {
     return n - 1 - at;
 }
 
+// Pills on screen or not long ago, drawn again when who reacted, or the switch, changed
 #define PILLS 256
 #define VIEWS_AT 0x2e30   // in the window: the views being drawn, a Vec (capacity, pointer, length)
 struct pill {
@@ -152,6 +159,12 @@ static void pills_tick(void) {
     }
 }
 
+// Reactions on screen with nobody in native-reactors.txt yet. native-reactor-requests.txt has the
+// last RQ_MAX of them for plugin.py, oldest first:
+//   "message id<TAB>emoji<TAB>channel id (0: not known here)<TAB>."
+// The "." marks a whole line. It's written as soon as a new pill is drawn, because Phoenix draws no
+// next frame while nothing moves. A pill that still has nobody is asked for again after RQ_AGAIN
+// ms.
 #define RQ_MAX 64
 #define RQ_AGAIN 15000
 struct rq {
@@ -178,6 +191,8 @@ static void rq_write(long long now) {
     LOG("whoreacted: asking for %d reactions\n", n);
 }
 
+// Runs on the UI thread each time a pill with nobody is drawn, so it has to be cheap for known
+// ones.
 static void rq_note(const uint8_t *self, uint64_t mid, const char *key, size_t kn) {
     if (!mid || !kn || kn > 64) return;
     for (size_t i = 0; i < kn; i++)
@@ -214,6 +229,9 @@ static void rq_shown(uint64_t mid, const char *key, size_t kn) {
     }
 }
 
+// Reactions are a tree of Phoenix's own nodes. PILL_CONTENTS builds the emoji and count in a row
+// (phoecord found this on Linux). The avatars go after the count as round image leaves (0xa8
+// bytes), each in a node that carries its margin.
 #define LEAF_SIZE 0xa8
 #define AVATAR_SIDE 16.0f
 #define AVATAR_GAP 4.0f
@@ -227,6 +245,8 @@ typedef void *(*node_push_fn)(void *node, void *leaf);
 typedef void *(*node_new_fn)(void);
 typedef void *(*node_margin_fn)(void *node, float px);
 typedef void *(*node_add_fn)(void *node, void *child);
+// The vtable of the pill's render closure: {drop, size 800, align 8, ...}. The row is the two
+// numbers after drop, which is a pointer.
 static const struct {
     const char *version;
     struct fn after_drop;
@@ -247,6 +267,8 @@ static const struct reactors *pill_reactors;   // the pill being built, if it ha
 #define SLOT_DETOUR slot_hook
 #endif
 
+// A pill's slot runs its closure, which builds the contents, so the slot says whose pill it is. arg
+// -> {Rc<dyn Fn>, ...}: the Rc at +0x10 of what arg points to, as (box, vtable) at +0x18 and +0x20.
 static void *slot_hook(void *out, void **arg, void *window, void **cx) {
     uint8_t *rc = arg ? *(uint8_t **)arg : NULL;
     uint8_t *box_ = rc ? *(uint8_t **)(rc + 0x18) : NULL;

@@ -6,9 +6,12 @@ typedef void *(*into_any_fn)(void *out, void *div);
 typedef void *(*translate_fn)(void *out, const char *key, size_t key_len, uint64_t hash, const void *fallback);
 typedef void *(*alloc_fn)(size_t size, size_t align);
 
+// Rust values move by copying their bytes, so every step writes a new buffer, bigger than any of
+// them.
 typedef uint8_t buf[0x300] __attribute__((aligned(16)));
 
 typedef void (*push_fn)(void *children, void *element);
+// Calls a Phoenix function that returns its value through its first argument (macOS: x8)
 #ifndef CALL_OUT
 #define CALL_OUT(f, out, ...) (f)((out), __VA_ARGS__)
 #endif
@@ -37,6 +40,7 @@ typedef void *(*svg_new_fn)(void *out, const char *path, size_t len, float size)
 typedef void *(*svg_child_fn)(void *node, void *svg);
 typedef uint8_t *(*theme_fn)(void *cx);
 
+// Offsets in Phoenix's structs, from what its own code writes there (macOS draws its own page)
 #define STYLE_DIVIDER 0x1b4        // style: the divider's colour (u32)
 #define STYLE_TITLE 0xaec          // style: TITLE_TEXT's colour (u32)
 #define BUTTON_ICON 0x23a          // button: its icon's index (u16), 0xffff none

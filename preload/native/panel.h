@@ -1,4 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Rows for native plugins in the user panel, right above the account row. How to use it:
+// docs/native-plugins.md, "User panel rows".
+
+// PANEL_ACCOUNT   account(&state, style, &args) -> the account row's node. The hook returns a
+//                 column of our rows with that node last.
+// PANEL_RENDER    UserPanelView::render(out, &self, window, cx): gives the view to notify and
+//                 starts the tick
+// PANEL_DISPATCH  the view's message handler. It panics on any type but UserPanelMsg, and our
+//                 buttons send SystemMsg, so the hook takes those first.
+
+// A plugin's callback fills its row when the panel is built and on every tick; the panel is drawn
+// again only if the row differs.
 #ifndef ONCORD_PANEL_H
 #define ONCORD_PANEL_H
 
@@ -23,6 +35,7 @@ enum {
     PANEL_BUTTON_CLICK,
     PANEL_BUTTON_RENDER,
     PANEL_NFN,
+    // Linux only: Poller::wait, for redraw.h's tick
     PANEL_WAIT = PANEL_NFN
 };
 
@@ -80,6 +93,8 @@ static pn_dispatch_fn pn_orig_dispatch;
 
 // For plugins
 
+// Shortens src to at most `max` characters that fit in n bytes, ending in "…" if cut. Never cuts
+// inside a character: Phoenix takes the text as valid UTF-8.
 static void panel_fit(char *out, size_t n, const char *src, size_t max) {
     size_t i = 0, chars = 0;
     while (src[i] && chars < max) {
@@ -97,6 +112,8 @@ static void panel_fit(char *out, size_t n, const char *src, size_t max) {
     snprintf(out, n, "%.*s\xe2\x80\xa6", (int)i, src);
 }
 
+// Asks the plugin's Python half to run `command` ("!Name command" in native-requests.txt, for
+// on_command)
 static void panel_request(const char *name, const char *command) {
     FILE *f = fopen(requests_path, "a");
     if (!f) return;
@@ -240,6 +257,7 @@ static int pn_install(const struct native_build *b) {
     return 0;
 }
 
+// Adds a plugin's row. Rows show top to bottom by name. 0 when in.
 static int panel_add(const struct native_build *b, const char *name, panel_fill_fn fill, panel_click_fn click) {
     if (!pn_state) pn_state = pn_install(b) ? -1 : 1;
     if (pn_state < 0 || pn_nrows == PANEL_MAX_ROWS) return -1;

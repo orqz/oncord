@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""SecretRingToneEnabler: the address table on every OS, the onlySnow patches (inside the picker, same
+lengths) and the onlySnow file."""
 
 import os
 import pathlib
@@ -85,6 +87,7 @@ sr.SETTINGS.set("onlySnow", "on")
 assert FILE.read_text(encoding="utf-8") == "@onlySnow\t1\n"
 sr.SETTINGS.set("onlySnow", "off")
 assert FILE.read_text(encoding="utf-8") == "@onlySnow\t0\n"
+# plugins are imported before the settings are wired up: the file gets the saved value after that
 import time
 
 import oncord_api  # noqa: E402

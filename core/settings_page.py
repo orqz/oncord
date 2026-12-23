@@ -73,6 +73,7 @@ def set_option(key, on):
 
 
 def restart_discord():
+    """A separate process does it, because this proxy is stopped too."""
     root = updater.ROOT
     if os.name == "nt":
         exe = root / "oncord.exe"
@@ -95,6 +96,7 @@ def restart_discord():
 
 
 def open_css():
+    """Open quickcss.css in an editor, and turn QuickCSS on, as the file does nothing without it."""
     import plugin_switch  # circular: it imports this module
 
     plugin = plugin_loader.find("QuickCSS")
@@ -104,6 +106,7 @@ def open_css():
     edit_text(path)
 
 
+# Sent to the page as the settings of made-up plugins; a native side that doesn't know them skips them.
 THEMES, COLOURS, BACKUP = "~themes", "~colours", "~backup"
 _backup_status = {"text": ""}
 
@@ -130,6 +133,7 @@ def set_page_value(part, key, value):
 
 
 def _say(text):
+    """Also as a banner, because the page only redraws when something moves on it."""
     _backup_status["text"] = text
     oncord_native.write_state()
     notices.show_notice("Backup & Restore", text)
@@ -162,7 +166,10 @@ PAGE_ACTIONS = {
     "open_settings": lambda: open_path(settings_store.CONFIG.parent),
     "open_logs": lambda: open_path(LOG_FILE.parent),
     "open_source": lambda: open_path("https://github.com/orqz/oncord"),
-    "check_updates": lambda: threading.Thread(target=updater.check_once, daemon=True).start(),
+    "open_releases": lambda: open_path("https://github.com/orqz/oncord/releases"),
+    "open_chat": lambda: open_path("https://oncord.dev/discord"),
+    "check_updates": lambda: threading.Thread(target=updater.check_now, daemon=True).start(),
+    "try_again": lambda: threading.Thread(target=updater.try_again, daemon=True).start(),
     "apply_update": lambda: threading.Thread(target=updater.apply_now, daemon=True).start(),
     "restart": lambda: restart_discord(),
     "open_css": lambda: open_css(),

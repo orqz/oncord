@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""QuickCSS: quickcss.css -> native-palette.txt. No network, no Discord."""
 
 import os
 import pathlib

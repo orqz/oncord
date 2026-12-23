@@ -58,6 +58,8 @@ def groups():
 
 
 def members():
+    """{person's id, or a group chat's channel id: [group's name, channel id]} of this account, in the
+    order added."""
     got = (config(NAME).get("members") or {}).get(str(my_id()))
     if not isinstance(got, dict):
         return {}
@@ -71,6 +73,7 @@ def save_members(new):
 
 
 def group_of(key):
+    """The group a DM or group chat is in, or None, also when that group isn't in the setting any more."""
     got = members().get(str(key))
     return got[0] if got and got[0] in dict(groups()) else None
 
@@ -106,6 +109,7 @@ def load_seen():
 
 
 def write():
+    """Not before the account is known: the last file stays till then."""
     if not my_id():
         return
     names = groups()
@@ -166,8 +170,8 @@ def every_member():
 
 
 def new_name():
-    """The first free one of "Group 1", "Group 2"... A group taken out of the setting still has its DMs, so its name
-    isn't free."""
+    """The first free one of "Group 1", "Group 2"... A group taken out of the setting still has its DMs, so
+    its name isn't free."""
     taken = {name for name, _colour in groups()} | {group for _key, group, _cid in every_member()}
     n = 1
     while f"Group {n}" in taken:
@@ -214,8 +218,8 @@ def can_add(menu, index):
 
 
 def make_entries():
-    """Both menus' entries: one per group, a new one while there's room, and the way out. All are made again when the
-    groups change, so they stay in this order."""
+    """Both menus' entries: one per group, a new one while there's room, and the way out. All are made
+    again when the groups change, so they stay in this order."""
     shown[:] = [name for name, _colour in groups()]
     for menu, entry in (("user", user_menu), ("group", group_menu)):
         chat = menu == "group"  # oncord needn't have seen it: only what's known to be wrong is hidden
@@ -229,6 +233,7 @@ def make_entries():
 
 
 def show_entries():
+    """For the chats of every account: another one's answers may still be there."""
     with lock:
         if shown != [name for name, _colour in groups()]:
             make_entries()
@@ -250,6 +255,7 @@ def refresh(channels=()):
 
 
 def groups_changed(_value):
+    """Keep a group's DMs when only its name changed, and those of a name taken out, for when it is back."""
     with lock:
         now = [name for name, _colour in groups()]
         renamed = [(a, b) for a, b in zip(named, now, strict=False) if a != b] if len(named) == len(now) else []

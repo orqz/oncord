@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// A second Phoenix for tests, beside the one you use. Only in oncord-test.dll (make TEST_HOOKS=1),
+// never in a release.
 
 #include <wincred.h>
 
+// ONCORD_TEST_LOCKFILE=path: Phoenix takes the Electron client's single-instance lockfile
+// (%APPDATA%\\discord\\lockfile), and a copy that can't quits. This points it elsewhere.
 typedef HANDLE(WINAPI *createfile_fn)(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE);
 static createfile_fn real_createfile;
 static wchar_t test_lockfile[MAX_PATH];
@@ -25,6 +29,9 @@ static HANDLE WINAPI my_createfile(LPCWSTR name, DWORD access, DWORD share, LPSE
     return real_createfile(name, access, share, sa, disp, flags, tmpl);
 }
 
+// ONCORD_TEST_PROFILE=name: Phoenix's logins are in Windows' Credential Manager, shared by every
+// copy. This puts the name in front, and keeps it from the Electron client's files, whose login it
+// would take over.
 typedef BOOL(WINAPI *credread_fn)(LPCWSTR, DWORD, DWORD, PCREDENTIALW *);
 typedef BOOL(WINAPI *credwrite_fn)(PCREDENTIALW, DWORD);
 typedef BOOL(WINAPI *creddelete_fn)(LPCWSTR, DWORD, DWORD);
@@ -62,6 +69,8 @@ static BOOL WINAPI my_creddelete(LPCWSTR target, DWORD type, DWORD flags) {
     return test_target(t, target) && real_creddelete(t, type, flags);
 }
 
+// ONCORD_TEST_ROAMING=folder: its %APPDATA%, where Phoenix trades settings and logins with the
+// Electron client
 typedef HRESULT(WINAPI *knownfolder_fn)(const GUID *, DWORD, HANDLE, PWSTR *);
 typedef void *(WINAPI *taskalloc_fn)(SIZE_T);
 static knownfolder_fn real_knownfolder;
@@ -96,6 +105,8 @@ static void own_logins(HMODULE exe) {
     TerminateProcess(GetCurrentProcess(), 1);   // never with someone's real login
 }
 
+// ONCORD_TEST_HIDDEN=1: its windows stay off-screen, out of the taskbar and without focus. Tools
+// still capture and click them by handle.
 #define HIDDEN_X (-4000)
 #define HIDDEN_Y 100
 typedef HWND(WINAPI *createwindow_fn)(DWORD, LPCWSTR, LPCWSTR, DWORD, int, int, int, int, HWND, HMENU, HINSTANCE, LPVOID);

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Writes what doesn't fit the running Phoenix to native-fit.txt (docs/native-ipc.md), for the
+// proxy's notice and the plugin cards.
 
 static const char *unfit[128];   // NAMEs, filled at start and never changed after
 static size_t nunfit;
@@ -38,6 +40,8 @@ static int version_in(const char *path, char *out, size_t n) {
     return 1;
 }
 
+// Phoenix's version: its folder's, else the known build's, else a number made from its code
+// (oncord's copy on macOS has no version in its path)
 static void phoenix_version(char *out, size_t n) {
     char exe[1024] = {0};
 #ifdef _WIN32

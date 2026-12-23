@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Lets `oncord` and `oncord_api` answer for names that live in smaller modules: facade.join(__name__,
+gateway).
+
+Assigning a name changes it in every part that has it, so tests can replace oncord_api._send.
+"""
 
 import sys
 import types
@@ -21,6 +26,8 @@ class Facade(types.ModuleType):
 
 
 def join(module_name, *parts):
+    """Put the module being imported in front of parts. Does nothing when mitmproxy runs it as an addon: it
+    isn't in sys.modules then."""
     module = sys.modules.get(module_name)
     if module is not None:
         module._parts = parts

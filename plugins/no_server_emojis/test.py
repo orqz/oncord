@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""NoServerEmojis: nse_filter from native.c, compiled and run on fake matches. Skipped without a C
+compiler."""
 
 import pathlib
 import re

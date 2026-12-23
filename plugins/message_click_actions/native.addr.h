@@ -1,4 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// MessageClickActions: Phoenix's message pane functions (chat_pane.h says what each one is;
+// quick_reply and quick_mention have the same rows). How to find them:
+
+// CP_REPLY, CP_EDIT  the command runner (Linux 0xe72ed8b, Windows 0x5f29f58, macOS 0x103af9fdc)
+//                    switches on the command, 0 Reply, 1 Edit (from Sunbird's notes). It's the one
+//                    caller of the one function in chat/message_command.rs; its panic Locations are
+//                    chat.rs 1767:40, 1782:27, 1801:36 and 1808:37. Its callers include the pane's
+//                    update callbacks, which pass the command. Each callback is the call_mut of one
+//                    closure vtable, loaded by one function: the handler. The message menu calls
+//                    that as handler(&data, app, &data[0x40], window), then CP_ERR_DROP on a
+//                    non-zero result.
+
+// CP_DISPATCH, CP_DROP  gpui's Window::dispatch_event. Linux: the call after the synthetic
+//                       keystroke (tag 7 at [rsp+0x50], next to the "ArenaClearNeeded::clear called
+//                       with a different App" panic); Windows, macOS: the one loader of
+//                       "shiftcontrolalt...". Its early exit for an ignored event calls CP_DROP and
+//                       returns (1, 0). MouseDown/MouseUp: position +8, click_count +0x10, button
+//                       +0x18, modifiers +0x19 (macOS copies from +8, +0x10, +0x16 and +0x19).
+
+// CP_TOOLBAR  the one caller of the quick reactions' builder (the only loader of
+//             "bar-quick-name-"); reads props +0x58, then +0x64/+0x65/+0x66 before the React / Edit
+//             / Reply buttons
+// CP_ROW      CP_TOOLBAR's caller's caller; first checks row+0x228's type against CP_ROW_TYPE
+// The two TypeIds have the same bytes on every OS.
 
 #include "../../preload/native/chat_pane.h"
 

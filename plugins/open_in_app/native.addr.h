@@ -1,4 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// OpenInApp: where Phoenix hands a link to the OS.
+
+// OIA_HAND, fn(cx, url: &str, now: Instant): the app, the URL's pointer and length, then the time
+// as two words (seconds; nanoseconds, a u32: r8d on Linux, the 5th stack slot on Windows, x4 on
+// macOS). Nothing used is returned. Every link Phoenix opens ends here, after the verdict
+// function's blocked-domain check and leaving-Discord question.
+
+// To find it: the only caller, reached by the open wrappers, of the check with "refused to hand a
+// link to the OS handler" (it refuses file, javascript, data, ms-*, smb and the like).
 
 enum { OIA_HAND, OIA_NFN };
 enum { OIA_NDATA };

@@ -1,4 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// NoServerEmojis: the step that turns the ':' search's matches into suggestions.
+
+// NSE_COLLECT  collect(out, &iter) -> out (macOS: out in x8, iter in x0), an in-place collect of a
+//              vec::IntoIter {buf +0, ptr +8, cap +0x10, end +0x18} of matches, 0x130 bytes each.
+//              Its only caller is the composer's autocomplete builder
+//              (composer_autocomplete_query.rs, the function comparing the typed character with
+//              '#', ':' and '@').
+// NSE_CONVERT  the converter it runs. A match's first word is 0 for a Unicode emoji, else a custom
+//              one with its id at +0x40.
 
 enum { NSE_COLLECT, NSE_CONVERT, NSE_NFN };
 enum { NSE_NDATA };

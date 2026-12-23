@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""QuickMention: "Mention" in a message's menu writes "<@author> " for the native half to type; nothing is
+sent, and a message oncord never saw writes nothing."""
 
 import pathlib
 import sys

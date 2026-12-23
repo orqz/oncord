@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Takes the nameplate, the picture behind someone's name, out of a user's collectibles. A profile's list
+of the same name, for its effect, stays."""
 
 from oncord_api import my_id, walk
 

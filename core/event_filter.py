@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Skips on_dispatch calls for gateway events a plugin ignores: there are hundreds a minute.
+
+A plugin can list its events: EVENTS = ("MESSAGE_CREATE", "MESSAGE_UPDATE"). Without that, on_dispatch's source is
+followed for each event name. Only if every path returns without doing anything is the event skipped.
+"""
 
 import ast
 import inspect
@@ -15,6 +20,8 @@ class _DoesSomething(Exception):
 
 
 class EventFilter:
+    """wants(event) for one plugin. source: the file's text as loaded, since an update may replace the
+    file."""
 
     def __init__(self, plugin, source):
         self.events = getattr(plugin, "EVENTS", None)

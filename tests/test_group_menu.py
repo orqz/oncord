@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""A group chat's right-click menu: cm_gmenu in plugins/context_menu_api/native.c with menu_entries.h, from
+the entries file to the click that runs a plugin's handler, on a menu Phoenix's stand-in made."""
 
 import tempfile
 from pathlib import Path

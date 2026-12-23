@@ -29,6 +29,7 @@ def attachment(url):
 
 
 def as_text(data, cut=False):
+    """None if it looks binary (or isn't UTF-8/UTF-16)."""
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         try:
             return data[: len(data) // 2 * 2].decode("utf-16")

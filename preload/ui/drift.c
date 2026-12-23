@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Moves the clouds on oncord's page and shows a picked colour in all of Settings. Every draw of the
+// page asks for the next one, so it stops when the page closes or the sky rests (ui/strip.c). Goes after native/plugins.h.
 #include "../native/redraw.h"
 
 #define PAGE_VIEW 4        // redraw.h's slot: the settings page
 #define SIDEBAR_VIEW 5     // and its sidebar, a view of its own
-#define DRIFT_STEP_MS 50
 
 static void draw_page_again(void) {
     rd_redraw(PAGE_VIEW);
@@ -15,7 +16,8 @@ static void keep_drifting(void **cx) {
     rd_set_notify(at(APP_NOTIFY));
     rd_start();
     rd_view(PAGE_VIEW, cx);
-    rd_after(DRIFT_STEP_MS, draw_page_again);
+    // with still clouds: once more, when the bunny stops
+    rd_after(clouds_move() || colours_settling() ? DRIFT_STEP_MS : (int)sky_left(), draw_page_again);
 }
 
 #if !defined(__APPLE__) && !defined(_WIN32)   // macOS, Windows: in their native_builds.h

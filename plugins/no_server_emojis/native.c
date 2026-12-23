@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// One collect call takes the matches from a vec::IntoIter. The hook sorts that buffer, Unicode
+// matches in front, and moves the iterator's end back to the last of them. The custom ones are then
+// never dropped: their few bytes are leaked rather than risk a double free.
+
 #include "native.addr.h"
 
 struct nse_iter {

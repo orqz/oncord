@@ -1,4 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Replies to and edits chat messages for MessageClickActions and QuickReply, through the chat
+// pane's own Reply and Edit commands. Nothing here sends anything.
+
+// CP_DISPATCH  gpui's Window::dispatch_event(window, &PlatformInput, app): every mouse and key
+//              event. Returns (propagate, default_prevented) in rax/rdx; (1, 0) for an event it
+//              ignores.
+// CP_DROP      PlatformInput's destructor (only key events own memory)
+// CP_ROW       MessageRow's render(row, ...): the props, Rc<dyn Any> of CP_ROW_TYPE, at row+0x228;
+//              the message id at props+0x58
+// CP_TOOLBAR   the hover bar's builder(props, cx, u8), only for the row under the mouse: message id
+//              at props+0x58, "Edit" shown at +0x65, "Reply" shown at +0x66
+// CP_REPLY     and CP_EDIT: (&WeakEntity<ChatPaneView>, &&mut App, &u64 message, &mut Window) ->
+//              Option<error>
+// CP_ERR_DROP  drops that error
+// CP_PANE_TYPE TypeId of ChatPaneView, 16 bytes
+
+// A pane handle is {entity id u64, Weak<entity ref counts>, TypeId}, 32 bytes. We find one by
+// searching the stack above the hover bar's builder; the nearest match is the pane drawing that
+// row. A copy is safe to keep: the handlers upgrade the id and do nothing when the pane is gone.
 #ifndef ONCORD_CHAT_PANE_H
 #define ONCORD_CHAT_PANE_H
 
@@ -60,6 +79,8 @@ typedef void *(CP_ABI *cp_handler_fn)(const uint8_t *pane, void *const *app, con
 typedef void(CP_ABI *cp_drop_fn)(void *p);
 typedef void(CP_ABI *cp_type_fn)(uint8_t out[16], const void *self);
 
+// Calls a Rust `type_id(&self)` from a vtable. The 16 bytes come back through a pointer in the
+// first argument on x86-64 and through x8 on arm64, which C uses only for structs over 16 bytes.
 #if NATIVE_MAC
 struct cp_tid_ret {
     uint8_t b[24];
@@ -126,6 +147,8 @@ static const uint8_t *cp_row_props(const uint8_t *row) {
 
 // The pane handle
 
+// Is this a live entity handle? Its Weak must point at a ref-count block (strong and weak counts,
+// then the slots' length) that covers the id's slot.
 static int cp_handle_ok(const uint8_t *h) {
     uint64_t id, weak;
     memcpy(&id, h, 8);
@@ -164,6 +187,7 @@ enum {
     CP_CMD_EDIT
 };
 
+// Runs Reply or Edit on `message` in the chat pane. 1 if it ran.
 static int cp_run(int cmd, uint64_t message, void *window, void *app) {
     if (!cp_b || !cp_have_pane || !message || !window || !app) return 0;
     if (!cp_handle_ok(cp_pane)) {
@@ -190,6 +214,7 @@ CP_HIDDEN __attribute__((used, noinline)) int oncord_cp_event(void *window, uint
     if (!event) return 0;
     for (size_t i = 0; i < cp_ncbs; i++)
         if (cp_cbs[i](window, event, app)) {
+            // Phoenix drops an event when it's done, so one we take has to be dropped here
             ((cp_drop_fn)NATIVE_AT(cp_b, CP_DROP))(event);
             return 1;
         }
@@ -197,6 +222,8 @@ CP_HIDDEN __attribute__((used, noinline)) int oncord_cp_event(void *window, uint
 }
 
 #if defined(__x86_64__) && (NATIVE_LINUX || NATIVE_WINDOWS)
+// The detour on CP_DISPATCH: returns (1, 0) in eax/edx if oncord_cp_event took the event, else runs
+// Phoenix's own
 #if NATIVE_WINDOWS
 __asm__(
     ".text\n"
@@ -251,6 +278,8 @@ void oncord_cp_dispatch_stub(void);
 #define CP_STUB ((void *)oncord_cp_dispatch_stub)
 #define CP_HAVE_STUB 1
 #elif NATIVE_MAC
+// arm64: the two bytes come back in w0 and w1. Every argument register and x8 is kept for Phoenix's
+// function. The trampoline is a signed pointer on arm64e (CODE), hence braaz.
 __asm__(
     ".text\n"
     ".p2align 2\n"
@@ -305,6 +334,8 @@ static void *CP_ABI cp_row_hook(CP_PARAMS) {
     cp_row_bar = 0;
     if (id) {
         cp_last_row = oncord_now_ms();
+        // look for the pane's handle here too, at most once a second: QuickReply needs it before
+        // any hover
         if (cp_last_row - cp_last_scan > (cp_have_pane ? 1000 : 250)) {
             cp_last_scan = cp_last_row;
             cp_find_pane();
@@ -339,6 +370,7 @@ static void *CP_ABI cp_toolbar_hook(CP_PARAMS) {
     return cp_orig_toolbar(CP_PASS);
 }
 
+// Installs the hooks once and adds `cb`. 0 when the hooks are in.
 static int cp_install(const struct native_build *b, cp_event_cb cb) {
     if (cp_failed) return -1;
     if (!cp_b) {

@@ -19,9 +19,15 @@ static int oncord_tab = TAB_PLUGINS;   // which tab its page shows
 static int last_page = -1;       // the settings page on screen
 static size_t max_rows = (size_t)-1;   // the most switches a page shows (fewer in the showcase)
 
+// Our click messages are SystemMsg with our own tag: VIEW_MSG + a plugin's index (OPTION + an
+// option's), set while we build its switch row (`building`, see msg_rc_retag in page.c)
 #define VIEW_MSG 0x4f4e0000u   // well past SystemMsg's own variants
 static long building = -1;   // the switch being built (MSG_RC hook), or -1
+// The page's buttons, from BUTTON_MSG on. BUTTON_CLICK Rc's the message we hand it, with our tag.
 #define BUTTON_MSG 0x8000
+// What a button does, plus its number: ACT_SHOW + SHOW_ALL..., ACT_OPEN + a plugin's index,
+// ACT_CHOICE + setting * 16 + choice, the others + a setting's index. ACT_COLOUR on: the open
+// picker's buttons (ui/colours.c).
 enum {
     SHOW_ALL,
     SHOW_ON,
@@ -31,6 +37,7 @@ enum {
 enum {
     ACT_BACK = 0x40,
     ACT_SHOW = 0x50,
+    ACT_NEWS = 0x60,   // Updater: all changes, or a few
     ACT_CHOICE = 0x100,
     ACT_OPEN = 0x4000,
     ACT_EDIT = 0x5000,
@@ -43,3 +50,4 @@ enum {
     ACT_END = 0x7a00
 };
 #define SETTING 0x14000   // a setting's switch: SETTING + its index (plugins from 0, OPTION + an option's)
+#define DRIFT_STEP_MS 100   // between two draws of the drifting clouds: 1 px at 100 %

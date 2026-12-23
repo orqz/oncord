@@ -1,4 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// ReplyTimestamp: where Phoenix builds a reply's preview, and the node functions to add a text to
+// it.
+
+// RT_REPLY      reply(node, &preview, message id, &cx, flag, ...) -> node: the one function loading
+//               the element id templates "\x0breply-name-\xc0", "\rreply-edited-\xc0" and
+//               "\x12reply-styled-name-\xc0", formatted with the id of the row's message. Windows 4
+//               + 5 words on the stack, Linux 6 + 4, macOS 8 + 1; no floats.
+// RT_NODE_NEW, RT_NODE_ADD  oncord's own NODE_NEW and NODE_ADD
+// RT_TEXT_SET   push_text(node, &SmolStr): its TEXT_SET; on macOS a 0xa8-byte copy that tags the 24
+//               bytes 1 and pushes them with NODE_ADD's push
+// RT_TEXT_HSLA  text colour(node, &Hsla): what the name producer (irc_colors/native.addr.h) sets
+//               the name's colour with, the tag at +0x88 and the Hsla at +0x8c of the node's style
 
 enum { RT_REPLY, RT_NODE_NEW, RT_NODE_ADD, RT_TEXT_SET, RT_TEXT_HSLA, RT_NFN };
 enum { RT_NDATA };

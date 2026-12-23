@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// UserMessagesPronouns: the author's name in a message header, and the functions that put a label
+// after it. Every label plugin has the same rows.
+//   NAME         the name producer (IRC_NAME in plugins/irc_colors/native.addr.h)
+//   NODE_NEW, NODE_ADD, TEXT_SET, TEXT_HSLA   as in plugins/reply_timestamp/native.addr.h
+//   NODE_STYLE   a node's style, as in plugins/in_app_notices/native.addr.h
+//   LINE, LINE2  the two header line builders (chat_rows.h)
 enum { UMP_NAME, UMP_NODE_NEW, UMP_NODE_ADD, UMP_TEXT_SET, UMP_TEXT_HSLA, UMP_NODE_STYLE, UMP_LINE, UMP_LINE2, UMP_NFN };
 enum { UMP_NDATA };
 

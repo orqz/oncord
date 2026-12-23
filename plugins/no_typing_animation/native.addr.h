@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// NoTypingAnimation: where the typing dots pick their animated look (leyline's
+// typing_dots_native.rs).
+
+// Each dot is made by the function whose panic Locations are lines 107 and 108: when the
+// animation's tag says "running" it computes the bounce, else it takes the still look. The patch
+// makes that branch always take the still look.
 
 enum { NTA_DOT, NTA_NFN };
 enum { NTA_NDATA };

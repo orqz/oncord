@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shows a notice when someone else's message has one of your keywords. The list older versions kept is
+moved to the setting."""
 
 import re
 

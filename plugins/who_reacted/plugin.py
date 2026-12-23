@@ -136,8 +136,7 @@ def _wait_turn():
 
 
 def call(path):
-    """GET path, paced. A 429 holds every request here for as long as Discord
-    says, and is retried once."""
+    """GET path, paced. A 429 holds every request here for as long as Discord says, and is retried once."""
     for attempt in (0, 1):
         _wait_turn()
         status, data = api("GET", path)
@@ -176,8 +175,8 @@ def fetch(job):
 
 
 def context(mid):
-    """The messages around one Phoenix shows from its cache, for their reactions' emojis.
-    Its channel: the native side's, else the open one."""
+    """The messages around one Phoenix shows from its cache, for their reactions' emojis. Its channel: the
+    native side's, else the open one."""
     with lock:
         c = channel_of.get(mid) or open_channel.current()
     status, data = call(f"/channels/{c}/messages?around={mid}&limit={CONTEXT}") if c else (404, None)
@@ -263,8 +262,8 @@ def ask_again_after(mid, emoji, seconds):
 
 
 def log_failure(doing):
-    """Log the error being handled, but only the first one: the threads go on, and it could come back many times a
-    second."""
+    """Log the error being handled, but only the first one: the threads go on, and it could come back many
+    times a second."""
     if doing not in logged:
         logged.add(doing)
         log.exception("WhoReacted: %s failed", doing)

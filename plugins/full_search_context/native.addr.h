@@ -1,4 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// FullSearchContext: where Phoenix builds the menu of a search result
+// (nav/menus/message_search.rs).
+
+// FSC_BUILD  the one function loading both "COPY_ID_MESSAGE" and "SEARCH_WITH_GOOGLE". Seven
+//            arguments, no float: out (Vec<MenuItem>, also returned; macOS x8), the input, then
+//            five passed on as they are. Input: +0x1f0 the channel id, +0x1e8 the message id.
+// The others are MessageMenuAPI's item helpers and layout (message_menu_api/native.addr.h).
 
 enum { FSC_BUILD, FSC_PROPS, FSC_WITH_ID, FSC_WITH_ICON, FSC_GROW, FSC_CORE, FSC_NFN };
 enum { FSC_NDATA };

@@ -1,4 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// InAppNotices: oncord's notices as banners in the bottom-right corner of Discord's window. The
+// proxy appends "title<TAB>body" lines to native-notices.txt; those from before the start don't
+// count.
+
+// Signed in, the banners go at the end of the workspace's overlay list (OVERLAYS), over everything;
+// signed out, on the sign-in screen (AUTH_PAGE). They're plain divs, so they take no clicks. While
+// one counts down the workspace is notified each frame. A tick on the UI thread finds a notice that
+// arrives while nothing moves.
+
+// native-notices-active gets this Phoenix's pid the first time either hook runs, 0 if we gave up:
+// the proxy then uses system notifications.
 
 #include "native.addr.h"
 #include "../../preload/native/redraw.h"
@@ -15,6 +26,8 @@
 #define IAN_TITLE_STYLE 3    // Mana text style: a switch label's (semibold)
 #define IAN_BODY_STYLE 15    // Mana text style: a description's
 
+// Div: the boxed Interactivity at +8, its StyleRefinement at +0x448 (DIV_FLEX's code), children at
+// +0x40. StyleRefinement, from its Debug (STYLE_DEBUG):
 #define IAN_DIV_INTER 0x8
 #define IAN_INTER_STYLE 0x448
 #define IAN_DIV_CHILDREN 0x40
@@ -108,6 +121,7 @@ static int ian_poll(void) {
 
 static int ian_on(void) { return native_on(IAN_NAME); }
 
+// native-notices-active: this Phoenix's pid while it draws notices, 0 once it can't
 static int ian_gave_up;
 static void ian_say_active(int pid) {
     FILE *f = fopen(ian_active_path, "w");
@@ -130,6 +144,7 @@ static int ian_expire(long long now) {
 }
 
 #if NATIVE_WINDOWS
+// The UI thread's timer: notices show and go even when Phoenix draws nothing by itself
 static void __attribute__((ms_abi)) ian_tick(HWND_ h, uint32_t msg, uintptr_t id, uint32_t ms) {
     (void)h;
     (void)msg;
@@ -285,6 +300,7 @@ static void ian_push_text(uint8_t *parent, const char *s, uint32_t style, uint32
     ian_push(parent, any);
 }
 
+// The looks, written into a StyleRefinement: a Div's or a node's, the fields are the same
 static void ian_style_stack(uint8_t *s) {   // bottom right, the banners top to bottom
     ian_u8(s, IAN_S_POSITION, 1);
     ian_len(s, IAN_S_INSET + 8, IAN_PX(IAN_MARGIN));    // right
@@ -333,6 +349,8 @@ static int ian_card(uint8_t *out, const struct ian_notice *q, float left, const 
     return 1;
 }
 
+// Which banners show now (the newest IAN_SHOWN), each started when first drawn, and how much of its
+// time is left. Returns the first index shown, or -1.
 static int ian_frame(long long now) {
     if (now >= ian_next_poll) {
         ian_next_poll = now + 250;
@@ -355,6 +373,8 @@ static float ian_left(const struct ian_notice *q, long long now) {
     return left < 0 ? 0 : left;
 }
 
+// One more at the end of a Vec<AnyElement>, grown the way Rust does, as Rust frees it later with
+// the same size and alignment
 static int ian_vec_push(struct ov_vec *v, const void *any) {
     if (v->len > v->cap || v->cap > 1 << 16 || (v->cap && !v->ptr)) return 0;   // not a Vec we know
     if (v->len == v->cap) {
@@ -393,10 +413,16 @@ static void ian_draw(struct ov_vec *v, void **cx) {
         ian_say_active(0);   // the proxy goes back to system notifications
         return;
     }
+    // another frame soon, for the bar and to go on time (cx is the workspace's Context)
     if (ian_b->fn[IAN_APP_NOTIFY].addr && cx && *cx)
         ((ian_notify_fn)NATIVE_AT(ian_b, IAN_APP_NOTIFY))(*cx, ((uint32_t *)cx)[2], ((uint32_t *)cx)[3]);
 }
 
+// ---------------------------------------------------------------- the sign-in screen
+
+// A node view, as oncord's page is: its builder (AUTH_PAGE) returns the root node, and the banners
+// go in as its last child. Its first argument is the theme state, as THEME returns it. The view
+// redraws by itself, for its text cursor.
 
 typedef uint8_t *(*ian_node_style_fn)(void **node);
 static int ian_nodes;   // the node functions are all there (checked at install)
@@ -453,6 +479,8 @@ static void *ian_auth_cb(void *root, void *theme) {   // after the sign-in page 
 // ---------------------------------------------------------------- the hooks
 
 #if NATIVE_LINUX || NATIVE_MAC
+// redraw.h's tick: a new notice, or one whose time ran out, makes the workspace draw again. While
+// banners show, ian_draw asks for the frames after that.
 static void ian_rd_tick(void) {
     int on = ian_on();
     int changed = ian_poll() && on;
@@ -465,10 +493,13 @@ static void ian_rd_tick(void) {
 }
 #endif
 
+// The first frame either hook sees, on Phoenix's UI thread
 static void ian_started(void) {
     static int started;
     if (started) return;
     started = 1;
+    // not at install: short-lived Discord.exe helpers load oncord too, and mustn't take the pid
+    // file
     ian_say_active((int)getpid());
 #if NATIVE_WINDOWS
     if (!SetTimer(NULL, 0, 250, ian_tick)) LOG("InAppNotices: no timer\n");

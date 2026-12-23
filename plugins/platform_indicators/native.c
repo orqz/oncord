@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// PlatformIndicators: an icon per device after each name, in that device's status colour. Same idea
+// as Vencord's platformIndicators. Names in chat: native.chat.c.
+
+// DisplayName draws every other name; what it returns goes in a row with the icons after it.
+// native-platforms.txt has "id<TAB>desktop:online mobile:idle"; the id is the number in the
+// DisplayName's element id: the user's, or in the DM list the DM's channel's.
 
 static char platforms_path[512];
 
@@ -16,6 +22,7 @@ enum {
 };
 static const char *const DEVICE_NAME[NDEVICES] = {"desktop", "mobile", "web", "embedded"};
 static const char *const DEVICE_ICON[NDEVICES] = {"Screen", "MobilePhone", "GlobeEarth", "GameController"};
+// Their numbers in 2.0.101989, until Phoenix makes the list (when it first draws an icon)
 static int device_icon[NDEVICES] = {0x220, 0x19d, 0x141, 0x13e};
 static int icons_checked;
 
@@ -50,6 +57,7 @@ struct devices {
     uint64_t id;
     uint32_t rgba[NDEVICES];
 };   // 0: not on that device
+// What the file says. Any thread: chat may be drawn on another one (struct nf_file).
 struct platforms {
     struct nf_data file;
     size_t mask;
@@ -95,6 +103,8 @@ static struct nf_data *platforms_parse(FILE *f, const struct nf_data *was) {
 }
 static struct nf_file platforms_file = {.path = platforms_path, .parse = platforms_parse, .keep = 1};
 
+// A user's devices as the file has them now, all 0 if it doesn't. Phoenix keeps a name's drawing
+// until that user changes, so the first draw after the proxy's update has to see it. Any thread.
 static struct devices devices_for(uint64_t id) {
     struct devices d = {0};
     nf_enter();
@@ -120,6 +130,9 @@ static void make_icon(uint8_t icon[0x78], uint16_t name, uint32_t rgba, uint32_t
     *(uint16_t *)(icon + 0x70) = name;
 }
 
+// Where a name is drawn, by its element id's name (same layout on every OS). Its text is inline
+// (the kind byte is the length, up to 23), static (0x18: address, length) or shared (0x19: a
+// pointer 16 bytes before the text, length).
 #define NAME_ID_KIND 0x80   // 5: a name with a number
 #define NAME_ID_TEXT 0x90   // the name's kind byte; address at +8, length at +0x10
 enum {
@@ -156,6 +169,7 @@ static int name_place(const uint8_t *self) {
     }
     return PLACE_LIST;
 }
+// The switches "list", "badges", "messages" (default on), read again when the state file was
 static int place_on(int place) {
     static uint64_t cache = UINT64_MAX;   // the state's number, then a bit per switch: one word, as any thread asks
     unsigned gen = state_gen();
@@ -171,6 +185,9 @@ static int place_on(int place) {
     }
     return on >> place & 1;
 }
+// The gap Phoenix leaves before its own badges, as an empty Div of that width. A Div's boxed
+// Interactivity is at +8, its StyleRefinement at +0x448 there, the width (u32 tag, 0 pixels; f32)
+// at +0x1e8, on every OS.
 #define NAME_GAP_PX 4.0f
 static void push_name_gap(uint8_t *box) {
     buf gap, any;
@@ -187,6 +204,9 @@ static void push_name_gap(uint8_t *box) {
     ((push_fn)at(CHILDREN_PUSH))(box + 0x40, any);
 }
 
+// The Friends row makes a DisplayName ("friend-name") only when the display name and the username
+// differ, else plain text without icons. That branch is patched out while the plugin and its "list"
+// switch are on. The patch is right after the compare.
 struct friend_patch {
     const char *version;   // as BUILDS has it; {0} ends the list
     uintptr_t addr;
@@ -272,6 +292,7 @@ static void *name_render_hook(void *out, uint8_t *self, void *window, void *cx) 
     push_name_gap(box);
     for (int k = 0; k < NDEVICES; k++) {
         if (!d.rgba[k]) continue;
+        // bigger than the 0x78 / 0x20 bytes we know of, and zeroed: garbage past the end showed
         static uint8_t icon[0x200] __attribute__((aligned(16)));
         buf any;
         memset(icon, 0, sizeof icon);
@@ -284,6 +305,9 @@ static void *name_render_hook(void *out, uint8_t *self, void *window, void *cx) 
     return r;
 }
 
+// NAME_VIEW is the view element around DisplayName. At +0x450 it has its entity's id (two u32s, 0:
+// none), at +0x3a0 an optional cached style (tag 2: none). With an entity, Phoenix keeps the last
+// drawing and misses a change in our file, so while the plugin is on the id is cleared.
 typedef void *(*name_view_fn)(void *out, uint8_t *self, void *a, void *b, void *window, void *c);
 static name_view_fn orig_name_view;
 __attribute__((used, visibility("hidden"))) void oncord_name_view_seen(uint8_t *self) {

@@ -1,4 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Plugin requests to Discord's API. They all go through api(), which makes them look like Phoenix's own
+and keeps them few. docs/discord-requests.md lists who asks for what.
+
+"Automatic" requests, which no command or click started, are read-only, capped at AUTO_PER_MINUTE, cached for
+AUTO_CACHE seconds, and refused while the plugin is off. The user's own run in user_context(); threads they
+start need user_action(fn) to stay the user's.
+"""
 
 import collections
 import contextlib
@@ -20,6 +27,7 @@ except Exception:  # pragma: no cover
 API_HEADERS = {}
 API_BASE = {"host": "discord.com", "path": "/api/v9"}  # as Phoenix last called it
 
+# headers that belong to a single request; the others Phoenix sends are copied
 _PER_REQUEST = {
     "host",
     "content-length",
@@ -50,12 +58,15 @@ AUTO_PER_MINUTE = 20  # automatic requests (all plugins together)
 AUTO_CACHE = 60.0  # seconds
 MAX_WAIT = {True: 10.0, False: 30.0}  # seconds, by "automatic"; a longer wait is refused
 ERROR_PAUSE = 60.0  # longest pause after errors, in seconds
+# POSTs that only look something up (image ids for an activity), so presence plugins may send them
+# automatically
 READ_ONLY_POSTS = (re.compile(r"^/applications/\d+/external-assets$"),)
 
 _state = threading.local()
 
 
 def user_triggered():
+    """Did a command, a click or a setting start the current request?"""
     return getattr(_state, "user", 0) > 0
 
 
@@ -70,6 +81,7 @@ def user_context():
 
 
 def user_action(fn):
+    """Wrap fn for a thread the user's command or click started, so its requests still count as theirs."""
 
     def run(*args, **kwargs):
         with user_context():
@@ -105,6 +117,8 @@ def remember_headers(req):
 
 
 def route_of(method, path):
+    """Discord's rate-limit route: channel, server and webhook ids have limits of their own, other ids are
+    replaced."""
     p = path.split("?")[0]
     p = re.sub(r"/reactions/[^/]+", "/reactions/:emoji", p)
     p = re.sub(r"(?<!/channels)(?<!/guilds)(?<!/webhooks)/\d{15,22}", "/:id", p)
@@ -123,6 +137,8 @@ def _calling_plugin():
 
 
 class Limiter:
+    """A token bucket (BURST, then RATE per second), ROUTE_GAP seconds between requests to one route,
+    Discord's retry_after and X-RateLimit-* headers, and a growing pause after errors."""
 
     def __init__(self, clock=time.monotonic, sleep=time.sleep):
         self.clock, self.sleep = clock, sleep
@@ -141,6 +157,7 @@ class Limiter:
         self.auth_bad = None
 
     def auto_room(self):
+        """Seconds until an automatic request may go."""
         now = self.clock()
         while self.auto_sent and now - self.auto_sent[0] >= 60:
             self.auto_sent.popleft()
@@ -149,6 +166,7 @@ class Limiter:
         return 60 - (now - self.auto_sent[0])
 
     def reserve(self, route, auto):
+        """Book a slot: (seconds to wait, None), or (None, seconds) if that is over MAX_WAIT."""
         with self.lock:
             now = self.clock()
             self.tokens = min(float(BURST), self.tokens + (now - self.filled) * RATE)
@@ -279,6 +297,13 @@ def _decode(hdrs, raw):
 
 
 def api(method, path, body=None, timeout=10):
+    """Call Discord's API as Phoenix; path is like "/users/@me/invites". Returns (status, parsed JSON or
+    None).
+
+    Status 0: the network failed, or it wasn't sent (no login seen yet, plugin off, automatic write). Status 429 with
+    {"oncord": True, "retry_after": seconds}: held back by our own limit. It blocks, so use a thread when handling a
+    gateway event, and never retry in a loop.
+    """
     method = method.upper()
     if "authorization" not in API_HEADERS:
         return 0, None
@@ -366,6 +391,11 @@ _guild_names = {"at": -1e9, "names": {}}
 
 
 def guild_names(max_age=600, ask=True):
+    """{server id: name} for every server you're in, asked again after max_age seconds. READY usually lacks
+    the names, because Phoenix has them cached.
+
+    Blocks like api(); {} if Discord can't be asked. ask=False only returns what is known and never blocks.
+    """
     age = time.monotonic() - _guild_names["at"]
     if ask and (age > max_age or (not _guild_names["names"] and age > 60)):
         _guild_names["at"] = time.monotonic()  # set first: a failed request isn't repeated for 60 s

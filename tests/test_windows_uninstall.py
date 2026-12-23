@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The Windows uninstaller (windows/installer.nsi) removes the logs and the proxy's private key, asks
+before it deletes settings, and leaves what the user made. Read, not run: tests/windows/setup.ps1 runs it."""
 
 import re
 from pathlib import Path

@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Hooks ChatPaneView's chat_send_gif_link. The send owns three of its arguments (the GIF, an
+// optional text and the link), so when it's skipped they must be freed with the same drops in the
+// same order.
+
 #include "../../preload/native/composer.h"
 #include "native.addr.h"
 
 #define GP_MAX 2048          // bytes; GIF links are far shorter
 
+// The link and a space, into out. 0 when it isn't an http(s) link or too long: Phoenix sends as
+// usual.
 static size_t gp_text(char *out, size_t cap, const char *ptr, size_t len) {
     if (!ptr || !len || len + 2 > cap || len > GP_MAX) return 0;
     if (!(len > 8 && !memcmp(ptr, "https://", 8)) && !(len > 7 && !memcmp(ptr, "http://", 7))) return 0;
@@ -19,6 +25,8 @@ static size_t gp_text(char *out, size_t cap, const char *ptr, size_t len) {
 static const struct native_build *gp_b;
 typedef void (*gp_drop_fn)(void *);
 
+// What the send does to its arguments as it ends. The optional text is None when its first word is
+// -1.
 static void gp_drop(gp_drop_fn gif, gp_drop_fn text, void *link, void *c, void *d) {
     if (d) gif(d);
     if (c && *(const int64_t *)c != -1) text(c);

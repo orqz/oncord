@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Removes Nitro profile themes and effects from everyone's profile but yours.
+
+Without theme colours Phoenix takes the card's colours from the profile's banner. Those profiles get a grey theme
+instead, which gives a dark grey card and keeps the banner.
+"""
 
 import re
 
@@ -12,8 +17,9 @@ PROFILE = re.compile(r"^/users/(\d+)/profile$")
 KEYS = ("theme_colors", "profile_effect", "popout_animation_particle_type", "emoji")
 EFFECT = 3  # the type of a profile effect in a profile's list of collectibles
 
-# Phoenix draws the card about 0.4 times as bright as its theme: this gives #27282c, the plain card is #383a40.
-# A lighter grey such as #8b909f counts as a light theme and gives a light card (2.0.101989, Windows).
+# Phoenix draws the card about 0.4 times as bright as its theme: this gives #27282c, the plain card is
+# #383a40. A lighter grey such as #8b909f counts as a light theme and gives a light card (2.0.101989,
+# Windows).
 GREY = 0x61646E
 
 

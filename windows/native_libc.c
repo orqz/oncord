@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// The C library functions of native_libc.h, on top of kernel32. Its functions are declared here, so
+// no Windows header can disagree with the C declarations there.
 #include "native_libc.h"
 
 #define WINAPI __attribute__((ms_abi))
@@ -324,6 +326,8 @@ int asprintf(char **out, const char *fmt, ...) {
 
 // Files
 
+// A file read whole when opened ("r"), or a handle we write to ("w", "a"). stderr is the log
+// (ONCORD_LOG), opened for each line.
 struct oncord_file {
     HANDLE h;
     char *data;
@@ -421,6 +425,8 @@ int fputs(const char *s, FILE *f) {
 
 int ferror(FILE *f) { return f->bad; }
 
+// Windows refuses while another program has `to` open. The proxy is done with it in an instant, so
+// try again.
 int rename(const char *from, const char *to) {
     WCHAR *a = wide(from), *b = wide(to);
     BOOL ok = 0;
@@ -507,6 +513,8 @@ int mprotect(void *addr, size_t n, int prot) {
 
 long sysconf(int name) { return name == _SC_PAGESIZE ? 4096 : -1; }
 
+// x86-64's stack probe, called before a frame of 4 KiB or more: touches each new page in order, so
+// Windows grows the stack
 #if defined(__x86_64__)
 __asm__(
     ".text\n"
@@ -528,6 +536,8 @@ __asm__(
     "    pop %rcx\n"
     "    ret\n");
 #elif defined(__aarch64__)
+// ARM64's stack probe: x15 holds the frame size in 16-byte units. Touches each 4 KiB page below sp
+// in order, for the guard page. Only x16, x17 and the flags may change. Used by getenv's buffer.
 __asm__(
     ".text\n"
     ".p2align 2\n"

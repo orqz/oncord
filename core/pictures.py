@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Pictures from elsewhere that a plugin's on_cdn answers with: `return Pictures(keep=32).answer(url)`. The
+download runs in a thread, so only that request waits. After a failure it isn't tried again for RETRY
+seconds."""
 
 import threading
 import time
@@ -15,6 +18,7 @@ TIMEOUT = 8
 
 
 def image_type(data):
+    """A picture's content type, or None if Phoenix doesn't show it."""
     if data[:8] == b"\x89PNG\r\n\x1a\n":
         return "image/png"
     if data[:6] in (b"GIF87a", b"GIF89a"):

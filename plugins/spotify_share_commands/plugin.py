@@ -57,8 +57,8 @@ def on_dispatch(event, data):
 
 
 def on_send(op, d):
-    """A Spotify activity in Phoenix's own presence is the current song. One without
-    doesn't clear it: another device may be playing."""
+    """A Spotify activity in Phoenix's own presence is the current song. One without doesn't clear it:
+    another device may be playing."""
     p = presence_of(op, d)
     a = spotify_in(p.get("activities")) if p else None
     if a:
@@ -194,5 +194,6 @@ def on_request(req):
         return None
     a = current()
     if a and must_ask(m[0].lower(), a):
+        # only this message waits for Spotify, not the proxy
         return later(lambda: finish(req, body, m, a))
     return finish(req, body, m, a)

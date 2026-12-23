@@ -1,4 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Gets Discord Phoenix for someone who only has the normal Discord, with Discord's own updater_bootstrap:
+
+    updater_bootstrap --no-gui --distribution phoenix <Discord's folder> stable
+
+It names the folder phoenix-<version> only once it is complete; its last line is that name. It starts nothing and
+doesn't change which Discord the launcher opens. Older Discords, Flatpak and Snap don't have it where we could use it:
+see why_not().
+"""
 
 import os
 import queue
@@ -101,6 +109,9 @@ def why_not():
     return LINUX_PACKAGE if _packaged_discord() else NO_DISCORD
 
 
+# closing Discord, so its updater and the tool don't both write its list of versions
+
+
 def _output(cmd, **env):
     try:
         r = subprocess.run(
@@ -151,6 +162,8 @@ def running():
 
 
 def close(force=False):
+    """Asks Discord to close and waits; StillOpen if it didn't. force ends it, which the window only does
+    after asking."""
     for pid in running():
         if WINDOWS:
             _output(["taskkill", *(["/F"] if force else []), "/PID", str(pid)])
@@ -166,6 +179,9 @@ def close(force=False):
         time.sleep(0.5)
 
 
+# the download
+
+
 def _in_words(output):
     """What went wrong, from what Discord's tool said."""
     said = "\n".join(output)
@@ -179,6 +195,7 @@ def _in_words(output):
 
 
 def _environment():
+    """Without the library folder of the bundled installer, which isn't for other programs."""
     env = dict(os.environ)
     if getattr(sys, "frozen", False):
         before = env.pop("LD_LIBRARY_PATH_ORIG", None)
@@ -220,6 +237,8 @@ def _show(line, step):
 
 
 def download(log, step, cancelled):
+    """Has Discord download Phoenix and returns the new folder's name. Raises Cancelled, or RuntimeError
+    with what to tell the user."""
     program, root = tool(), discord_folder()
     if not program:
         raise RuntimeError(why_not())

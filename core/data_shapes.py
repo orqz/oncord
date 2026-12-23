@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Checks whether data from Discord has the shape it is documented to have.
+
+Plugins don't check every field. When one raises, plugin_loader asks misfit() whether the data was to blame:
+then the event is skipped instead of logged as a plugin crash.
+"""
 
 _TEXT = (str,)
 _ID = (str, int)
@@ -75,10 +80,12 @@ OBJECT_LISTS = {
     "voice_states",
 }
 _LISTS_IN_LISTS = {"messages", "merged_members", "guilds"}  # a search answer's messages; one list per server
+# ids in some places (a member's roles), objects in others (a server's roles)
 _ITEMS_ARE_IDS = {"ids", "recipient_ids", "ringing", "roles", "users"}
 
 
 def misfit(data):
+    """What is wrong with data, in a few words, or None."""
     if data is None or not isinstance(data, (dict, list)):
         return "the data is " + _kind(data)
     todo = [("the list", data)]
@@ -112,6 +119,8 @@ def misfit(data):
 
 
 def fits(data, *names):
+    """Do these fields of data have the right type, or are they missing? For plugins that store what they
+    get."""
     return isinstance(data, dict) and misfit({name: data.get(name) for name in names}) is None
 
 

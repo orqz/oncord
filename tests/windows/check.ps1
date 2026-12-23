@@ -1,4 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# Windows check with the real Discord Phoenix, run by windows-check.yml. Expects dist\ to hold
+# oncord.exe, proxy\oncord-proxy.exe, oncord-inject.exe and oncord.dll.
+#   1. the proxy on its own must start and forward a request to Discord
+#   2. download Phoenix to %LOCALAPPDATA%\Discord\phoenix-<version>, where Discord puts it
+#   3. started with oncord.exe, Phoenix must stay up and its traffic reach the proxy
+#   4. oncord's Settings pages, drawn in the sign-in form's place (ONCORD_NATIVE_SHOWCASE), since
+#      signed out Settings can't open: a screenshot of each, and a switch flipped with the
+#      keyboard must reach the proxy
+#
+# -Arch arm64: the ARM64 Phoenix, hooks and proxy. Instead of 4, the native part must say it is off.
 param([ValidateSet("x64", "arm64")][string]$Arch = "x64")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -41,6 +51,7 @@ $loaded = @(Select-String -SimpleMatch "plugin loaded:" $log).Count
 $elsewhere = @(Select-String -SimpleMatch "(not on windows)" $log).Count
 Write-Host "plugins loaded: $loaded of $folders, not for Windows: $elsewhere"
 if ($loaded + $elsewhere -ne $folders) { Fail "the proxy loaded $loaded of $folders plugins" }
+# stop it (and its PyInstaller parent/child): the launcher must start its own
 Get-Process oncord-proxy -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 2
 
@@ -112,6 +123,8 @@ if ($Arch -eq "arm64") {
     exit 0
 }
 
+# A console program started by oncord gets a conhost, on Windows 11 a Terminal window. Fail on any
+# whose parent is one of oncord's processes.
 $ours = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -like "oncord*" } | ForEach-Object { $_.ProcessId })
 $consoles = Get-CimInstance Win32_Process | Where-Object { $_.Name -in "conhost.exe", "OpenConsole.exe" -and $ours -contains $_.ParentProcessId }
 Write-Host "---- console hosts under oncord: $(@($consoles).Count)"
@@ -147,6 +160,7 @@ function Stop-Phoenix {
     Get-Process Discord -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep 3
 }
+# only the plugins' lines (name, on, description)
 function Plugin-State { @(Get-Content "$cfg\native-state.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -match "^[^@%#]" }) }
 foreach ($tab in 0, 1, 2, 3, 4) {
     $name = @("about", "plugins", "themes", "updater", "backup")[$tab]
@@ -170,6 +184,8 @@ foreach ($tab in 0, 1, 2, 3, 4) {
         Fail "the device icons weren't found in Phoenix's icon list (see dll-$name.log)"
     }
     if ($name -ne "plugins") { continue }
+    # Tab gives a switch the focus, Space flips it. The filter buttons come first, and a press can
+    # put the focus back in the search field: one Tab further each time.
     $before = Plugin-State
     $flipped = $null
     for ($k = 1; $k -le 8 -and -not $flipped; $k++) {

@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""MessageMenuAPI: plugins' entries in the menu of a message. The proxy's half and the native half's text
+contract."""
 
 import pathlib
 import re
@@ -231,6 +233,7 @@ kinds = re.search(r"ME_KIND\[ME_KINDS\] = \{(.*?)\}", h).group(1)
 assert tuple(re.findall(r'"(\w+)"', kinds)) == oncord_api.MENUS
 assert "ME_MESSAGE, MM_NAME" in c
 addr = (ROOT / "plugins" / "message_menu_api" / "native.addr.h").read_text(encoding="utf-8")
+# macOS arm64: the same eight functions, the layouts pinned whole, and the sret calls and stubs (out in x8)
 sys.path.insert(0, str(ROOT / "tests"))
 import check_native
 

@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""oncord's installer: a small window with Install, Repair and Uninstall, for Linux, macOS and Windows.
+
+Install and Repair also switch "Get beta versions" off: the way back when a beta doesn't start. Backend has no Tk in it,
+so tests can drive it. ONCORD_INSTALLER_SOURCE=<folder> replaces GitHub in tests.
+"""
 
 import hashlib
 import json
@@ -29,6 +34,9 @@ LAST_WITHOUT_SUMS = "0.2.1"
 
 
 def use_system_certificates():
+    """Checks HTTPS with the system's certificate store. The bundled Python has no CA list, and a fresh
+    Windows only fetches a root certificate when Windows itself verifies: plain urllib fails with
+    CERTIFICATE_VERIFY_FAILED."""
     try:
         import truststore
 
@@ -38,6 +46,7 @@ def use_system_certificates():
 
 
 def windows_arm64():
+    """Asks Windows, as this x64 program may run emulated. The same check as core/updater.py."""
     if not WINDOWS:
         return False
     try:
@@ -66,6 +75,7 @@ def why_offline(error):
 
 
 def blocked_by_windows(error):
+    """4551 is Smart App Control or a company's rule, 1260 a group policy."""
     return getattr(error, "winerror", None) in (4551, 1260)
 
 
@@ -76,6 +86,7 @@ BLOCKED = (
 
 
 def windows_setup_names():
+    """The setups to try, best first: ARM64 on Windows on ARM, then x64 (new name, then old)."""
     names = ("oncord-update-windows.exe", "oncord-setup.exe")
     return ("oncord-update-windows-arm64.exe",) + names if windows_arm64() else names
 
@@ -99,8 +110,8 @@ class Backend:
         self.bin = Path(os.environ.get("XDG_BIN_HOME") or home / ".local/bin")
         self.cancelled = threading.Event()  # ends get_phoenix()'s download
 
-
     def phoenix_all(self):
+        """Every Discord Phoenix on this machine, newest first: [(version, folder)]."""
         best = self.phoenix()
         if not best:
             return []
@@ -109,6 +120,11 @@ class Backend:
         return sorted(builds, key=lambda b: version_key(b[1]), reverse=True) or [best]
 
     def latest_release(self):
+        """The newest release's version, e.g. "0.1.1".
+
+        From where github.com's "latest release" page leads: the API allows 60 requests an hour per address, which
+        people behind one VPN share.
+        """
         req = urllib.request.Request(
             f"https://github.com/{REPO}/releases/latest", headers={"User-Agent": "oncord-installer"}
         )
@@ -178,6 +194,8 @@ class Backend:
         return (self.data / "launcher.json").exists()
 
     def leave_betas(self):
+        """Switches "Get beta versions" off and forgets a downloaded beta, or oncord would soon go back to
+        one."""
         (self.data / "update" / "pending.json").unlink(missing_ok=True)  # Windows
         settings = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "oncord/settings.json"
         try:
@@ -207,6 +225,7 @@ class Backend:
         }
 
     def open_discord(self):
+        """The normal way, which now goes through oncord."""
         root = self.root()
         if WINDOWS and root:
             cmd = [root / "oncord.exe"]
@@ -226,6 +245,8 @@ class Backend:
         )
 
     def close_discord(self):
+        """Force-closes Discord and oncord's background programs, so their files can be replaced. By their
+        exact names: Discord PTB and Canary stay open."""
         if WINDOWS:
             names = ["Discord.exe", "oncord.exe", "oncord-proxy.exe", "oncord-inject.exe", "oncord-inject-arm64.exe"]
             cmds = [["taskkill", "/F", "/T", "/IM", n] for n in names]
@@ -253,7 +274,6 @@ class Backend:
             time.sleep(1)  # let Windows release the files
         return closed
 
-
     def run(self, cmd, **kw):
         self.log("$ " + " ".join(str(c) for c in cmd))
         p = subprocess.Popen(
@@ -274,6 +294,7 @@ class Backend:
             raise RuntimeError(f"{Path(str(cmd[0])).name} failed (exit {p.returncode})")
 
     def fetch(self, names, folder):
+        """Downloads the first of names the latest release has."""
         source = os.environ.get("ONCORD_INSTALLER_SOURCE")
         if source:
             name = next((n for n in names if (Path(source) / n).exists()), names[0])
@@ -351,8 +372,11 @@ class Backend:
         py = root / ".venv/bin/python"
         self.run([py if py.exists() else "python3", root / "core/launcher.py", cmd])
 
+    # the buttons
 
     def get_phoenix(self, force=False, downloaded=lambda: None):
+        """Closes Discord (the window asked first), has it download Phoenix, installs oncord. downloaded()
+        runs between the two: from there on it can't be cancelled."""
         self.cancelled.clear()
         self.step("Closing Discord")
         phoenix_download.close(force)
@@ -454,6 +478,8 @@ class Backend:
         return self.dest.with_name(f"{self.dest.name}.{what}")
 
     def _swap(self, fresh):
+        """The new files replace the old ones, which wait in app.old until the install is through. The
+        Python environment moves along: its programs know their folder's name."""
         old = self._beside("old")
         if self.dest.exists():
             self.dest.rename(old)
@@ -499,6 +525,8 @@ class Backend:
         return gifs if gifs.is_dir() and any(gifs.iterdir()) else None
 
     def _remove_data(self):
+        """Everything but the user's own files: petpet's GIFs, and shortcuts `oncord uninject` couldn't put
+        back."""
         keep = {
             folder: what
             for folder, what in (
@@ -556,11 +584,18 @@ class Backend:
         self.log("done: oncord is removed and Discord's shortcuts are back. Restart Discord if it's open.")
 
 
+# the window
+
 INSTALLED = "Open Discord the way you always do, and turn plugins on in Settings → oncord."
 BG, NIGHT, TEXT, MUTED, LINK, BLUE = "#01000b", "#0d0a38", "#f4f3fa", "#a9a7c6", "#8b8dff", "#4043ee"
 
 
 class Api:
+    """What the page (installer/ui.html) can call, as window.pywebview.api.*
+
+    pywebview hands every public attribute to the page: the window and the backend must stay private (_window,
+    _backend), or the page never gets its API and shows "…" forever.
+    """
 
     def __init__(self):
         self._window = None
@@ -646,8 +681,8 @@ class Api:
         return "Discord opens normally again." + kept
 
     def get_phoenix(self, answer=""):
-        """answer: "" at first, "close" once the user agreed to close Discord, "force" if
-        it had to be ended."""
+        """answer: "" at first, "close" once the user agreed to close Discord, "force" if it had to be
+        ended."""
         if self._busy:
             return
         self._busy = True
@@ -712,6 +747,7 @@ def run_webview():
 
 
 def run_app():
+    """The HTML window (WebView2 on Windows, WebKit on macOS), or the plain Tk one when that can't start."""
     try:
         import webview  # noqa: F401
 
@@ -726,6 +762,8 @@ def run_tk():
 
 
 class TkWindow:
+    """The plain window. Work runs in a thread and reports through `events`: only Tk's own thread may touch
+    the window."""
 
     def __init__(self):
         import tkinter as tk
@@ -943,6 +981,8 @@ class TkWindow:
             self.refresh()
 
 
+# Programs we start are PyInstaller programs too. With this one's settings, a child that outlives us would
+# look for our deleted temp folder ("Failed to load Python DLL").
 os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
 
 

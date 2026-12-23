@@ -1,5 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// PD_ORDER   gives the DMs' ids in the order they show; everything asks it (rows, selection,
+//            Alt+arrow). The hook returns a copy with the groups' DMs first, and never adds or
+//            leaves out an id.
+// PD_SYNC    rebuilds the list's items (PD_ITEMS) when something changed. A new file is taken over
+//            only here, so the items and the rows agree on the order.
+// PD_ROW     builds a row. The first DM of a group goes into a column of ours, below the title. The
+//            list measures the rows it draws.
+// PD_REGION  draws the sidebar, a view of its own: notifying the workspace runs the sync, but the
+//            new order shows only once the sidebar is notified too (pd_tick).
+
+// Anything unexpected (a length, a flag, no memory) leaves Phoenix's list as it is.
+
 #include "native.addr.h"
 #include "../../preload/native/chat_rows.h"   // colours
 #include "../../preload/native/redraw.h"
@@ -128,8 +140,8 @@ static const struct pd_member *pd_find(uint64_t id) {
     return m && m->id ? m : NULL;
 }
 
-// Fills c->ids: group by group, then the rest, each in Phoenix's order or by
-// rank. 1 when every id went in.
+// Fills c->ids: group by group, then the rest, each in Phoenix's order or by rank. 1 when every id
+// went in.
 static int pd_arrange(struct pd_copy *c) {
     size_t at = 0;
     for (int g = 0; g <= PD_MAX_GROUPS; g++) {
@@ -181,6 +193,7 @@ static struct pd_ids pd_order(struct pd_ids in) {
     return (struct pd_ids){c->ids, c->n};
 }
 
+// The title over DM i of the last order: a group, PD_MAX_GROUPS for the DMs after the groups, or -1
 static int pd_title(size_t i) {
     if (!pd_last || i >= pd_last->n) return -1;
     int g = pd_last->group[i], before = i ? pd_last->group[i - 1] : -1;
@@ -201,6 +214,8 @@ struct pd_items {
     uint64_t n;
 };
 
+// Makes room for the titles. The version in the last quarter pixels makes the list build a title's
+// row again when only its name or colour changed. from: PD_ITEMS' input.
 static void pd_heights(struct pd_items *v, void *const *from) {
     if (!pd_last || !v->p || from[2] || *(const uint8_t *)from[3]) return;
     uint64_t top = *(const uint64_t *)from[4];
@@ -336,6 +351,7 @@ static __attribute__((used)) void *pd_items(void *out, void *from) {
     return r;
 }
 
+// slots: the rows above the DMs, a Vec and a flag for one more; the heading comes after them
 struct pd_slots {
     uint64_t cap, ptr, n;
     uint8_t more;
@@ -387,6 +403,9 @@ static struct pd_ids pd_order_hook(void *workspace, void *app) {
 #endif
 
 #if NATIVE_MAC
+// arm64: out comes in x8. PD_ITEMS' and PD_REGION's stubs make it the first argument. PD_ROW has
+// one argument more than CALL_OUT passes, so its stub runs the trampoline itself, then
+// pd_row_after.
 __attribute__((used, visibility("hidden"))) void *oncord_pd_orig_row;
 // clang-format off: the #if inside the string list would push every line after it right
 __asm__(
@@ -479,6 +498,7 @@ static void pd_tick(void) {
     }
 }
 
+// The sync goes in last: without it no groups are ever taken over, and the other hooks do nothing.
 static void pd_install(const struct native_build *b) {
     pd_b = b;
     path_of(pd_path, sizeof pd_path, "native-pin-dms.txt");

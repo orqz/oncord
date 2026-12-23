@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""OverrideForumDefaults. No network."""
 
 import json
 import pathlib
@@ -139,6 +140,7 @@ def test_forums_ready_leaves_out():
     assert {k: v for k, v in c.items() if k != "version"} == real and len(calls) == 2
     assert json.loads(f.FILE.read_text(encoding="utf-8")) == {}
 
+    # changed in an earlier session: asked for; one that's gone is forgotten, one without an answer is kept
     sent.clear()
     plugin_switch.set_plugin(N, True)
     f.ours.update({"71": {"default_forum_layout": 1}, "74": {"default_sort_order": 1}, "75": {"default_sort_order": 1}})

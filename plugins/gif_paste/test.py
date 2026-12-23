@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""GifPaste and composer.h: the table on every OS, which links are typed and which are left to Phoenix's
+send, and composer_insert's closure, run by a stand-in that does what Phoenix's callback does (takes the
+String out of the first word, types its bytes, sets the flag behind the third)."""
 
 import pathlib
 import sys

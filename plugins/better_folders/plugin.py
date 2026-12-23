@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Closes the other server folders when you open one, the closeOthers option of Vencord's betterFolders.
+A folder opened with the keyboard or from its menu leaves the others open."""
 
 from oncord_api import define_settings
 

@@ -3,15 +3,9 @@
 
     python -I tools/re/debug_fields.py BINARY ADDR [ADDR ...]
 
-A derived Debug calls DebugStruct::field(name, &self.field) once per field, so before
-each call the name's address and length are loaded, and the value pointer with
-`lea <value arg>, [<self> + offset]` (`mov <value arg>, <self>` for offset 0). This prints
-`offset  name` for each call it can read, in x86-64 Linux (ELF) and Windows (PE) builds.
-The value pointer is in rcx on Linux (builder, name, len, value, vtable) and in r9 on
-Windows (vtable on the stack).
-
-The style offsets in plugins/in_app_notices/native.* come from StyleRefinement's and
-TextStyleRefinement's Debug.
+A derived Debug calls DebugStruct::field(name, &self.field) per field: the name's address and length are loaded first,
+and the value pointer with `lea <value arg>, [<self> + offset]` (`mov` for offset 0). The value pointer is in rcx on
+Linux and in r9 on Windows. Prints `offset  name` for each call it can read, in x86-64 builds.
 """
 
 import os

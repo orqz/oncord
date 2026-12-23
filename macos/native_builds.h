@@ -1,4 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// The macOS (arm64) builds. Each function was found from its Linux twin, by its strings, callers
+// and callees (tools/re/macho.py). Fingerprints as on Linux: FNV-1a of `len` bytes.
+
+// Where the Mac code differs:
+//   - a big return value goes where x8 says, not the first argument (TRANSLATE, SIDEBAR_ROW)
+//   - the svg renderer takes the bytes in two registers, and STR_OF reads the path (native_mac.c)
+//   - the icon list is {entries, count} at icon_list itself, not a pointer to it
+//   - selected() is reached through a one-instruction stub (0x107c0f708)
 
 #if defined(__aarch64__)
 
@@ -90,18 +98,54 @@ static const struct build BUILDS[] = {
        0x11a990508},   // and the built-in themes: what the only `n * 0xc28` lookups index
 };
 
+// WhoReacted, found as on Linux:
+//   REACTION_SLOT     the one function using burst.rs's Locations 912:9 and 913:13; out in x8, then
+//                     (&{Rc<dyn Fn>, ..}, window, cx), the Rc's closure at +0x18/+0x20
+//   PILL_CONTENTS     the only one reading [x1+0x2d0] -> byte +0x114 and [x1+0x2d8] and copying
+//                     0x168-byte parts; one caller, which is the call of PILL_CLOSURES
+//                     (who_reacted/native.c)
+//   NODE_IMAGE        the image leaf's constructor: out x8, url x0, side s0, round w1 (stores +0x68
+//                     url, +0x88/+0x8c side, +0x99 round)
+//   NODE_PUSH         (node, &leaf) -> node, Rc's the 0xa8-byte leaf as variant 7
+//   NODE_MARGIN_LEFT  the style setter writing only +0x230
 #define HAVE_REACTION_SLOT_START
 
+// The page's look. The style setters borrow the node's style (0x105e987a0) and write what Linux's
+// write:
+//   PAD 0x198/0x1a0/0x1a8/0x1b0, SIZE 0x1e8/0x1f0, MIN_W 0x1f8 (f32 in s0), ROUNDED 0x130..0x14c,
+//   BORDER_1 {0, 1.0} at 0x110..0x128, FLEX_WRAP 0x276 = 1, ITEMS_CENTER 0x279 = 4, ITEMS_START
+//   0x279 = 2, JUSTIFY_CENTER 0x27c = 4, FLEX_ROW 0x278 = 0, OVERFLOW_HIDDEN 0x270 and 0x271 = 2,
+//   FLEX_1 0xf0 and 0xf8 = 0x3f80000000000001 and 0x238 = 2, FLEX_NONE 1, 1 and 0x238 = 0xffffffff
+//   BG, BORDER_COLOR, TEXT_COLOR: the colour conversion (0x10a728550), then 0x150.., 0x250..,
+//   0x88..
+
+// The rest, by where they're called, in Linux's order:
+//   TEXT_STYLE, TEXT_COLOR, TEXT_SET        the settings title (TITLE_TEXT)
+//   DIVIDER                                 next to TITLE_TEXT, reads the style's +0x1b4
+//   BUTTON_*, NODE_ID                       the System page's "system-discord-stats" button (0x260
+//                                           bytes, variant at +0x25d, icon at +0x23a)
+//   SVG_NEW_STR, SVG_CHILD                  every "....svg" path (out x8, path x0, len w1, size
+//                                           s0), then (node, &svg)
+//   INPUT_*                                 the sign-in form's email field ("login"; 0x478 bytes,
+//                                           id at 0x458, style at 0x470)
+
+// input_msg_vtable: Rust's TypeId is the same on every OS, so it's the type whose type_id returns
+// Linux's (0x113513490). Two vtables carry it here; either is the search text. The row: the two
+// numbers after the vtable's first word (a pointer).
 static const struct { const char *version; struct fn after_drop; } INPUT_MSG_TWINS[] = {
     {"2.0.101989", {0x11a197ea0, 0x10, 0xa0339eff55d6ad4d}},
 };
 static uintptr_t input_msg_twin(void);   // the running build's (native_mac.c)
 #define INPUT_MSG_VTABLE_TWIN input_msg_twin()
 
+// The page-name list's "Phoenix" (rename_page in native_mac.c): adrp/add x9 = text, mov w10 = its
+// length, ... movk x2 = the key's hash
 static const struct { const char *version; struct fn site; } PAGE_NAMES[] = {
     {"2.0.101989", {0x1090c858c, 0x34, 0x3a6bf8435a4a5498}},
 };
 
+// The first 4 instructions of each hooked function, which move to a trampoline: no adr, adrp,
+// branches or literal loads.
 #define W(x) (x) & 0xff, ((x) >> 8) & 0xff, ((x) >> 16) & 0xff, (uint32_t)(x) >> 24
 static const uint8_t ROW_START[16] = {          // sub sp, #0xb0; stp x24, x23; stp x22, x21; stp x20, x19
     W(0xd102c3ff), W(0xa9075ff8), W(0xa90857f6), W(0xa9094ff4)};
@@ -133,11 +177,13 @@ static const uint8_t REACTION_SLOT_START[16] = { // stp x22, x21, [sp, #-0x30]!;
     W(0xa9bd57f6), W(0xa9014ff4), W(0xa9027bfd), W(0x910083fd)};
 static const uint8_t PILL_CONTENTS_START[16] = { // sub sp, #0x1b0; stp x28, x27; stp x22, x21; stp x20, x19
     W(0xd106c3ff), W(0xa9176ffc), W(0xa91857f6), W(0xa9194ff4)};
+// THEME (cx: x0) -> theme (x0): its first 4 instructions move as they are
 #define HAVE_THEME_START
 static const uint8_t THEME_START[16] = {        // sub sp, #0x90; stp d9, d8; stp x26, x25; stp x24, x23
     W(0xd10243ff), W(0x6d0323e9), W(0xa90467fa), W(0xa9055ff8)};
 #undef W
 
+// WhoReacted: the slot returns its Div through x8, so its stub hands that over as slot_hook's `out`
 void oncord_slot_thunk(void);
 #define SLOT_DETOUR oncord_slot_thunk
 
@@ -151,17 +197,21 @@ static const uint8_t ROW_START[16], PHX_RENDER_START[16], PHX_MSG_START[16], PHX
 
 #endif
 
+// arm64 stubs in native_mac.c: they run oncord's code, then Phoenix's with every register as it was
 void oncord_row_thunk(void), oncord_svg_thunk(void);
 __attribute__((visibility("hidden"))) uintptr_t oncord_row_tramp, oncord_svg_tramp;
 #define ROW_DETOUR oncord_row_thunk
 #define SVG_DETOUR oncord_svg_thunk
 static void *orig_svg_render;
 
+// Device icons: DisplayName's render returns its element through x8, which its stub hands over as
+// the first argument. The element around it gets a stub like the row's.
 void oncord_name_thunk(void), oncord_name_view_thunk(void);
 __attribute__((visibility("hidden"))) uintptr_t oncord_name_view_tramp;
 #define NAME_DETOUR oncord_name_thunk
 #define NAME_VIEW_DETOUR oncord_name_view_thunk
 
+// Calls a Phoenix function that returns its value through x8: `out` goes there, the rest in x0...
 void *oncord_sret(void *out, const void *fn, const void *a, const void *b, const void *c, const void *d,
                   const void *e);
 #define SRET_ARGS(a, b, c, d, e, ...) (const void *)(uintptr_t)(a), (const void *)(uintptr_t)(b), \

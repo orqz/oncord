@@ -1,4 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Makes the normal "Discord" entry open Discord with oncord, and undoes it.
+
+    python3 core/launcher.py inject | uninject | status
+
+Discord's program files are never changed; the originals of what is changed are kept in <oncord data>/launcher-backup
+and launcher.json. Standard library only: the `oncord` script runs this with the system Python.
+"""
 
 import base64
 import hashlib
@@ -32,6 +39,7 @@ def backup_dir():
 
 
 def enabled():
+    """Cheap, for the Settings switch."""
     return manifest_path().exists()
 
 
@@ -95,6 +103,7 @@ def _original_icon(apps):
         try:
             for line in (d / "discord.desktop").read_text(encoding="utf-8").splitlines():
                 icon = line[5:].strip() if line.startswith("Icon=") else ""
+                # the logo an older oncord's entry named may be gone
                 if icon and (not icon.startswith("/") or Path(icon).exists()):
                     return icon
         except OSError:
@@ -203,8 +212,10 @@ class PowerShellLinks:
 
     _READ = (
         "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:ONCORD_LNK);"
-        "ConvertTo-Json @{target=$s.TargetPath;args=$s.Arguments;"
-        "icon=$s.IconLocation;workdir=$s.WorkingDirectory}"
+        "$j=ConvertTo-Json @{target=$s.TargetPath;args=$s.Arguments;"
+        "icon=$s.IconLocation;workdir=$s.WorkingDirectory};"
+        # ü as \u00fc: PowerShell prints in the console's code page, Python reads in another one
+        r"[regex]::Replace($j,'[^\x00-\x7f]',{param($c) '\u{0:x4}' -f [int][char]$c.Value})"
     )
     _WRITE = (
         "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:ONCORD_LNK);"
@@ -244,6 +255,8 @@ LINKS = PowerShellLinks()
 
 
 class RunKey:
+    """Discord's "Open Discord on startup": a value under
+    HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run."""
 
     KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
     NAME = "Discord"
@@ -349,6 +362,8 @@ def _inject_windows(links=None):
     for e in entries.values():
         if e.get("backup"):
             Path(e["backup"]).unlink(missing_ok=True)
+    # Turning it off in Discord deletes the value. Turned on again, Discord writes its own, which the next
+    # start takes over.
     autostart = load_manifest().get("autostart")
     run = RUN.read()
     if run and not _is_ours_run(run):
@@ -507,6 +522,7 @@ def status():
 
 
 def refresh():
+    """Take over shortcuts Discord's updater made again. oncord.exe calls this on each start."""
     if enabled():
         try:
             inject()

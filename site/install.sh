@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
+# One-line oncord install for Linux and macOS:
+#
+#   curl -fsSL https://oncord.dev/install.sh | bash
+#
+# Downloads the latest release, checks it against SHA256SUMS, sets it up beside ~/.local/share/oncord/app and swaps the
+# two. Run it again to update, or to go back from a beta. Nothing outside your home folder changes.
 set -euo pipefail
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}/oncord
 DEST=$DATA/app

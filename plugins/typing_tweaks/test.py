@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""TypingTweaks: the address table, and native.c compiled with stand-ins for Phoenix's typing_line (the
+chat) and typing_text (the list of channels). Three or fewer names, or the plugin off, pass Phoenix's own
+list."""
 
 import pathlib
 import sys

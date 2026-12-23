@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Messages that plugins send Phoenix again also pass the plugins that change how people look. Otherwise a
+fetched one would bring back the server tags that NoServerTags hides."""
 
 import copy
 import json

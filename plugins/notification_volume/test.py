@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""NotificationVolume: the address table on every OS, the file the Python half writes, and the C that reads
+it and scales a sound's volume."""
 
 import os
 import pathlib
@@ -28,6 +30,7 @@ for typed, want in (("40", 40), ("12.6", 13), ("-3", 0), ("150", 100), ("0", 0))
     assert FILE.read_text(encoding="utf-8") == f"@volume\t{want}\n", (typed, FILE.read_text(encoding="utf-8"))
 assert nv.percent(float("nan")) == 100 and nv.percent("x") == 100
 
+# plugins are imported before the settings are wired up: the file gets the saved value after that
 import time
 
 import oncord_api  # noqa: E402

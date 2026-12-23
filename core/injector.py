@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The open gateway connections, sending our own messages through them, and events held for a plugin's
+later()."""
 
 import asyncio
 import collections
@@ -13,7 +15,7 @@ from logs import log
 GATEWAYS = set()  # flows of the open gateway connections
 INJECT_MARK = b"\x00oncord-inject\x00"
 HELD_MARK = b"\x00oncord-held\x00"  # then the channel id: its next held event's turn
-HELD_LIMIT = 2.0
+HELD_LIMIT = 2.0  # seconds an event waits at most
 LOOP = None  # mitmproxy's event loop; injecting must happen on it
 
 
@@ -36,8 +38,7 @@ def remember_loop():
 
 
 def mitm_loop():
-    """mitmproxy's event loop, from any thread. LOOP is only set after the first websocket
-    message."""
+    """mitmproxy's event loop, from any thread. LOOP is only set after the first websocket message."""
     if LOOP is not None:
         return LOOP
     try:
@@ -47,6 +48,7 @@ def mitm_loop():
 
 
 def on_loop(fn, *args):
+    """Run fn on mitmproxy's event loop, or right away if already on it or there is none."""
     loop = mitm_loop()
     if loop is not None and running_loop() is not loop:
         loop.call_soon_threadsafe(fn, *args)
@@ -59,6 +61,11 @@ def inject(flow, to_phoenix, raw, is_text):
 
 
 def send_event(event, data):
+    """Send Phoenix a gateway event as if it came from Discord. Safe from any thread.
+
+    It must be compressed in order with the real messages, so it is injected as marked plain JSON, and
+    websocket_message() in gateway.py compresses it when its turn comes.
+    """
     on_loop(_send_event, event, data)
 
 
@@ -76,6 +83,10 @@ def _send_event(event, data):
             log.exception("could not send %s to Phoenix", event)
 
 
+# Held events. flow.metadata["oncord_held"]: channel id -> its waiting events, oldest first. A queue stays
+# until its last event is in the stream, so nothing overtakes it.
+
+
 class _Held:
     def __init__(self, payload, ready):
         self.raw = compact(payload)
@@ -88,6 +99,8 @@ def _channel(payload):
 
 
 def hold_event(flow, payload, works):
+    """Keep an event back while works change its data in a thread. False if there is no loop to wait on
+    (tests): the works have run then."""
     cid, loop = _channel(payload), running_loop()
 
     def run():

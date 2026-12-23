@@ -202,8 +202,8 @@ def on_ready(data):
     save()
 
 
-# saved list -> (its setting, what still has the entry now, the notice). A request counts as answered, not taken back,
-# once there is any relationship with that person. Servers in an outage are in guilds too.
+# saved list -> (its setting, what still has the entry now, the notice). A request counts as answered, not
+# taken back, once there is any relationship with that person. Servers in an outage are in guilds too.
 AWAY = {
     "friends": ("friends", friends, "{} stopped being your friend."),
     "requests": ("friendRequestCancels", rel, "{} took back their friend request."),

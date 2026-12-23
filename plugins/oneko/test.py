@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Oneko: the address table, the pictures, and the cat's moves and redraws, with the C compiled on its own.
+Also covers overlay.h and redraw.h's rd_after bookkeeping."""
 
 import pathlib
 import re

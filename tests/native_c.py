@@ -100,11 +100,12 @@ SANITIZERS = {
 
 
 def run(code, *args, stdin=None, sanitizer=None):
+    """Returns the program's stdout, or None without a compiler (or one with that sanitizer)."""
     if not CC or (sanitizer and not has_sanitizer(sanitizer)):
         return None
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         c, exe = pathlib.Path(d) / "t.c", pathlib.Path(d) / "t"
-        c.write_text(COMPAT + code)
+        c.write_text(COMPAT + code, encoding="utf-8")
         flags = ["-O1", "-g", *SANITIZERS[sanitizer]] if sanitizer else []
         subprocess.run([CC, "-std=gnu11", "-Wall", "-Wno-unused-function", *flags, "-o", str(exe), str(c)], check=True)
         # the programs print UTF-8 ("•••"); Windows would read their output in its ANSI code page

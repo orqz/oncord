@@ -1,4 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// PinDMs: Phoenix's DM list. All but the start-only (0x40) functions are checked whole, because the
+// plugin relies on what they read and write.
+
+// PD_ORDER   (workspace, app) -> &[u64], the DMs' channel ids in the order they show, in rax:rdx
+//            (arm64 x0:x1). A small function reading the ids' entity at workspace + 0xbd8 and its
+//            value at +0x268.
+// PD_SYNC    (workspace, view, &section, active: bool, changed: bool, nav, cx): the one caller of
+//            PD_ROWS, run when the DM list shows (active, section[0] == 0) and `changed` or its
+//            scroll state differs. In a table of functions called at the start of every draw of the
+//            window; cx is the Context<Workspace>.
+// PD_ROWS    (workspace, view, changed, nav, cx): the one loading "dm-spacer" and "dm-empty" that
+//            asks PD_ORDER. Gives PD_ITEMS {keys, end, 0, &no DMs, &rows before the DMs, &slots,
+//            &row count}. Only checked, for that layout.
+
+// PD_ITEMS   (out Vec, &input): called once, near PD_ROWS' end. PD_ITEM fills the Vec with
+//            0x18-byte items {key, 0, height * 4: u32 at +0x10, 0}. The list builds the rows whose
+//            items differ. The heights are a first guess: it measures the rows it draws.
+// PD_ROW     (out AnyElement, workspace, view, index, &slots, nav, cx): the one loading
+//            "dm-top-item" and "dm-item". slots: a Vec's length at +0x10, a flag at +0x18; the DMs
+//            start at length + flag + 1.
+
+// PD_REGION  (out AnyElement, view, window, cx): the render of one region of the window
+//            (ChromeView). The u8 at view + 0x1358 says which: "rail", "sidebar", "header", "main",
+//            "members", "panel", "thread". The hooks above get the workspace's Context; only this
+//            one's cx is the view's own.
+
+// The rest is what in_app_notices/native.addr.h has. A Text's colour: preload/native/text_colour.h.
 
 enum {
     PD_ORDER, PD_SYNC, PD_ROWS, PD_ITEMS, PD_ITEM, PD_ROW, PD_REGION,

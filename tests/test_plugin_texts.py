@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Every plugin and its settings have a readable name, a group and a description by the rules of
+core/plugin_info.py, and the native page gets them."""
 
 import re
 import tempfile
@@ -26,8 +28,8 @@ def test_names():
         label = plugin_info.label(plugin)
         assert label == label.strip() and 2 < len(label) <= 32, (name, label)
         assert seen.setdefault(label.lower(), name) == name, f"{name} and {seen[label.lower()]} are both called {label}"
-        # LABEL is the name shown: the words of NAME, or a rename listed in RENAMED
-        # (so a constant called LABEL for something else doesn't become the name)
+        # LABEL is the name shown: the words of NAME, or a rename listed in RENAMED (so a constant called
+        # LABEL for something else doesn't become the name)
         if hasattr(plugin, "LABEL"):
             same = re.sub(r"[^a-z0-9]", "", label.lower()) == re.sub(r"[^a-z0-9]", "", name.lower())
             assert same or RENAMED.get(name) == label, (
@@ -35,6 +37,7 @@ def test_names():
             )
 
 
+# shown under another name than their NAME on purpose (plugin_info.label)
 RENAMED = {
     "ContextMenuAPI": "Context Menus",
     "CopyEmojiMarkdown": "Copy Emoji Codes",

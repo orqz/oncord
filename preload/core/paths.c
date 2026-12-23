@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// oncord's folder, as in core/oncord_native.py: $XDG_CONFIG_HOME/oncord, else ~/.config/oncord
+// (Windows: %USERPROFILE%\.config\oncord). An empty XDG_CONFIG_HOME counts as unset.
 
 #ifdef _WIN32
 #define PATH_SEP "\\"

@@ -1,4 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// AlwaysExpandRoles: where a profile popout collapses its role list.
+
+// Before the role section, the popout calls helper(expanded, roles...), which works out "collapsed"
+// and how many roles to show, then picks the toggle's state, 2 (no toggle) when all fit. The
+// patches:
+//   collapsed is always 0: xor 1 -> xor 0 (arm64 eor #1 -> mov)
+//   every role is shown: cmovne -> cmovae, which always moves after the test (arm64 csel ne -> al)
+//   the state is always 2: cmovne -> cmovo, which never moves after the test (arm64 csel eq -> al)
+
+// To find them: one function loads "Collapse Roles". Its only caller builds the list, that one's
+// caller is the section, the section's caller the popout. The helper is called right before the
+// section and has no other caller.
 
 enum { AER_HELPER, AER_POPOUT, AER_NFN };
 enum { AER_NDATA };

@@ -1,4 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// BetterUploadButton: chat_pane.h's rows, then the "+" button's pieces, found from its menu (the
+// one that loads upload-file / CHAT_ATTACH_UPLOAD_A_FILE).
+
+// BUB_BUILD_A/B  the "+" popover's two content builders, (out, &closure, window, cx). A borrows its
+//                closure, B owns and drops it. On None or a released pane they write an empty
+//                element (BUB_EMPTY of BUB_ELEM, then BUB_INTO out), as we do. The closure: the
+//                pane's WeakEntity (0x20), a clone of pane + 0x2550 (0x20), a zero-sized closure at
+//                +0x40.
+// BUB_ELEM       data: the empty element's Location {path, its length, line, column}. The path is a
+//                pointer, so the row is the 0x10 bytes after it.
+// BUB_OPEN       the menu's "Upload a File" click: (&weak, &&App, &zero-sized, window) -> error
+//                (for CP_ERR_DROP) or NULL
+// BUB_FREE_B     drops B's closure (B does it itself on its way out)
+
+// BUB_OPEN is the 42nd of the pane's handlers counting from Reply on Windows and macOS. On arm64
+// the builders, BUB_EMPTY and BUB_INTO return through x8.
 #include "../../preload/native/chat_pane.h"
 
 enum { BUB_BUILD_A = CP_NFN, BUB_BUILD_B, BUB_OPEN, BUB_EMPTY, BUB_INTO, BUB_FREE_B, BUB_NFN };

@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shared setup for plugins/*/test.py: oncord with its plugins, fed fake traffic. No network, settings in a
+temp file.
+
+    from parity_common import P, ME, sent, notes, turn_on, set_setting, send, answer, dispatch, menu
+"""
 
 import json
 import os
@@ -59,6 +64,7 @@ def turn_on(*names):
 
 
 def set_setting(plugin, key, value):
+    """As the settings page does it."""
     P[plugin].SETTINGS.set(key, value)
     _touch()
 
@@ -95,6 +101,8 @@ def go_to(cid):
 
 
 def dispatch(event, data):
+    """Run a gateway event through the shared server view and every active plugin. Returns oncord_api.DROP
+    if one dropped it, else the (edited) data."""
     oncord_guilds.on_dispatch(event, data)
     open_channel.on_dispatch(event, data)
     for p in oncord.active_plugins():

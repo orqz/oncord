@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""A new forum post has its message inside the request that makes it (POST /channels/<id>/threads), so
+plugins have to change that one too."""
 
 import re
 

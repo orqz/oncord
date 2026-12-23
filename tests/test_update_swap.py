@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Updates on Linux (core/updater.py and site/install.sh): a download that isn't the published file is
+refused, and whatever goes wrong, a whole oncord is left. Killed before every step, in temporary folders."""
 
 import hashlib
 import json
@@ -38,6 +40,7 @@ if [ -f "$file" ]; then cp "$file" "$out"; answer=200; else : > "$out"; answer=4
 """)
 (bin_ / "curl").chmod(0o755)
 
+# a stub of the release's install.sh, quick enough to run a hundred times; FAIL names the step that goes wrong
 STUB = """set -e
 cd "$(dirname "$0")"
 echo "$*" >> "$HOME/runs"
@@ -172,7 +175,7 @@ def leftovers():
     return [p.name for p in app.parent.iterdir() if p.name not in ("app", "update.lock", "launcher-chosen")]
 
 
-# --- the updater
+# the updater
 
 release()
 old_install()
@@ -229,7 +232,7 @@ assert installed() == "0.1.0" and not (home / "slow").exists()
 assert update()[0] == "ready" and (home / "slow").exists()
 assert installed() == "0.2.0" and not leftovers()
 
-# --- the one-line install
+# the one-line install
 
 old_install()
 (home / "runs").unlink()
@@ -294,7 +297,7 @@ for stop in range(1, steps + 1):
         assert one_line().returncode == 0 and installed() == "0.2.0" and not leftovers(), stop
 assert seen == {"0.1.0", "0.2.0"}, seen
 
-# --- where one step can't exchange two folders
+# where one step can't exchange two folders
 
 sys.path.insert(0, str(REPO / "core"))
 import ctypes
@@ -314,7 +317,7 @@ assert (app / "VERSION").read_text(encoding="utf-8") == "0.2.0\n" and (new / "VE
 ) == "0.1.0\n"
 assert leftovers() == ["new"]
 
-# --- the real install.sh: .venv is copied, and its programs run the final folder's Python
+# the real install.sh: .venv is copied, and its programs run the final folder's Python
 
 wheel = tmp / "demo-1.0-py3-none-any.whl"
 with zipfile.ZipFile(wheel, "w") as z:

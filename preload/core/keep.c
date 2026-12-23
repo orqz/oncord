@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// What several of Phoenix's threads use, without locks: thread variables, and texts kept for good.
 
 // THREAD_VAR(int, depth): `*depth()` is this thread's own int, 0 at first.
 #ifdef ONCORD_NATIVE_LIBC_H   // Windows: __thread needs a C runtime, which oncord.dll has none of
@@ -21,6 +22,8 @@ struct rstr {
     size_t n;
 };
 
+// Phoenix may keep a &'static str (element tree, image cache keys) for any time, so each text is
+// stored once and never freed. Any thread.
 #define KEEP_BUCKETS 32768   // a power of two
 struct keep_node {
     struct keep_node *next;

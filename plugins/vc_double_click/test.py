@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""VoiceChatDoubleClick: the address table on every OS, and native.c's click code with stand-ins for
+Phoenix's functions."""
 
 import pathlib
 import sys

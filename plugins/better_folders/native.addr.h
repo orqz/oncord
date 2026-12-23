@@ -1,4 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// BetterFolders: what a click on a server folder runs.
+
+// Phoenix saves the open folders in a store. The server list's Rail has a copy at +0x8a8, a
+// HashSet<u64> of folder ids (hashbrown: control bytes at +0, bucket mask at +8, count at +0x18;
+// the ids are the buckets below the control bytes).
+
+// BF_CLICK, listener(closure, rail, event, cx), with &folder_id in the closure:
+//   open = contains(&rail->open, *closure)
+//   store = store_of(client(cx))               // store_of: lea rax, [x + 0x20]
+//   flip(store, folder_id, open)               // set_open(store, id, !open), then analytics
+//   reload(rail, cx); cx.notify()
+
+// To find them: the folder drawer, the one function loading "rail-folder", calls contains(&rail +
+// 0x8a8, &id). Of contains' callers, the listener is the small one that calls the rest; set_open is
+// flip's first callee. macOS has two copies of the listener, both hooked. It's checked whole, which
+// pins the offsets and callees.
 
 enum { BF_CLICK, BF_CLIENT, BF_STORE, BF_SET_OPEN, BF_NFN, BF_CLICK2 = BF_NFN };
 enum { BF_NDATA };

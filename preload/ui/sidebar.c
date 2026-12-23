@@ -41,6 +41,8 @@ struct dyn_vtable {
     void *call_once, *call_mut, *call;
 };
 
+// oncord's rows. Icons go by name (the number: where it was in the builds we know). Phoenix has no
+// plug, so Plugins takes a rarely used icon and the svg hook draws the plug (ui/svg.c).
 static struct {
     const char *id, *label, *icon;
     uint16_t number;
@@ -52,11 +54,16 @@ static struct {
     {"oncord-backup", "Backup & Restore", "Refresh", 0xffff},
 };
 
+// Our click has no handles to call the page setter with. So each render we copy the Connected Apps
+// row's click, and ours runs that: Phoenix changes to page 19, then we turn the open page into
+// oncord's. The copy is only used while the frame it came from is on screen.
 static uint8_t page_click[0x100];
 static click_fn page_click_call;
 static struct dyn_vtable menu_vtable;   // Log Out's closure layout, our call, no drop
+// The settings state's page byte, found from the sidebar's render (oncord_row_seen)
 volatile uintptr_t oncord_page_byte;
 
+static void page_reset(void);   // page.c
 static void on_menu_click(uint64_t *tab, void *event, void *window, void *app) {
     if (!page_click_call || !oncord_page_byte || *tab >= NTABS) return;
     page_click_call(page_click, event, window, app);
@@ -64,6 +71,7 @@ static void on_menu_click(uint64_t *tab, void *event, void *window, void *app) {
     LOG("menu: tab %d, page %d\n", (int)*tab, *page);
     if (*page != PAGE_CONNECTED_APPS) return;   // that click did something else: leave it
     oncord_tab = (int)*tab;
+    page_reset();
     *page = (uint8_t)our_page;
 }
 
@@ -93,6 +101,8 @@ static void add_entries(struct entries *v) {
     }
     if (!page_click_call) return;   // no way to open our page: add no rows
 
+    // above Billing: before the first titled heading, after the separator that ends the account
+    // group
     size_t at = v->len;
     for (size_t i = 0; i < v->len; i++)
         if (*(uint32_t *)(v->ptr + i * ENTRY_SIZE) == HEADING) {
@@ -102,6 +112,7 @@ static void add_entries(struct entries *v) {
 
     uint8_t add[2 + NTABS][ENTRY_SIZE] __attribute__((aligned(16)));
     memset(add, 0, sizeof add);
+    // a small string at +0x08: up to 23 bytes inline after a length byte
     static const char title[] = "oncord Settings";
     *(uint32_t *)add[0] = HEADING;
     add[0][0x08] = sizeof title - 1;
@@ -131,6 +142,8 @@ static void add_entries(struct entries *v) {
     v->len += n;
 }
 
+// Log Out is the sidebar's last row: when it's built, the rest is in the Vec. Runs before Phoenix's
+// row function; `out`, where that row will go, is in the sidebar render's frame.
 __attribute__((used, visibility("hidden"))) void oncord_row_seen(void *out, const char *id, size_t id_len) {
     if (id_len == 9 && !memcmp(id, "us-logout", 9)) {
         if (B->logout_state) {   // the state can be a new one each time

@@ -1,5 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
+# macOS checks for CI, run from the repo root. Needs macos/oncord_mac.dylib and .venv (bash
+# install.sh).
+#
+#   tests/macos/smoke.sh           the hook library, with a small test program
+#   tests/macos/smoke.sh phoenix   also the real Mac Phoenix through macos/oncord: its traffic and a
+#                                  switch in oncord's settings must reach the proxy
 set -euo pipefail
 ROOT=$(pwd)
 DATA=$HOME/.local/share/oncord
@@ -67,6 +73,8 @@ if [ "$ARCH" = arm64 ]; then
     .venv/bin/python tests/check_native.py "$WORK/x/files/Discord.app/Contents/MacOS/Discord"
 fi
 
+# ONCORD_NATIVE_SELFTEST: oncord clicks a plugin's switch from inside Phoenix (macos/native_mac.c)
+# and logs what the proxy did
 ONCORD_PHOENIX="$WORK/x/files/Discord.app" ONCORD_DEBUG=1 ONCORD_NATIVE_SELFTEST=1 bash macos/oncord
 COPY=$(ls -d "$DATA"/phoenix/*/Discord.app)
 codesign -dv "$COPY" 2>&1 | grep -E 'flags|Signature' || true
@@ -104,6 +112,8 @@ kill "$PID"
 [ "$ARCH" = arm64 ] || { echo "ALL MACOS SMOKE TESTS PASSED (with Phoenix)"; exit 0; }
 
 echo "== oncord's pages, drawn in the sign-in form's place (ONCORD_NATIVE_SHOWCASE)"
+# Signed out, Settings can't open: the showcase draws oncord's page in the sign-in form's place. On
+# Plugins the first switch is flipped with the keyboard (Tab, Space): the proxy must apply it.
 CFG=$HOME/.config/oncord
 stop_phoenix() {
     pkill -f "$DATA/phoenix/.*/Contents/MacOS/Discord" 2>/dev/null || true
@@ -140,6 +150,8 @@ for name in about plugins themes updater backup; do
     sleep 3
     screencapture -x "$ROOT/oncord-$name.png" || true
     [ $name = plugins ] || continue
+    # the filter buttons come first, and a press can put the focus back in the search field: one Tab
+    # further each time
     grep '^[^@%#]' "$CFG/native-state.txt" >"$WORK/plugins-before"
     after=
     for tabs in $(seq 8); do

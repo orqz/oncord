@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""ShowHiddenThings: timeouts, paused invites, mod view. No network."""
 
 import pathlib
 import sys

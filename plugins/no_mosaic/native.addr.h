@@ -1,4 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// NoMosaic: where Phoenix lays a message's pictures and videos out as a grid.
+
+// NM_MOSAIC  mosaic(this, &model, cx) -> element (NULL for none): the one function loading
+//            "MessageMediaMosaic.module__visualMediaIt...". The model's items are a Vec (pointer
+//            +8, count +0x10); a count of 1 draws that item unscaled, larger ones call NM_ROWS.
+//            Then come the other attachments (a list at +0x20/+0x28) and, unless the byte at +0x9f
+//            or +0xa1 is set, a "clip-message-notice".
+// NM_CHILD   (column, element) -> column: the callee NM_MOSAIC calls most
+// NM_ROWS    rows(out, &model, items, count). Its `imul ..., 0x2d8` (arm64 `mov w8, #0x2d8`) is an
+//            item's size, which the plugin steps by. Checked whole for it, as NM_MOSAIC is for the
+//            offsets.
 
 enum { NM_MOSAIC, NM_ROWS, NM_CHILD, NM_NFN };
 enum { NM_NDATA };

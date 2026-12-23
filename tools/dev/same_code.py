@@ -1,4 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Compare the native library's disassembly function by function, for moves and renames.
+
+    tools/dev/same_code.sh [--no-numbers] [--rename=old:new ...] [BASE] [linux|windows|all]
+
+Compares the native C of BASE (a git revision, default HEAD) with the working tree. Addresses are left out, and
+literals are compared by their bytes, so code that only moved is the same. Exits 1 if anything differs.
+
+--no-numbers      ignore every number, for a change that only moves struct fields or table entries
+--rename=old:new  compare function old in BASE with new in the working tree
+"""
 
 import difflib
 import re
@@ -44,6 +54,7 @@ def objects(tree, out, which):
 
 
 def section_bytes(obj):
+    """Every section's bytes, by name and by number ("#12": COFF objects have many sections of one name)."""
     order = []
     for line in subprocess.run(["objdump", "-h", str(obj)], capture_output=True, text=True).stdout.splitlines():
         m = re.match(r"^\s*(\d+) (\S+)\s", line)
@@ -69,6 +80,7 @@ def section_bytes(obj):
 
 
 def symbols(obj):
+    """{label: (section, offset, is a string)} of literals. ELF: GCC's local .LC12; COFF: clang's .str.12."""
     out = {}
     for line in subprocess.run(["objdump", "-t", str(obj)], capture_output=True, text=True).stdout.splitlines():
         m = re.match(r"^([0-9a-f]+) l\s+(\S+)\s+[0-9a-f]+ (\.L\S+)$", line)

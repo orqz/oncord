@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""AlwaysTrust: the address table on every OS, that native.c leaves the blocked-domain check alone, and the
+options file. Which links then open can only be tested live, logged in."""
 
 import os
 import pathlib
@@ -74,6 +76,7 @@ assert FILE.read_text(encoding="utf-8") == "@domain\t0\n@file\t0\n"
 at.SETTINGS.set("domain", "on")
 at.SETTINGS.set("file", "on")
 assert FILE.read_text(encoding="utf-8") == "@domain\t1\n@file\t1\n"
+# plugins are imported before the settings are wired up, so the file gets the saved values only after that
 import oncord_api  # noqa: E402
 
 real = oncord_api.hooks["settings"]

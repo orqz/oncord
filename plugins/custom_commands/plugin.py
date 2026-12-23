@@ -37,6 +37,7 @@ SETTINGS = define_settings(
 
 
 def written_tags():
+    """{name: tag}. Parts that aren't "name = message" are skipped."""
     out = {}
     for part in SETTINGS.store.messages.split(";"):
         name, _, message = (p.strip() for p in part.partition("="))

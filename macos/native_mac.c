@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// The macOS side of preload/oncord_native.c: finding Phoenix, hooking arm64 code, and the stubs for
+// its calls. A hook is a 16-byte jump (ldr x16, #8; br x16; .quad target) over 4 instructions.
+
+// Code pages are read+execute, so a patch gets a private copy (VM_PROT_COPY). That's allowed
+// because oncord's copy of Phoenix is signed without the hardened runtime (macos/oncord).
 
 #include <libkern/OSCacheControl.h>
 #include <libproc.h>
@@ -82,12 +87,15 @@ static int replace(uint8_t *fn, size_t len, void *with) {
     return write_code(fn, jump, sizeof jump);
 }
 
+// The svg renderer: render(out: x8, self: x0, params: x1, svg: x2, svg_len: x3). With svg = NULL it
+// loads the file at the params' path.
 __attribute__((used, visibility("hidden"))) struct str oncord_svg_bytes(const void *params) {
     struct str path = ((str_of_fn)at(STR_OF))(params);
     const struct str *ours = our_svg(path.p, path.n);
     return ours ? *ours : (struct str){NULL, 0};
 }
 
+// The stubs save x0-x8 (x8: where the result goes), run oncord's part, restore them and go on.
 __asm__(
     ".text\n"
     ".p2align 2\n"
@@ -207,6 +215,7 @@ __attribute__((used, visibility("hidden"))) void *oncord_name_render(void *out, 
     return name_render_hook(out, self, window, cx);
 }
 
+static void *slot_hook(void *out, void **arg, void *window, void **cx);   // who_reacted/native.c
 __attribute__((used, visibility("hidden"))) void *oncord_slot_render(void *out, void **arg, void *window, void **cx) {
     return slot_hook(out, arg, window, cx);
 }
@@ -221,6 +230,8 @@ static uintptr_t input_msg_twin(void) {
     return 0;
 }
 
+// The title above oncord's page, as in preload/ui/page_title.c: the site builds {text, length} and
+// the hash of key PHOENIX. With another hash no translation matches.
 static void rename_page(void) {
     const struct fn *s = NULL;
     for (size_t i = 0; i < sizeof PAGE_NAMES / sizeof *PAGE_NAMES; i++)
@@ -253,6 +264,9 @@ static void rename_page(void) {
     if (write_code(p, w, sizeof w) == 0) LOG("page title: oncord\n");
 }
 
+// CI only (tests/macos/smoke.sh, ONCORD_NATIVE_SELFTEST=1), as Settings can't open signed out:
+// clicks the first plugin's switch the way Phoenix delivers it (an Rc<dyn Any> to our PhoenixPage
+// handler hook), waits for the proxy's new state, and clicks it back.
 static int selftest_click(const char *name, int on) {
     size_t i = 0;
     while (i < nplugins && strcmp(plugins[i].name, name)) i++;

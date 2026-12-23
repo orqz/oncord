@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// The theme's colours are one 0xRRGGBBAA per token (core/theme.h), shared by every copy of the
+// theme. The THEME hook writes ours into the table it hands out, keeping Phoenix's own to put back
+// later. A built-in theme's table (tag 0) anywhere but in B->themes is left alone: it could be
+// read-only.
+
 static char palette_path[512];          // native-palette.txt
 #ifdef HAVE_THEME_START                  // the build tables say where THEME starts
 #define PALETTE_THEMES 4                 // built-in themes: they stay, so each keeps its place
@@ -85,6 +90,7 @@ static int palette_load(void) {
     return 1;
 }
 
+// Makes table p hold the palette: ours where it has one, Phoenix's own back elsewhere
 static void palette_paint(struct palette_table *p) {
     if (p->gen == palette_gen) memset(p->kept, 0, B->ntokens);   // Phoenix wrote it anew: its colours are its own
     for (uint32_t i = 0; i < B->ntokens; i++)
@@ -131,6 +137,8 @@ static uint8_t *theme_hook(void *cx) {
         if (palette_tables[k].t == t) p = &palette_tables[k];
     if (!p) {
         if (!npalette) return theme;   // nothing to write
+        // a table we haven't seen. An Arc's takes the place of the oldest, which Phoenix may have
+        // freed.
         p = &palette_tables[builtin >= 0 ? (size_t)builtin
                                          : PALETTE_THEMES + palette_next++ % (PALETTE_TABLES - PALETTE_THEMES)];
         LOG("QuickCSS: colouring %s %ld\n", builtin >= 0 ? "built-in theme" : "a theme of kind",
@@ -147,6 +155,8 @@ static uint8_t *theme_hook(void *cx) {
     // Phoenix may rewrite a table in place: our first colour gone means it did
     int anew = !p->gen;
     if (p->gen != palette_gen || (npalette && t[palette[0].token] != palette[0].rgba)) palette_paint(p);
+    // colours worked out from a built-in theme (THEME_BASE) we had coloured: put that theme's own
+    // back later, not our tint
     long from = anew ? palette_builtin(theme_colours(theme + THEME_BASE)) : -1;
     if (from >= 0 && builtin < 0 && palette_tables[from].t)
         for (uint32_t i = 0; i < B->ntokens; i++)
@@ -154,12 +164,15 @@ static uint8_t *theme_hook(void *cx) {
     return theme;
 }
 
+// Phoenix's lists keep finished rows, colours and all, until its theme's number changes.
+// SYNC_THEMES gives it a new one.
 static void palette_tell(void) {
     if (!fits(B, SYNC_THEMES) || !fits(B, REFRESH)) return;
     ((uint32_t (*)(void *, void *))at(SYNC_THEMES))(NULL, palette_cx);
     ((void (*)(void *))at(REFRESH))(palette_cx);
 }
 
+// The colours go in first: a view drawn ahead of the first THEME call would keep the old ones.
 static void palette_apply(void) {
     if (!palette_cx) return;
     theme_hook(palette_cx);

@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Once a new picker view has its tiles, its message handler (BGP_HANDLE, hooked) is given the
+// message of a click on Favorites. Once per view, so Back still shows the front page. Views are
+// told apart by entity id, as addresses get reused. Never send the message from a render: the
+// handler is where Phoenix updates the view.
+
 #include "native.addr.h"
 
 // The Favorites tile's index in a view, or -1 if it isn't there (yet).
@@ -14,6 +19,7 @@ static long bgp_favorites_tile(const uint8_t *view) {
     return -1;
 }
 
+// The latest views, and whether each is done with (favourites opened, or you did something in it)
 #define BGP_SEEN 16
 static struct {
     uint64_t id;

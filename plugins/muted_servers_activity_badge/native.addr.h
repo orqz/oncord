@@ -1,4 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// MutedServersActivityBadge: where Phoenix leaves a muted server's activity out.
+
+// MSAB_SUMMARY builds the media indicator of a server icon and returns an empty one early for a
+// muted server. The patch is the branch right after its mute check, made never to be taken.
+
+// To find it: the server tooltip, the one function loading
+// "GUILD_JOIN_REQUEST_STATUS_TOOLTIP_STARTED", has a small callee "is muted" that gets the guild's
+// settings (add 0xc0b8 to the store, kind 1). Of that check's ten callers, the summary is the one
+// that also compares a channel's type (u16 at +0xbc) with 13, a stage.
 
 enum { MSAB_SUMMARY, MSAB_NFN };
 enum { MSAB_NDATA };

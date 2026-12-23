@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The user panel rows' C with stand-ins for Phoenix: CallTimer's and SpotifyControls' callbacks, panel.h's
+panel_fit and redraw.h's wait clamp on Linux."""
 
 import pathlib
 import re
@@ -167,7 +169,7 @@ if not cc:
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     c = pathlib.Path(d) / "panel_test.c"
     exe = pathlib.Path(d) / "panel_test"
-    c.write_text(HARNESS % {"row_struct": row_struct, "funcs": funcs, "icons": icons})
+    c.write_text(HARNESS % {"row_struct": row_struct, "funcs": funcs, "icons": icons}, encoding="utf-8")
     r = subprocess.run(
         [cc, "-std=gnu11", "-Wall", "-Wno-unused-function", "-Wno-format-truncation", "-o", str(exe), str(c)],
         capture_output=True,

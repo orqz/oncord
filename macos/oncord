@@ -1,7 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
+# oncord for macOS: start the oncord proxy, then a copy of Discord Phoenix with
+# DYLD_INSERT_LIBRARIES=oncord_mac.dylib, which sends discord.com and the gateway through it.
+#
+# Why a copy: Discord signs Phoenix with Apple's "hardened runtime", which refuses outside libraries. So oncord copies
+# Phoenix (an APFS clone, no extra disk space) and signs the copy ad hoc, without it. Discord's own app is never changed.
+#
+# Written for the bash 3.2 that macOS ships.
 set -euo pipefail
 
+# this script's real folder (follow symlinks)
 SELF=$0
 while [ -L "$SELF" ]; do
     link=$(readlink "$SELF")
@@ -9,6 +17,7 @@ while [ -L "$SELF" ]; do
 done
 ONCORD_DIR=$(cd "$(dirname "$SELF")/.." && pwd)
 
+# DATA, PORT and the proxy functions
 . "$ONCORD_DIR/launchers/common.sh"
 COPIES=$DATA/phoenix
 
@@ -17,13 +26,11 @@ if [ "${1:-}" = "settings" ]; then
     exit 1
 fi
 
-
 phoenix_running() { pgrep -f "$COPIES/.*/Contents/MacOS/Discord" >/dev/null; }
 
 if [ "${1:-}" = "--proxy-daemon" ]; then
     run_proxy_daemon
 fi
-
 
 is_phoenix() {   # Phoenix has a Media Engine helper; the Electron Discord doesn't
     [ -x "$1/Contents/MacOS/Discord" ] && [ -d "$1/Contents/Helpers/Discord Helper (Media Engine).app" ]
@@ -54,7 +61,7 @@ if [ -z "$PHX" ] || ! is_phoenix "$PHX"; then
 fi
 VERSION=$(app_version "$PHX")
 
-# ----------------------------------------------------- oncord's copy of Phoenix
+# oncord's copy of Phoenix
 
 COPY=$COPIES/$VERSION/Discord.app
 if [ ! -f "$COPIES/$VERSION/.ready" ]; then
@@ -65,6 +72,8 @@ if [ ! -f "$COPIES/$VERSION/.ready" ]; then
     xattr -cr "$COPY" 2>/dev/null || true
     # Discord's provisioning profile only fits Discord's own signature
     rm -f "$COPY/Contents/embedded.provisionprofile"
+    # Ad hoc, no hardened runtime, no entitlements: Discord's keychain and team ones only work with
+    # its certificate. Only the main app is signed again, its helpers keep Discord's signature.
     codesign --force --sign - "$COPY"
     touch "$COPIES/$VERSION/.ready"
 fi
@@ -72,7 +81,6 @@ fi
 for old in "$COPIES"/*; do
     if [ -d "$old" ] && [ "$old" != "$COPIES/$VERSION" ] && ! pgrep -f "$old/" >/dev/null; then rm -rf "$old"; fi
 done
-
 
 DYLIB=$ONCORD_DIR/macos/oncord_mac.dylib
 stale() {
@@ -94,6 +102,8 @@ start_proxy "$SELF"
 CA=$DATA/mitmproxy/mitmproxy-ca-cert.pem
 for _ in $(seq 50); do [ -f "$CA" ] && break; sleep 0.1; done
 
+# The normal (Electron) Discord and Phoenix are the same app to macOS: while one runs, the other
+# hands over to it and quits. Close the others first.
 others() {
     { pgrep -f '/Discord\.app/Contents/MacOS/Discord( |$)' 2>/dev/null || true; } | while read -r pid; do
         ps -o command= -p "$pid" 2>/dev/null | grep -q "^$COPIES/" || echo "$pid"

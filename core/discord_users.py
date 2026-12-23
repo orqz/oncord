@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Looking up people by id. Plugins import this from oncord_api.
+
+Discord refuses GET /users/{id} to user accounts (403), so find_user() uses what the proxy has seen and asks for
+the rest as Phoenix opens a profile: GET /users/{id}/profile.
+"""
 
 import collections
 import re
@@ -32,6 +37,7 @@ def _keep(u):
 
 
 def learn(node):
+    """Remember every user anywhere inside node."""
     stack = [node]
     while stack:
         n = stack.pop()
@@ -52,6 +58,7 @@ def on_dispatch(event, d):
 
 
 def on_answer(path, data):
+    """path is without /api/vN."""
     if ANSWERS.match(path or ""):
         learn(data)
 
@@ -67,6 +74,7 @@ def known_user(uid):
 
 
 def fetch_profile(uid, guild_id=None):
+    """(status, answer) of GET /users/{uid}/profile."""
     path = f"/users/{uid}/profile" + (f"?guild_id={guild_id}" if guild_id else "")
     status, data = discord_api.api("GET", path)
     if status == 200 and isinstance(data, dict):
@@ -75,6 +83,8 @@ def fetch_profile(uid, guild_id=None):
 
 
 def find_user(uid, guild_id=None):
+    """(user or None, status, answer). Someone already seen gives (user, 200, None). 403 or 404: Discord
+    won't show them to you."""
     rec = known_user(uid)
     if rec:
         return rec, 200, None

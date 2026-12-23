@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// NoMaskedUrlPaste: the composer's "paste over a selection" callback.
+
+// cb(out, selection, pasted) -> Option<String>: the one function loading the "[selection](link)"
+// format template. It trims the pasted text; None means "paste as usual". The patch jumps from
+// right after the trim to its own None exit, before anything is allocated.
 
 enum { NMUP_CB, NMUP_NFN };
 enum { NMUP_NDATA };

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The installer app's Backend on Linux, in a temporary HOME with a stub release. No window, no network."""
 
 import json
 import os
@@ -7,6 +8,9 @@ import subprocess
 import sys
 import tarfile
 from pathlib import Path
+
+# On Windows and macOS the Backend uses %LOCALAPPDATA% / ~/Applications, which a temporary HOME doesn't cover:
+# it would change the real install.
 
 
 def test_installer():
@@ -25,6 +29,8 @@ def test_installer():
     home = temp_home("oncord-it-")
     import oncord_installer as oi  # reads HOME when a Backend is made
 
+    # a stub release: the real launcher.py and oncord script, and an install.sh without the slow parts (no
+    # venv/pip)
     release = home / "release"
     src = release / "oncord"
     (src / "core").mkdir(parents=True)

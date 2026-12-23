@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// The plugins' entries in right-click menus, shared by MessageMenuAPI and ContextMenuAPI.
+// The files it reads and the click lines it writes: docs/native-ipc.md.
+
+// The rows go in the submenu of one "oncord" row, made when it opens with that menu's constructors.
+// Every (menu, plugin, action) keeps its slot number for good: a server menu's row carries only a
+// number, and has to find its entry after the file changed.
 
 #ifndef ONCORD_MENU_ENTRIES_H
 #define ONCORD_MENU_ENTRIES_H
@@ -50,6 +56,7 @@ static int me_slot(const char *plugin, const char *action, int kind) {
     return me_nslots++;
 }
 
+// Re-reads the entries if they changed. Texts are keep()'s: a menu built from old ones may be open.
 static void me_reload(void) {
     if (!me_path[0]) cr_path(me_path, sizeof me_path, "native-message-menu.txt");
     int gone;
@@ -121,6 +128,7 @@ static uint64_t me_when_key(int kind, const char *plugin, const char *action, ui
     return h ? h : 1;
 }
 
+// Re-reads the file if it changed. The old table is freed: only the UI thread reads it.
 static void me_when_reload(void) {
     if (!me_when_path[0]) cr_path(me_when_path, sizeof me_when_path, "native-menu-when.txt");
     struct stat st;
@@ -181,6 +189,7 @@ static int me_when_listed(const struct me_entry *e, uint64_t id) {
     return 0;
 }
 
+// Does entry e show for `id`? Call me_when_reload() first.
 static int me_applies(const struct me_entry *e, uint64_t id) {
     if (!native_on(e->plugin) || (e->unless && native_on(e->unless))) return 0;
     if (e->when == ME_WHEN_HIDE) return me_when_listed(e, id);
@@ -199,6 +208,8 @@ static size_t me_count(int kind, uint64_t id) {
 
 // Clicks
 
+// What a click needs, inside its handler's Rc (nothing in it needs dropping). `gate`: the API
+// plugin's switch.
 struct me_click {
     const char *plugin, *action, *gate;
     uint64_t a, b;
@@ -278,6 +289,7 @@ static void me_push(struct me_vec *v, const uint8_t *item, size_t size, void (*g
     v->len++;
 }
 
+// Moves the last two rows, a line and the "oncord" row, up to below the menu's first group
 static void me_raise(struct me_vec *v, size_t before, size_t size) {
     if (v->len != before + 2) return;   // a row didn't fit
     size_t to = 1;
@@ -290,6 +302,7 @@ static void me_raise(struct me_vec *v, size_t before, size_t size) {
     memcpy(v->ptr + to * size, two, 2 * size);
 }
 
+// Writes one entry into `out` as Phoenix's MenuItem::new makes an Action. 0: out of memory.
 static int me_menu_item(uint8_t *out, const struct me_item_fns *f, const struct me_entry *e,
     const char *gate, uint64_t a, uint64_t b) {
     struct me_rc *rc = me_rc_new(e->plugin, e->action, gate, e->kind, a, b);
@@ -314,6 +327,8 @@ static int me_menu_item(uint8_t *out, const struct me_item_fns *f, const struct 
 
 // The "oncord" submenu
 
+// MenuItem::Submenu, as Phoenix's constructor lays it out: tag 1; at +0x08 the Rc<dyn Fn() ->
+// Vec<MenuItem>> that makes its rows (vtable +0x10), 2 at +0x18, the props at +0x30
 #define ME_TAG_SUBMENU 1
 #define ME_SUB_BUILDER_AT 0x08
 #define ME_SUB_KIND_AT 0x18
@@ -336,6 +351,8 @@ struct me_sub_rc {
 
 static uint64_t me_id_of(int kind, uint64_t a, uint64_t b) { return kind == ME_MESSAGE ? b : a; }
 
+// Pushes `kind`'s entries that show for these ids onto v (items of `size` bytes, made by make()).
+// Returns how many.
 static size_t me_rows(struct me_vec *v, int kind, uint64_t a, uint64_t b, size_t size, void (*grow)(void *),
     int (*make)(uint8_t *out, const struct me_entry *e, const void *ctx), const void *ctx) {
     uint64_t id = me_id_of(kind, a, b);
@@ -368,6 +385,12 @@ static void me_sub_build(struct me_vec *out, struct me_sub *d) {
 }
 
 #if NATIVE_MAC
+// arm64 stubs for the menu hooks: Rust returns a big value through x8, where oncord's functions
+// take `out` first. The hooked function may have no stack arguments.
+//   ME_X8_STUB(name, target): x8 becomes the first argument and x0 .. x6 move up one, then a plain
+//   branch, so the return address is the caller's (context_menu_api checks it).
+//   ME_AROUND_STUB(name, before, after, orig): before(x0, x1, x2), Phoenix's own, then after(out).
+//   orig is a trampoline stored with RAW(): a plain blr, no arm64e signature.
 #define ME_X8_STUB(name, target) \
     __asm__(".text\n.p2align 2\n.private_extern _" #name "\n_" #name ":\n" \
             "    mov x7, x6\n    mov x6, x5\n    mov x5, x4\n    mov x4, x3\n" \
@@ -440,6 +463,8 @@ static int me_group_item(uint8_t *out, const struct me_item_fns *f, int kind, co
     return 1;
 }
 
+// Call after Phoenix built a menu of `kind` (its rows in `v`): adds a line and the "oncord" row, if
+// an entry shows and the menu isn't empty. a, b: what clicks hand the plugin.
 static void me_add_menu_items(struct me_vec *v, const struct me_item_fns *f, int kind, const char *gate,
     uint64_t a, uint64_t b) {
     if (!v || !v->len || !native_on(gate) || !me_count(kind, me_id_of(kind, a, b))) return;

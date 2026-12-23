@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// native-state.txt: what the proxy tells the page (plugins, options, the About lines), and
+// sending a switch's click back.
 
 // Plugins and options
 
+// A plugin's lines: name, on, description; then "%Name<TAB>*" with label, category, needs a
+// restart, and partly (still does its main job without its native part).
+// hash: of name. was_on: its state when this Phoenix started.
 struct plugin {
     const char *name, *desc, *id, *label, *category;
     int on, restart, was_on, partly;
@@ -12,6 +17,8 @@ struct setting {
     const char *plugin, *key, *type, *value, *label, *desc, *choices;
 };
 
+// native-state.txt, parsed: one block with its arrays after it, freed whole (see struct nf_file).
+// Its texts are keep()'s, as Phoenix may still draw one.
 struct state_table {
     struct nf_data file;
     unsigned gen;             // + 1 with each table
@@ -27,6 +34,9 @@ static char state_path[512], requests_path[512], active_path[512];
 static struct nf_data *state_parse(FILE *f, const struct nf_data *was);
 static struct nf_file state_file = {.path = state_path, .parse = state_parse, .keep = 1};
 
+// The table from this thread's last load_state(), so that another thread publishing a new one can't
+// change it in the middle of a frame. Only the page calls load_state(); plugins ask plugin_on()
+// and native_setting().
 THREAD_VAR(const struct state_table *, state_mine)
 
 static void load_state(void);
@@ -213,6 +223,8 @@ static int plugin_on(const char *name) {
     return on;
 }
 
+// A plugin's setting as the proxy wrote it ("5", "1", "#ff0000"), or NULL. type: as in its "%"
+// line, NULL for any. The text stays valid for good. Any thread.
 static const char *native_setting(const char *plugin, const char *key, const char *type) {
     const char *value = NULL;
     nf_enter();
@@ -232,6 +244,7 @@ static int native_setting_on(const char *plugin, const char *key, int def) {
     return v ? v[0] != '0' : def;
 }
 
+// A "number" setting's leading digits ("8.0" is 8), or def, kept within lo..hi
 __attribute__((unused)) static int native_setting_int(const char *plugin, const char *key, int def, int lo, int hi) {
     int n = def;
     const char *p = native_setting(plugin, key, "number");
@@ -249,6 +262,8 @@ __attribute__((unused)) static int native_setting_int(const char *plugin, const 
 
 // Click handler
 
+// A switch's click: (closure, new value, window, app). The closure is the switch's index: plugins
+// from 0, options from OPTION.
 #define OPTION 0x10000
 static void on_toggle(size_t *index, uint32_t checked, void *window, void *app) {
     (void)window;

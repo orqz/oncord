@@ -1,4 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Oneko: where the cat is drawn and where the mouse is. The drawing functions are the same rows as
+// InAppNotices', whose native.addr.h says how each was found.
+
+// ONK_MOUSE  where Window::dispatch_event (CP_DISPATCH) keeps the position of a MouseMove
+//            (PlatformInput tag 13, two f32 at +4): in the Window at +0x4300 (Linux) / +0x42e0
+//            (Windows, macOS), in logical pixels. Only checked: the offset is in its bytes.
+
+// macOS, found from the Linux twins:
+//   OVERLAYS      the Vec comes back through x8; a, b in x0, x1, scope w2, window x3, cx x4
+//   NODE_STYLE    what NODE_FLEX (0x105eab678) calls first
+//   APP_NOTIFY    the one function with window.rs's Location 274 alone: (app, id lo, id hi)
+//   STYLE_DEBUG   the one function loading "StyleRefinement": the same offsets as Linux
+//   the others    as macos/native_builds.h has them (DIV_NEW: no Location, out in x8)
 
 enum {
     ONK_OVERLAYS, ONK_DIV_NEW, ONK_DIV_INTO_ANY, ONK_CHILDREN_PUSH, ONK_RUST_ALLOC,

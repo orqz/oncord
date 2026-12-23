@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Which channel is open in Phoenix, and looking things up only for the messages in it.
+
+Phoenix doesn't say which channel is on screen, but what it asks Discord does: a channel's history, typing, marking
+the newest message as read, and op 37 (whose member list it wants). A thread opened beside its channel leaves both open.
+"""
 
 import json
 import re
@@ -23,7 +28,7 @@ def reset():
 
 
 def _guilds():
-    import oncord_guilds
+    import oncord_guilds  # it imports oncord_api, which imports this module
 
     return oncord_guilds
 
@@ -55,6 +60,7 @@ def _open(cid):
 
 
 def on_request(req):
+    """What Phoenix asks Discord, from core/http_traffic.py."""
     path = req.oncord_path
     m = _opened.HISTORY_OR_TYPING.match(path)
     if m and req.method == ("POST" if path.endswith("/typing") else "GET"):  # POST messages may be a forward
@@ -67,6 +73,7 @@ def on_request(req):
 
 
 def on_send(op, d):
+    """What Phoenix sends, from core/gateway.py. Several channels at once don't say which one is open."""
     servers = d.get("subscriptions") if op == 37 else None
     if not isinstance(servers, dict):
         return
@@ -82,12 +89,18 @@ def on_send(op, d):
 
 
 def on_dispatch(event, d):
+    """Every event, before the plugins see it."""
     if event in ("READY", "MESSAGE_UPDATE", "MESSAGE_DELETE") and isinstance(d, dict):
         for copies in _copies:
             copies.follow(event, d)
 
 
 class MessageCopies(Recent):
+    """Message id -> a copy to send to Phoenix again later, the newest KEEP. A message that comes whole
+    again is dropped, other changes go into the copy, so an old text never comes back. Without reactions:
+    Phoenix keeps its own.
+    lock: the plugin's own, held when using it.
+    """
 
     def __init__(self, lock, keep=KEEP):
         super().__init__(keep)
@@ -108,6 +121,15 @@ class MessageCopies(Recent):
 
 
 class OpenLookups(Lookups):
+    """Lookups for things in messages, made only while a message with it is in the open channel, newest
+    first.
+
+        lookups = OpenLookups(NAME, lock)
+        lookups.add(key, msg)        # lock held
+        key = lookups.next()         # in the plugin's thread: waits for one that may be asked
+        for msg in lookups.done(key) # lock held: the copies to change and send again
+        lookups.again(key)           # lock held: no answer, ask once more
+    """
 
     def __init__(self, plugin, lock):
         super().__init__(lock)

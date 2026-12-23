@@ -1,4 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// MessageMenuAPI: where Phoenix builds a message's right-click menu. Which functions to look for
+// came from Sunbird's menu locator (facts only).
+
+// MM_BUILD      build(out: &mut Vec<MenuItem>, input: &Input, a, b, f32, c, d) -> out: the one big
+//               function loading the bare "MessageContextMenu". Input: +0x80 the message, +0x90 the
+//               channel id, +0x98 the message id.
+// MM_PROPS      MenuItemProps::new(out, &SharedString label, u8, u8), 0x1f0 bytes: the label at
+//               +0x90, the icon at +0x1d8 (0xffff: none), the two bytes at +0x1e0 / +0x1e1. What
+//               every item constructor calls first.
+// MM_WITH_ID    MenuItem::with_id(out, item, &str ptr, len): the call after an item's constructor
+//               ("copy", 4)
+// MM_WITH_ICON  MenuItem::with_icon(out, item, u16 icon): the call after with_id (0x99 for Copy)
+// MM_GROW       RawVec<MenuItem>::grow_one(&mut Vec): called before each 0x220-byte copy in
+//               MM_FLATTEN
+
+// MM_CORE       MenuItem::new's core, only checked: the layout we write ourselves. 0x220 bytes: tag
+//               2 (Action) at +0, +0x08 = 0, the click handler Rc<dyn Fn> at +0x10 (data) / +0x18
+//               (vtable), the props at +0x20.
+// MM_FLATTEN    only checked: what the builder ends on. A separator is an item whose only word is
+//               tag 4.
+// MM_SUBNEW     MenuItem::submenu(out, label, builder), the MM_PROPS caller that stores tag 1: the
+//               builder Rc<dyn Fn() -> Vec<MenuItem>> at +0x08 (vtable +0x10), 2 at +0x18, the
+//               props at +0x30
+
+// A click handler's vtable is a dyn Fn's: drop, size, align, call_once, call_mut, call (+0x28):
+// call(&data, event, window, app). arm64: every constructor returns through x8, and MM_BUILD takes
+// out in x8.
 
 enum { MM_BUILD, MM_PROPS, MM_WITH_ID, MM_WITH_ICON, MM_GROW, MM_CORE, MM_FLATTEN, MM_SUBNEW, MM_NFN };
 enum { MM_NDATA };

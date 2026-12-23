@@ -40,6 +40,8 @@ FLAGS = {
         )
     )
 }
+# what a server member can have of their own: (your replacement, flags that always hide it, flag that keeps
+# it)
 SERVER_LOOK = {
     "nick": ("username", ("DisableNicks",), "PreferServerNicks"),
     "avatar": ("avatarUrl", ("DisableServerAvatars", "UseDefaultAvatar"), "KeepServerAvatar"),
@@ -72,6 +74,7 @@ ONE_NAME = re.compile(r"(?:<@!?)?(\d+)>?\s*=(.*)", re.S)
 
 
 def names_text():
+    """Without an old override of yourself, which does nothing."""
     return "; ".join(
         f"{uid} = {o['username']}" for uid, o in users().items() if o.get("username") and uid != str(my_id())
     )

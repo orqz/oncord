@@ -1,4 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// NoUnblockToJump: where Phoenix decides whether a jump to a message is refused.
+
+// NU_VERDICT, verdict(out, client, message) -> out (arm64: out in x8), writes a tagged word:
+// 0x8000000000000000 lets the jump go on, ...01 refuses it because the author is blocked, ...02
+// ignored; a likely spammer gets a third refusal, which stays.
+
+// The first two come from two checks, each followed by `test al, al; je next` (arm64 `tbz w0, #0,
+// next`). The patches answer "no": `xor eax, eax` sets ZF, so the je is taken, and the tbz becomes
+// `b next`.
 
 enum { NU_VERDICT, NU_NFN };
 enum { NU_NDATA };

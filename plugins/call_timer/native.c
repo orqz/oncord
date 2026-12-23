@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// CallTimer: a row in the user panel (panel.h) with how long you've been in the voice call. Same
+// idea as Vencord's callTimer. plugin.py writes native-call-timer.txt:
+//     @since<TAB>Unix ms you joined (empty: not in a call)
+//     @format<TAB>stopwatch | human   ("1d 02:03:04" / "1d 2h 3m 4s")
 
 #include "../../preload/native/panel.h"
 #include "native.addr.h"

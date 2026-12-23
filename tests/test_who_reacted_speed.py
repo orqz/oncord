@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""WhoReacted: only reactions on screen are fetched, each once and paced; messages from Phoenix's own cache
+get their context asked once."""
 
 import os
 import tempfile
@@ -135,6 +137,7 @@ def test_who_reacted_speed():
     time.sleep(0.3)
     assert len(asked) == n
 
+    # 3. a message from Phoenix's own cache (never seen here): the messages around it once, then its reactions
     custom = {"id": "555", "name": "pog"}
     MSGS["300"] = [
         {

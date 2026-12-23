@@ -1,3 +1,6 @@
+# Runs the real Mac Phoenix through macos/oncord: its traffic must go through the proxy, and a
+# switch in oncord's settings must reach it. Start it from the Actions tab, or push a change to
+# macos/.
 name: Checks (macOS)
 on:
   workflow_dispatch:

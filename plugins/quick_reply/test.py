@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""QuickReply (native.c, on preload/native/chat_pane.h): its address table, which messages count as on
+screen, which one a step lands on and when Ctrl+Down closes the reply."""
 
 import pathlib
 import sys
@@ -91,8 +93,8 @@ def r(*a):
     return run(code, *" ".join(a).split()).strip()
 
 
-# A channel opens: rows 1..4 show 100 (yours), 200, 300 (yours), 400. Yours have Edit
-# in place of Reply, and can be replied to all the same.
+# A channel opens: rows 1..4 show 100 (yours), 200, 300 (yours), 400. Yours have Edit in place of Reply, and
+# can be replied to all the same.
 OPEN = "frame:1 place:1 mine:1:100 place:2 their:2:200 place:3 mine:3:300 place:4 their:4:400"
 AGAIN = "frame:1 place:1 place:2 place:3 place:4"  # laid out again: nothing changed, nothing drawn
 assert r(OPEN, "shown") == "100 200 300 400"
@@ -108,8 +110,8 @@ assert r(UPWARD, "up:0 up:400 up:300 up:200") == "400 300 200 100"
 assert r(OPEN, "frame:1 place:4 place:3 place:2 place:1 up:0 up:400") == "400 300"
 assert r(UPWARD, "place:1 place:2 place:3 place:4 up:0 up:400") == "400 300"
 
-# Only the row that changed is drawn again (the one you reply to). The others stay,
-# also in frames that don't lay out the list.
+# Only the row that changed is drawn again (the one you reply to). The others stay, also in frames that don't
+# lay out the list.
 assert r(OPEN, AGAIN, "their:4:400 frame:1 frame:1 shown up:400 edit:0") == "100 200 300 400 300 300"
 
 # A moving sticker: its row is placed and drawn alone, frame after frame.
@@ -143,6 +145,8 @@ assert (
 assert r(OPEN, "their:9:900 up:0") == "400"
 assert r(OPEN, "mine:9:900", AGAIN, "place:9 up:0 edit:0") == "900 900"
 
+# Another channel: other rows, and Phoenix lets the old ones go, also when nothing is placed (an empty
+# channel).
 GONE = "gone:1 gone:2 gone:3 gone:4"
 assert r(OPEN, "frame:1 place:6 their:6:7000", GONE, "shown") == "7000"
 assert r(OPEN, "frame:1", GONE, "shown up:0 edit:0 past:400") == "0 0 0"

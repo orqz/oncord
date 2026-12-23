@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The installer window's version check: a failed one is explained, never locks Install, and Refresh asks
+again."""
 
 import hashlib
 import io

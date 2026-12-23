@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""preload/native/plugins.list: each native plugin is listed once and registered under its Python NAME, and
+its tables are well formed on every OS. tests/check_native.py checks the addresses."""
 
 import ast
 import re
@@ -20,6 +22,7 @@ on_disk = {p.parent.name for p in (ROOT / "plugins").glob("*/native.addr.h")}
 assert on_disk == set(listed), f"not in plugins.list: {on_disk - set(listed)}; missing files: {set(listed) - on_disk}"
 
 
+# read with ast, since importing a plugin.py needs the proxy's modules
 class Stub:
     pass
 

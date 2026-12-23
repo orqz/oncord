@@ -13,8 +13,8 @@ FILE = chat_rows.ChatFile("mention-avatars")
 
 
 def avatar_url(user, guild_member=None):
-    """The user's picture, or None if not known. guild_member: (member, server id), for
-    a server avatar. Always webp: Phoenix draws it as a still emoji."""
+    """The user's picture, or None if not known. guild_member: (member, server id), for a server avatar.
+    Always webp: Phoenix draws it as a still emoji."""
     uid = str(user.get("id") or "")
     if not uid.isdigit():
         return None
@@ -31,6 +31,7 @@ def avatar_url(user, guild_member=None):
 
 
 def users_in(data, depth=0):
+    """Every user object in an event or answer. Its avatar field may be null, "has none"."""
     if depth > 8:
         return
     if isinstance(data, dict):
@@ -49,6 +50,8 @@ _me = {"id": None}
 
 
 def note_users(data):
+    """Remember the global picture of every user object; a server picture from a mention stays. Your own
+    goes last, so the oldest-first trimming never drops it. True if any changed."""
     changed = False
     for u in users_in(data):
         old = FILE.lines.get(str(u["id"]), "")

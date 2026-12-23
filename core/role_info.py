@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Shared by the role-menu plugins (BetterRoleContext, BetterRoleDot): the clicked role, its colours and
+its icon. Profiles don't say which server their roles are in; on_response() learns that from the answers
+Phoenix gets."""
 
 import colorsys
 import re
@@ -10,6 +13,8 @@ PROFILE = re.compile(r"^/users/\d+/profile$")
 
 
 def find(guild_id, role_id):
+    """(guild id, role dict); either is None if not found. May ask Discord, so call it from the click's
+    thread."""
     gid = guild_id or role_guild(role_id)
     if not gid:
         return None, None
@@ -24,6 +29,7 @@ def known(role_id):
 
 
 def colours(role):
+    """As 0xRRGGBB, main one first; [] for none, two or three for a gradient."""
     got = []
     c = role.get("colors") if isinstance(role.get("colors"), dict) else {}
     for key in ("primary_color", "secondary_color", "tertiary_color"):
@@ -46,6 +52,7 @@ def spell(value, fmt="hex"):
 
 
 def icon_url(role, fmt="png", size=512):
+    """The link of an uploaded role icon, or None if it has none (or an emoji)."""
     icon = role.get("icon")
     if not icon:
         return None
@@ -54,6 +61,7 @@ def icon_url(role, fmt="png", size=512):
 
 
 def copy_colour(guild_id, role_id, fmt="hex"):
+    """Returns what to tell the user."""
     _gid, role = find(guild_id, role_id)
     if not role:
         return "Couldn't find that role."

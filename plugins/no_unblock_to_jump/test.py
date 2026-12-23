@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""NoUnblockToJump: the address table on every OS (two patches, each turning a check's answer into "no"),
+and the switch."""
 
 import pathlib
 import sys

@@ -1,4 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""What oncord plugins import. A plugin is plugins/<name>/plugin.py with NAME, DESCRIPTION and any of
+these; more in docs/writing-plugins.md.
+
+    def on_request(req):          # an HTTP request to discord.com: edit it, or return block() to stop it
+    def on_response(req, data):   # a JSON answer: edit data in place and return True
+    def on_dispatch(event, data): # a gateway event: edit data and return True, or return DROP
+    def on_send(op, d):           # a gateway message from Phoenix (3 = presence): edit d and return True
+    def on_cdn(req):              # an image request: return an http.Response to answer it
+    def on_command(args):         # a click on the plugin's own panel (panel_request in native/panel.h)
+"""
 
 import itertools
 import json
@@ -70,7 +80,7 @@ from plugin_tools import Lookups, Recent, download, hold  # noqa: F401
 
 facade.join(__name__, discord_api, discord_data, discord_users, plugin_tools, menus, plugin_settings, desktop, host)
 
-DROP = object()
+DROP = object()  # from on_dispatch: hide the event from Phoenix; from on_send: keep it from Discord
 
 SEND_MESSAGE = re.compile(r"^/channels/(\d+)/messages$")
 EDIT_MESSAGE = re.compile(r"^/channels/(\d+)/messages/(\d+)$")
@@ -78,6 +88,8 @@ EDIT_MESSAGE = re.compile(r"^/channels/(\d+)/messages/(\d+)$")
 PLAYING, STREAMING, LISTENING, WATCHING, CUSTOM, COMPETING = 0, 1, 2, 3, 4, 5
 
 
+# Plugins that recolour Discord: plugin name -> a function returning {phoenix token: 0xRRGGBBAA}.
+# plugins/quick_css/plugin.py merges them into native-palette.txt, also while QuickCSS is off.
 palette_layers = {}
 
 
@@ -92,6 +104,7 @@ def block(status=204, body=None):
 
 
 def json_body(req):
+    """A dict or list, or None (empty, multipart, broken)."""
     if "json" not in req.headers.get("content-type", ""):
         return None
     try:
@@ -117,6 +130,8 @@ TYPED_COMMAND = re.compile(r"^\s*[./]([\w-]+)(?:\s+(.*?))?\s*$", re.S)
 
 
 def typed_command(content, is_word):
+    """(word as typed, rest or "") if content is `.word` or `.word rest` and is_word(word), else None. "/"
+    works too, but opens Discord's own command picker, so tell people to type the dot."""
     m = TYPED_COMMAND.match(content) if isinstance(content, str) else None
     if not m or not is_word(m.group(1)):
         return None
@@ -124,12 +139,20 @@ def typed_command(content, is_word):
 
 
 class Later:
+    """Handled in core/http_traffic.py and core/gateway.py."""
 
     def __init__(self, work):
         self.work = work
 
 
 def later(work):
+    """For something slow: work() runs in a thread while only this request, answer or event waits.
+
+    From on_request or on_cdn: work() may return an http.Response as the answer; it should give up after a few seconds.
+    From on_response: work() changes the data and returns True if it did. 1.5 s at most (hold()), and rarely for a
+    channel's history: people see the wait.
+    From on_dispatch: 2 s at most. The channel's later events wait behind it, other channels don't.
+    """
     return Later(work)
 
 
@@ -141,6 +164,8 @@ def send_event(event, data):
 
 
 def presence_of(op, d):
+    """The presence in a gateway message from Phoenix, or None: op 3 updates it, op 2 (identify) has the
+    first one."""
     if op == 3 and isinstance(d, dict):
         return d
     if op == 2 and isinstance(d, dict) and isinstance(d.get("presence"), dict):
@@ -156,9 +181,11 @@ def resend_presence():
 
 
 def notice(title, body=""):
+    """A banner in Discord's window, or a desktop notification where that isn't possible. True if shown."""
     return bool(hooks["notice"](title, body))
 
 
+# Webhooks have discriminator 0000, so Phoenix doesn't take it for a real user.
 ONCORD_USER = {
     "id": host.ONCORD_USER_ID,
     "username": "oncord",
@@ -172,6 +199,7 @@ _counter = itertools.count()
 
 
 def local_message(channel_id, content, nonce=None):
+    """A message from oncord that only the user sees; send_event() shows it."""
     msg = {
         "id": new_id(next(_counter) & 0xFFF),
         "channel_id": channel_id,
@@ -197,6 +225,7 @@ def local_message(channel_id, content, nonce=None):
 
 
 def open_link(url):
+    """True if it was handed over; http(s) only."""
     if not re.match(r"^https?://[^\s]+$", str(url or "")):
         return False
     return bool(hooks["open_link"](url))
@@ -210,11 +239,15 @@ def my_id():
 
 
 def someone_else(uid):
+    """False also while the user's own id isn't known. Check it before changing a user, member or message
+    in a way its edit screen would show and save."""
     me = my_id()
     return bool(me and uid) and str(uid) != str(me)
 
 
 def drop_ours(req, ours):
+    """Take values a plugin only showed out of a change Phoenix is about to save: a form sends back
+    whatever it was filled with. ours: {field: the values shown}."""
     body = json_body(req)
     if not isinstance(body, dict):
         return
@@ -243,6 +276,8 @@ def walk(node, fn):
 
 
 def clear_keys(node, keys):
+    """Set every `keys` field inside node to None, which also clears what Phoenix cached (deleting
+    doesn't). Your own user is left alone, so profile settings still show the real values."""
     me = my_id()
 
     def fn(d):
@@ -269,6 +304,8 @@ _MESSAGES_PATH = re.compile(r"^/channels/\d+/(?:messages(?:/\d+)?|pins|messages/
 
 
 def messages_in(event=None, data=None, path=None):
+    """The messages in a gateway event (event, data) or an API answer (path, data): MESSAGE_CREATE,
+    MESSAGE_UPDATE with content, a channel's messages, a single one, pins and search results."""
     found = []
 
     def add(m):
@@ -294,6 +331,8 @@ def messages_in(event=None, data=None, path=None):
 
 
 def watch_messages(note):
+    """Hooks that show every message to note(message): EVENTS, on_dispatch, on_response =
+    watch_messages(note)"""
 
     def on_dispatch(event, data):
         for msg in messages_in(event, data):
@@ -307,7 +346,8 @@ def watch_messages(note):
 
 
 def hide_fields(*keys):
-    """Hooks that empty these fields in everything Discord sends: on_dispatch, on_response = hide_fields("clan")"""
+    """Hooks that empty these fields in everything Discord sends: on_dispatch, on_response =
+    hide_fields("clan")"""
     return lambda event, data: clear_keys(data, keys), lambda req, data: clear_keys(data, keys)
 
 
@@ -326,4 +366,5 @@ def who(user):
 
 
 def id_list(text):
+    """The ids in a setting, separated by commas or spaces, as a set."""
     return {p for p in re.split(r"[\s,]+", text or "") if p}

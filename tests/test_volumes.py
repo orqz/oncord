@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""A volume above 200% stays on this PC (core/volumes.py): what Discord gets, and what Phoenix gets back."""
 
 import base64
 import json

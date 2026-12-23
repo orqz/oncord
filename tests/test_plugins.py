@@ -220,7 +220,7 @@ def test_plugins():
     # message logger (Vencord's messageLogger)
     ml = P["MessageLogger"]
     turn_on("MessageLogger")
-    import oncord_guilds
+    import oncord_guilds  # where a channel is (core feeds it every event)
 
     oncord_guilds.on_dispatch(
         "READY", {"guilds": [{"id": "500", "channels": [{"id": "9"}, {"id": "300", "parent_id": "310"}]}]}
@@ -529,6 +529,7 @@ def test_plugins():
 
     # second batch
     def gw(event, data):
+        """Run a gateway event through the shared server view and every active plugin's on_dispatch."""
         oncord_guilds.on_dispatch(event, data)
         for pl in oncord.active_plugins():
             oncord._call(pl, "on_dispatch", event, data)

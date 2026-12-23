@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""WhoReacted's native half: which emoji a pill is for, and that a row is drawn again once when who
+reacted, or the switch, changed."""
 
 import pathlib
 import sys

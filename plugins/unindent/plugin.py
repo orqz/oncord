@@ -27,6 +27,7 @@ def unindent(code):
 def fix(content, one_line=False):
     """The message with its code blocks unindented; blocks on one line only if one_line."""
     pieces = content.split(FENCE)
+    # every second piece is inside a block; the last never is, as no fence closes it
     for i in range(1, len(pieces) - 1, 2):
         first, newline, rest = pieces[i].partition("\n")
         if newline and LANGUAGE.fullmatch(first):

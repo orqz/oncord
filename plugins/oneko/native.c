@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// The cat is an absolutely placed div at the start of the overlay list (overlay.h), a plain div per
+// run of pixels, so popouts and menus draw over it and it takes no clicks. The mouse position is in
+// the Window (ONK_MOUSE). The sign-in screen has none to read, so there it sits in a corner.
+
+// While it runs it asks for a redraw every ONK_STEP_MS; otherwise redraw.h's tick only looks at the
+// mouse.
+
 #include "native.addr.h"
 #include "../../preload/native/redraw.h"
 #include "../../preload/native/overlay.h"
@@ -25,6 +32,7 @@ enum {
     ONK_NFRAMES
 };
 
+// o outline, w white, s shade, p pink, . nothing. Facing right, mirrored to run left.
 static const char *const onk_frames[ONK_NFRAMES][ONK_H] = {
     [ONK_SIT] = {
         "....................",
@@ -111,6 +119,7 @@ struct onk_cat {
 };
 static __attribute__((unused)) struct onk_cat onk;
 
+// Where the cat sits for a pointer at (mx, my): just left of it, its feet a little under it
 static __attribute__((unused)) void onk_spot(float mx, float my, float *tx, float *ty) {
     *tx = mx - ONK_W * ONK_PX - 4.0f;
     *ty = my - ONK_H * ONK_PX + 8.0f;
@@ -154,8 +163,8 @@ static __attribute__((unused)) int onk_step(struct onk_cat *c, float mx, float m
     return 1;
 }
 
-// Calls put(x, y, len, colour index) for each run of one colour in a picture,
-// mirrored if left. Returns the number of runs.
+// Calls put(x, y, len, colour index) for each run of one colour in a picture, mirrored if left.
+// Returns the number of runs.
 typedef void (*onk_put_fn)(void *ctx, int x, int y, int len, int colour);
 static __attribute__((unused)) int onk_runs(int frame, int left, onk_put_fn put, void *ctx) {
     int n = 0;
@@ -176,6 +185,8 @@ static __attribute__((unused)) int onk_runs(int frame, int left, onk_put_fn put,
 }
 
 #if NATIVE_LINUX || NATIVE_WINDOWS || NATIVE_MAC
+// StyleRefinement's fields (STYLE_DEBUG). Option<Length> etc. are a u32 tag and an f32; Some(px) is
+// tag 0.
 #define ONK_DIV_INTER 0x8          // Div: the boxed Interactivity
 #define ONK_INTER_STYLE 0x448      // its boxed base StyleRefinement
 #define ONK_DIV_CHILDREN 0x40
@@ -190,6 +201,8 @@ static void onk_px(uint8_t *s, int field, float v) {
     memcpy(s + field + 4, &v, 4);
 }
 
+// Absolute, at (x, y) from its parent's top-left (from_bottom: bottom-left), w x h, and a colour or
+// none
 static void onk_place(uint8_t *s, float x, float y, float w, float h, int from_bottom, const struct onk_hsla *bg) {
     s[ONK_S_POSITION] = 1;
     onk_px(s, ONK_S_INSET + (from_bottom ? 16 : 0), y);
@@ -287,6 +300,7 @@ static void onk_run_step(void) {
     if (onk.running && !rd_after(ONK_STEP_MS, onk_run_step)) onk_stepping = 1;
 }
 
+// redraw.h's tick: takes the cat away when switched off, else sees if it should run or fall asleep
 static void onk_tick(void) {
     if (!onk_on()) {
         if (onk_last_drawn) {
@@ -321,6 +335,8 @@ static void onk_list_cb(struct ov_vec *v, void *window, void **cx) {
     if (onk_vec_front(v, any)) onk_last_drawn = oncord_now_ms();
 }
 
+// The sign-in page's root gets the cat as its last node, and changes only when Phoenix draws that
+// page.
 static long long onk_auth_since;
 static void onk_put_node(void *ctx, int x, int y, int len, int colour) {
     void **cat = ctx;

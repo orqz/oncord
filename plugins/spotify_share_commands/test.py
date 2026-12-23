@@ -119,6 +119,7 @@ def test_parity_spotify_share_commands():
     f, _ = send("POST", MSG, {"content": "/album"})
     assert f.response.status_code == 400 and "podcast episode" in notes[n] and "album" in notes[n], notes[n]
 
+    # your sessions carry no metadata: .album and .artist ask Spotify, with the token Discord keeps for you
     sc = P["SpotifyControls"]
     assert sp.controls() is sc
     discord, spotify_calls = [], []
@@ -197,6 +198,7 @@ def test_parity_spotify_share_commands():
     assert b["content"] == "https://open.spotify.com/album/SLOWALB" and spotify_calls.count(spotify_calls[-1]) == 1
     print("SpotifyShareCommands ok")
 
+    # only that message waits: its flow is held while Spotify is asked in a thread, the loop goes on
     import asyncio
     import json
     import types

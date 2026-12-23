@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Data of the wrong type: every plugin ignores it with one log line and still works on the next good
+event."""
 
 import copy
 import logging

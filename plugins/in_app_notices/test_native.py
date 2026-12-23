@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""InAppNotices' native half: a banner has the theme's colours, whichever way the theme refers to them
+(preload/core/theme.h), and the fixed dark ones without a theme."""
 
 import pathlib
 import sys

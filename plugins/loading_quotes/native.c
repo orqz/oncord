@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// LoadingQuotes: one of oncord's own lines, or yours, in place of the connecting screen's tip. Same
+// idea as Vencord's loadingQuotes.
+// Our line goes through text(), so Phoenix gets its own string type and frees it itself.
 
 #include "native.addr.h"
 
@@ -40,6 +43,7 @@ static long long lq_index = -1;             // the tip index the line was chosen
 static int lq_choice = -1;                  // into ours + extra, or -1: Phoenix's own
 static uint64_t lq_rng;
 
+// Splits `text` on `delim` in place, trimmed, without empty parts. The parts point into `text`.
 static size_t lq_split(char *text, const char *delim, const char **parts, size_t max) {
     size_t n = 0, dl = strlen(delim);
     char *p = text;

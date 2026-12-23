@@ -1,4 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// AlwaysAnimate: the getters of three settings, patched to return "animate" (1, for stickers 0).
+
+// They read text_and_images in PreloadedUserSettings: the unsaved copy if there is one ([s +
+// 0x1268] != -1), else the synced one ([s + 0x208]).
+//   animate_emoji     byte +0x321 (unsaved +0x1381), anything but false animates
+//   gif_auto_play     byte +0x31e (unsaved +0x137e), the same
+//   animate_stickers  +0x2cc (unsaved +0x132c): 0 always, 1 on interaction, 2 never
+
+// To find them: one function, the settings page, loads both "set-gif" and "set-anim-emoji". Each
+// row reads its default a few calls before its action id, through a helper (settings + 0x6808) that
+// calls the getter. The sticker getter is the page's callee doing the 0/1/2 mapping. Windows has no
+// .pdata for these leaf functions, so their lengths run to the ret.
 
 enum { AA_EMOJI, AA_GIFS, AA_STICKERS, AA_NFN };
 enum { AA_NDATA };

@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""ShowHiddenChannels: the list and the clicks (native.c with stand-ins for Phoenix's functions), the
+notices, and that nothing about a listed channel reaches Discord."""
 
 import json
 import os

@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""ColorSighted: every function that shapes a status mark is patched on every OS, and each patch zeroes the
+status."""
 
 import pathlib
 import sys

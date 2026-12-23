@@ -15,6 +15,7 @@ HARNESS = r"""
 #include <stdint.h>
 #include <string.h>
 #define LOG(...) ((void)fprintf(stderr, __VA_ARGS__))
+#undef _WIN32   // the timer of Linux and macOS, on Windows too: its own is in windows/native_win.h
 #define HAVE_THEME_START
 enum { THEME, SYNC_THEMES, REFRESH, APP_NOTIFY };
 static uint8_t *at(int i);

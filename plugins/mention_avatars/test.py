@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""MentionAvatars: the address table, the addresses the proxy writes, and the C compiled with stand-ins for
+Phoenix's functions."""
 
 import pathlib
 import platform

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// A small lock: a static char, 0 when free. Never call Phoenix while holding one: it may come back
+// into a hook that wants it.
 
 #ifdef _WIN32
 extern int __attribute__((ms_abi)) SwitchToThread(void);

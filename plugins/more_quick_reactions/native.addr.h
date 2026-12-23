@@ -1,4 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// MoreQuickReactions: where Phoenix keeps the hover bar to three quick reactions.
+
+// MQR_BAR takes the frecent emojis (0x78 bytes each), tops the list up from three defaults (a
+// static table, "sparkling_heart" last), then collects through a take whose n is stored right
+// before:
+//     x86-64: mov qword ptr [reg + 0x20], 3   (REX.W C7 /0 disp8 imm32)
+//     arm64:  mov w8, #3; stur x8, [x29, #-0x40]
+// Linux and Windows: a callee of a function with a panic Location in chat/modal.rs; macOS: the
+// function that loads the defaults table.
+
+// TO holds the default (5); mqr_install writes the setting's count itself.
 
 enum { MQR_BAR, MQR_NFN };
 enum { MQR_NDATA };

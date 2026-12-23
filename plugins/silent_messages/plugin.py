@@ -20,6 +20,7 @@ def switched(on):
 
 
 def kept_on():
+    """Who had it on before v0.2.3, when it didn't turn itself off, keeps that."""
     if "autoDisable" not in config(NAME):
         SETTINGS.set("autoDisable", False)
     return not SETTINGS.store.autoDisable

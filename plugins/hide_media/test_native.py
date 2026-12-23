@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""HideMedia's "media hidden" label: the table on every OS (the same rows as MessageLatency's) and the file
+the Python half writes. Drawing it is chat_rows.h's cr_label, tested with MessageLatency."""
 
 import os
 import pathlib

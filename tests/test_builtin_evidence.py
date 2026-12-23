@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Vencord plugins recorded as built into Phoenix ("built in" rows in docs/vencord-plugins.md): the texts
+below must be in the Phoenix binary the native tables are for. That part is skipped without a Linux Phoenix
+(path as an argument)."""
 
 import glob
 import mmap

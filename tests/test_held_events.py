@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Gateway events held back by later() from on_dispatch: the channel's later events wait behind them, other
+channels don't, and everything goes out once and in order."""
 
 import asyncio
 import json

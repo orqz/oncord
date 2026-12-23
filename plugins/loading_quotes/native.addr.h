@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// LoadingQuotes: where Phoenix picks the connecting screen's tip.
+
+// LQ_TIP, tip(out, index) -> out (macOS: out in x8), index 0 .. 0x39, above that the polls easter
+// egg. The one function loading "ACCESSIBILITY_LOADING_TIP_1". out = {kind, SharedString}: kind 0
+// is text whose "$[](hook)" marks become key names, kind 1 markdown. Its caller, the loader of
+// "connecting-tip", passes the chosen index each frame.
 
 enum { LQ_TIP, LQ_NFN };
 enum { LQ_NDATA };

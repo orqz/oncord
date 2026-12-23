@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// oncord's page in Phoenix's Settings, drawn with Phoenix's own builders in place of its
+// PhoenixPage (PHX_RENDER). How it works: docs/how-it-works.md and docs/native-ipc.md.
+// Every function called or hooked is checked first; if one differs, nothing is changed.
 
+// The tables and asm are for x86-64 and Apple's arm64. Elsewhere this builds to a stub, and the
+// proxy, finding no native-active file, keeps the oncord DM and the Connections switches.
 #if !defined(__x86_64__) && !(defined(__APPLE__) && defined(__aarch64__))
 #ifdef _WIN32
 void oncord_native_init(void) {}   // oncord_win.c logs that native is off
@@ -34,6 +39,8 @@ __attribute__((constructor)) static void oncord_native_off(void) {
 #define st_mtim st_mtimespec
 #endif
 
+// Code addresses we call (CODE) or hand to Phoenix (RAW). They differ on Apple's arm64e, where our
+// function pointers are signed and Phoenix's are plain.
 #if defined(__APPLE__) && defined(__arm64e__)
 #include <ptrauth.h>
 #define CODE(p) ptrauth_sign_unauthenticated((void *)(p), ptrauth_key_function_pointer, 0)
@@ -43,6 +50,7 @@ __attribute__((constructor)) static void oncord_native_off(void) {
 #define RAW(p) ((void *)(p))
 #endif
 
+// One translation unit: each part sees the ones before.
 #include "core/build.h"
 #include "core/log.h"
 #include "core/lock.h"
@@ -64,6 +72,7 @@ __attribute__((constructor)) static void oncord_native_off(void) {
 #include "ui/widgets.c"
 #include "ui/search.c"
 #include "ui/colours.c"
+#include "ui/strip.c"
 #include "ui/page.c"
 #include "ui/showcase.c"
 #include "ui/page_title.c"
@@ -85,6 +94,7 @@ __attribute__((constructor)) static void oncord_native_init(void) {
     if (readlink("/proc/self/exe", exe, sizeof exe - 1) < 0) return;
     const char *name = strrchr(exe, '/');
     if (strcmp(name ? name + 1 : exe, "discord-phoenix")) return;
+    // Phoenix starts helpers (its crash handler) from the same program: only the main process hooks
     char parent[256] = {0}, ppath[64];
     snprintf(ppath, sizeof ppath, "/proc/%d/exe", (int)getppid());
     if (readlink(ppath, parent, sizeof parent - 1) > 0 && !strcmp(parent, exe)) return;
@@ -105,6 +115,7 @@ __attribute__((constructor)) static void oncord_native_init(void) {
 // Hooks what fits build B. Returns 1 if the oncord page is in.
 static int start_known_build(void);
 
+// Finds which build this is and hooks what fits. Returns 1 if the oncord page is in.
 static int oncord_native_start(void) {
     const char *off = getenv("ONCORD_NATIVE");
     if (off && !strcmp(off, "0")) return 0;
@@ -167,6 +178,7 @@ static int start_known_build(void) {
     }
     install_page_scroll();
     watch_sidebar();
+    // tells the proxy to leave out the plugin switches in the Connections list
     FILE *f = fopen(active_path, "w");
     if (f) {
         fprintf(f, "%d\n", (int)getpid());
@@ -174,7 +186,7 @@ static int start_known_build(void) {
     }
     LOG("hooked settings (oncord page = %d)\n", our_page);
 #ifndef __APPLE__
-    rename_page();
+    rename_page();   // Linux: ui/page_title.c, Windows: native_win.h, macOS: native_mac.c
 #endif
     install_showcase();
     return 1;

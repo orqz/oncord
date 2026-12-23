@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""ServerListIndicators: counts by mode. No network."""
 
 import pathlib
 import sys

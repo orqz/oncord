@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""A plugin's label, category and description, and the rules for them (docs/writing-plugins.md, "Names and
+descriptions"). NAME is the key in settings.json and on the native side, so it never changes; people see
+the label."""
 
 import re
 import sys
@@ -23,6 +26,7 @@ def split_name(name):
 
 
 def label(plugin):
+    """The plugin's LABEL, or its NAME split into words."""
     return getattr(plugin, "LABEL", None) or split_name(plugin.NAME)
 
 
@@ -38,6 +42,8 @@ THIS_SYSTEM = {"win32": "windows", "darwin": "mac"}.get(sys.platform, "linux")
 
 
 def works_here(plugin, system=None):
+    """SYSTEMS = ("linux",) limits a plugin to those. Others aren't loaded or listed, but a saved "on"
+    stays."""
     return (system or THIS_SYSTEM) in getattr(plugin, "SYSTEMS", SYSTEM_NAMES)
 
 
@@ -49,6 +55,7 @@ def page_description(plugin):
 
 
 def problems(text, longest=DESCRIPTION_MAX, verb=True):
+    """What's wrong with a description, as a list. verb: it has to start with a verb ("Shows ...")."""
     text = text or ""
     found = []
     if not text.strip():

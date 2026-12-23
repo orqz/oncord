@@ -1,4 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# Windows parts of oncord: oncord.dll (the hooks) and oncord-inject.exe. Builds with MinGW (`make
+# CC=x86_64-w64-mingw32-gcc`), or on Linux with clang + Wine's headers and import libraries
+# (`make`).
+#
+# ARCH=aarch64 builds oncord-arm64.dll and oncord-inject-arm64.exe for the ARM64 Phoenix: both must match its CPU, as the
+# injector hands Phoenix its own LoadLibraryW address. With llvm-mingw: `make ARCH=aarch64 CC=aarch64-w64-mingw32-clang`.
+# On ARM64 oncord_native.c builds to a stub: only the network and certificate hooks are in.
 ifeq ($(origin CC),default)
 CC = clang
 endif
@@ -14,6 +21,8 @@ else
 $(error ARCH must be x86_64 or aarch64)
 endif
 DLL = oncord$(SUFFIX).dll
+# TEST_HOOKS=1 builds oncord-test.dll, which can run a second Phoenix beside yours (test_hooks.h).
+# Never in releases.
 ifdef TEST_HOOKS
 DLL = oncord-test$(SUFFIX).dll
 TEST_DEF = -DONCORD_TEST_HOOKS
@@ -48,6 +57,7 @@ endif
 
 all: $(DLL) $(INJECT)
 
+# oncord_win.c: networking and certificates; oncord_native.c: the Settings page, shared with Linux
 NATIVE = ../preload/oncord_native.c native_libc.c
 # ../plugins/*/native.*: native plugins, built into oncord_native.c (docs/native-plugins.md)
 $(DLL): oncord_win.c $(if $(TEST_HOOKS),test_hooks.h) $(NATIVE) native_libc.h native_builds.h native_win.h $(wildcard ../preload/core/* ../preload/ui/* ../preload/native/* ../plugins/*/native.*) $(IMPLIBS)
@@ -56,6 +66,8 @@ $(DLL): oncord_win.c $(if $(TEST_HOOKS),test_hooks.h) $(NATIVE) native_libc.h na
 $(INJECT): inject.c $(IMPLIBS)
 	$(CC) $(CFLAGS) $(EXEFLAGS) -o $@ $< $(LIBS_EXE)
 
+# ARM64 import libraries from Wine's x86-64 ones, minus Wine's runtime helpers (__chkstk...): real
+# Windows DLLs don't export them, so a link must fail here as it does in CI
 lib-arm64/lib%.a: $(WINE_LIB)/lib%.a
 	@mkdir -p lib-arm64
 	{ echo "LIBRARY $*.dll"; echo EXPORTS; llvm-nm $< | sed -n 's/^.* I __imp_//p' | grep -v '^_'; } > lib-arm64/$*.def

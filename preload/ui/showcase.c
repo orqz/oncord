@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// ONCORD_NATIVE_SHOWCASE=0 to 4: that tab (ui.h) on the sign-in screen, for CI, which has no
+// account.
+// The switches work: the sign-in view gets their clicks, so its handler is hooked like
+// PhoenixPage's.
 #if !defined(_WIN32) && !defined(__APPLE__)   // Windows, macOS: in their native_builds.h
 static const uint8_t LOGIN_FORM_START[17] = {
     // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x788
@@ -99,6 +103,8 @@ static void install_showcase(void) {
             return;
         }
     oncord_tab = (int)((unsigned)atoi(tab) % NTABS);
+    // the sign-in box is small: the first few rows, and for screenshots a search or a plugin's
+    // settings
     const char *rows = getenv("ONCORD_NATIVE_SHOWCASE_ROWS"), *find = getenv("ONCORD_NATIVE_SHOWCASE_SEARCH");
     max_rows = rows && *rows ? (size_t)atoi(rows) : 4;
     if (find) search = find;

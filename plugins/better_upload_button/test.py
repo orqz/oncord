@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""BetterUploadButton: the address table on every OS (chat_pane.h's rows must match QuickReply's), when a
+popover build opens the file picker, and the build itself against stand-ins for Phoenix's functions."""
 
 import pathlib
 import sys

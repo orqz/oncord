@@ -1,4 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// VoiceChatDoubleClick: where a click in the server's channel list asks Phoenix to open a channel.
+
+// VDC_NAVIGATE  navigate(nav, channel id, join, x, cx), the one function with nav_core.rs line
+//               129's Location. With `join` set it asks the channel's kind (0xd = stage, 0xfffe =
+//               not a call), hands a voice or stage channel to the voice crate's join hook and
+//               returns. With it clear it opens the channel like any other, as the quick switcher
+//               does. Checked whole for what the flag means.
+// VDC_SIDEBAR   the channel list's wrapper, (nav, channel id, a byte, x, cx): stores the byte at
+//               nav+0x92e, calls navigate with join = 1, then stores 2 there. The one short
+//               function that writes nav+0x92e twice around a navigate call.
 
 enum { VDC_SIDEBAR, VDC_NAVIGATE, VDC_NFN };
 enum { VDC_NDATA };

@@ -1,4 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// QuickReply: chat_pane.h's rows (message_click_actions/native.addr.h says how each was found), two
+// for closing the reply and four for what's on screen:
+
+// QR_CANCEL    the reply bar's close handler. The bar's builder (the one loader of
+//              "CANCEL_REPLYING_TO" and "reply-close") gets three click listeners from its one
+//              caller, each a cx.listener() of the pane's handle and a handler; this is the second
+//              one's.
+// QR_LISTEN    what that listener runs on a click, slot 4/5 of its Rc vtable: upgrades the handle
+//              and updates ChatPaneView with the handler, using only the closure and the app
+
+// QR_PLACE     gpui's "prepaint a view", (out, entity generation, index, _, bounds, ..., window
+//              (14th), app): pushes the entity on the window's stack of views (window+0x2e30) and
+//              reuses what the view had or draws it
+// QR_VIEW      Window::current_view(): the last of that Vec. Never called (it panics on an empty
+//              one); its bytes prove the place, which native.c reads.
+// QR_ALONE, QR_ALONE_IN  a function and its closure, which draw just one changed view inside a kept
+//                        one, at its old place. QR_PLACE called from these isn't a list being laid
+//                        out. Found as QR_PLACE's callers: the one used three times by the function
+//                        that reads +0x352, +0x518 and +0x618 of the kept view, and the closure in
+//                        the vtable it loads.
 
 #include "../../preload/native/chat_pane.h"
 

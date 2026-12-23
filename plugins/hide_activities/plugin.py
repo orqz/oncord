@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Hides other people's games, music and watch-alongs. Custom statuses and streams stay, so you still see
+"Live"."""
 
 from oncord_api import my_id, walk
 

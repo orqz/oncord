@@ -1,4 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Every Phoenix function the native code calls through at() is in each OS's build table, or only reached
+behind a check.
+
+A function missing from a table has address 0: calling it jumps to the start of Phoenix's image and crashes. This builds
+the call graph of preload/ as each OS's compiler sees it and follows every at(NAME), except behind these checks:
+
+    if (!have_looks()) return ...;        the looks: TEXT_STYLE .. APP_NOTIFY
+    have_looks() ? A : B                  ... in A only
+    if (!fits(B, X) || ...) return ...;   X (each one named)
+    if (... && fits(B, X)) stmt;          X, in stmt
+    for (int i = A; i < Z; i++) if (!fits(B, i)) ... return;   A .. Z-1
+    need[] = {X, Y}; ... if (!fits(B, need[i])) ... return;     X, Y
+    hook(at(X), ..., detour)              the detour runs with what covers the hook()
+"""
 
 import re
 import sys

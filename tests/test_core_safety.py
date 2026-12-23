@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""oncord's own Discord requests: Phoenix's headers, rate limits, no automatic writes, nothing from plugins
+that are off, and no made-up ids. No network: oncord_api._send is faked."""
 
 import json
 import os

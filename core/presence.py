@@ -12,6 +12,8 @@ from oncord_api import DROP
 
 LAST_PRESENCE = {}  # the last one Phoenix sent, before plugins changed it
 
+# Seconds between presence updates (op 3), counting Phoenix's own. Earlier resends become one, sent when the
+# time is up; the same presence is never sent twice in a row.
 PRESENCE_GAP = 15.0
 _presence = {"sent": None, "at": -1e9, "timer": None}
 
@@ -21,6 +23,7 @@ def _copy(d):
 
 
 def apply_send(op, d):
+    """Let plugins edit a message Phoenix sends. True if one did, DROP if it mustn't go out."""
     changed = False
     for p in plugin_loader.active().with_hook("on_send"):
         result = plugin_loader.call(p, "on_send", op, d)
@@ -44,6 +47,8 @@ def sent(d):
 
 
 def resend_presence():
+    """Send your presence through the plugins again, so a changed setting applies now. Safe from any
+    thread."""
     injector.on_loop(_resend_presence)
 
 

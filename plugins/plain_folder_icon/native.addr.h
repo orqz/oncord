@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// PlainFolderIcon: where a server folder picks its grid of server icons or its folder glyph.
+
+// The folder renderer is the one function that loads "guild-folder-media-badge" twice. By the
+// open/close progress (f32) it draws the open folder's glyph (>= 1.0), the 2x2 grid with the media
+// badge (<= 0.0), or one sliding into the other. The patch makes the first test always true.
 
 enum { PFI_RENDER, PFI_NFN };
 enum { PFI_NDATA };

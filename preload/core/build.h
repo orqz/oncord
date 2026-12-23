@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// The Phoenix functions oncord uses (enum fn), where they are in one build (struct build), and
+// the running build (B). The tables: builds_linux.h, windows/ and macos/native_builds.h.
 
 // Phoenix functions, with their arguments
 
@@ -39,7 +41,7 @@ enum {
     MSG_RC,          // Rc::new(SystemMsg): the switch row's click message
     PHX_MSG,         // PhoenixPage's message handler: (&page, &Rc<dyn Any>, cx, window)
     PHX_MSG2,        // the same, by value
-    SVG_RENDER,
+    SVG_RENDER,      // gpui's SvgRenderer::render(out, &args): loads the svg by path unless args bring the bytes
     STR_OF,          // SharedString -> &str (ptr, len)
     NVIEW,
     // for testing: ONCORD_NATIVE_SHOWCASE (see install_showcase)
@@ -48,6 +50,7 @@ enum {
     NODE_FULL,       // (node) -> node: full width and height of its parent
     QR_COLUMN,       // the sign-in screen's QR code side: (...) -> node
     NSHOW,
+    // section headings and the lines between sections: all four or none
     TEXT_STYLE = NSHOW, // (node, style: u16) -> node: one of the theme's text styles (DESC_TEXT's is 15)
     TEXT_COLOR,      // (node, rgba: u32) -> node: text colour
     TEXT_SET,        // (node, &SharedString) -> node: the node's text
@@ -93,6 +96,8 @@ enum {
     NALL
 };
 
+// One Phoenix build: its functions and the few data offsets that move between builds.
+// Address 0: not known in that build, and what needs it stays off.
 struct fn {
     uintptr_t addr;
     size_t len;
@@ -117,6 +122,8 @@ struct build {
 #ifdef __APPLE__
 #include "../../macos/native_builds.h"   // macOS builds: other code, other addresses
 #else
+// tools/re/port.py finds the functions of a new build. The rest (offsets, the Log Out step) is
+// found by hand with tools/re/phx.py.
 #ifdef _WIN32
 #include "../../windows/native_builds.h"
 #else

@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Every library oncord imports is in a requirements file, and a background thread's error reaches
+oncord.log."""
 
 import ast
 import os

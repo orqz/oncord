@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""RoleColorEverywhere and mentions.h: the address table on every OS, and the hooks compiled with stand-ins
+for Phoenix's markup walk, run push and resolver ({data, vtable}; slot 0x50 returns an Option<u32> in two
+registers). Only a plain user mention inside a walk may change."""
 
 import pathlib
 import sys

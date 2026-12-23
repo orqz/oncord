@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// The hook sits on Phoenix's OS hand-off (OIA_HAND), which every link reaches after Phoenix's
+// checks. So the blocked-domain check and the leaving-Discord question see the web link, and the
+// refusal of dangerous schemes sees the app link.
+
 #include "native.addr.h"
 
 #define OIA_NAME "OpenInApp"
@@ -58,6 +62,7 @@ static int oia_slug(const char *s, size_t n) {
     return 1;
 }
 
+// The app link for `url` if `apps` allows its site: its length in out, or 0 to leave the link alone
 static size_t oia_rewrite(const char *url, size_t n, int apps, char *out, size_t cap) {
     size_t skip = n >= 8 && oia_lower_eq(url, 8, "https://") ? 8 : n >= 7 && oia_lower_eq(url, 7, "http://") ? 7
                                                                                                              : 0;
@@ -104,6 +109,8 @@ static int oia_apps(void) {
     return apps;
 }
 
+// fn(cx, url ptr, len, seconds, nanoseconds): the last two are the click's Instant, handed on as
+// they came
 typedef void (*oia_hand_fn)(void *cx, const char *url, size_t len, uint64_t secs, uint64_t nanos);
 static oia_hand_fn oia_orig;
 

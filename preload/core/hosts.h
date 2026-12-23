@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// The hosts whose traffic goes through oncord. The including file defines HOST_EQ(a, b) and
+// HOST_PREFIX(a, b, n), both ignoring case (Windows has no C runtime there), and HOST_CDN_ON:
+// Discord's file server too, so oncord can serve its own avatar.
 
 static const char *const ONCORD_HOSTS[] = {"discord.com", "ptb.discord.com", "canary.discord.com",
     "gateway.discord.gg", NULL};

@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""preload/core/files.c: nf_changed opens a file only when its modification time changed, nf_lines counts
+lines and rewinds, nf_slots sizes a table to be at most half full (64 at least)."""
 
 import pathlib
 import sys

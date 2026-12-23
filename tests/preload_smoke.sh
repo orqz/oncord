@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
+# The preload library's network hooks: discord.com must resolve to oncord's fake address, and a
+# connection to it must arrive at ONCORD_PORT.
+#   tests/preload_smoke.sh preload/oncord_preload.so
 set -euo pipefail
 LIB=$(readlink -f "$1")
 file "$LIB"

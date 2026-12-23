@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+
+// "Phoenix" shares its bytes with other text, so the lea gets our own string. With another hash
+// every translation misses, and our text shows in every language.
 #if !defined(_WIN32) && !defined(__APPLE__)
 #define PAGE_NAME_LEN 0x11
 #define PAGE_NAME_HASH 0x2e   // the hash's imm64
 
+// A page for our text above Phoenix's code, within +-2 GB of a rip-relative lea at `from`
 static char *page_near(uintptr_t from) {
     uintptr_t page = (uintptr_t)sysconf(_SC_PAGESIZE);
     for (uintptr_t hint = (base + code_end + 0x100000) & ~(page - 1); hint < from + 0x40000000; hint += 0x1000000) {

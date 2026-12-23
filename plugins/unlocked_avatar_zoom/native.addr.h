@@ -1,4 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// UnlockedAvatarZoom: the avatar crop window's zoom range.
+
+// UAZ_SLIDER    loads "IMAGE_UPLOAD_SCALE_A11Y_LABEL" and the step, 0.05 (0x3ccccccd). The range is
+//               one 64-bit immediate, minimum 1.0 in the low half, maximum 2.0 in the high half:
+//               x86-64 `movabs rax, 0x400000003f800000`, arm64 `mov x8, #0x3f800000; movk x8,
+//               #0x4000, lsl #48`. The maximum becomes 4.0 (0x40800000).
+// UAZ_SET_ZOOM  the picture's own state limits the zoom again, min(max(zoom, 1.0), 2.0). arm64
+//               `fmov s1, #2.0`; x86-64 loads a constant the whole program shares, so the load is
+//               pointed at another one, 4.0 (UAZ_FOUR).
+
+// The cut-out is worked out from that same state, with no limit of its own.
 
 enum { UAZ_SLIDER, UAZ_SET_ZOOM, UAZ_NFN };
 enum { UAZ_NDATA, UAZ_FOUR = UAZ_NDATA };   // not on macOS: the number is in the instruction

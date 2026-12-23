@@ -1,4 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// TypingTweaks: where the "... is typing" lines are made.
+
+// TT_LINE, typing_line(out, line, .., ..), the line above the message box (macOS: out in x8). line
+// + 8 / + 0x10 is the list of names, each an Arc<str> (pointer, length; the text is 16 bytes after
+// the pointer); line + 0x18 / + 0x1c says whether there is a widest width, and which. To find it:
+// the keys ONE_USER_TYPING .. MULTIPLE_USERS_TYPING_STRONG sit in a table of 32-bit offsets (Linux
+// 0x43bfad4, Windows 0x1711b9c0) or pointers (macOS 0x11a1365f0), so no code loads them. The
+// function using the table has three callers, two of them in TT_LINE.
+
+// TT_TEXT, typing_text(out, names, count, intl, intl vtable), the line without bold, for a list of
+// channels: the one function loading SEVERAL_USERS_TYPING. It only reads each name's pointer and
+// length (+8, +0x10 of a 0x18-byte String).
 
 enum { TT_LINE, TT_TEXT, TT_NFN };
 enum { TT_NDATA };

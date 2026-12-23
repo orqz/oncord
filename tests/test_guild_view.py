@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""core/oncord_guilds.py, the shared server view, in Phoenix's partial shape too. No network:
+oncord_api._send is faked."""
 
 import json
 import os
@@ -36,6 +38,7 @@ def test_guild_view():
 
     oncord.CONFIG.write_text(json.dumps({"plugins": {}}))
 
+    # Phoenix's partial READY, as recorded: no channels, roles or properties, only changes
     gateway(
         "READY",
         {

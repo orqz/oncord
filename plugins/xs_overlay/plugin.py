@@ -151,8 +151,8 @@ def channel_of(msg):
 
 
 def should_notify(msg):
-    """Would Discord notify you of this message? None: only if the server's
-    default setting is "all messages", and that isn't known yet."""
+    """Would Discord notify you of this message? None: only if the server's default setting is "all
+    messages", and that isn't known yet."""
     me = str(my_id() or "")
     author = msg.get("author") or {}
     if str(author.get("id")) == me:
@@ -245,8 +245,8 @@ def bold_colour(text, hex_colour):
 
 
 def content_of(msg, c):
-    """The notification text: the message with mentions spelled out and
-    coloured, emoji as :name:, then what else it carries in brackets."""
+    """The notification text: the message with mentions spelled out and coloured, emoji as :name:, then
+    what else it carries in brackets."""
     ping = "#" + colour(SETTINGS.store.pingColor)
     chan_ping = "#" + colour(SETTINGS.store.channelPingColor)
     users = {str(u.get("id")): u.get("username") for u in msg.get("mentions") or [] if isinstance(u, dict)}
@@ -425,6 +425,8 @@ def ws_port():
 
 
 def reachable():
+    """Checked before downloading the avatar, so nothing is fetched while XSOverlay is closed. UDP can't
+    tell: always yes."""
     if SETTINGS.store.preferUDP:
         return True
     try:

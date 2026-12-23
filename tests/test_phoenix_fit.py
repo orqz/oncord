@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""After a Discord update: the notice about what doesn't fit, once per Phoenix version, the switches on
+Connections, and a plugin that keeps failing."""
 
 import json
 import os

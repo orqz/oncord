@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""CharacterCounter: the address table on every OS, the return addresses native.c checks, and native.c's
+logic compiled on its own. How it looks in the chat bar can only be tested live, logged in."""
 
 import os
 import pathlib
@@ -26,6 +28,7 @@ assert src.count("native_on(CC_NAME)") >= 2 and '#define CC_NAME "CharacterCount
 # if a later hook fails, the earlier ones must pass everything through
 assert "cc_drawing = cc_orig_new && " in src and src.count("if (cc_drawing && ") == 3
 
+# the gated return addresses: inside the node builder, right after a call to the hooked function
 work = pathlib.Path(os.environ.get("ONCORD_PHX_DIR", pathlib.Path.home() / "Downloads/oncord-work-unzip/oncord-work"))
 bins = {
     "linux": work / "dl-phx-linux/discord-phoenix",

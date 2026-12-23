@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Connects to Discord's real gateway through the running oncord proxy, as Phoenix does: HELLO must decode
+and a heartbeat be answered. No login needed. Skipped without the proxy."""
 
 import asyncio
 import json

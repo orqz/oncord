@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Themes: .css files in the themes folder, switched on in settings.json ("themes": ["midnight.theme.css",
+...]).
+
+Only a file's colour variables count; the theme switched on last wins, and QuickCSS's own colours go on top. Nothing is
+ever downloaded: @import and image addresses are ignored.
+"""
 
 import os
 import re
@@ -69,6 +75,8 @@ def _without_comments(css):
 
 
 def _tame(css, declarations):
+    """Only the file's variables, without circular ones or ones that grow huge once filled in: themes come
+    from strangers."""
     css = re.sub(r"[\w-]{100,}|\s{100,}", " ", _without_comments(css))
     found = declarations(css)[:MAX_VARIABLES]
     uses = [[u.lower() for u in _USES.findall(value)] if len(value) <= MAX_VALUE else None for _name, value in found]
@@ -173,6 +181,7 @@ def listing():
 
 
 def set_on(filename, on):
+    """False if there is no such file."""
     there = files()
     # the page's files collapse spaces, so a name with two in a row comes back with one
     name = filename if filename in there else next((n for n in there if " ".join(n.split()) == filename), None)
@@ -238,6 +247,8 @@ def _watch(changed, interval):
 
 
 def start(changed=None, interval=1.0):
+    """Register the palette layer and watch the folder. changed() by default rewrites the native page's
+    files."""
     if changed is None:
         import oncord_native
 

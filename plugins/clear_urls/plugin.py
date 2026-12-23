@@ -21,6 +21,7 @@ providers = []
 
 
 def _any_of(patterns):
+    """One regex for all the patterns, or None. Leaves out what Python can't read: they're written for JS."""
     good = []
     for p in patterns or ():
         try:
@@ -84,7 +85,6 @@ def clean_link(link):
 
 
 def clean_text(text):
-
     def swap(m):
         link = m[0].rstrip(AFTER_LINK)
         return clean_link(link) + m[0][len(link) :]

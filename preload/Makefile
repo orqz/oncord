@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# The preload library for this machine's CPU (`make`), or another one:
+#   make ARCH=aarch64 CC=aarch64-linux-gnu-gcc
+# x86_64 builds oncord_preload.so, any other CPU oncord_preload.<arch>.so beside it, so one release carries both.
+# On ARM64 oncord_native.c builds to nothing: only the network hooks are in.
 ARCH ?= $(shell uname -m)
 ifeq ($(ARCH),arm64)
 override ARCH = aarch64

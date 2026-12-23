@@ -1,4 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// CharacterCounter: where Phoenix decides whether the chat bar shows its character count (within a
+// tenth of the limit, or past 2000), and where it draws it.
+
+// CC_NEW, count(out, text, len, limit) -> out (macOS: out in x8), fills 0x48 bytes: +0 a tag (2
+// nothing, 1 the count, 0 only the Nitro flair), +8 what is left, +0x28 an enum byte (0xff: none),
+// +0x30 the limit, +0x38 the count in UTF-16 units, +0x40 whether to show the flair. To find it:
+// cmp count, 0x7d1 and the divide by ten (mul 0xcccccccccccccccd, shr 3). Of the variants, the one
+// called by the chat composer view ("composer-*" ids); the edit and forward boxes have their own.
+
+// CC_RENDER, render(&count, ..., cx) -> node: the one function loading "length-count" and
+// "length-count-value" that the "char-count" builder reaches. With tag 1 its first calls to CC_ITOA
+// and CC_COLOR are CC_ITOA_CALL and CC_COLOR_CALL (data): the hooks answer only calls that return
+// to where these end.
+
+// CC_ITOA, itoa(out: &mut String {cap, ptr, len}, &i64) -> out (macOS: out in x8). CC_COLOR,
+// color(node, rgba u32 0xRRGGBBAA) -> node, sets a node's text colour.
 
 enum { CC_NEW, CC_RENDER, CC_ITOA, CC_COLOR, CC_NFN };
 enum { CC_ITOA_CALL, CC_COLOR_CALL, CC_NDATA };

@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""The Linux settings window changes one value and leaves the rest of settings.json alone. GTK is a
+stand-in."""
 
 import json
 import sys

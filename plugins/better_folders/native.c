@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// BetterFolders: opening a server folder closes the other open ones, the closeOthers option of
+// Vencord's betterFolders.
+
+// The hook on the folder's click listener saves the others closed with Phoenix's own setter, then
+// the listener opens the clicked one and redraws the list. The keyboard and the folder's menu go
+// through another function, so they close nothing.
 
 #include "native.addr.h"
 

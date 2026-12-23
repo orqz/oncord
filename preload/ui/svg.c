@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// oncord's own svgs, served to Phoenix's svg renderer in place of a made-up path or a rarely used
+// icon
 
 static int svg_hooked;                // that hook is in
+// The Plugins row's plug, a solid 24x24 icon like Phoenix's (a mask in the row's colour)
 #define PLUG_ICON "ExperimentalPineappleHouse"
 #define LOGO_PATH "oncord/logo.svg"   // made up: the svg hook serves LOGO_SVG for it
 static const char PLUG_SVG[] =
@@ -14,6 +17,8 @@ struct str {
     size_t n;
 };
 
+// SpotifyControls' buttons, in place of icons Phoenix doesn't use (its skip icons are the 10 second
+// ones)
 #define PREV_ICON "ExperimentalLootbox"
 #define NEXT_ICON "ExperimentalCouch"
 #define SHUFFLE_ICON "ExperimentalLfg"

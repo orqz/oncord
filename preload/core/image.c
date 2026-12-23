@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Phoenix's image in memory: where it is loaded, which functions have the bytes we expect
+// (fits), and safe reads (mem_read).
 
+// Copies n bytes from p; 0 if p isn't readable. write() fails with EFAULT where a read would crash.
 #ifdef _WIN32
 struct mem_info {
     void *base, *alloc_base;
@@ -60,6 +63,8 @@ static int find_base(struct dl_phdr_info *info, size_t size, void *data) {
 }
 #endif
 
+// Which of B's functions fit, recorded before oncord hooks anything: a hook changes the bytes a
+// later check would read.
 static uint8_t b_fits[NALL];
 static int b_fits_known;
 

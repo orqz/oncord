@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Pictures and GIF lists that plugins fetch from elsewhere: only the request for them waits, never the
+proxy."""
 
 import asyncio
 import json

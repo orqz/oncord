@@ -1,4 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Says aloud who joins, leaves or moves in your voice channel, and when you mute or deafen yourself. Same
+idea as Vencord's vcNarrator.
+
+Other people pick the names that are said, so a sentence is never part of a command: PowerShell finds it in a variable,
+`say` and espeak read it from stdin, and spd-say gets it as one argument after `--`.
+
+Leaving the channel or switching the plugin off ends what is being said, except in speech-dispatcher: its stop command
+would silence screen readers too.
+"""
 
 import collections
 import json
@@ -33,8 +42,8 @@ STAGE = 13
 MOST_WAITING = 3  # sentences
 LONGEST = 20  # seconds for one sentence; a speech program that hangs is ended
 
-# The line is JSON in $env:ONCORD_LINE. Speak() reads it as plain text, never as SSML. No double quotes in here: they
-# would need escaping on a command line.
+# The line is JSON in $env:ONCORD_LINE. Speak() reads it as plain text, never as SSML. No double quotes in
+# here: they would need escaping on a command line.
 WINDOWS_SCRIPT = """
 $ErrorActionPreference = 'Stop'
 $line = $env:ONCORD_LINE | ConvertFrom-Json
@@ -48,7 +57,6 @@ $speech.Speak([string]$line.text)
 
 
 class Line(typing.NamedTuple):
-
     argv: list
     stdin: str = ""
     env: dict = {}
@@ -196,12 +204,13 @@ def remember_channel(c):
 
 
 def channel(cid):
-    """{"name", "type"}, both None when not known: READY only has the channels
-    that changed since Phoenix's own copy."""
+    """{"name", "type"}, both None when not known: READY only has the channels that changed since Phoenix's
+    own copy."""
     return channels.get(cid) or oncord_guilds.channel(cid) or {"name": None, "type": None}
 
 
 def ask_channel(cid, then=None):
+    """Ask Discord for a channel off the gateway's thread, then call `then`."""
 
     def run():
         oncord_guilds.channel(cid, ask=True)
@@ -212,6 +221,7 @@ def ask_channel(cid, then=None):
 
 
 def announce(kind, cid, names):
+    """names: what fill() takes."""
     template = SETTINGS.get(kind + "Message")
     mine = me["channel"]
 
@@ -255,8 +265,8 @@ def readable(ch):
 
 
 def speakable(name):
-    """The words of a name, one space apart. Emoji, underscores and decoration only separate words: a voice would
-    spell them out."""
+    """The words of a name, one space apart. Emoji, underscores and decoration only separate words: a voice
+    would spell them out."""
     out = " "
     for ch in unicodedata.normalize("NFKC", name or ""):
         # accents, vowel signs and apostrophes belong to the letter before them
@@ -306,6 +316,7 @@ def command(text, program=None):
         argv = [program, "-r", str(words)]
         if s.voice:
             argv += ["-v", s.voice]
+        # [[...]] in the text are orders to the voice; the volume is the only one we let through
         loud = f"[[volm {volume:.2f}]] " if volume < 1 else ""
         return Line([*argv, "-f", "-"], loud + text.replace("[[", " ").replace("]]", " "), {"LC_ALL": "en_US.UTF-8"})
     if kind == "spd-say":

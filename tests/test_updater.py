@@ -33,7 +33,7 @@ def test_updater():
         for k, b in enumerate(row):
             assert updater.newer(a, b) == (i > k), (a, b)
     assert not updater.newer("0.0.0-mac-test", "0.1.0") and not updater.newer("9.0.0-other", "0.1.0")
-    assert updater.whats_new("0.2.0-beta.3") == updater.whats_new("0.2.0") != []
+    assert updater.news("0.2.0-beta.3")[0][1] == updater.news("0.2.0")[0][1] != []
 
     def rel(tag, pre=False, draft=False):
         return {"tag_name": tag, "prerelease": pre, "draft": draft, "assets": []}
@@ -121,10 +121,12 @@ def test_updater():
     assert lines[0] == f"oncord v{updater.current_version()}" and lines[1].startswith(
         "You have the newest version, checked at "
     ), lines
-    assert lines[2] == f"*What's new in v{updater.current_version()}" and all(
-        line.startswith("-") for line in lines[3:]
-    )
-    assert len(lines) > 3 and updater.whats_new("0.0.0-none") == []
+    assert "!bunny party" in lines and "!do check_updates" in lines and "!beta" not in lines
+    # then What's new for this version and the one before, from core/changelog.txt ("*" heading, "-" items)
+    first = lines.index(f"*What's new in v{updater.current_version()}")
+    told = [line for line in lines[first:] if not line.startswith("-")]
+    assert len(told) == 2 and updater.order(told[1].split(" v")[1]) < updater.order(updater.current_version()), told
+    assert lines[first + 1].startswith("-") and updater.news("0.0.0-none") == []
 
     # a Linux release install gets updated in place
     root = tmp / "app"
@@ -135,6 +137,8 @@ def test_updater():
     (root / "preload").mkdir()
     lib = root / "preload" / "oncord_preload.so"
     lib.write_text("old library")
+    # The in-place swap needs POSIX unlink and bash for install.sh. Windows installs use the setup (tested
+    # below), so there the swap is faked and only the flow is checked.
     POSIX = os.name != "nt"
     if POSIX:
         held = open(lib)  # stands in for Phoenix having it mapped
@@ -290,6 +294,45 @@ def test_updater():
     updater.latest_release = offline
     updater.check_once()
     assert updater.status["state"] == "error" and "GitHub" in updater.about_lines()[1]
+
+    assert "!title Can't reach GitHub" in updater.about_lines() and "!do try_again" in updater.about_lines()
+
+    # Try Again installs only where installing failed, whatever "Update automatically" says
+    forced = []
+    real_check, updater.check_once = (
+        updater.check_once,
+        lambda force=False: forced.append((force, updater.status["state"])),
+    )
+    updater.try_again()
+    updater._fail("t", "h", "e")
+    updater.try_again()
+    assert forced == [(False, "checking"), (True, "checking")], forced
+    updater.status["state"] = "ready"  # a check doesn't hide that a restart is due
+    updater.check_now()
+    assert forced[-1] == (False, "ready"), forced
+    updater.check_once = real_check
+
+    # the download's progress, in steps of 5 %
+    seen = []
+    updater.hooks["changed"] = lambda: seen.append(updater.status["percent"])
+    updater.status.update(state="updating", latest="0.8.0", percent=None)
+    for got_now in range(0, 1001, 10):
+        updater._progress(got_now, 1000)
+    updater._progress(5, 0)  # a server that doesn't say the size
+    assert seen == list(range(5, 101, 5)), seen
+    updater.hooks["changed"] = lambda: None
+
+    # every state has a bunny and a headline, and its button does something
+    import settings_page
+
+    for state in ("checking", "current", "available", "updating", "ready", "restarting", "off", "error"):
+        for kind in ("linux", "windows", "macos", "git"):
+            updater.install_kind = lambda kind=kind: kind
+            updater.status.update(state=state, latest="0.8.0", percent=None)
+            bunny, title, _line, do, button = updater.strip()
+            assert bunny and title and bool(do) == bool(button), (state, kind)
+            assert not do or do in settings_page.PAGE_ACTIONS, do
+            assert (do == "apply_update") == updater.can_apply(), (state, kind)
 
     print("ALL UPDATER TESTS PASSED")
 

@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""MessageClickActions: the address table and dispatch stubs on every OS, and the C of native.c and
+chat_pane.h compiled with stand-ins for Phoenix."""
 
 import pathlib
 import sys

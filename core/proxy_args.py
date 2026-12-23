@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""mitmdump's options, shared by launchers/common.sh and windows/oncord.py: a reverse proxy for discord.com
+on 127.0.0.1:PORT. The Host header is kept, so the addon knows which Discord host a request is for.
+
+The shell launchers run `python proxy_args.py MITMDUMP CONFDIR PORT ADDON`, which execs mitmdump: the PID stays the
+same, so the launcher can watch and stop it. Standard library only.
+"""
 
 import os
 import sys

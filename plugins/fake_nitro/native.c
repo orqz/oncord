@@ -1,4 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// FakeNitro: emojis and stickers that need Nitro can be picked for a message; plugin.py sends a
+// link to their picture instead. Only the "needs Nitro" answer for messages is changed to "usable".
+
+// What is unlocked is first written to native-fake-nitro.txt, and stays locked if that fails. The
+// file starts with Phoenix's pid, then has a line per thing learned (a later one replaces an
+// earlier one):
+//   emoji     id  server  1 = animated
+//   sticker   id  server  format
+//   emojis    channel  server or 0  links: 1, 0 or ?  1 = usable outside their server  1 = animated
+//             ones usable
+//   stickers  channel  server or 0  links: 1, 0 or ?  1 = usable outside their server
+// "links": may you post links with a preview there.
 
 #include "native.addr.h"
 
@@ -162,6 +174,7 @@ __attribute__((used, visibility("hidden"))) void *oncord_fnit_where(void *out, v
 #define FNIT_WHERE_DETOUR ((void *)fnit_where)
 #endif
 
+// What a channel allows must be noted before anything is unlocked, so its hook goes in first.
 static void fnit_install(const struct native_build *b) {
     fnit_allowed = (fnit_allowed_fn)NATIVE_AT(b, FNIT_ALLOWED);
     fnit_orig_where = (fnit_where_fn)native_hook(b, FNIT_WHERE, FNIT_WHERE_DETOUR);
