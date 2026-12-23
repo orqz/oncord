@@ -1,0 +1,44 @@
+name: Beta
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: beta-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/dev'
+    uses: ./.github/workflows/checks.yml
+    with:
+      without_mac: true
+
+  number:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-26.04
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+      notes: ${{ steps.next.outputs.notes }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # the tags, and the commits since the last release
+          persist-credentials: false
+      - id: next
+        run: python3 tools/ci/beta.py next
+
+  beta:
+    needs: [checks, number]
+    if: needs.number.outputs.version
+    # the most release.yml may give its jobs; only those that publish take it
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      version: ${{ needs.number.outputs.version }}
+      notes: ${{ needs.number.outputs.notes }}

@@ -34,7 +34,7 @@ PENDING = UPDATE_DIR / "pending.json"  # Windows: {"version": "0.1.3", "installe
 
 hooks = {
     "enabled": lambda: True,  # the "Update automatically" setting
-    "test_versions": lambda: False,
+    "test_versions": lambda: False,  # the "Get beta versions" setting
     "notify": lambda text: None,  # tell the user
     "restart": lambda: None,  # restart Discord through oncord
     "changed": lambda: None,  # status changed: redraw the About tab
@@ -72,6 +72,10 @@ def order(v):
 
 def newer(latest, current):
     return order(latest) > order(current)
+
+
+def is_beta(v):
+    return bool(BETA.fullmatch(str(v).strip()))
 
 
 def install_kind():
@@ -137,7 +141,8 @@ def _get(url, timeout=15):
 
 
 def newest(releases):
-    fit = [r for r in releases if not r.get("draft") and (BETA.fullmatch(r["tag_name"]) or not r.get("prerelease"))]
+    """The newest of GitHub's releases, betas too, or None."""
+    fit = [r for r in releases if not r.get("draft") and (is_beta(r["tag_name"]) or not r.get("prerelease"))]
     return max(fit, key=lambda r: order(r["tag_name"]), default=None)
 
 
@@ -193,12 +198,15 @@ def _sha256(path):
 
 def _download(url, dest, sha256=None):
     tmp = dest.with_name(dest.name + ".part")
-    with _get(url, timeout=60) as r, open(tmp, "wb") as f:
-        shutil.copyfileobj(r, f)
-    if sha256 and _sha256(tmp) != sha256:
-        tmp.unlink()
-        raise BadDownload(f"{dest.name} doesn't match {SUMS}")
-    tmp.replace(dest)
+    try:
+        with _get(url, timeout=60) as r, open(tmp, "wb") as f:
+            shutil.copyfileobj(r, f)
+        if sha256 and _sha256(tmp) != sha256:
+            raise BadDownload(f"{dest.name} doesn't match {SUMS}")
+        tmp.replace(dest)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def _set(**kw):
@@ -313,7 +321,22 @@ def apply_windows(url, version, sha256=None):
     exe = UPDATE_DIR / f"oncord-setup-{version}.exe"
     if not exe.exists() or (sha256 and _sha256(exe) != sha256):
         _download(url, exe, sha256)
-    PENDING.write_text(json.dumps({"version": version, "installer": str(exe)}))
+    back = not newer(version, current_version())  # from a beta to the last full release
+    PENDING.write_text(json.dumps({"version": version, "installer": str(exe), "back": back}))
+    for old in UPDATE_DIR.glob("oncord-setup-*.exe"):  # betas would pile up
+        if old != exe:
+            with contextlib.suppress(OSError):
+                old.unlink()
+
+
+def drop_pending():
+    try:
+        p = json.loads(PENDING.read_text(encoding="utf-8"))
+        unwanted = p.get("back") if hooks["test_versions"]() else is_beta(p["version"])
+        if unwanted:
+            PENDING.unlink()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
 
 
 def pending_windows_update():
@@ -323,7 +346,8 @@ def pending_windows_update():
     except (OSError, ValueError):
         return None
     exe = Path(p.get("installer", ""))
-    if newer(p.get("version"), current_version()) and exe.exists():
+    version, current = p.get("version"), current_version()
+    if (newer(version, current) or (p.get("back") and version != current)) and exe.exists():
         return exe
     PENDING.unlink(missing_ok=True)  # already installed, or gone
     return None
@@ -352,17 +376,28 @@ def blocked(version):
         return False
 
 
+BETA_WARNING = (
+    "Beta versions are new and barely tested. Discord could break or not start. "
+    "If it doesn't start, run the oncord installer: it brings the normal version back."
+)
+
+
 def test_versions_changed(on):
-    if not on:
-        try:
-            if BETA.fullmatch(json.loads(PENDING.read_text(encoding="utf-8"))["version"]):
-                PENDING.unlink()
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
+    if on:
+        hooks["notify"](BETA_WARNING)
+    drop_pending()  # now, as check_once() may have to wait for a download
     check_once()
 
 
+_one_check = threading.Lock()  # so the last click on a switch is also the last to install
+
+
 def check_once(force=False):
+    with _one_check:
+        _check(force)
+
+
+def _check(force, again=False):
     kind = install_kind()
     if kind == "off":
         _set(state="off")
@@ -373,15 +408,18 @@ def check_once(force=False):
         _log("couldn't check for updates: %s", e)
         _set(state="error", error="GitHub couldn't be reached")
         return
+    if kind == "windows":
+        drop_pending()
     current = current_version()
-    if not newer(latest, current):
+    back = is_beta(current) and not is_beta(latest) and not hooks["test_versions"]()
+    if not back and not newer(latest, current):
         clear_interrupted()
         _set(state="current", latest=latest, error=None, checked=time.strftime("%H:%M"))
         return
     if kind == "git":
         _set(state="available", latest=latest)
         return
-    if not hooks["enabled"]() and not force:
+    if not hooks["enabled"]() and not force and not back:  # (back: switching betas off asked for it)
         _set(state="available", latest=latest)
         return
     if status.get("state") == "ready" and status.get("latest") == latest:
@@ -400,13 +438,17 @@ def check_once(force=False):
         if not sha256:
             _log("v%s has no %s, so the download can't be checked", latest, SUMS)
         (apply_windows if kind == "windows" else apply_linux)(assets[asset], latest, sha256)
-    except BadDownload as e:
-        _log("update refused: %s", e)
-        _set(state="error", error=f"The download of v{latest} isn't the file that was released, so it wasn't installed")
-        return
     except Exception as e:
-        _log("update failed: %s", e)
-        _set(state="error", error=f"The update to v{latest} didn't work")
+        # a beta is deleted once the next one is out, maybe during the download
+        gone = is_beta(latest) and getattr(e.__cause__ or e, "code", None) == 404
+        _log("update %s: %s", "refused" if isinstance(e, BadDownload) else "failed", e)
+        if gone and not again:
+            return _check(force, again=True)
+        if isinstance(e, BadDownload) and not gone:
+            error = f"The download of v{latest} isn't the file that was released, so it wasn't installed"
+        else:
+            error = f"The update to v{latest} didn't work"
+        _set(state="error", error=error)
         return
     _set(state="ready", latest=latest)
     hooks["notify"](f"oncord v{latest} is installed. Restart Discord to use it.")

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import json
 import os
 import shutil
 import subprocess
@@ -17,7 +18,8 @@ def test_installer():
     sys.path.insert(0, str(REPO / "installer"))
     from helpers import temp_home
 
-    for k in ("DISPLAY", "WAYLAND_DISPLAY"):  # nothing started here may open a window
+    # nothing started here may open a window, and the settings are the ones in the temporary HOME
+    for k in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_CONFIG_HOME"):
         os.environ.pop(k, None)
 
     home = temp_home("oncord-it-")
@@ -84,6 +86,21 @@ printf '[Desktop Entry]\\nType=Application\\nName=oncord\\nExec=%s/oncord\\n' "$
     b.repair()
     assert not (b.dest / "stale-file").exists() and (b.dest / ".venv").exists()
     assert "X-oncord-launcher=true" in (apps / "discord.desktop").read_text(encoding="utf-8")
+
+    # both leave the betas, and change nothing else in the settings
+    settings = home / ".config/oncord/settings.json"
+    settings.parent.mkdir(parents=True)
+    pending = b.data / "update/pending.json"  # Windows: a beta waiting to be installed
+    pending.parent.mkdir()
+    pending.write_text("{}")
+    settings.write_text('{"plugins": {"é": true}, "test_versions": true}', encoding="utf-8")
+    b.repair()
+    assert json.loads(settings.read_bytes()) == {"plugins": {"é": True}, "test_versions": False}
+    assert not pending.exists() and [p.name for p in settings.parent.iterdir()] == ["settings.json"]
+    settings.write_text("{broken")
+    b.repair()
+    assert settings.read_text(encoding="utf-8") == "{broken"
+    shutil.rmtree(settings.parent)
 
     # a new version that can't be set up: the one you had is back, environment and all
     def release_with(version, script):

@@ -3,12 +3,25 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: the beta to publish, like 0.2.3-beta.1
+        type: string
+        required: true
+      notes:
+        description: its release text
+        type: string
+        required: true
 
+# only the release jobs may change anything in the repo
 permissions:
   contents: read
 
 env:
   PYTHON: "3.14.11"
+  BETA: ${{ inputs.version }} # empty for a normal release
+  TAG: ${{ inputs.version && format('v{0}', inputs.version) || github.ref_name }}
 
 jobs:
   linux-arm64:
@@ -29,6 +42,10 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Give a beta its number
+        if: inputs.version
+        shell: bash
+        run: echo "$BETA" > VERSION
       - name: Build the preload library and the Windows hooks (x64 and ARM64)
         run: |
           sudo apt-get update
@@ -44,7 +61,7 @@ jobs:
           name: preload-arm64
           path: preload
       - name: Check the tag matches VERSION
-        if: startsWith(github.ref, 'refs/tags/') && !startsWith(github.ref_name, 'v0.0.0-')
+        if: ${{ !inputs.version && startsWith(github.ref, 'refs/tags/') && !startsWith(github.ref_name, 'v0.0.0-') }}
         run: |
           test "${GITHUB_REF_NAME#v}" = "$(cat VERSION)" || { echo "tag $GITHUB_REF_NAME but VERSION says $(cat VERSION)"; exit 1; }
       - name: Package the Linux release
@@ -75,6 +92,10 @@ jobs:
     runs-on: windows-11-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Give a beta its number
+        if: inputs.version
+        shell: bash
+        run: echo "$BETA" > VERSION
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: ${{ env.PYTHON }}
@@ -107,6 +128,10 @@ jobs:
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Give a beta its number
+        if: inputs.version
+        shell: bash
+        run: echo "$BETA" > VERSION
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: ${{ env.PYTHON }}
@@ -166,6 +191,10 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Give a beta its number
+        if: inputs.version
+        shell: bash
+        run: echo "$BETA" > VERSION
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: ${{ env.PYTHON }}
@@ -207,6 +236,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Give a beta its number
+        if: inputs.version
+        shell: bash
+        run: echo "$BETA" > VERSION
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: ${{ env.PYTHON }}
@@ -248,11 +281,14 @@ jobs:
     # Macs are often queued for hours: release-macos adds their files when they're ready
     needs: [linux, windows, installer]
     # only a version tag publishes; a manual run just builds the files (test builds)
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: inputs.version || startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
     runs-on: ubuntu-26.04
     steps:
+      - name: Only a beta comes from beta.yml
+        if: inputs.version
+        run: '[[ $BETA =~ ^[0-9]+(\.[0-9]+)+-beta\.[0-9]+$ ]]'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with: { name: linux, path: out }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -274,17 +310,19 @@ jobs:
           # stops the release if a file is missing: oncord refuses a release with no list, or a file not on it
           sha256sum $files > SHA256SUMS
           test "$(wc -l < SHA256SUMS)" = "$(ls oncord-* | wc -l)" || { echo "a file isn't on the list"; ls; exit 1; }
-      - name: Notes for a test version
-        if: contains(github.ref_name, '-')
-        run: |
-          cat > notes.md <<'MD'
-          This is a test version, it can have bugs. To get it, open Discord's Settings, go to **Updater** under oncord and turn on **Get test versions**.
-
-          If you just want oncord, use the [latest release](https://github.com/orqz/oncord/releases/latest). The oncord-installer files on this page install that one too.
-          MD
+      - name: Notes for a beta or a test build
+        if: contains(env.TAG, '-')
+        env:
+          NOTES: ${{ inputs.notes || 'This is a test build. If you just want oncord, use the [latest release](https://github.com/orqz/oncord/releases/latest).' }}
+        run: printf '%s\n' "$NOTES" > notes.md
       - name: Publish the release
+        id: publish
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
+          tag_name: ${{ env.TAG }}
+          # a beta's tag is made here, and it's a draft until all its files are there
+          target_commitish: ${{ inputs.version && github.sha || '' }}
+          draft: ${{ inputs.version && 'true' || '' }}
           files: |
             out/oncord-installer.exe
             out/oncord-installer-linux
@@ -295,7 +333,7 @@ jobs:
             out/oncord-setup.exe
             out/oncord-linux.tar.gz
             out/SHA256SUMS
-          body_path: ${{ contains(github.ref_name, '-') && 'notes.md' || '' }}
+          body_path: ${{ contains(env.TAG, '-') && 'notes.md' || '' }}
           body: |
 
             | Your system | Download this |
@@ -310,10 +348,32 @@ jobs:
             Open it, press **Install**, and open Discord as usual. Run it again to Repair or Uninstall.
 
             That's the only file you need: everything else on this page is used by oncord's installer and auto-updater.
-          generate_release_notes: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          make_latest: ${{ !contains(github.ref_name, '-') }}
+          generate_release_notes: ${{ !inputs.version }}
+          prerelease: ${{ contains(env.TAG, '-') }}
+          make_latest: ${{ !contains(env.TAG, '-') }}
           fail_on_unmatched_files: true
+      - name: Show the beta to everyone
+        if: inputs.version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ steps.publish.outputs.id }}
+        run: gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$ID" -F draft=false -F prerelease=true -f make_latest=false --silent
+
+  old-betas:
+    # an updater that is downloading one of them looks for the new one (core/updater.py)
+    needs: release
+    if: inputs.version
+    permissions:
+      contents: write
+    runs-on: ubuntu-26.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: python3 tools/ci/beta.py clean-up "$TAG"
 
   release-macos:
     needs: [release, macos]
@@ -329,10 +389,10 @@ jobs:
       - name: Add the Mac files to the release and to its list
         run: |
           cd out
-          gh release download "$GITHUB_REF_NAME" --pattern SHA256SUMS
+          gh release download "$TAG" --pattern SHA256SUMS
           cp oncord-macos.zip oncord-update-macos.zip
           files="oncord-installer-macos.zip oncord-update-macos.zip oncord-macos.zip"
           sha256sum $files >> SHA256SUMS
           # the files first: a listed file must be there
-          gh release upload "$GITHUB_REF_NAME" $files
-          gh release upload "$GITHUB_REF_NAME" SHA256SUMS --clobber
+          gh release upload "$TAG" $files
+          gh release upload "$TAG" SHA256SUMS --clobber

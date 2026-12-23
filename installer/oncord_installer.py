@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import hashlib
+import json
 import os
 import queue
 import re
@@ -175,6 +176,25 @@ class Backend:
 
     def injected(self):
         return (self.data / "launcher.json").exists()
+
+    def leave_betas(self):
+        (self.data / "update" / "pending.json").unlink(missing_ok=True)  # Windows
+        settings = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "oncord/settings.json"
+        try:
+            data = json.loads(settings.read_bytes())
+            if not data.get("test_versions"):
+                return
+            data["test_versions"] = False
+            fd, new = tempfile.mkstemp(dir=settings.parent)  # only this user may read it
+            with open(fd, "w", encoding="utf-8", newline="\n") as f:
+                f.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+            os.replace(new, settings)
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError, AttributeError) as e:
+            self.log(f"couldn't switch beta versions off: {e}")
+            return
+        self.log("switched beta versions off")
 
     def state(self):
         root = self.root()
@@ -353,9 +373,11 @@ class Backend:
             self.log(
                 "note: no Discord Phoenix found yet. oncord installs anyway; open Discord once so it downloads Phoenix."
             )
+        root = self.root()
+        if not self.from_source(root):
+            self.leave_betas()
         if WINDOWS:
             return self._install_windows()
-        root = self.root()
         if self.from_source(root):
             self.log(
                 f"oncord runs from a source folder ({root}); update it with git. Only setting up the Discord launcher."
@@ -551,8 +573,6 @@ class Api:
         )
 
     def _js(self, fn, *args):
-        import json
-
         if self._window:
             self._window.evaluate_js(f"window.oncord.{fn}(" + ",".join(json.dumps(a) for a in args) + ")")
 
@@ -834,6 +854,7 @@ class TkWindow:
         installed = s["root"] is not None
         offered = not s["phoenix"] and not why_not
         done = installed and s["injected"]
+        self.repair_b["text"] = "Leave the beta" if "-beta" in (s["version"] or "") else "Reinstall"
         busy, getting = self.busy, self.getting
         self.get_b["text"] = "Cancel" if getting else "Get Phoenix"
         # only the buttons that make sense now, the main one first

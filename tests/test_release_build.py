@@ -20,7 +20,7 @@ CI = ROOT / "tools" / "ci"
 
 
 def runs(workflow):
-    return "\n".join(step.get("run", "") for job in workflow["jobs"].values() for step in job["steps"])
+    return "\n".join(step.get("run", "") for job in workflow["jobs"].values() for step in job.get("steps", ()))
 
 
 for name, workflow in loaded.items():
@@ -28,9 +28,10 @@ for name, workflow in loaded.items():
     assert workflow["permissions"] == {"contents": "read", **write}, name
     for job, about in workflow["jobs"].items():
         own = about.get("permissions")
-        publishes = name == "release.yml" and job in ("release", "release-macos")
+        publishes = name == "release.yml" and job in ("release", "old-betas", "release-macos")
+        publishes = publishes or (name, job) == ("beta.yml", "beta")  # it calls release.yml
         assert own == ({"contents": "write"} if publishes else None), (name, job)
-    for action in re.findall(r"uses: *(.*)", workflows[name]):
+    for action in re.findall(r"uses: (?!\./)(.*)", workflows[name]):
         assert re.fullmatch(r"[\w/-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+", action), (name, action)
     assert not re.search(r"api repos/\S+/releases/latest", runs(workflow)), name
 
@@ -61,6 +62,25 @@ for lock, want in (
     assert want.items() <= have.items(), (lock, want.items() - have.items())
     entries = re.split(r"\n(?=[a-z0-9])", (CI / lock).read_text(encoding="utf-8"))[1:]
     assert len(entries) == len(have) and all("--hash=sha256:" in e for e in entries), lock
+
+# --- betas: only when the checks passed, never "latest", and with their number in every build
+
+jobs = loaded["beta.yml"]["jobs"]
+assert set(jobs["beta"]["needs"]) == {"checks", "number"} and jobs["beta"]["uses"].endswith("/release.yml")
+assert jobs["checks"] == {**jobs["checks"], "uses": "./.github/workflows/checks.yml", "with": {"without_mac": True}}
+for job, about in release["jobs"].items():
+    if "VERSION" in runs({"jobs": {job: about}}) or job in ("windows-arm64", "windows"):
+        assert about["steps"][1]["run"] == 'echo "$BETA" > VERSION', job
+        assert about["steps"][1]["if"] == "inputs.version", job
+publish = next(s for s in release["jobs"]["release"]["steps"] if s.get("id") == "publish")["with"]
+assert publish["prerelease"] == "${{ contains(env.TAG, '-') }}"
+assert publish["make_latest"] == "${{ !contains(env.TAG, '-') }}"
+guard = release["jobs"]["release"]["steps"][0]
+assert guard["if"] == "inputs.version"
+if sys.platform == "linux":
+    for version, fine in (("0.2.3-beta.4", True), ("0.2.3", False), ("0.2.3-beta.x", False), ("", False)):
+        done = subprocess.run(["bash", "-ec", guard["run"]], env={"BETA": version, "PATH": "/usr/bin:/bin"})
+        assert (done.returncode == 0) == fine, version
 
 # --- SHA256SUMS
 

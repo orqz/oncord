@@ -1,7 +1,14 @@
 name: Checks
 on:
   push:
+    branches-ignore: [dev]
+    tags: ["**"]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      without_mac:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -26,6 +33,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        exclude:
+          - os: ${{ inputs.without_mac && 'macos-latest' || 'none' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Linux preload library
@@ -73,6 +82,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest]
+        exclude:
+          - os: ${{ inputs.without_mac && 'macos-latest' || 'none' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0

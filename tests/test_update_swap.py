@@ -238,6 +238,20 @@ assert r.returncode == 0 and installed() == "0.2.0" and not leftovers(), r.stder
 runs = (home / "runs").read_text(encoding="utf-8").splitlines()
 assert runs == [f"--prepare {app}", "--prepared --no-inject"], runs
 
+# it leaves the betas
+for before, after in (
+    ('{"a": "é", "test_versions": true}', {"a": "é", "test_versions": False}),
+    ('{"a": 1}', {"a": 1}),
+):
+    settings.write_text(before, encoding="utf-8")
+    old_install()
+    assert one_line().returncode == 0 and json.loads(settings.read_bytes()) == after
+settings.write_text("{broken")
+old_install()
+r = one_line()
+assert r.returncode == 0 and settings.read_text(encoding="utf-8") == "{broken", r.stderr
+settings.write_text('{"mine": 1}')
+
 for step in ("prepare", "links"):
     old_install()
     r = one_line(FAIL=step)

@@ -112,7 +112,7 @@ function screen(title, body, buttons) {
 function newer(a, b) {
   const x = a.split(/[.-]/).map(Number), y = b.split(/[.-]/).map(Number);
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
-  return false;
+  return b.includes("-") && !a.includes("-");  // a beta comes before its release
 }
 function home() { busy = false; api("refresh"); }
 function openDiscord() { api("open_discord").then(() => api("close")); }
@@ -133,6 +133,9 @@ function start(s) {
   if (known && !s.source && newer(s.latest, s.version))
     return screen("Update oncord", [`You have v${s.version}, and v${s.latest} is out. Discord closes while it updates.`, ...where],
       [["Update oncord", () => go("install")], ...remove]);
+  if (s.version.includes("-beta"))
+    return screen("You have a beta", [`v${s.version} is new and barely tested. You can go back to the normal version. Discord closes while it installs.`, ...where],
+      [["Leave the beta", () => go("repair")], ["Open Discord", openDiscord], ...remove]);
   screen("oncord is installed", ["Turn plugins on in Discord, under Settings → oncord.", ...where],
     [["Open Discord", openDiscord], ["Reinstall", () => go("repair")], ...remove]);
 }

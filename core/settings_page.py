@@ -31,8 +31,8 @@ def options():
         ),
         (
             "test_versions",
-            "Get test versions",
-            "Also updates to versions that aren't finished yet and can have bugs",
+            "Get beta versions",
+            "New and barely tested. Discord could break or not start. Switch this off to go back",
             bool(data.get("test_versions")),
         ),
         (

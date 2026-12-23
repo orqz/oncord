@@ -61,6 +61,27 @@ if failed:
 EOF
 }
 
+# leave_betas: switches "Get beta versions" off, or oncord would soon install a beta again
+leave_betas() {
+  python3 - "${XDG_CONFIG_HOME:-$HOME/.config}/oncord/settings.json" <<'EOF'
+import json, os, sys, tempfile
+file = sys.argv[1]
+try:
+    data = json.loads(open(file, "rb").read())
+    if data.get("test_versions"):
+        data["test_versions"] = False
+        fd, new = tempfile.mkstemp(dir=os.path.dirname(file))
+        with open(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        os.replace(new, file)
+        print("oncord: switched beta versions off")
+except FileNotFoundError:
+    pass
+except (OSError, ValueError, AttributeError) as e:
+    print(f"oncord: couldn't switch beta versions off: {e}", file=sys.stderr)
+EOF
+}
+
 main() {
   local c name version sums="" file="" prepared=""
   for c in $NEED; do
@@ -103,6 +124,7 @@ main() {
     bash "$NEW/install.sh" --prepare "$DEST"
     prepared=--prepared
   fi
+  leave_betas
   sync   # a power cut must not leave the new names with empty files
   if [[ -d $DEST ]]; then
     swap
