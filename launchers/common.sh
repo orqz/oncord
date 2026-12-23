@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # shellcheck shell=bash
 # What the Linux launcher (oncord) and the macOS one (macos/oncord) share. Sourced, not run, with
-# ONCORD_DIR set. Before calling the proxy functions the launcher defines phoenix_running, which
+# ONCORD_DIR set. Before calling the proxy functions the launcher defines phoenix_pids, which
 # differs per OS.
 #
 # Written for the bash 3.2 that macOS ships, and for `set -euo pipefail`.
@@ -25,6 +25,23 @@ trim_logs() {
     done || true
 }
 trim_logs
+
+phoenix_running() { [ -n "$(phoenix_pids)" ]; }
+
+# tell TEXT: what the user has to know. Started from an icon or by the proxy nobody sees our output,
+# so it is also a desktop notification.
+tell() {
+    echo "oncord: $1" >&2
+    if [ -t 2 ] || [ -n "${ONCORD_NO_DIALOG:-}" ]; then return 0; fi
+    echo "$(date '+%F %T') $1" >>"$DATA/launcher.log" || true
+    if command -v notify-send >/dev/null; then
+        notify-send -a oncord oncord "$1" >/dev/null 2>&1 </dev/null &
+    elif command -v osascript >/dev/null; then
+        osascript -e 'on run a' -e 'display notification (item 1 of a) with title "oncord"' -e 'end run' "$1" \
+            >/dev/null 2>&1 </dev/null &
+    fi
+    return 0
+}
 
 port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; }
 
@@ -54,24 +71,78 @@ code_stamp() {
 # `oncord --proxy-daemon`: the proxy stops by itself once no Phoenix has been running for 30
 # seconds. It isn't tied to the first Phoenix process, because Phoenix sometimes restarts itself.
 run_proxy_daemon() {
-    echo "$$ $(code_stamp)" > "$DATA/proxy-stamp"
     # with SSLKEYLOGFILE mitmproxy would write every TLS key there, and fail each connection if it
     # can't
     unset SSLKEYLOGFILE MITMPROXY_SSLKEYLOGFILE
-    # becomes mitmdump itself (same PID)
-    "$ONCORD_DIR/.venv/bin/python" "$ONCORD_DIR/core/proxy_args.py" "$ONCORD_DIR/.venv/bin/mitmdump" \
-        "$DATA/mitmproxy" "$PORT" "$ONCORD_DIR/core/oncord.py" &
-    MITM=$!   # global: the EXIT trap runs after this function has returned
+    run_mitm
     trap 'kill $MITM 2>/dev/null' EXIT
-    sleep 20  # give Phoenix time to start
-    local idle=0
-    while kill -0 $MITM 2>/dev/null; do
+    local idle=-20 ticks=0 code   # 20 s more for Phoenix to start
+    while :; do
+        if ! kill -0 $MITM 2>/dev/null; then
+            code=0; wait $MITM || code=$?
+            may_run_again "$code" || break
+            run_mitm
+        fi
+        sleep 1
+        ticks=$((ticks + 1))
+        [ $((ticks % 5)) = 0 ] || continue
         if phoenix_running; then idle=0; else idle=$((idle + 5)); fi
         [ $idle -ge 30 ] && break
         trim_logs
-        sleep 5
     done
     exit 0
+}
+
+run_mitm() {
+    echo "$$ $(code_stamp)" > "$DATA/proxy-stamp"
+    # becomes mitmdump itself (same PID)
+    "$ONCORD_DIR/.venv/bin/python" "$ONCORD_DIR/core/proxy_args.py" "$ONCORD_DIR/.venv/bin/mitmdump" \
+        "$DATA/mitmproxy" "$PORT" "$ONCORD_DIR/core/oncord.py" &
+    MITM=$!   # global: the EXIT trap runs after run_proxy_daemon has returned
+}
+
+# may_run_again STATUS: did the proxy crash (killed by a signal, but not asked to stop), at most 3
+# times in 5 minutes?
+CRASHES=0
+CRASHES_SINCE=0
+may_run_again() {
+    case $1 in 129|130|143) return 1 ;; esac   # HUP, INT, TERM
+    [ "$1" -gt 128 ] || return 1
+    if [ $((SECONDS - CRASHES_SINCE)) -ge 300 ]; then CRASHES=0; CRASHES_SINCE=$SECONDS; fi
+    CRASHES=$((CRASHES + 1))
+    if [ $CRASHES -gt 3 ]; then
+        echo "$(date '+%F %T') oncord: the proxy keeps crashing (signal $(($1 - 128))), not starting it again"
+        return 1
+    fi
+    echo "$(date '+%F %T') oncord: the proxy crashed (signal $(($1 - 128))), starting it again"
+}
+
+# close_for_restart PROXY_PID (`oncord --restart`, from the proxy: Restart Discord, Apply Update):
+# close Phoenix and that old proxy, so a normal start can follow.
+close_for_restart() {
+    local old_proxy=${1:-} daemon=""
+    kill $(phoenix_pids) 2>/dev/null || true
+    wait_while phoenix_running
+    if phoenix_running; then   # it hangs
+        kill -9 $(phoenix_pids) 2>/dev/null || true
+        wait_while phoenix_running
+    fi
+    if phoenix_running; then
+        tell "Discord didn't close. End it in your system monitor, then open oncord."
+        exit 1
+    fi
+    [ -n "$old_proxy" ] || return 0
+    # its daemon first, or a crash while stopping would start it again
+    daemon=$(ps -o ppid= -p "$old_proxy" 2>/dev/null | tr -d ' ' || true)
+    if [ -n "$daemon" ] && ps -o args= -p "$daemon" | grep -q -- --proxy-daemon; then
+        kill "$daemon" 2>/dev/null || true
+    fi
+    kill "$old_proxy" 2>/dev/null || true
+    wait_while port_open
+    if port_open; then
+        kill -9 "$old_proxy" 2>/dev/null || true
+        wait_while port_open
+    fi
 }
 
 # After an update, a proxy left from before Discord's restart would keep its old code. With no
@@ -80,13 +151,11 @@ restart_stale_proxy() {
     if ! port_open || phoenix_running; then return 0; fi
     local old_pid="" old_stamp=""
     if [ -f "$DATA/proxy-stamp" ]; then read -r old_pid old_stamp < "$DATA/proxy-stamp" || true; fi
-    if [ "$old_stamp" = "$(code_stamp)" ]; then return 0; fi
+    # no stamp: not known to be ours, so it isn't stopped
+    if [ -z "$old_pid" ] || [ "$old_stamp" = "$(code_stamp)" ]; then return 0; fi
     echo "oncord: the proxy runs older code, restarting it"
-    if [ -z "$old_pid" ]; then old_pid=$(pgrep -u "$USER" -f -- "--proxy-daemon" | head -1 || true); fi
-    if [ -n "$old_pid" ]; then
-        pkill -P "$old_pid" 2>/dev/null || true
-        kill "$old_pid" 2>/dev/null || true
-    fi
+    pkill -P "$old_pid" 2>/dev/null || true
+    kill "$old_pid" 2>/dev/null || true
     wait_while port_open
 }
 
@@ -105,5 +174,5 @@ start_proxy() {
         setsid "$1" --proxy-daemon >>"$DATA/proxy.log" 2>&1 </dev/null &
     fi
     wait_until proxy_ready   # (at most 10 s: Discord starts anyway, with the state of before)
-    port_open || { echo "oncord: proxy didn't start, see $DATA/proxy.log" >&2; exit 1; }
+    port_open || { tell "oncord couldn't start, so Discord wasn't opened. See $DATA/proxy.log"; exit 1; }
 }

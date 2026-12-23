@@ -27,7 +27,7 @@ DIR = oncord_native.DIR
 DIR.mkdir(parents=True, exist_ok=True)
 shown = []
 notices.show_notice = lambda title, body="", in_app_only=False, wait=0.0: shown.append((title, body)) or True
-LATER = "Until oncord's next update, switch plugins in Settings > Connected Apps."
+LATER = "oncord still runs. Until its next update, switch plugins in Settings > Connected Apps."
 
 
 def phoenix(version, *off, page=True, pid=None):

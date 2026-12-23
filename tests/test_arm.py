@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "installer"))
 import importlib.util
 
 import oncord_installer
+from own_processes import only_ours
 
 import updater
 
@@ -139,4 +140,5 @@ def test_arm():
 
 
 if __name__ == "__main__":
+    only_ours()
     test_arm()

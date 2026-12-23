@@ -6,6 +6,7 @@ own, changed or not.
 """
 
 import json
+import re
 from urllib.parse import parse_qs, urlparse
 
 import account
@@ -54,7 +55,7 @@ def websocket_message(flow):
     if msg.from_client:
         if debug():
             _log_client_message(msg)
-        if not msg.injected and on_client_message(msg) is oncord_api.DROP:
+        if not msg.injected and (_needs_ready(flow, msg) or on_client_message(msg) is oncord_api.DROP):
             msg.drop()
     elif msg.injected:
         if msg.content.startswith(injector.INJECT_MARK):
@@ -186,6 +187,22 @@ def _on_ready(d):
 
 
 # Phoenix -> Discord
+
+
+def _needs_ready(flow, msg):
+    """After a crash this proxy has seen no READY, and a resumed session gets none: tell Phoenix that its session
+    is over, so it logs in anew on this connection."""
+    if account.my_id() or not re.search(rb'"op"\s*:\s*6\b', msg.content):
+        return False
+    try:
+        if json.loads(msg.content).get("op") != 6:
+            return False
+        injector.inject(flow, True, injector.INJECT_MARK + injector.compact({"op": 9, "d": False}), False)
+    except Exception:
+        log.exception("could not ask Phoenix for a new session")
+        return False
+    log.info("a new proxy: asked Phoenix to log in again instead of resuming")
+    return True
 
 
 def on_client_message(msg):

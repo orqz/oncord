@@ -40,8 +40,8 @@ def _take_over(old):
         old["account"] = old["oncord_dm"]
     for name, things in LEARNED.items():
         for thing in things if name in old else ():
-            known, mine = getattr(old[name], thing), getattr(sys.modules[name], thing)
-            mine.update(known)
+            # an older version may not have it yet
+            getattr(sys.modules[name], thing).update(getattr(old[name], thing, ()))
 
 
 _older = _forget_older_modules() if __name__.startswith("__mitmproxy_script__") else {}

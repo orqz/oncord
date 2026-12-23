@@ -13,10 +13,13 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 from native_c import CC, FILES, function, run
+from own_processes import only_ours
 
 if CC is None or sys.platform != "linux" or platform.machine() != "x86_64":
     print("skipped: the native sources only run here on 64-bit Linux")
     sys.exit(0)
+
+only_ours()  # it starts a program called like Phoenix
 
 PRE = ROOT / "preload"
 FIT = (PRE / "core" / "fit.c").read_text(encoding="utf-8")

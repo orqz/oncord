@@ -184,6 +184,9 @@ def stop_proxy():
     subprocess.run(["taskkill", "/F", "/IM", "oncord-proxy.exe"], creationflags=subprocess.CREATE_NO_WINDOW)
 
 
+NO_PHOENIX = "Discord Phoenix isn't installed (looked in %LOCALAPPDATA%\\Discord\\phoenix-*)."
+
+
 def run_pending_update():
     """Installs a new version the proxy downloaded, before Discord opens. The installer stops the old
     proxy, replaces our files and starts oncord again; we exit so it can replace this .exe."""
@@ -223,7 +226,8 @@ def main():
         return
     if len(sys.argv) > 1 and sys.argv[1] in ("inject", "uninject", "repair", "status"):
         sys.exit(launcher_module().main(sys.argv))
-    if len(sys.argv) > 1 and sys.argv[1] == "restart":
+    restarting = len(sys.argv) > 1 and sys.argv[1] == "restart"
+    if restarting:
         # Apply Update: close Discord and the old proxy, then start as usual, which installs the waiting
         # update
         subprocess.run(
@@ -235,6 +239,8 @@ def main():
             if not tasklist("/FI", "IMAGENAME eq Discord.exe"):
                 break
             time.sleep(0.2)
+        else:
+            fail("oncord: Discord didn't close. End Discord in Task Manager, then open oncord.")
         stop_proxy()
         for _ in range(50):
             if not port_open():
@@ -246,10 +252,10 @@ def main():
     if not phoenix:
         # opened from Discord's own (taken over) shortcut: open the normal Discord
         update = LOCAL / "Update.exe"
-        if update.exists():
+        if update.exists() and not restarting:
             subprocess.Popen([str(update), "--processStart", "Discord.exe"])
             return
-        fail("oncord: Discord Phoenix isn't installed (looked in %LOCALAPPDATA%\\Discord\\phoenix-*).")
+        fail("oncord: " + NO_PHOENIX + (" Discord was closed to restart it." if restarting else ""))
     if discord_without_oncord():
         fail(
             "oncord: Discord is already running without oncord. Quit it first "

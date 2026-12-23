@@ -3,6 +3,7 @@
 
 import os
 import subprocess
+import sys
 import threading
 
 import colours
@@ -93,7 +94,12 @@ def restart_discord():
         )
     else:
         subprocess.Popen(
-            ["bash", str(root / "oncord"), "--restart", str(os.getpid())],
+            [
+                "bash",
+                str(root / ("macos/oncord" if sys.platform == "darwin" else "oncord")),
+                "--restart",
+                str(os.getpid()),
+            ],
             start_new_session=True,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,

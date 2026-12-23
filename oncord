@@ -11,20 +11,20 @@ ONCORD_DIR=$(dirname "$(readlink -f "$0")")
 # discord-phoenix (stable) or DiscordDevelopm(ent), the only one Discord builds for ARM64 Linux;
 # process names are cut at 15 characters
 PHX_NAMES=(discord-phoenix DiscordDevelopm)
-phoenix_running() {
-    local n
-    for n in "${PHX_NAMES[@]}"; do pgrep -x "$n" >/dev/null && return 0; done
-    return 1
+# yours, and not in a container or sandbox: another one would keep Discord from ever opening
+phoenix_pids() {
+    local n p ns
+    ns=$(readlink /proc/self/ns/pid)
+    for n in "${PHX_NAMES[@]}"; do
+        for p in $(pgrep -u "$UID" -x "$n"); do
+            [[ $(readlink "/proc/$p/ns/pid" 2>/dev/null) == "$ns" ]] || continue
+            if readlink "/proc/$p/exe" >/dev/null 2>&1; then echo "$p"; fi   # not one that has ended
+        done
+    done
 }
 
-# `oncord --restart PROXY_PID` (Apply Update, from the proxy): close Phoenix and that old proxy,
-# then start on the new version
 if [[ "${1:-}" == "--restart" ]]; then
-    old_proxy=${2:-}
-    for n in "${PHX_NAMES[@]}"; do pkill -x "$n" 2>/dev/null || true; done
-    wait_while phoenix_running
-    [[ -n $old_proxy ]] && kill "$old_proxy" 2>/dev/null || true
-    wait_while port_open
+    close_for_restart "${2:-}"
     set --
 fi
 
@@ -39,22 +39,22 @@ case "${1:-}" in
     inject|uninject|repair|status) exec /usr/bin/python3 "$ONCORD_DIR/core/launcher.py" "$1" ;;
 esac
 
-# newest Phoenix that Discord has downloaded, else the development channel's
-# (|| true: with pipefail, ls finding nothing would end the script silently)
-PHX=${ONCORD_PHOENIX:-$(ls -d "$HOME"/.config/discord/phoenix-*/ 2>/dev/null | sort -V | tail -1 || true)}
-if [[ -z $PHX ]]; then
-    PHX=$(ls -d "$HOME"/.config/discorddevelopment/phoenix-*/ 2>/dev/null | sort -V | tail -1 || true)
-fi
-PHX=${PHX%/}
-PHX_BIN=
-for b in discord-phoenix DiscordDevelopment; do
-    if [[ -n $PHX && -x $PHX/bin/$b ]]; then PHX_BIN=$PHX/bin/$b; break; fi
-done
+# newest Phoenix that Discord has downloaded, else the development channel's. One without its
+# program is still being downloaded: skip it.
+PHX= PHX_BIN=
+while read -r dir; do
+    for b in discord-phoenix DiscordDevelopment; do
+        if [[ -n $dir && -x $dir/bin/$b ]]; then PHX=$dir PHX_BIN=$dir/bin/$b; break 2; fi
+    done
+done < <(if [[ -n ${ONCORD_PHOENIX:-} ]]; then echo "${ONCORD_PHOENIX%/}"; else
+    for channel in discord discorddevelopment; do
+        printf '%s\n' "$HOME/.config/$channel"/phoenix-* | sort -rV
+    done
+fi)
 
 # `oncord --discord ARGS`: from the Discord entry or the `discord` command after `oncord inject`.
 # ARGS are what the normal Discord gets (`--url -- discord://...`): Phoenix only needs the link.
 # Without Phoenix, open the normal Discord so the entry never just does nothing.
-FROM_DISCORD=0
 if [[ "${1:-}" == "--discord" ]]; then
     shift
     if [[ -z "$PHX_BIN" ]]; then
@@ -68,11 +68,10 @@ if [[ "${1:-}" == "--discord" ]]; then
     links=()
     for a in "$@"; do if [[ $a == discord:* ]]; then links+=("$a"); fi; done
     set -- "${links[@]}"
-    FROM_DISCORD=1
 fi
 
 if [[ -z "$PHX_BIN" ]]; then
-    echo "oncord: no Phoenix found in ~/.config/discord/phoenix-*" >&2
+    tell "no Discord Phoenix found in ~/.config/discord/phoenix-*"
     exit 1
 fi
 
@@ -121,17 +120,43 @@ if (( ${#ELECTRON[@]} )); then
     done
 fi
 
-if phoenix_running; then
-    # already open (in the tray): nothing to do
-    (( FROM_DISCORD )) && exit 0
-    echo "oncord: Phoenix is already running. Quit it first (tray icon -> Quit), then run oncord again." >&2
-    exit 1
-fi
+# setsid: Phoenix keeps running when you close this terminal
+start_phoenix() {
+    LD_PRELOAD="$PRELOAD${LD_PRELOAD:+:$LD_PRELOAD}" \
+    ONCORD_PORT=$PORT \
+    SSL_CERT_FILE="$DATA/ca-bundle.pem" \
+        setsid "$@" >>"$DATA/phoenix.log" 2>&1 </dev/null &
+}
+
+# Already open (maybe in the tray): a second Phoenix hands over to it, which shows its window and
+# opens the link, and quits. Without oncord's native part, whose files are the first one's.
+hand_over() {
+    local pids=$1 p ours=0 new
+    shift
+    for p in $pids; do
+        if grep -qz '^ONCORD_PORT=' "/proc/$p/environ" 2>/dev/null; then ours=1; fi
+    done
+    if (( ! ours )); then
+        tell "Discord is already open without oncord. Quit it (tray icon, Quit Discord), then open oncord."
+        exit 1
+    fi
+    echo "oncord: Phoenix is already open"
+    start_phoenix env ONCORD_NATIVE=0 "$PHX_BIN" "$@"
+    new=$!
+    for _ in $(seq 40); do kill -0 $new 2>/dev/null || break; sleep 0.2; done
+    if kill -0 $new 2>/dev/null; then   # the first one was quitting: start again, with the native part
+        kill $new
+        wait_while kill -0 $new 2>/dev/null
+    elif tail -n 5 "$DATA/phoenix.log" | grep -q "didn't take this launch"; then
+        tell "Discord is open but doesn't answer. End it in your system monitor (process ${pids% }), then open oncord."
+        exit 1
+    else
+        exit 0
+    fi
+}
+OPEN=$(phoenix_pids | tr '\n' ' ')
+if [[ -n $OPEN ]]; then hand_over "$OPEN" "$@"; fi
 
 echo "oncord: starting $(basename "$PHX")"
 echo "        plugin log: $DATA/oncord.log   Phoenix output: $DATA/phoenix.log"
-# setsid: Phoenix keeps running when you close this terminal
-LD_PRELOAD="$PRELOAD${LD_PRELOAD:+:$LD_PRELOAD}" \
-ONCORD_PORT=$PORT \
-SSL_CERT_FILE="$DATA/ca-bundle.pem" \
-    setsid "$PHX_BIN" "$@" >>"$DATA/phoenix.log" 2>&1 </dev/null &
+start_phoenix "$PHX_BIN" "$@"

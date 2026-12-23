@@ -45,7 +45,17 @@ def test_from_a_version_with_the_chat():
     assert sys.modules["local_only"].is_ours("1000000000000000003"), "what you write there stays on this PC"
 
 
+def test_from_a_version_without_something():
+    """An older version doesn't have everything this one carries over: v0.2.3 had no local_only._files."""
+    load_script(ADDON)
+    sys.modules["account"].me["id"] = "42"
+    del sys.modules["local_only"]._files
+    load_script(ADDON)
+    assert sys.modules["oncord_api"].my_id() == "42" and hasattr(sys.modules["local_only"], "_files")
+
+
 if __name__ == "__main__":
     test_reload()
+    test_from_a_version_without_something()
     test_from_a_version_with_the_chat()
     print("reload ok")

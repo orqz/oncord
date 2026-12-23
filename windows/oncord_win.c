@@ -278,6 +278,11 @@ static BOOL WINAPI my_create(LPCWSTR app, LPWSTR cmd, LPSECURITY_ATTRIBUTES pa, 
     if (!ok) return ok;
     int loaded = load_into(pi->hProcess);
     say("[oncord] restart: %s into the new Discord.exe\n", loaded ? "loaded oncord" : "couldn't load oncord", 0);
+    if (!loaded)
+        MessageBoxW(NULL, L"Discord restarts without oncord: oncord.dll couldn't be loaded.\n\n"
+                          L"Quit Discord (right-click its tray icon, Quit Discord), then open oncord.",
+            L"oncord",
+            MB_ICONWARNING | MB_SETFOREGROUND);
     if (!(flags & CREATE_SUSPENDED)) ResumeThread(pi->hThread);
     return ok;
 }

@@ -51,7 +51,7 @@ def text_for(names, page):
         which = "This oncord plugin is" if len(names) == 1 else "These oncord plugins are"
         return f"{which} off until oncord's next update: {shown}. The rest works."
     # the way to the plugins first: Windows cuts a long notification off
-    how = "Until oncord's next update, switch plugins in Settings > Connected Apps."
+    how = "oncord still runs. Until its next update, switch plugins in Settings > Connected Apps."
     if not names:
         return how + " oncord's own page is off."
     return f"{how} Off until then: oncord's own page, {shown}."

@@ -26,10 +26,15 @@ if [ "${1:-}" = "settings" ]; then
     exit 1
 fi
 
-phoenix_running() { pgrep -f "$COPIES/.*/Contents/MacOS/Discord" >/dev/null; }
+phoenix_pids() { pgrep -u "$UID" -f "$COPIES/.*/Contents/MacOS/Discord" || true; }
 
 if [ "${1:-}" = "--proxy-daemon" ]; then
     run_proxy_daemon
+fi
+
+if [ "${1:-}" = "--restart" ]; then
+    close_for_restart "${2:-}"
+    set --
 fi
 
 is_phoenix() {   # Phoenix has a Media Engine helper; the Electron Discord doesn't
@@ -55,8 +60,8 @@ find_phoenix() {
 
 PHX=$(find_phoenix)
 if [ -z "$PHX" ] || ! is_phoenix "$PHX"; then
-    echo "oncord: Discord Phoenix isn't installed. Get it from Discord first (it downloads into" >&2
-    echo "        ~/Library/Application Support/discord/phoenix-<version>), or point ONCORD_PHOENIX at its Discord.app." >&2
+    tell "Discord Phoenix isn't installed. Get it from Discord first."
+    echo "        It downloads into ~/Library/Application Support/discord/phoenix-<version>. Or point ONCORD_PHOENIX at its Discord.app." >&2
     exit 1
 fi
 VERSION=$(app_version "$PHX")
@@ -117,7 +122,7 @@ if [ -n "$PIDS" ]; then
 fi
 
 if phoenix_running; then
-    echo "oncord: Phoenix is already running. Quit it first (Discord -> Quit), then run oncord again." >&2
+    tell "Discord is already open. If you can't see its window, quit it (Discord, Quit), then open oncord."
     exit 1
 fi
 

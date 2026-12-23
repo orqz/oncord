@@ -2,6 +2,7 @@
 """launchers/common.sh and the mitmdump command line (core/proxy_args.py). The macOS branches run here with
 a fake `uname` and a BSD-style `stat`."""
 
+import importlib.util
 import os
 import shutil
 import socket
@@ -10,6 +11,10 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+
+from own_processes import only_ours
+
+only_ours()
 
 REPO = Path(__file__).resolve().parent.parent
 COMMON = REPO / "launchers" / "common.sh"
@@ -141,6 +146,13 @@ assert (
 out = sh(no_phoenix + "restart_stale_proxy; port_open || echo closed", ONCORD_PORT=str(port))
 assert out == "oncord: the proxy runs older code, restarting it\nclosed\n", out
 assert d.wait(timeout=10) is not None
+# no proxy-stamp: whose proxy it is isn't known, so it is left alone, and none is searched for by name
+d = fake_daemon(current)
+(data / "proxy-stamp").unlink()
+assert sh(no_phoenix + "restart_stale_proxy; port_open && echo open", ONCORD_PORT=str(port)) == "open\n"
+assert d.poll() is None and "pgrep" not in COMMON.read_text(encoding="utf-8")
+subprocess.run(["pkill", "-P", str(d.pid)], check=True)
+d.wait(timeout=10)
 # nothing listening: nothing to do
 assert sh(no_phoenix + "restart_stale_proxy; echo done", ONCORD_PORT=str(port)) == "done\n"
 
@@ -217,9 +229,41 @@ assert out[1:] == [  # exit status not checked: the EXIT trap kills a mitmdump t
 ], r
 assert (data / "proxy-stamp").read_text(encoding="utf-8").split()[1] == sh("code_stamp").strip()
 
-# windows/oncord.py starts its proxy with the same options
-import importlib.util
+# a proxy that crashes is started again on the same port, 3 times in 5 minutes; one that was asked to stop, or
+# quits, isn't
+mitm_runs = tmp / "mitm-runs"
+(venv_bin / "mitmdump").write_text(f'#!/bin/bash\necho "$$ $*" >>"{mitm_runs}"\nkill -"$DIES" $$\nexit 1\n')
 
+
+def daemon_runs(dies, before=""):
+    mitm_runs.write_text("")
+    r = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'set -euo pipefail; . "{COMMON}"; sleep() {{ command sleep 0.2; }}; phoenix_running() {{ return 0; }}; '
+            f"{before} run_proxy_daemon",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env={"PATH": "/usr/bin:/bin", "HOME": str(home), "ONCORD_DIR": str(root), "ONCORD_PORT": "47630", "DIES": dies},
+    )
+    runs = mitm_runs.read_text(encoding="utf-8").splitlines()
+    assert all("https://discord.com@47630" in line for line in runs), runs
+    return len(runs), r.stdout
+
+
+for how in ("SEGV", "ABRT", "KILL"):
+    runs, out = daemon_runs(how)
+    assert runs == 4 and out.count("starting it again") == 4 and out.count("not starting it again") == 1, (how, out)
+for how in ("TERM", "INT", "HUP", "0"):  # 0 sends nothing: it exits with status 1
+    assert daemon_runs(how) == (1, ""), how
+# crashes from more than 5 minutes ago don't count
+runs, out = daemon_runs("SEGV", before="CRASHES=3; SECONDS=300;")
+assert runs == 4, out
+
+# windows/oncord.py starts its proxy with the same options
 spec = importlib.util.spec_from_file_location("oncord_win_launcher_c", REPO / "windows/oncord.py")
 win = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(win)
