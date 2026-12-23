@@ -1,4 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Write the generated parts of the docs.
+
+    python tools/gen_docs.py           rewrite them
+    python tools/gen_docs.py --check   only report what is out of date (exit 1)
+
+  * CHANGELOG.md, from core/changelog.txt (which the Updater page reads);
+  * the plugin numbers in README.md and the tables in docs/plugins.md, between markers
+    such as <!-- gen:plugins -->120<!-- /gen -->, from plugins/*/plugin.py. The links to
+    Vencord come from docs/vencord-plugins.md, the only place that has them;
+  * site/: every "120 plugins", the text of each plugin the main page shows, and the list on site/plugins.
+
+Plugins are read with `ast`, so no plugin code runs.
+"""
 
 import ast
 import html
@@ -13,6 +26,8 @@ README = ROOT / "README.md"
 PLUGINS_MD = ROOT / "docs" / "plugins.md"
 VENCORD_MD = ROOT / "docs" / "vencord-plugins.md"
 SITE = ROOT / "site" / "index.html"
+SITE_PLUGINS = ROOT / "site" / "plugins" / "index.html"
+SITE_PAGES = [ROOT / "site" / name / "index.html" for name in ("vencord", "install", "safety")]
 SYSTEMS = {"LINUX": "Linux", "WINDOWS": "Windows", "MAC": "macOS"}
 # a plugin's SYSTEMS = ("linux",): where it can work at all (core/plugin_info.py works_here)
 SYSTEM_KEYS = {"linux": "LINUX", "windows": "WINDOWS", "mac": "MAC"}
@@ -103,7 +118,14 @@ def table(category):
     return "\n".join(out) + "\n"
 
 
-def tables():
+def site_list(category):
+    """site/plugins: one group's plugins."""
+    group = sorted((p for p in plugins() if p.get("CATEGORY") == category), key=lambda p: p["NAME"].lower())
+    text = {p["NAME"]: html.escape(p["DESCRIPTION"], quote=False) for p in group}
+    return "".join(f'\n<dt id="{name}">{name}</dt><dd>{what}.</dd>' for name, what in text.items()) + "\n"
+
+
+def tables(table=table):
     return {re.sub(r"\W+", "_", c.lower()): table(c) for c in {p.get("CATEGORY") for p in plugins()}}
 
 
@@ -172,7 +194,11 @@ def fill_site(text, count, descriptions):
 
 def outputs():
     """{path: wanted text} for every generated file."""
+    count = counts()["plugins"]
+    site = {p: fill_site(p.read_text(encoding="utf-8"), count, {}) for p in (SITE_PLUGINS, *SITE_PAGES)}
+    site[SITE_PLUGINS] = fill_readme(site[SITE_PLUGINS], tables(site_list))
     return {
+        **site,
         CHANGELOG_MD: changelog_md(CHANGELOG_TXT.read_text(encoding="utf-8")),
         README: fill_readme(README.read_text(encoding="utf-8"), counts()),
         PLUGINS_MD: fill_readme(PLUGINS_MD.read_text(encoding="utf-8"), tables()),

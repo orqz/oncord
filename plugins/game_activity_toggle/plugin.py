@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Takes the game you're playing out of the presence Phoenix sends.
+Music, streams and your custom status stay."""
 
 from oncord_api import PLAYING, define_settings, presence_of, resend_presence
 

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// DontRoundMyTimestamps: "x ago" labels are rounded down.
+// Patched at start: the label code's round() becomes floor(), and its "next change" offset follows.
 
 #include "native.addr.h"
 

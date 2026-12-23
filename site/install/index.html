@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How to install plugins on Discord Phoenix · oncord</title>
+<meta name="description" content="Get plugins on Discord Phoenix in about a minute, on Windows, Linux and Mac. The installer can get Phoenix for you too.">
+<meta property="og:title" content="How to install plugins on Discord Phoenix · oncord">
+<meta property="og:description" content="Get plugins on Discord Phoenix in about a minute, on Windows, Linux and Mac. The installer can get Phoenix for you too.">
+<meta property="og:image" content="https://oncord.dev/assets/banner.png">
+<meta property="og:url" content="https://oncord.dev/install/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@oncordapp">
+<link rel="canonical" href="https://oncord.dev/install/">
+<meta name="theme-color" content="#01000b">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=1223A">
+</head>
+<body>
+<div class="clouds" id="clouds" aria-hidden="true">
+  <div class="back"></div>
+  <div class="bunnies">
+    <picture><source srcset="../assets/bunnies/sleep-still.webp" media="(prefers-reduced-motion: reduce)"><img src="../assets/bunnies/sleep.webp" alt="" width="128" height="128"></picture>
+    <picture><source srcset="../assets/bunnies/nom-still.webp" media="(prefers-reduced-motion: reduce)"><img src="../assets/bunnies/nom.webp" alt="" width="128" height="128"></picture>
+    <picture><source srcset="../assets/bunnies/party-still.webp" media="(prefers-reduced-motion: reduce)"><img src="../assets/bunnies/party.webp" alt="" width="128" height="128"></picture>
+  </div>
+  <div class="front"></div>
+</div>
+
+<header class="top">
+  <a class="mark" href="../"><picture><source srcset="../assets/logo.svg" media="(prefers-reduced-motion: reduce)"><img src="../assets/logo-moving.webp" alt="" width="30" height="30"></picture><span>on<b>cord</b></span></a>
+  <nav>
+    <a href="../">Home</a>
+    <a href="../plugins/">Plugins</a>
+    <a href="../vencord/">Vencord</a>
+    <a href="../safety/">Safety</a>
+    <a href="https://oncord.dev/discord">Discord</a>
+    <a href="https://x.com/oncordapp">Twitter</a>
+    <a href="https://github.com/orqz/oncord">GitHub</a>
+    <a class="get" href="../install/" aria-current="page">Install</a>
+  </nav>
+</header>
+
+<main class="page">
+  <h1>How to install plugins on Discord Phoenix</h1>
+  <p class="lead">You need oncord, and its installer does the rest. No Phoenix yet? It can get that for you too.</p>
+  <img class="shot" src="../assets/shot-installer.webp" alt="The oncord installer with its Install oncord button" width="844" height="531">
+
+  <h2>Windows</h2>
+  <ol>
+    <li>Download the installer and open it.</li>
+    <li>Press <b>Install oncord</b>. Discord closes while it installs.</li>
+    <li>Open Discord.</li>
+  </ol>
+  <div class="actions"><a class="button" href="https://github.com/orqz/oncord/releases/latest/download/oncord-installer.exe">Download the installer</a></div>
+  <p>Windows may say that it doesn't know the app, because the installer isn't signed yet. Click <b>More info</b>, then <b>Run anyway</b>. Only do that if you got it from oncord.dev or our GitHub.</p>
+
+  <h2>Linux and Mac</h2>
+  <p>Run this in a terminal, then open <b>oncord</b>:</p>
+  <div class="command"><pre><code id="command">curl -fsSL https://oncord.dev/install.sh | bash</code></pre><button class="copy" id="copy" type="button">Copy</button></div>
+
+  <h2>Turn on your first plugin</h2>
+  <ol>
+    <li>Open Discord's settings.</li>
+    <li>Scroll to <b>oncord</b> and open <b>Plugins</b>.</li>
+    <li>Turn on what you like. Most of it works right away.</li>
+  </ol>
+  <p><a href="../plugins/">See all 139 plugins</a></p>
+
+  <h2>How do I remove it?</h2>
+  <p>On Windows, open the installer again and press <b>Uninstall</b>. Discord is back to normal after that.</p>
+
+  <h2>It doesn't work?</h2>
+  <p>Come to <a href="https://oncord.dev/discord">our Discord</a>, we'll help you.</p>
+</main>
+
+<footer>
+  <p>oncord isn't affiliated with Discord or Vencord. Client mods are against Discord's rules, so if you really care about your account, use an alt.</p>
+  <p><a href="../plugins/">All plugins</a> · <a href="../install/">How to install</a> · <a href="../vencord/">Vencord on Phoenix</a> · <a href="../safety/">Can I get banned?</a></p>
+  <p><a href="https://github.com/orqz/oncord">GitHub</a> · <a href="https://oncord.dev/discord">Discord</a> · <a href="https://x.com/oncordapp">Twitter</a> · <a href="https://github.com/orqz/oncord/releases">Releases</a> · <a href="https://github.com/orqz/oncord/blob/main/LICENSE">GPL-3.0</a></p>
+</footer>
+
+<script>
+document.getElementById("copy").addEventListener("click", e => {
+  navigator.clipboard.writeText(document.getElementById("command").textContent);
+  e.target.textContent = "Copied";
+});
+</script>
+<script src="../clouds.js?v=1223A"></script>
+</body>
+</html>

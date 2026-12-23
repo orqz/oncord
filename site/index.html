@@ -9,13 +9,15 @@
 <meta property="og:description" content="A client mod for Discord Phoenix, the new native Discord client.">
 <meta property="og:image" content="https://oncord.dev/assets/banner.png">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@oncordapp">
 <meta property="og:url" content="https://oncord.dev/">
+<link rel="canonical" href="https://oncord.dev/">
 <meta name="theme-color" content="#01000b">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=1223v">
+<link rel="stylesheet" href="style.css?v=1223A">
 </head>
 <body>
 <div class="clouds" id="clouds" aria-hidden="true">
@@ -31,10 +33,14 @@
 <header class="top">
   <a class="mark" href="/"><picture><source srcset="assets/logo.svg" media="(prefers-reduced-motion: reduce)"><img src="assets/logo-moving.webp" alt="" width="30" height="30"></picture><span>on<b>cord</b></span></a>
   <nav>
-    <a href="#plugins">Plugins</a>
-    <a href="#install">Install</a>
+    <a href="/" aria-current="page">Home</a>
+    <a href="plugins/">Plugins</a>
+    <a href="vencord/">Vencord</a>
+    <a href="safety/">Safety</a>
     <a href="https://oncord.dev/discord">Discord</a>
+    <a href="https://x.com/oncordapp">Twitter</a>
     <a href="https://github.com/orqz/oncord">GitHub</a>
+    <a class="get" href="#install">Install</a>
   </nav>
 </header>
 
@@ -48,8 +54,7 @@
       <p class="lead">A client mod for Discord's new app, with 139 plugins, themes and much more.</p>
       <div class="actions">
         <a class="button" href="#install">Install</a>
-        <a class="link" href="https://github.com/orqz/oncord">Source on GitHub →</a>
-        <a class="link" href="https://oncord.dev/discord">Join the Discord →</a>
+        <a class="link" href="plugins/">See all 139 plugins →</a>
       </div>
       <p class="meta"><span id="version">Latest release</span> · GPL-3.0</p>
     </div>
@@ -93,7 +98,7 @@
       <dt>KeywordNotify</dt><dd>Tells you when someone writes one of your keywords.</dd>
       <dt>Oneko</dt><dd>Adds a small cat that follows your mouse around the window.</dd>
     </dl>
-    <a class="link" href="https://github.com/orqz/oncord/blob/main/docs/plugins.md">See all 139 plugins →</a>
+    <a class="link" href="plugins/">See all 139 plugins →</a>
   </section>
 
   <section id="install">
@@ -119,8 +124,9 @@
 </main>
 
 <footer>
-  <p>oncord isn't made by or connected to Discord. Client mods are against Discord's rules, so if you really care about your account, use an alt.</p>
-  <p><a href="https://github.com/orqz/oncord">GitHub</a> · <a href="https://oncord.dev/discord">Discord</a> · <a href="https://github.com/orqz/oncord/releases">Releases</a> · <a href="https://github.com/orqz/oncord/blob/main/LICENSE">GPL-3.0</a></p>
+  <p>oncord isn't affiliated with Discord or Vencord. Client mods are against Discord's rules, so if you really care about your account, use an alt.</p>
+  <p><a href="plugins/">All plugins</a> · <a href="install/">How to install</a> · <a href="vencord/">Vencord on Phoenix</a> · <a href="safety/">Can I get banned?</a></p>
+  <p><a href="https://github.com/orqz/oncord">GitHub</a> · <a href="https://oncord.dev/discord">Discord</a> · <a href="https://x.com/oncordapp">Twitter</a> · <a href="https://github.com/orqz/oncord/releases">Releases</a> · <a href="https://github.com/orqz/oncord/blob/main/LICENSE">GPL-3.0</a></p>
 </footer>
 
 <script>
@@ -131,8 +137,6 @@
   });
   // the pictures: arrows, and which one is showing
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const moods = ["wave", "cool", "vibe", "love", "lol", "party", "sleep", "nom", "wink", "hype", "dance", "bruh"];
-  const file = (mood) => `assets/bunnies/${mood}.webp`;
   const strip = document.getElementById("strip"), shots = [...strip.children];
   const at = () => Math.round(strip.scrollLeft / strip.clientWidth);
   const go = n => strip.scrollTo({ left: (n + shots.length) % shots.length * strip.clientWidth });
@@ -141,7 +145,7 @@
     document.getElementById("caption").textContent = shot.alt;
     if (bunny.dataset.mood !== mood) {
       bunny.dataset.mood = mood;
-      bunny.src = still ? `assets/bunnies/${mood}-still.webp` : file(mood);
+      bunny.src = still ? `assets/bunnies/${mood}-still.webp` : `assets/bunnies/${mood}.webp`;
     }
     document.getElementById("count").textContent = `${at() + 1} / ${shots.length}`;
   };
@@ -153,33 +157,6 @@
   });
   strip.addEventListener("scroll", show);
   show();
-  // the clouds slide along as you scroll; the bunnies come up at the very end
-  const clouds = document.getElementById("clouds");
-  const slide = () => {
-    const left = document.documentElement.scrollHeight - innerHeight - scrollY;
-    clouds.classList.toggle("end-of-page", left < 8);
-    if (still) return;
-    clouds.querySelector(".back").style.marginLeft = `${-(scrollY * 0.25) % 720}px`;
-    clouds.querySelector(".front").style.marginLeft = `${-(scrollY * 0.5) % 720}px`;
-  };
-  addEventListener("scroll", slide, { passive: true });
-  addEventListener("resize", slide);
-  slide();
-  // every few seconds one bunny ducks into the clouds and another one comes up
-  let turn = 0;
-  const swap = async () => {
-    const row = clouds.querySelector(".bunnies");
-    if (document.hidden || getComputedStyle(row).transform !== "none") return;
-    const all = [...row.querySelectorAll("img")], one = all[turn++ % all.length];
-    const shown = [...all, document.getElementById("bunny")];
-    const free = moods.filter((mood) => !shown.some((img) => img.src.endsWith(file(mood))));
-    const next = new Image();
-    next.src = file(free[Math.floor(Math.random() * free.length)]);
-    try { await next.decode(); } catch { return; }
-    one.parentElement.classList.add("down");
-    setTimeout(() => { one.src = next.src; one.parentElement.classList.remove("down"); }, 450);
-  };
-  if (!still) setInterval(swap, 2500);
   // the real latest version, if GitHub answers
   fetch("https://api.github.com/repos/orqz/oncord/releases/latest")
     .then(r => r.ok ? r.json() : null)
@@ -187,5 +164,6 @@
     .catch(() => {});
 })();
 </script>
+<script src="clouds.js?v=1223A"></script>
 </body>
 </html>

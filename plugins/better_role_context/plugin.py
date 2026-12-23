@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Adds a role's colour and icon to its right-click menu. There is no "Edit
+Role": Phoenix has "Open in Server Settings" for that."""
 
 import role_info
 from oncord_api import define_settings, open_link, role_menu

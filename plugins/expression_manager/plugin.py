@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Copies the custom emojis of a message into its server.
+It asks first, with the emojis' names and the server's, and only a yes adds them."""
 
 import base64
 import re

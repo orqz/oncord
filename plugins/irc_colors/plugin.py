@@ -1,4 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+"""Gives each person's name in chat a colour of its own. The colour is
+hsl(xxh64(id + seed) % 360, saturation%, lightness%).
+
+A chat header only knows its message, so native-irc-colors.txt has a colour per message (docs/native-plugins.md,
+"Chat rows").
+"""
 
 import colorsys
 

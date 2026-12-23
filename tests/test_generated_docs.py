@@ -30,6 +30,11 @@ assert (
     G.fill_readme("a <!-- gen:plugins -->7<!-- /gen --> b", {"plugins": 9}) == "a <!-- gen:plugins -->9<!-- /gen --> b"
 )
 
+# the sitemap has every page
+pages = {"" if p.parent == G.SITE.parent else p.parent.name + "/" for p in G.SITE.parent.rglob("index.html")}
+sitemap = (G.SITE.parent / "sitemap.xml").read_text(encoding="utf-8")
+assert set(re.findall(r"<loc>https://oncord\.dev/([^<]*)</loc>", sitemap)) == pages
+
 # the site: every "N plugins", and the text of the plugins it shows
 assert (
     G.fill_site("<b>38 plugins</b> <dt>A</dt><dd>old</dd>", 9, {"A": "Does <x>"})
@@ -53,6 +58,8 @@ site = G.SITE.read_text(encoding="utf-8")
 assert f"{c['plugins']} plugins" in site and "<dt>" in site
 on_site = re.findall(r"<dt>(\w+)</dt>", site)
 assert on_site and set(on_site) <= set(names), "the site shows a plugin that doesn't exist"
+listed = re.findall(r'<dt id="(\w+)">', G.SITE_PLUGINS.read_text(encoding="utf-8"))
+assert sorted(listed) == sorted(names), "site/plugins has a group missing"
 listed = re.findall(r"^\| \*\*(\w+)\*\* \|", G.PLUGINS_MD.read_text(encoding="utf-8"), re.M)
 assert sorted(listed) == sorted(names), "docs/plugins.md has a group missing"
 print(

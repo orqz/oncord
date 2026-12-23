@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Oneko: a small cat runs after the mouse pointer inside Discord's window and falls asleep next to
+// it. The pictures and the movement are oncord's own.
 
 // The cat is an absolutely placed div at the start of the overlay list (overlay.h), a plain div per
 // run of pixels, so popouts and menus draw over it and it takes no clicks. The mouse position is in
