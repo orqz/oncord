@@ -24,6 +24,8 @@ struct str {
 #define SHUFFLE_ICON "ExperimentalLfg"
 #define REPEAT_ICON "ExperimentalLfgLock"
 #define REPEAT_ONE_ICON "ExperimentalMythic"
+// SilentTyping's button while it's on: a keyboard, crossed out
+#define KEYBOARD_OFF_ICON "ExperimentalSnowflake"
 #define MEDIA_SVG(body) "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\">" body "</svg>"
 #define MEDIA_LINES(d) "<path fill=\"none\" stroke=\"#000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"" d "\"/>"
 #define REPEAT_LINES "M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19M16 3l3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5M8 15l-3 3 3 3"
@@ -35,6 +37,9 @@ static const struct {
     {SHUFFLE_ICON, MEDIA_SVG(MEDIA_LINES("M3 7h2.5C11 7 11 17 16.5 17H20M3 17h2.5c1.7 0 2.9-1 3.8-2.3M12.7 9.3C13.6 8 14.8 7 16.5 7H20M17.5 4l3 3-3 3M17.5 14l3 3-3 3"))},
     {REPEAT_ICON, MEDIA_SVG(MEDIA_LINES(REPEAT_LINES))},
     {REPEAT_ONE_ICON, MEDIA_SVG(MEDIA_LINES(REPEAT_LINES "M11 11l1.5-1v4.5"))},
+    // the keys are holes; each half ends beside the line
+    {KEYBOARD_OFF_ICON, MEDIA_SVG("<path fill=\"#000\" fill-rule=\"evenodd\" d=\"M4 5h11.6L2 18.6V7a2 2 0 0 1 2-2zM5 8v2h2V8zM9 8v2h1.6l.4-.4V8zM5 12v2h1.6l.4-.4V12z\"/>"
+                                  "<path fill=\"#000\" fill-rule=\"evenodd\" d=\"M21.4 5.6c.4.4.6.9.6 1.4v10a2 2 0 0 1-2 2H8zM17 12v2h2v-2zM12 15v1h4v-1z\"/>" MEDIA_LINES("M21 3L3 21"))},
 };
 
 // The svg bytes to render for a path instead of loading it, or NULL if it isn't ours.

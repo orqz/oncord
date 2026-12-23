@@ -7,8 +7,12 @@ from oncord_api import SEND_MESSAGE, SUPPRESS_NOTIFICATIONS, define_settings, js
 
 NAME = "SilentMessages"
 DESCRIPTION = "Sends your next message without a notification"
+HOW = None
 CATEGORY = "Chat"
-SETUP = "turn on Send silently in its settings"
+NATIVE = True  # the button in the chat bar
+PARTLY_NATIVE = True
+RESTART_NEEDED = False
+SETUP = "click the bell in the chat bar"
 
 NEW_POST = re.compile(r"^/channels/(\d+)/threads$")  # in a forum, with its first message inside
 
@@ -51,27 +55,39 @@ SETTINGS = define_settings(
     },
 )
 
-state = {"channel": None}
+# the channel the switch belongs to (persistState off), and the last silent message
+state = {"channel": None, "nonce": None}
 
 
 def on_request(req):
     post = NEW_POST.match(req.oncord_path)
     m = post or SEND_MESSAGE.match(req.oncord_path)
-    if req.method != "POST" or not m or not SETTINGS.store.silent:
+    if req.method != "POST" or not m or not (SETTINGS.store.silent or state["nonce"]):
         return
     body = json_body(req)
     message = body.get("message") if post and isinstance(body, dict) else body
-    if post and not isinstance(message, dict):
-        return
-    channel = m.group(1)
-    if not SETTINGS.store.persistState:
-        if state["channel"] is None:
-            state["channel"] = channel
-        elif state["channel"] != channel:  # another channel: off again
-            SETTINGS.set("silent", False)
+    if not isinstance(message, dict):
+        return  # e.g. a thread without a message
+    nonce = message.get("nonce")
+    if nonce is None or nonce != state["nonce"]:  # not the same one again
+        if not SETTINGS.store.silent:
             return
-    if not kept_on():
-        SETTINGS.set("silent", False)
-    if isinstance(message, dict) and not (message.get("flags") or 0) & SUPPRESS_NOTIFICATIONS:
+        channel = m.group(1)
+        if not SETTINGS.store.persistState:
+            if state["channel"] is None:
+                state["channel"] = channel
+            elif state["channel"] != channel:  # another channel: off again
+                SETTINGS.set("silent", False)
+                return
+        if not kept_on():
+            SETTINGS.set("silent", False)
+        state["nonce"] = nonce
+    if not (message.get("flags") or 0) & SUPPRESS_NOTIFICATIONS:
         message["flags"] = (message.get("flags") or 0) | SUPPRESS_NOTIFICATIONS
         set_json_body(req, body)
+
+
+def on_command(args):
+    """A click on the icon native.c draws."""
+    if args in ("on", "off"):
+        SETTINGS.set("silent", args == "on")

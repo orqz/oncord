@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+src = (ROOT / "preload" / "native" / "chat_bar.h").read_text(encoding="utf-8")
+
+
+def part(start, end="\n}\n"):
+    """The text of src from `start` to the first `end` after it."""
+    i = src.index(start)
+    return src[i : src.index(end, i) + len(end)]
+
+
+HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+static long long now;
+static int file_value, drawn;
+static char asked[64];
+static long long oncord_now_ms(void) { return now; }
+static int native_setting_on(const char *p, const char *k, int def) { (void)p; (void)k; (void)def; return file_value; }
+static void panel_request(const char *name, const char *command) { snprintf(asked, sizeof asked, "%s %s", name, command); }
+static void notify(void *app, uint32_t lo, uint32_t hi) { drawn++; if (!app) puts("no app"); printf(" %u.%u", lo, hi); }
+static void (*rd_notify)(void *, uint32_t, uint32_t) = notify;
+PARTS
+int main(void) {
+    static struct cb_switch s = {"X", "key", 0, 0, 0, 0};
+    uint64_t cx[2] = {(uint64_t)(uintptr_t)&s, 7};
+    cb_note_view((void **)cx);
+    cb_note_view((void **)cx);                        /* the same bar once */
+    for (uint64_t id = 20; id < 26; id++) cx[1] = id, cb_note_view((void **)cx);
+    cx[1] = 23, cb_note_view((void **)cx);            /* drawn again: first */
+    cb_redraw(); printf(" bars %d\n", drawn);
+    printf("on %d\n", cb_switch_on(&s));
+    cb_switch_click(&s); printf("%s, shows %d\n", asked, cb_switch_on(&s));
+    now = 2000; printf("still %d\n", cb_switch_on(&s));
+    now = 9000; printf("nobody answered %d\n", cb_switch_on(&s));
+    cb_switch_click(&s); file_value = 1; now = 9500; printf("answered %d", cb_switch_on(&s)); printf(" wanted %d\n", s.wanted);
+    cb_switch_tick(&s); drawn = 0; cb_switch_tick(&s); printf(" same: %d\n", drawn);
+    file_value = 0; cb_switch_tick(&s); printf(" off by itself: %d\n", drawn);
+    uint32_t c[] = {0xffffffff, 0x000000ff, 0xff000080, 0x0000ffff, 0x5865f2ff};
+    for (int i = 0; i < 5; i++) { struct cb_hsla h = cb_hsla(c[i]); printf("%.3f %.3f %.3f %.3f\n", h.h, h.s, h.l, h.a); }
+    return 0;
+}
+"""
+EXPECTED = """ 23.0 25.0 24.0 22.0 bars 4
+on 0
+X on, shows 1
+still 1
+nobody answered 0
+answered 1 wanted 0
+ 23.0 25.0 24.0 22.0 same: 0
+ 23.0 25.0 24.0 22.0 off by itself: 4
+0.000 0.000 1.000 1.000
+0.000 0.000 0.000 1.000
+0.000 1.000 0.500 0.502
+0.667 1.000 0.500 1.000
+0.653 0.856 0.647 1.000
+"""
+
+
+def test_switch_and_bars():
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if not cc:
+        print("native chat bar: no C compiler, skipped")
+        return
+    parts = [
+        part("#define CB_VIEWS", "static void cb_redraw(void) {"),
+        part("    for (int i = 0; i < CB_VIEWS; i++)"),
+        part("struct cb_hsla {", "};\n"),
+        part("static struct cb_hsla cb_hsla("),
+        part("struct cb_switch {", "};\n"),
+        part("#define CB_SETTLE_MS", "\n"),
+        part("static int cb_switch_on("),
+        part("static void cb_switch_click("),
+        part("static void cb_switch_tick("),
+    ]
+    with tempfile.TemporaryDirectory() as d:
+        c, exe = pathlib.Path(d, "t.c"), pathlib.Path(d, "t.exe")
+        c.write_text(HARNESS.replace("PARTS", "\n".join(parts)), encoding="utf-8")
+        subprocess.run([cc, "-O1", "-Wall", "-Wextra", "-Werror", "-o", exe, c], check=True)
+        got = subprocess.run([exe], capture_output=True, text=True, check=True).stdout
+    assert got == EXPECTED, got
+
+
+def test_layout():
+    """Offsets the drawing relies on stay inside what they are offsets in."""
+    n = {k: int(v, 16) for k, v in re.findall(r"^#define (CB_\w+) (0x[0-9a-f]+)", src, re.M)}
+    assert n["CB_HOVER"] == n["CB_STYLE_LEN"] and n["CB_CLICK"] + 16 <= 0x6F8
+    assert all(v < n["CB_STYLE_LEN"] for k, v in n.items() if k.startswith("CB_S_"))
+
+
+if __name__ == "__main__":
+    test_switch_and_bars()
+    test_layout()
+    print("native chat bar ok")
+    sys.exit(0)

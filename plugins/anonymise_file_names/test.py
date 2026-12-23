@@ -98,5 +98,45 @@ def test_parity_anonymise_file_names():
     print("AnonymiseFileNames parity ok")
 
 
+def test_button_per_file():
+    """native.c's button: it counts files its own way, and the slot's name says which one a message has."""
+    pl = P["AnonymiseFileNames"]
+    turn_on("AnonymiseFileNames")
+    for k, v in (("anonymiseByDefault", True), ("method", 0), ("randomisedLength", 7)):
+        set_setting("AnonymiseFileNames", k, v)
+
+    def send_files(command, *fids):
+        """Add the files, click their buttons, send: the names in the message."""
+        names = []
+        for fid in fids:
+            _, b = send("POST", "/api/v9/channels/9/attachments", {"files": [{"id": fid, "filename": "cat.png"}]})
+            names.append(b["files"][0]["filename"])
+            slot = {"id": int(fid), "upload_filename": f"slot{fid}/x", "upload_url": "https://x"}
+            answer("/api/v9/channels/9/attachments", {"attachments": [slot]}, "POST")
+        for c in command:
+            pl.on_command(c)
+        files = [{"id": str(i), "filename": "cat.png", "uploaded_filename": f"slot{f}/x"} for i, f in enumerate(fids)]
+        for _ in range(2):  # Phoenix may send it again
+            _, b = send("POST", "/api/v9/channels/9/messages", {"content": "", "attachments": [dict(a) for a in files]})
+            got = [a["filename"] for a in b["attachments"]]
+        return names, got
+
+    names, got = send_files(["keep 4"], "4", "5")
+    assert "cat.png" not in names and got[0] == "cat.png" and got[1] != "cat.png", (names, got)
+    _, got = send_files(["keep 6", "rename 6"], "6")
+    assert got != ["cat.png"]
+    set_setting("AnonymiseFileNames", "anonymiseByDefault", False)
+    names, got = send_files(["rename 8"], "7", "8")
+    assert names == ["cat.png", "cat.png"] and got[0] == "cat.png" and got[1] != "cat.png", (names, got)
+    # Phoenix starts again and counts from 1
+    pl.on_command("start")
+    assert send_files([], "8")[1] == ["cat.png"]
+    for bad in ("", "rename", "rename x", "keep -1", "drop 8"):
+        pl.on_command(bad)
+    assert not pl._chosen
+    set_setting("AnonymiseFileNames", "anonymiseByDefault", True)
+
+
 if __name__ == "__main__":
     test_parity_anonymise_file_names()
+    test_button_per_file()

@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SilentMessages: the rows of chat_bar.h
+#include "../../preload/native/chat_bar.h"
+
+static const struct native_build SMSG_BUILDS[] = {
+#if NATIVE_LINUX
+    {"2.0.101989",
+     .fn = {
+        [CB_PART]     = {0xc313d9f,  0x40, 0x5b8fb34db73d6f11},
+        [CB_NEW]      = {0x12bf59a1, 0x40, 0x0960ed21ec378efb},
+        [CB_INTO_ANY] = {0x15152ea0, 0x40, 0x1a6e2a67879e991b},
+        [CB_TIP]      = {0x14bc4b00, 0x40, 0x9c379ff2f49afe3e},
+        [CB_WAIT]     = {0x189ef94a, 0x40, 0x7f5fe6232d446847},
+     },
+     .start = {
+        [CB_PART]     = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x38, 0x0c, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0xc38
+        [CB_WAIT]     = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x53, 0x48, 0x83, 0xec, 0x18, 0x48, 0x89, 0xf3, 0x49, 0x89, 0xfe),   // push rbp; push r15; push r14; push rbx; sub rsp, 0x18; mov rbx, rsi; mov r14, rdi
+     }},
+#elif NATIVE_WINDOWS
+    {"2.0.101989",
+     .fn = {
+        [CB_PART]     = {0x1889820, 0x40, 0xa88c32343bcacf0c},
+        [CB_NEW]      = {0xe08253a, 0x40, 0xd6e689b3d4969a9f},
+        [CB_INTO_ANY] = {0xb060660, 0x40, 0x1478f0b5d45ba9b4},
+        [CB_TIP]      = {0xa5a29a0, 0x40, 0x0b0b9b3a92985010},
+     },
+     .start = {
+        [CB_PART]     = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0xb8, 0x0c, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rsi, rdi, rbx; sub rsp, 0xcb8
+     }},
+#elif NATIVE_MAC
+    {"2.0.101989",
+     .fn = {
+        [CB_PART]     = {0x101260ca8, 0x40, 0xbf82d1c538628859},   // these four: out in x8
+        [CB_NEW]      = {0x10811ddb4, 0x40, 0x12c44c177c913188},
+        [CB_INTO_ANY] = {0x109d5f088, 0x40, 0x91b9e2c36ce6af69},
+        [CB_TIP]      = {0x109730994, 0x40, 0x9b1048dea93d2f58},
+     },
+     .start = {
+        [CB_PART]     = START(A64(0xa9ba6ffc), A64(0xa90167fa), A64(0xa9025ff8), A64(0xa90357f6)),   // stp x28, x27, [sp, #-0x60]!; stp x26, x25 / x24, x23 / x22, x21
+     }},
+#endif
+    {0},
+};

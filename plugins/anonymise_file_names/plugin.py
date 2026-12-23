@@ -9,7 +9,11 @@ from oncord_api import SEND_MESSAGE, define_settings, json_body, set_json_body
 
 NAME = "AnonymiseFileNames"
 DESCRIPTION = "Gives the files you upload random names"
+HOW = None
 CATEGORY = "Privacy"
+NATIVE = True  # the button on each file above the chat bar
+PARTLY_NATIVE = True
+RESTART_NEEDED = False
 
 RANDOM, CONSISTENT, TIMESTAMP = 0, 1, 2
 CHARS = string.ascii_lowercase + string.digits
@@ -52,6 +56,8 @@ SETTINGS = define_settings(
 )
 
 _names = {}  # original name -> new name, so the slot and the message agree
+_slots = {}  # an upload slot's name -> the id Phoenix gave the file
+_chosen = {}  # that id -> what its button was set to: a new name or not
 
 
 def random_stem():
@@ -81,12 +87,20 @@ def anon(name):
     return _names[name]
 
 
+def wanted(attachment, done):
+    """Does this file get a new name? Its button decides, and the setting for the files it wasn't used on."""
+    fid = _slots.get(attachment.get("uploaded_filename")) if done else None
+    return _chosen.get(fid, SETTINGS.store.anonymiseByDefault)
+
+
 def rename(items, done=False):
     """done: this is the message itself, so forget the names; the same file uploaded again gets a new one."""
     changed = False
     used = []
     for a in items or []:
-        if isinstance(a, dict) and isinstance(a.get("filename"), str) and a["filename"] not in _names.values():
+        if not isinstance(a, dict) or not isinstance(a.get("filename"), str) or not wanted(a, done):
+            continue
+        if a["filename"] not in _names.values():
             old = a["filename"]
             a["filename"] = anon(old)
             changed = True
@@ -98,7 +112,7 @@ def rename(items, done=False):
 
 
 def on_request(req):
-    if req.method != "POST" or not SETTINGS.store.anonymiseByDefault:
+    if req.method != "POST" or not (SETTINGS.store.anonymiseByDefault or True in _chosen.values()):
         return
     if UPLOAD_SLOTS.match(req.oncord_path):
         body = json_body(req)
@@ -113,3 +127,23 @@ def on_request(req):
         message = body.get("message") if isinstance(body, dict) else None
         if isinstance(message, dict) and rename(message.get("attachments"), done=True):
             set_json_body(req, body)
+
+
+def on_response(req, data):
+    """Which file each slot is for."""
+    if req.method != "POST" or not UPLOAD_SLOTS.match(req.oncord_path) or not isinstance(data, dict):
+        return
+    for slot in data.get("attachments") or []:
+        if isinstance(slot, dict) and isinstance(slot.get("upload_filename"), str):
+            _slots[slot["upload_filename"]] = str(slot.get("id"))
+            if len(_slots) > 500:
+                _slots.pop(next(iter(_slots)))
+
+
+def on_command(args):
+    """A click on a file's button: "rename 3" or "keep 3". "start": a new Phoenix, which counts from 1 again."""
+    what, _, fid = args.partition(" ")
+    if what == "start":
+        _chosen.clear()
+    elif what in ("rename", "keep") and fid.isdigit():
+        _chosen[fid] = what == "rename"

@@ -64,5 +64,25 @@ def test_parity_silent_messages():
     print("SilentMessages parity ok")
 
 
+def test_sent_again():
+    """No answer came, so Phoenix sends the same message again: the switch is off by then, the message still silent."""
+    A = "/api/v9/channels/9/messages"
+    set_setting("SilentMessages", "autoDisable", True)
+    set_setting("SilentMessages", "silent", True)
+    for _ in range(2):
+        assert send("POST", A, {"content": "shh", "nonce": "77"})[1]["flags"] & 4096
+    assert not (send("POST", A, {"content": "loud", "nonce": "78"})[1].get("flags") or 0) & 4096
+
+
+def test_chat_bar_button():
+    p = P["SilentMessages"]
+    assert p.NATIVE and p.PARTLY_NATIVE
+    for args, want in (("on", True), ("off", False), ("", False), ("on", True)):
+        p.on_command(args)
+        assert p.SETTINGS.store.silent is want, args
+
+
 if __name__ == "__main__":
     test_parity_silent_messages()
+    test_sent_again()
+    test_chat_bar_button()

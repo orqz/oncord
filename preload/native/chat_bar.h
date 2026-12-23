@@ -1,0 +1,307 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A plugin's icons in the chat bar, left of the gift. How to use it: docs/native-plugins.md, "Chat bar".
+
+// Each of the chat bar's icons has a function (out: Option<AnyElement>, the bar's view, &params, window, cx).
+// The gift's comes first and is called for every bar, also where there is no gift. We put ours and
+// what it returned in one row, with the bar's own gap.
+
+// Ours are Phoenix's Clickable, as its own are, inside a Div with one of its tooltips. By offset:
+#ifndef ONCORD_CHAT_BAR_H
+#define ONCORD_CHAT_BAR_H
+
+#include "chat_rows.h"
+#include "panel.h"
+#include "redraw.h"
+
+#define CB_MAX 8
+#define CB_SIZE 32.0f           // a button, at 100 %
+#define CB_GAP 8.0f
+#define CB_RADIUS 8.0f
+#define CB_ICON_20 5            // make_icon's size: 20 px, as the other icons here
+#define CB_HOVER 0x280          // Option<StyleRefinement>: tag 2 is none. The button's own style is at 0
+#define CB_STYLE_LEN 0x280
+#define CB_CHILDREN 0x668
+#define CB_CLICK 0x6b0          // Option<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>
+// StyleRefinement (chat_rows.h has the others)
+#define CB_S_RADII 0x130        // 4 x Option<AbsoluteLength>: tag 0 px
+#define CB_S_BACKGROUND 0x150   // Option<Fill>, 0x48 bytes
+#define CB_S_SIZE 0x1e8         // width, height
+#define CB_S_POSITION 0x275     // u8: 0 is relative
+#define CB_S_JUSTIFY 0x27c      // u8, as CR_S_ALIGN_ITEMS: 4 centre
+// Div: its boxed Interactivity at 8, and in that:
+#define CB_DIV_CHILDREN 0x40
+#define CB_INTER_ID 0x3c8       // Option<ElementId>: 2 is a name, a SharedString at +8
+#define CB_INTER_STYLE 0x448    // its StyleRefinement
+#define CB_TIP_OPTIONS 0x108    // a tooltip's options: size, and the fields that aren't 0 in the default ones
+#define CB_P_NARROW 0x26
+// Theme colours the chat bar's own icons use, as offsets in the style
+#define CB_T_TILE 0x698
+#define CB_T_ICON 0x6b0
+#define CB_T_ICON_ON 0x6ac
+
+struct chat_button {
+    const char *icon;      // one of Phoenix's icons, or ours (ui/svg.c)
+    const char *tip;       // kept for good (keep() it if it's put together)
+    int on;                // white on a tile, as while its popover is open
+    int narrow;            // also in a narrow bar, where Phoenix leaves out GIFs and stickers
+};
+// Says how the button looks now. 0: no button. Runs each time the chat bar is drawn.
+typedef int (*cb_fill_fn)(struct chat_button *b);
+typedef void (*cb_click_fn)(void);
+
+typedef uint8_t cb_buf[0x800] __attribute__((aligned(16)));
+typedef void *(*cb_part_fn)(void *out, void *self, uint8_t *params, void *window, void **cx);
+typedef void *(*cb_new_fn)(void *out, const char *id, size_t len, const void *label);
+typedef void *(*cb_tip_fn)(void *out, void *div, void *text, void *options);
+static cb_part_fn cb_orig;
+static cb_new_fn cb_new;
+static into_any_fn cb_into_any;
+static cb_tip_fn cb_tip;
+static struct {
+    const char *name;
+    cb_fill_fn fill;
+    cb_click_fn click;
+} cb_buttons[CB_MAX];
+static int cb_n;
+
+// The bars drawn last, to draw again when a button changes (a thread beside its channel has its own)
+#define CB_VIEWS 4
+static struct {
+    void *app;
+    uint32_t lo, hi;
+} cb_views[CB_VIEWS];
+static void cb_note_view(void **cx) {
+    uint32_t lo = ((uint32_t *)cx)[2], hi = ((uint32_t *)cx)[3];
+    int i = 0;
+    while (i < CB_VIEWS - 1 && !(cb_views[i].lo == lo && cb_views[i].hi == hi)) i++;
+    memmove(cb_views + 1, cb_views, sizeof *cb_views * (size_t)i);
+    cb_views[0].app = cx[0], cb_views[0].lo = lo, cb_views[0].hi = hi;
+}
+static void cb_redraw(void) {
+    for (int i = 0; i < CB_VIEWS; i++)
+        if (cb_views[i].app && rd_notify) rd_notify(cb_views[i].app, cb_views[i].lo, cb_views[i].hi);
+}
+
+// The click handlers: one Rc per button, never freed (its count starts high and only our own
+// references are given away)
+struct cb_rc {
+    uint64_t strong, weak, which;
+};
+static struct cb_rc cb_rcs[CB_MAX];
+static void cb_clicked(uint64_t *which, void *event, void *window, void *app) {
+    (void)event;
+    (void)window;
+    (void)app;
+    if (*which >= (uint64_t)cb_n) return;
+    cb_buttons[*which].click();
+    cb_redraw();
+}
+static void *cb_vtable[6];      // drop (none), size, align, call_once, call_mut, call
+
+struct cb_hsla {
+    float h, s, l, a;
+};
+static struct cb_hsla cb_hsla(uint32_t rgba) {
+    float r = (rgba >> 24 & 255) / 255.0f, g = (rgba >> 16 & 255) / 255.0f, b = (rgba >> 8 & 255) / 255.0f;
+    float hi = r > g ? r : g, lo = r < g ? r : g;
+    if (b > hi) hi = b;
+    if (b < lo) lo = b;
+    struct cb_hsla c = {0, 0, (hi + lo) / 2, (rgba & 255) / 255.0f};
+    float d = hi - lo;
+    if (d <= 0) return c;
+    c.s = d / (c.l > 0.5f ? 2 - hi - lo : hi + lo);
+    c.h = (hi == r ? (g - b) / d + (g < b ? 6 : 0) : hi == g ? (b - r) / d + 2
+                                                             : (r - g) / d + 4) /
+        6;
+    return c;
+}
+static void cb_background(uint8_t *s, uint32_t rgba) {
+    struct cb_hsla c = cb_hsla(rgba);
+    memset(s + CB_S_BACKGROUND, 0, 0x48);
+    memcpy(s + CB_S_BACKGROUND + 8, &c, sizeof c);
+}
+
+static void cb_str(uint8_t out[24], const char *s) {   // a SharedString of a text that stays
+    size_t n = strlen(s);
+    memset(out, 0, 24);
+    out[0] = 24;
+    memcpy(out + 8, &s, 8);
+    memcpy(out + 16, &n, 8);
+}
+
+static uint8_t *cb_div(uint8_t *out) {   // a flex row; its Interactivity
+    buf box;
+    CALL_OUT((div_new_fn)at(DIV_NEW), box, (void *)(base + B->div_location));
+    CALL_OUT((into_any_fn)at(DIV_FLEX), out, box);
+    uint8_t *inter = *(uint8_t **)(out + 8);
+    cr_put(*(uint8_t **)(inter + CB_INTER_STYLE), CR_S_SHRINK, 1, 0.0f);
+    return inter;
+}
+
+// Puts `any` in a Div with a tooltip, as an AnyElement again.
+static void cb_with_tip(uint8_t any[32], const char *id, const char *tip) {
+    buf div, with;
+    uint8_t text[24] __attribute__((aligned(8))), options[CB_TIP_OPTIONS] __attribute__((aligned(16))) = {0};
+    uint8_t *inter = cb_div(div);
+    inter[CB_INTER_ID] = 2;
+    cb_str(inter + CB_INTER_ID + 8, id);
+    ((push_fn)at(CHILDREN_PUSH))(div + CB_DIV_CHILDREN, any);
+    options[0x38] = options[0xa8] = 2;
+    options[0x40] = options[0x58] = 0xff;
+    options[0x81] = 1;
+    cb_str(text, tip);
+    CALL_OUT(cb_tip, with, div, text, options);
+    CALL_OUT((into_any_fn)at(DIV_INTO_ANY), any, with);
+}
+
+// One of our buttons as an AnyElement. `rc`: its click.
+static void cb_button(uint8_t any[32], const char *id, const struct chat_button *look, struct cb_rc *rc, uint8_t *style, void *app) {
+    static cb_buf b;
+    uint8_t text[24] __attribute__((aligned(8)));
+    float zoom = ((rem_fn)at(REM))(1);
+    uint32_t tile, colour;
+    memcpy(&tile, style + CB_T_TILE, 4);
+    memcpy(&colour, style + (look->on ? CB_T_ICON_ON : CB_T_ICON), 4);
+    cb_str(text, look->tip);
+    CALL_OUT(cb_new, b, id, strlen(id), text);
+    memcpy(b + CB_HOVER, b, CB_STYLE_LEN);   // a fresh button's style: nothing set
+    cb_background(b + CB_HOVER, tile);
+    if (look->on) cb_background(b, tile);
+    b[CR_S_DISPLAY] = 1;
+    b[CR_S_ALIGN_ITEMS] = b[CB_S_JUSTIFY] = 4;
+    b[CB_S_POSITION] = 0;
+    cr_put(b, CB_S_SIZE, 0, CB_SIZE * zoom);
+    cr_put(b, CB_S_SIZE + 8, 0, CB_SIZE * zoom);
+    cr_put(b, CR_S_SHRINK, 1, 0.0f);
+    for (int k = 0; k < 4; k++) cr_put(b, CB_S_RADII + 8 * (size_t)k, 0, CB_RADIUS * zoom);
+    buf icon = {0}, drawn;
+    make_icon(icon, icon_named(look->icon, 0), colour, CB_ICON_20);
+    CALL_OUT((icon_render_fn)at(ICON_RENDER), drawn, icon, style, app);
+    ((push_fn)at(CHILDREN_PUSH))(b + CB_CHILDREN, drawn);
+    rc->strong++;
+    void *click[2] = {&rc->strong, cb_vtable};
+    memcpy(b + CB_CLICK, click, sizeof click);
+    CALL_OUT(cb_into_any, any, b);
+    cb_with_tip(any, id, look->tip);
+}
+
+static void *cb_part(void *out, void *self, uint8_t *params, void *window, void **cx) {
+    struct chat_button look[CB_MAX];
+    int n = 0, shown[CB_MAX];
+    for (int i = 0; i < cb_n; i++) {
+        memset(&look[i], 0, sizeof look[i]);
+        shown[i] = native_on(cb_buttons[i].name) && cb_buttons[i].fill(&look[i]) && look[i].icon && look[i].tip && (look[i].narrow || !params[CB_P_NARROW]);
+        n += shown[i];
+    }
+    void *r = CALL_OUT(cb_orig, out, self, params, window, cx);
+    if (!cx || !cx[0]) return r;
+    rd_start();
+    cb_note_view(cx);
+    if (!n) return r;
+    uint8_t *style = theme_style(cx[0]);
+    buf row;
+    uint8_t any[32] __attribute__((aligned(16)));
+    cr_put(*(uint8_t **)(cb_div(row) + CB_INTER_STYLE), CR_S_GAP, 0, CB_GAP * ((rem_fn)at(REM))(1));
+    for (int i = 0; i < cb_n; i++) {
+        if (!shown[i]) continue;
+        cb_button(any, cb_buttons[i].name, &look[i], &cb_rcs[i], style, cx[0]);
+        ((push_fn)at(CHILDREN_PUSH))(row + CB_DIV_CHILDREN, any);
+    }
+    if (*(uint64_t *)out) {   // the gift
+        memcpy(any, out, sizeof any);
+        ((push_fn)at(CHILDREN_PUSH))(row + CB_DIV_CHILDREN, any);
+    }
+    CALL_OUT((into_any_fn)at(DIV_INTO_ANY), out, row);
+    return r;
+}
+
+#if NATIVE_MAC
+// arm64: `out` comes in x8; the stub makes it the first argument
+__asm__(
+    ".text\n"
+    ".p2align 2\n"
+    ".private_extern _oncord_cb_part_thunk\n"
+    "_oncord_cb_part_thunk:\n"
+    "    mov x4, x3\n"
+    "    mov x3, x2\n"
+    "    mov x2, x1\n"
+    "    mov x1, x0\n"
+    "    mov x0, x8\n"
+    "    b _oncord_cb_part\n");
+void oncord_cb_part_thunk(void);
+__attribute__((used, visibility("hidden"))) void *oncord_cb_part(void *out, void *self, uint8_t *params, void *window, void **cx) {
+    return cb_part(out, self, params, window, cx);
+}
+#define CB_DETOUR ((void *)oncord_cb_part_thunk)
+#else
+#define CB_DETOUR ((void *)cb_part)
+#endif
+
+// What a button needs of oncord's own table and the plugin's (new, into_any, tip). 0 when it's all there.
+static int cb_builders(const struct native_build *b, int i_new, int i_into_any, int i_tip) {
+    static const int need[] = {DIV_NEW, DIV_FLEX, DIV_INTO_ANY, CHILDREN_PUSH, ICON_RENDER, THEME, REM, APP_NOTIFY};
+    if (cb_new) return 0;
+    for (size_t i = 0; i < sizeof need / sizeof *need; i++)
+        if (!fits(B, need[i])) return -1;
+    cb_vtable[1] = cb_vtable[2] = (void *)8;
+    cb_vtable[3] = cb_vtable[4] = cb_vtable[5] = RAW(cb_clicked);
+    for (int i = 0; i < CB_MAX; i++) cb_rcs[i] = (struct cb_rc){1ull << 32, 1, (uint64_t)i};
+    rd_set_notify(at(APP_NOTIFY));
+    cb_into_any = (into_any_fn)NATIVE_AT(b, i_into_any);
+    cb_tip = (cb_tip_fn)NATIVE_AT(b, i_tip);
+    cb_new = (cb_new_fn)NATIVE_AT(b, i_new);
+    return 0;
+}
+
+// The rows a plugin's table starts with
+enum {
+    CB_PART,       // the gift's function
+    CB_NEW,        // Clickable::new(out, id, id_len, &SharedString label)
+    CB_INTO_ANY,   // Clickable::into_any_element(out, clickable)
+    CB_TIP,        // (out: Div, Div, &SharedString, &options) -> the Div with a tooltip
+    CB_NFN,
+    // Linux only: Poller::wait, for redraw.h's tick
+    CB_WAIT = CB_NFN
+};
+
+// Adds a button for the plugin `name`. Call from install. 0 when it's in.
+static int cb_add(const struct native_build *b, const char *name, cb_fill_fn fill, cb_click_fn click) {
+    if (cb_n == CB_MAX || cb_builders(b, CB_NEW, CB_INTO_ANY, CB_TIP)) return -1;
+    if (!cb_orig) cb_orig = (cb_part_fn)native_hook(b, CB_PART, CB_DETOUR);
+    if (!cb_orig) return -1;
+#if NATIVE_LINUX
+    if (b->fn[CB_WAIT].addr) rd_set_wait(b, CB_WAIT);
+#endif
+    cb_buttons[cb_n].name = name, cb_buttons[cb_n].fill = fill, cb_buttons[cb_n].click = click;
+    cb_n++;
+    return 0;
+}
+
+// A button that is one of its plugin's switches. The click asks the proxy ("toggle", see
+// plugin.py's on_command) and shows the new look at once; the state file then settles it.
+struct cb_switch {
+    const char *name, *key;
+    int def;
+    int wanted;                 // what the click asked for: 1 + the value, 0 none
+    long long until;
+    int seen;                   // the value at the last tick
+};
+#define CB_SETTLE_MS 3000
+static int cb_switch_on(struct cb_switch *s) {
+    int on = native_setting_on(s->name, s->key, s->def);
+    if (s->wanted && (s->wanted - 1 == on || oncord_now_ms() > s->until)) s->wanted = 0;
+    return s->wanted ? s->wanted - 1 : on;
+}
+static void cb_switch_click(struct cb_switch *s) {
+    int on = !cb_switch_on(s);
+    s->wanted = 1 + on;
+    s->until = oncord_now_ms() + CB_SETTLE_MS;
+    panel_request(s->name, on ? "on" : "off");
+}
+// On the tick: draws the bar again when the switch changed elsewhere.
+static void cb_switch_tick(struct cb_switch *s) {
+    int on = cb_switch_on(s);
+    if (on != s->seen) s->seen = on, cb_redraw();
+}
+
+#endif

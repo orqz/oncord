@@ -6,7 +6,11 @@ from oncord_api import block, define_settings, id_list
 
 NAME = "SilentTyping"
 DESCRIPTION = "Hides from others that you're typing"
+HOW = None
 CATEGORY = "Privacy"
+NATIVE = True  # the button in the chat bar
+PARTLY_NATIVE = True
+RESTART_NEEDED = False
 
 SETTINGS = define_settings(
     NAME,
@@ -30,3 +34,9 @@ def on_request(req):
     m = TYPING.match(req.oncord_path)
     if m and SETTINGS.store.isEnabled and m.group(1) not in id_list(SETTINGS.store.showTypingIn):
         return block(204)
+
+
+def on_command(args):
+    """A click on the icon native.c draws."""
+    if args in ("on", "off"):
+        SETTINGS.set("isEnabled", args == "on")

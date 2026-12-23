@@ -22,6 +22,8 @@ FILES = [
     "plugins/force_owner_crown/native.c",
     "plugins/fake_nitro/native.c",
     "plugins/open_in_app/native.c",
+    "plugins/anonymise_file_names/native.c",
+    "preload/native/chat_bar.h",
     "preload/native/chat_pane.h",
     "preload/native/menu_entries.h",
     "plugins/mention_avatars/native.c",

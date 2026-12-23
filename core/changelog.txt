@@ -1,5 +1,30 @@
 # What's new in each version, newest first. The Updater page shows the
 # lines under the running version. One change per line, short.
+v0.2.3
+New look for oncord's settings, every tab with its own colour. The bunny can stand still
+New plugin ShowHiddenChannels: lists the channels you can't open
+MemberCount shows above the member list, and when you point at a server
+SilentMessages, SilentTyping and AnonymiseFileNames have buttons in the chat bar
+Fixed FavoriteEmojiFirst, and removed NoHangStatus, which did nothing on Phoenix
+Discord updates don't break oncord: it tells you what is off until its next update
+Get beta versions brings every change early. Switch it off for the normal version again
+Pick Discord's colours on the Themes page, with a colour picker and ready-made sets
+Fixed the Updater getting stuck, and Restore a Backup opening behind Discord
+CustomIdle has Exit Idle in your own right-click menu, and leaves phone alerts to Discord
+VcNarrator uses Windows' and macOS' own voice, and goes quiet when you leave
+BlurNSFW covers pictures before you can see them, not a moment later
+VolumeBooster keeps volumes above 200% on your PC: Discord is told 200%
+SpotifyControls says when it needs Spotify Premium, and GifProviderSwitcher uses Giphy
+Fixed ColorSighted leaving marks on avatars, and the colours of InAppNotices and PinDMs
+Fixed ClientTheme, QuickCSS and Themes on Discord's own themes, and the parts they colour
+Fixed Decor, NoProfileThemes and NoNameplates hiding or showing the wrong parts
+Fixed TypingIndicator, TypingTweaks and UnlockedAvatarZoom doing little or nothing
+Fixed ImageLink not showing links, and MessageLogger leaving deleted messages white
+WhoReacted, MessageLinkEmbeds, DeArrow and ForceOwnerCrown only look up what you have open
+ValidUser looks up names when you click a mention, or from the message's menu
+ReadAllNotifications, ExpressionManager and PauseInvitesForever ask you first
+NoReplyMention sets the reply bar, and SilentMessages turns off after one message
+Fixed ValidReply missing new replies, and QuickReply stopping after one step
 v0.2.2
 New logo and banner, with a bunny that moves, and a new look for the installer
 New plugin FakeNitro: emojis and stickers you can't use are sent as pictures

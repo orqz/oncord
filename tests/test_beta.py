@@ -44,7 +44,7 @@ def test_docs_and_text():
     assert beta.only_docs(["README.md", "docs/a.png", "site/index.html", "core/notes.md"]) and beta.only_docs([])
     assert not beta.only_docs(["docs/a.md", "core/updater.py"])
     text = beta.text(["fix <b>", "thanks @someone"], "v0.2.2")
-    assert "since v0.2.2" in text and "- fix &lt;b>\n" in text and "@someone" not in text
+    assert "v0.2.2 calls it" in text and "- fix &lt;b>\n" in text and "@someone" not in text
     assert "Get test versions" in text and "Get test versions" not in beta.text([], "v0.2.3")
     assert "OLD_NAME" not in text and "- and 5 more" in beta.text(["x"] * 105, "v0.2.3")
 
@@ -73,7 +73,7 @@ def test_from_git():
     kept, beta.ROOT = beta.ROOT, repo
     try:
         version, text = beta.next_beta()
-        assert version == "0.2.3-beta.1" and text.endswith("since v0.2.2\n\n- start 0.2.3\n"), text
+        assert version == "0.2.3-beta.1" and text.endswith("What's new\n\n- start 0.2.3\n"), text
         git("tag", "v0.2.3-beta.1")
         assert beta.next_beta() == ("", "")  # run again: nothing new
         commit("README.md", "hi", "docs")

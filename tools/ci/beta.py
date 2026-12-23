@@ -24,17 +24,14 @@ FULL = re.compile(r"v\d+(\.\d+)+")
 MOST_TITLES = 100
 
 TEXT = """\
-**New and barely tested. Discord could break or not start.**
+**New and barely tested. Discord could break.**
 
-**Get it:** in Discord's Settings, under oncord, open **Updater** and switch on **Get beta versions**OLD_NAME. \
-Restart Discord when oncord says the beta is installed. \
-New betas then come by themselves.
+**Get it:** in Discord's Settings, open **Updater** under oncord and switch on **Get beta versions**OLD_NAME. \
+Restart Discord when oncord says so.
 
-**Go back:** switch it off, and restart Discord when oncord says the normal version is installed.
+**Go back:** switch it off again, and restart Discord when oncord says so.
 
-**Discord doesn't start any more?** Download the oncord-installer for your system from this page, open it and \
-press **Leave the beta**. It installs the normal version and switches betas off. On Linux and Mac this does the \
-same: `curl -fsSL https://oncord.dev/install.sh | bash`
+**Discord doesn't start?** Open the installer from this page and press **Leave the beta**.
 """
 
 
@@ -66,7 +63,7 @@ def text(titles, last):
     if len(titles) > MOST_TITLES:
         lines.append(f"- and {len(titles) - MOST_TITLES} more")
     old_name = " (v0.2.2 calls it **Get test versions**)" if last == "v0.2.2" else ""
-    return f"{TEXT.replace('OLD_NAME', old_name)}\n## Changes since {last}\n\n" + "\n".join(lines) + "\n"
+    return f"{TEXT.replace('OLD_NAME', old_name)}\n## What's new\n\n" + "\n".join(lines) + "\n"
 
 
 def next_beta():

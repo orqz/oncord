@@ -33,5 +33,14 @@ def test_parity_silent_typing():
     print("SilentTyping parity ok")
 
 
+def test_chat_bar_button():
+    p = P["SilentTyping"]
+    assert p.NATIVE and p.PARTLY_NATIVE
+    for args, want in (("on", True), ("off", False), ("", False), ("on", True)):
+        p.on_command(args)
+        assert p.SETTINGS.store.isEnabled is want, args
+
+
 if __name__ == "__main__":
     test_parity_silent_typing()
+    test_chat_bar_button()
