@@ -174,7 +174,16 @@ def _line(prefix, *fields):
     return prefix + "\t".join(clean(f) for f in fields) + "\n"
 
 
+_state_lock = threading.Lock()
+_state_turn = {"started": 0, "written": 0}
+
+
 def write_state():
+    """native-state.txt: everything the page shows. Several threads call this: what one gathered before a newer call
+    began isn't written after it."""
+    with _state_lock:
+        _state_turn["started"] += 1
+        turn = _state_turn["started"]
     lines = [_line("", name, 1 if on else 0, desc) for name, desc, on in hooks["plugins"]()]
     lines += [_line(OPTION, key, 1 if on else 0, label, desc) for key, label, desc, on in hooks["options"]()]
     lines += [
@@ -196,7 +205,10 @@ def write_state():
             )
         )
     lines += [_line(ABOUT, line) for line in hooks["about"]()]
-    write_atomic(STATE, "".join(lines))
+    with _state_lock:
+        if turn > _state_turn["written"]:
+            write_atomic(STATE, "".join(lines))
+            _state_turn["written"] = turn
     write_menu()
 
 

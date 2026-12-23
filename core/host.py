@@ -8,8 +8,9 @@ ONCORD_USER_ID = "1000000000000000001"  # the author of oncord's messages
 ONCORD_AVATAR = "0" * 31 + "2"  # made up; Phoenix keeps pictures by it, so a new picture needs a new one
 # pictures on oncord's page, assets/page/ (preload/ui/widgets.c)
 ONCORD_PICTURES = (
-    *("logo", "clouds-0", "clouds-1", "clouds-2", "clouds-3", "bunny-0", "bunny-1"),
+    *("logo", *(f"clouds-general-{i}" for i in range(4)), "bunny-0", "bunny-1"),
     *("party", "think", "hype", "nom", "dance", "confused", "sleep", "cool", "love", "salute"),
+    *(f"clouds-{page}-{i}" for page in ("plugins", "themes", "updater", "backup") for i in range(4)),
 )
 # The chat of older versions, which synced settings may still name.
 OLD_CHAT_ID = "1000000000000000003"

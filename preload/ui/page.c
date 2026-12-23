@@ -392,9 +392,8 @@ static void *view_options(int tab, void *style) {
 // General's banner: a big faded bunny at the right, and over the clouds the logo, the name, the
 // version and how many plugins
 #define BUNNY_EMPTY 74.0f   // nothing is drawn in the left of its picture
-static void *view_banner(const char *count, void *style) {
+static void *view_banner(const char *line, void *style) {
     static const char *const big_bunny[] = {BUNNY_PICTURES};
-    const char *name = nabout ? about[0] : "oncord", *what = "A client mod for Discord Phoenix, the native Discord app";
     void *intro = GAP(COL(NEW()), 4);
     // no bigger than at 100 %, to leave zoomed text its room
     float zoom = ZOOMED(1), side = zoom > 1 ? 96 / zoom : 96;
@@ -403,28 +402,24 @@ static void *view_banner(const char *count, void *style) {
         void *card = DO(ITEMS_CENTER, GAP(DO(FLEX_ROW, view_card(ACCENT_BG, ACCENT_EDGE, style)), 16));
         logo = view_logo();
         if (logo) card = ADD(card, logo);
-        intro = ADD(DO(FLEX_1, intro), view_text((node_text_fn)at(TITLE_TEXT), name, style));
-        return ADD(card, ADD(ADD(intro, DESC(what)), DESC(count)));
+        intro = ADD(DO(FLEX_1, intro), view_text((node_text_fn)at(TITLE_TEXT), "oncord", style));
+        return ADD(card, ADD(intro, DESC(line)));
     }
-    void *word = DO(FLEX_NONE, ROW(NEW())), *title = GAP(DO(FLEX_WRAP, DO(ITEMS_CENTER, ROW(NEW()))), 10);
-    word = ADD(word, DO(FLEX_NONE, view_coloured(TITLE_TEXT, "on", MOONLIT, style)));
-    title = ADD(title, ADD(word, DO(FLEX_NONE, view_coloured(TITLE_TEXT, "cord", BLURPLE, style))));
-    if (!strncmp(name, "oncord ", 7)) title = ADD(title, DO(FLEX_NONE, view_coloured(TITLE_TEXT, name + 7, MOONLIT_FAINT, style)));
-    intro = ADD(intro, title);
-    intro = ADD(intro, view_coloured(DESC_TEXT, what, MOONLIT_FAINT, style));
-    intro = ADD(intro, view_coloured(DESC_TEXT, count, MOONLIT_FAINT, style));
+    void *title = ADD(ROW(NEW()), DO(FLEX_NONE, view_styled("on", STRIP_TITLE, WHITE)));
+    title = ADD(title, DO(FLEX_NONE, view_styled("cord", STRIP_TITLE, CORD_BLUE)));
+    intro = ADD(ADD(intro, title), view_styled(line, STRIP_LINE, WHITE));
 
     void *bunny = DO(FLEX_NONE, ROW(NEW()));
     for (int i = 0; i < 2; i++) bunny = ADD(bunny, view_picture(big_bunny[i], BANNER_HEIGHT, 0));
     // Without enough room the bunny wraps to a second line, which is cut off.
-    void *line = F(MIN_W, DO(FLEX_1, F(SIZE, NEW(), ZOOMED(BANNER_HEIGHT))), 0);   // as tall as the banner
+    void *tall = F(MIN_W, DO(FLEX_1, F(SIZE, NEW(), ZOOMED(BANNER_HEIGHT))), 0);   // as tall as the banner
     void *room = DO(OVERFLOW_HIDDEN, DO(FLEX_WRAP, DO(FLEX_1, F(SIZE, ROW(NEW()), ZOOMED(BANNER_HEIGHT)))));
-    room = ADD(ADD(room, line), bunny);
+    room = ADD(ADD(room, tall), bunny);
     void *right = ADD(DO(FLEX_1, ROW(NEW())), F(NODE_MARGIN_LEFT, room, -ZOOMED(BUNNY_EMPTY) - 8));
     void *front = ROW(NEW());
     front = ADD(front, DO(FLEX_NONE, F(NODE_MARGIN_LEFT, F(PAD, ADD(NEW(), logo), 8), 8)));
     front = ADD(ADD(front, F(NODE_MARGIN_LEFT, F(PAD, intro, 8), 4)), right);
-    return view_night(front, BANNER_HEIGHT);
+    return view_sky(front, BANNER_HEIGHT);
 }
 
 // "Restart Discord to apply 2 changes", or NULL without any.
@@ -445,7 +440,8 @@ static void *view_restart(void *page, void *style) {
 static void *view_tab_oncord(void *style, size_t on) {
     void *page = GAP(COL(NEW()), 24);
     char line[96];
-    snprintf(line, sizeof line, "%zu of %zu plugins on", on, nplugins);
+    const char *version = nabout && !strncmp(about[0], "oncord ", 7) ? about[0] + 7 : "";
+    snprintf(line, sizeof line, "%s%s%zu of %zu plugins on", version, version[0] ? ", " : "", on, nplugins);
     page = ADD(page, view_banner(nplugins ? ui_str(line) : NO_PROXY, style));
     page = view_restart(page, style);
     void *acts[] = {
@@ -616,11 +612,11 @@ static void *view_tab_plugins(void *style, size_t on) {
     if (open_plugin >= 0 && (size_t)open_plugin < nplugins) return view_plugin_settings((size_t)open_plugin, style);
     void *page = GAP(COL(NEW()), 24);
     char count[64];
-    snprintf(count, sizeof count, "%zu of %zu plugins on", on, nplugins);
+    snprintf(count, sizeof count, "%zu of %zu on", on, nplugins);
     const char *restart = restart_text();
-    void *button = restart ? view_button("oncord-restart-now", "Restart Discord", BLUE, NULL, ACT_RESTART, style) : NULL;
+    void *button = restart ? view_strip_button("oncord-restart-now", "Restart Discord", ACT_RESTART, style) : NULL;
     if (!nplugins) return ADD(page, view_strip("sleep", "oncord isn't running", "Start Discord through oncord", NULL, style));
-    page = ADD(page, view_strip("cool", ui_str(count), restart ? restart : "Switch on what you like. A cog opens a plugin's settings", button, style));
+    page = ADD(page, view_strip("cool", "Plugins", restart ? restart : ui_str(count), button, style));
     void *head = GAP(DO(FLEX_WRAP, ROW(NEW())), 8);
     void *box = view_input("oncord-plugin-search", search, "Search plugins", style);
     if (box) head = ADD_FIXED(head, F(MIN_W, DO(FLEX_1, box), ZOOMED(180)));
@@ -673,7 +669,7 @@ static const char *page_value(const char *part, const char *key) {
 static void *view_tab_themes(void *style) {
     void *page = GAP(COL(NEW()), 24);
     if (!nplugins) return ADD(page, view_strip("sleep", "oncord isn't running", "Start Discord through oncord", NULL, style));
-    page = ADD(page, view_strip("love", "Make it yours", "Your colours, for all of Discord", NULL, style));
+    page = ADD(page, view_strip("love", "Themes", "Change Discord's colours", NULL, style));
     if (is_unfit("QuickCSS")) {
         void *off = view_coloured(DESC_TEXT, "Colours and themes are off with this Discord version. They come back with an oncord update.", WARN_EDGE | 0xff, style);
         page = ADD(page, off);
@@ -706,6 +702,12 @@ static const char *update_said(const char *key) {
     return "";
 }
 
+static int is_beta(void) {
+    for (size_t i = 0; i < nabout; i++)
+        if (!strcmp(about[i], "!beta")) return 1;
+    return 0;
+}
+
 static void *view_update_strip(void *style) {
     int wait = update_wait();
     const char *bunny = update_said("bunny"), *title = update_said("title"), *hint = update_said("line"),
@@ -720,16 +722,11 @@ static void *view_update_strip(void *style) {
         bunny = "confused", title = "oncord doesn't answer", hint = "Restart Discord through oncord", act = "check_updates", label = "Try Again";
     void *button = NULL;
     for (int i = 0; i < NACTIONS; i++)
-        if (!strcmp(act, ACTIONS[i])) button = view_button("oncord-update", label, BLUE, NULL, i, style);
+        if (!strcmp(act, ACTIONS[i])) button = view_strip_button("oncord-update", label, i, style);
     char line[256];
-    const char *version = nabout ? about[0] : "";
-    int beta = 0;
-    for (size_t i = 0; i < nabout; i++) beta |= !strcmp(about[i], "!beta");
-#define DOT " \xc2\xb7 "
     if (!hint[0] || !strncmp(hint, "checked", 7))
-        snprintf(line, sizeof line, "%s" DOT "Discord Phoenix %s%s%s%s", version, B->version, beta ? "\nThis is a beta version" : "", hint[0] ? DOT : "", hint);
-    else snprintf(line, sizeof line, "%s%s%s%s", hint, version[0] ? DOT : "", version, beta ? ", a beta version" : "");
-#undef DOT
+        snprintf(line, sizeof line, "%s%s%s%s", nabout ? about[0] : "", is_beta() ? ", a beta version" : "", hint[0] ? ", " : "", hint);
+    else snprintf(line, sizeof line, "%s", hint);
     return view_strip(bunny, title, ui_str(whole_chars(line)), button, style);
 }
 
@@ -763,7 +760,10 @@ static void *view_tab_updater(void *style) {
     page = ADD(page, view_update_strip(style));
     page = ADD(page, view_news(style));
     void *opts = view_options(TAB_UPDATER, style);
-    return opts ? view_next(page, view_section("Settings", NULL, opts, style), style) : page;
+    if (opts) page = view_next(page, view_section("Settings", NULL, opts, style), style);
+    char line[160];
+    snprintf(line, sizeof line, "%s%s, Discord Phoenix %s", nabout ? about[0] : "oncord", is_beta() ? ", a beta version" : "", B->version);
+    return ADD(page, DESC(ui_str(whole_chars(line))));
 }
 
 // Backup & Restore: saves your settings to a file, and restores them from one.
@@ -771,7 +771,7 @@ static void *view_tab_backup(void *style) {
     void *page = GAP(COL(NEW()), 24);
     if (!nplugins) return ADD(page, view_strip("sleep", "oncord isn't running", "Start Discord through oncord", NULL, style));
     const char *said = page_value("~backup", "status");   // how the last one went
-    page = ADD(page, view_strip("salute", "Keep your settings safe", said[0] ? said : "One file brings everything back", NULL, style));
+    page = ADD(page, view_strip("salute", "Backup & Restore", said[0] ? said : "Save your settings, or load them again", NULL, style));
     void *save = view_button("oncord-export", "Save a Backup", BLUE, "Download", ACT_EXPORT, style);
     void *restore = view_button("oncord-import", "Restore a Backup", GREY, "Refresh", ACT_IMPORT, style);
     page = ADD(page, view_action("Save", "Puts your oncord settings in a file.", save, style));
@@ -808,6 +808,7 @@ static int oncord_is_open(void) {
     return oncord_page_byte && oncord_tab >= 0 && *(volatile uint8_t *)oncord_page_byte == our_page;
 }
 
+// Does the page on screen have the sky?
 static int has_sky(void) { return oncord_tab != TAB_PLUGINS || open_plugin < 0; }
 
 static void *phx_render_hook(void *page, void **cx) {

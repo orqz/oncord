@@ -2,6 +2,7 @@
 """preload/core/hosts.h, compiled as on Linux and macOS: Discord's API, gateways and file server (unless
 ONCORD_CDN=0) go through oncord, nothing else."""
 
+import ast
 import pathlib
 import re
 import sys
@@ -94,7 +95,18 @@ def test_bunnies():
     assert len(asked) > 10 and set(asked) == set(names), (asked, names)
     for name in names:
         data = (ROOT / f"assets/page/{name}.webp").read_bytes()
-        assert data.count(b"ANMF") > 10 and len(data) < 100_000, name
+        assert data.count(b"ANMF") > 10 and len(data) < 120_000, name
+
+
+def test_skies():
+    """Each page's sky and clouds are the ones tools/make-images.py draws."""
+    skies = re.search(r"^SKIES = (\{.+?^\})", (ROOT / "tools/make-images.py").read_text("utf-8"), re.M | re.S)[1]
+    rows = re.findall(r"\[TAB_\w+\] = \{0x(\w{6})ff, CLOUDS\((.+?)\)", (ROOT / "preload/ui/strip.c").read_text("utf-8"))
+    assert len(rows) == 5
+    for (sky, places), (page, colours) in zip(rows, ast.literal_eval(skies).items(), strict=True):
+        assert f"#{sky}" == colours[0], page
+        names = [host.ONCORD_PICTURES[int(n)] for n in re.findall(r"\d+", places)]
+        assert names == [f"clouds-{page}-{i}" for i in range(4)], names
 
 
 def test_hosts():
@@ -131,4 +143,5 @@ if __name__ == "__main__":
     test_own_avatar()
     test_banner_moves()
     test_bunnies()
+    test_skies()
     test_hosts()

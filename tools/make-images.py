@@ -20,6 +20,14 @@ BADGES = {"oncord-dev-8": BLUE, "oncord-contributor-8": "#1f9e74"}  # name -> co
 BADGE_SIZE = 64  # what Phoenix asks for: a bigger one gets blurry
 BUNNIES = ("party", "think", "hype", "nom", "dance", "confused", "sleep", "cool", "love", "salute")
 FPS = 15  # half the emotes' own
+# sky, back and front clouds of each page (the skies are in preload/ui/strip.c)
+SKIES = {
+    "general": ("#1d1c5e", "#2f2f86", "#4043ee"),
+    "plugins": ("#1473e6", "#2f88f2", "#55a2fa"),
+    "themes": ("#d6338a", "#e34f9e", "#f072b6"),
+    "updater": ("#12805c", "#1f966f", "#36ad85"),
+    "backup": ("#c2560c", "#d66a1e", "#e88238"),
+}
 
 logo = (ASSETS / "logo.svg").read_text(encoding="utf-8")
 x, y, w, h = map(float, re.search(r'viewBox="([^"]+)"', logo)[1].split())
@@ -82,26 +90,34 @@ def c_header(svg):
     )
 
 
-def clouds():
+def clouds(back, front, low):
+    """A page's two rows of clouds, on 512x128. They repeat, so the picture can follow itself. low: they stay under
+    the strip's text, as white on them is hard to read."""
     rows = [
-        ("#0d0a38", [(0, 118, 42), (58, 124, 44), (118, 112, 40), (176, 104, 46), (240, 100, 44), (300, 110, 42), (356, 122, 40), (410, 114, 44), (464, 122, 42)]),
-        ("#17124f", [(20, 146, 48), (84, 138, 42), (140, 150, 46), (204, 146, 44), (262, 138, 40), (318, 148, 46), (380, 140, 46), (440, 150, 44)]),
+        (back, [(0, 118, 42), (58, 124, 44), (118, 112, 40), (176, 104, 46), (240, 100, 44), (300, 110, 42), (356, 122, 40), (410, 114, 44), (464, 122, 42)]),
+        (front, [(20, 146, 48), (84, 138, 42), (140, 150, 46), (204, 146, 44), (262, 138, 40), (318, 148, 46), (380, 140, 46), (440, 150, 44)]),
     ]  # fmt: skip
+    drop = (30, 15) if low else (0, 18)
     circles = "".join(
-        f'<circle cx="{cx + shift}" cy="{cy}" r="{r}" fill="{colour}"/>'
-        for colour, row in rows
+        f'<circle cx="{cx + shift}" cy="{cy + down}" r="{r}" fill="{colour}"/>'
+        for (colour, row), down in zip(rows, drop, strict=True)
         for cx, cy, r in row
         for shift in (-512, 0, 512)
     )
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 128">{circles}</svg>'
 
 
-def tiles(svg, count, name):
+def tiles(svg, count, name, under):
+    """Phoenix draws only square pictures, so a wide one is cut into them (twice their size on the page).
+    under: the colour of see-through pixels, which shows a little at the edges."""
     with tempfile.TemporaryDirectory() as folder:
         whole = f"{folder}/whole.png"
         subprocess.run(["rsvg-convert", "-w", str(256 * count), "-o", whole], input=svg.encode(), check=True)
-        out = ["-quality", "90", str(ASSETS / f"page/{name}-%d.webp")]
-        subprocess.run(["magick", whole, "-crop", "256x256", "+repage", *out], check=True)
+        out = ["-define", "webp:lossless=true", "-define", "webp:exact=true", str(ASSETS / f"page/{name}-%d.webp")]
+        subprocess.run(
+            ["magick", whole, "-background", under, "-alpha", "background", "-crop", "256x256", "+repage", *out],
+            check=True,
+        )
 
 
 def bunnies(folder):
@@ -123,8 +139,11 @@ def bunnies(folder):
                 return float(subprocess.run(cmd, capture_output=True, text=True, check=True).stdout)
 
             first = frames.index(min(frames, key=unlike))
+            # a white edge, so hearts and confetti show on a bright sky
+            edge = "( +clone -alpha extract -morphology Dilate Disk:2.5 -background white -alpha shape )"
+            edge += " +swap -background none -compose over -composite"
             for i, frame in enumerate(frames[first:] + frames[:first]):
-                frame.rename(f"{tmp}/turned-{i:03}.png")
+                subprocess.run(["magick", str(frame), *edge.split(), f"{tmp}/turned-{i:03}.png"], check=True)
             out = ["-c:v", "libwebp_anim", "-loop", "0", "-q:v", "70", "-compression_level", "6"]
             out.append(str(ASSETS / f"page/{name}.webp"))
             subprocess.run(
@@ -134,8 +153,9 @@ def bunnies(folder):
 
 
 def main():
-    tiles(clouds(), 4, "clouds")
-    tiles((ASSETS / "banner-bunny.svg").read_text(encoding="utf-8"), 2, "bunny")
+    for page, (_sky, back, front) in SKIES.items():
+        tiles(clouds(back, front, page != "general"), 4, f"clouds-{page}", back)
+    tiles((ASSETS / "banner-bunny.svg").read_text(encoding="utf-8"), 2, "bunny", SKIES["general"][1])
     (ROOT / "preload/ui/logo.h").write_text(c_header(mask()), encoding="utf-8")
     icon = square(bunny, 0.84, DARK, BUNNY)  # without the two strokes, which push it off centre
     (ASSETS / "icon.svg").write_text(icon, encoding="utf-8")

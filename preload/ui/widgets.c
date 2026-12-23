@@ -83,10 +83,8 @@ enum {
     CARD = 0xffffff06,
     ACCENT_BG = 0x4043ee2e,
     ACCENT_EDGE = 0x4043ee66,
-    NIGHT = 0x01000bff,
-    MOONLIT = 0xf8f7fbff,
-    MOONLIT_FAINT = 0xf8f7fbb0,
-    BLURPLE = 0x8b8dffff,
+    WHITE = 0xffffffff,
+    CORD_BLUE = 0xa9abffff,    // "cord" on the banner
     WARN_BG = 0xf0b23214,
     WARN_EDGE = 0xf0b23259
 };
@@ -117,6 +115,7 @@ enum {
     BLUE = 0,
     GREY = 1,
     RED = 3,
+    BRIGHT = 5,   // white in every theme
     BARE = 8
 };   // BUTTON_VARIANT
 enum {
@@ -178,9 +177,8 @@ static void *view_next(void *page, void *section, void *style) {
 
 // oncord's own pictures, by their place in ONCORD_PICTURES (core/host.py); the proxy answers these
 // addresses. Phoenix keeps a picture by its address: when one changes, raise the number after a_.
-#define OWN_PICTURE(n) "https://cdn.discordapp.com/avatars/1000000000000000001/a_200000000000000000000000000000" n ".webp"
+#define OWN_PICTURE(n) "https://cdn.discordapp.com/avatars/1000000000000000001/a_300000000000000000000000000000" n ".webp"
 #define LOGO_PICTURE OWN_PICTURE("00")
-#define CLOUD_PICTURES OWN_PICTURE("01"), OWN_PICTURE("02"), OWN_PICTURE("03"), OWN_PICTURE("04")
 #define BUNNY_PICTURES OWN_PICTURE("05"), OWN_PICTURE("06")
 #define BUNNY_FACES \
     OWN_PICTURE("07"), OWN_PICTURE("08"), OWN_PICTURE("09"), OWN_PICTURE("10"), OWN_PICTURE("11"), \
@@ -201,6 +199,14 @@ static void *view_picture(const char *address, float side, int moves) {
 #endif
     leaf[IMAGE_MOVES] = (uint8_t)moves;
     return DO(FLEX_NONE, ((void *(*)(void *, void *))at(NODE_PUSH))(NEW(), leaf));
+}
+
+// Text in one of Discord's styles and a colour of its own.
+static void *view_styled(const char *s, int text_style, uint32_t rgba) {
+    buf t;
+    text(t, s);
+    void *n = ((text_style_fn)at(TEXT_STYLE))(NEW(), (uint16_t)text_style);
+    return ((text_set_fn)at(TEXT_SET))(((text_color_fn)at(TEXT_COLOR))(n, rgba), t);
 }
 
 // Text in a colour of its own, whatever the theme. part: TITLE_TEXT or DESC_TEXT.
