@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../style.css?v=1223B">
+<link rel="stylesheet" href="../style.css?v=1223F">
 </head>
 <body>
 <div class="clouds" id="clouds" aria-hidden="true">
@@ -50,7 +50,20 @@
   <p class="lead">All of them are built into oncord. Turn them on in Discord, under Settings → oncord → Plugins.</p>
   <p class="lead">Most are ports of <a href="https://github.com/Vendicated/Vencord">Vencord's plugins</a>, made new for Phoenix.</p>
   <div class="actions"><a class="button" href="../install/">Install oncord</a></div>
-  <input id="search" class="search" type="search" placeholder="Search plugins" aria-label="Search plugins">
+  <div>
+    <input id="search" class="search" type="search" placeholder="Search plugins" aria-label="Search plugins">
+    <div id="types" class="types" role="group" aria-label="Types of plugins"><!-- gen:types -->
+<button type="button" value="" aria-pressed="true">All types</button>
+<button type="button" value="Chat" aria-pressed="false">Chat</button>
+<button type="button" value="Appearance" aria-pressed="false">Appearance</button>
+<button type="button" value="Privacy" aria-pressed="false">Privacy</button>
+<button type="button" value="Voice" aria-pressed="false">Voice</button>
+<button type="button" value="Servers &amp; Members" aria-pressed="false">Servers &amp; Members</button>
+<button type="button" value="Profiles" aria-pressed="false">Profiles</button>
+<button type="button" value="Utility" aria-pressed="false">Utility</button>
+<button type="button" value="Developer" aria-pressed="false">Developer</button>
+<!-- /gen --></div>
+  </div>
   <section class="group">
     <h2>Chat</h2>
     <dl class="list"><!-- gen:chat -->
@@ -241,19 +254,22 @@
 
 <footer>
   <p>oncord isn't affiliated with Discord or Vencord. Client mods are against Discord's rules, so if you really care about your account, use an alt.</p>
-  <p class="links"><a href="../plugins/">All plugins</a> <i>·</i> <a href="../install/">How to install</a> <i>·</i> <a href="../vencord/">Vencord on Phoenix</a> <i>·</i> <a href="../safety/">Can I get banned?</a></p>
+  <p class="links"><a href="../plugins/">All plugins</a> <i>·</i> <a href="../install/">How to install</a> <i>·</i> <a href="../vencord/">Vencord on Phoenix</a> <i>·</i> <a href="../safety/">Can I get banned?</a> <i>·</i> <a href="../privacy/">Privacy</a></p>
   <p class="links"><a href="https://github.com/orqz/oncord">GitHub</a> <i>·</i> <a href="https://oncord.dev/discord">Discord</a> <i>·</i> <a href="https://x.com/oncordapp">Twitter</a> <i>·</i> <a href="https://github.com/orqz/oncord/releases">Releases</a> <i>·</i> <a href="https://github.com/orqz/oncord/blob/main/LICENSE">GPL-3.0</a></p>
 </footer>
 
 <script>
-document.getElementById("search").addEventListener("input", e => {
-  const words = e.target.value.toLowerCase().split(/\s+/);
+const search = document.getElementById("search"), types = document.querySelectorAll("#types button");
+let type = "";
+function show() {
+  const words = search.value.toLowerCase().split(/\s+/);
   let any = false;
   for (const group of document.querySelectorAll(".group")) {
+    const chosen = !type || group.querySelector("h2").textContent === type;
     let some = false;
     for (const name of group.querySelectorAll("dt")) {
       const text = `${name.textContent} ${name.nextElementSibling.textContent}`.toLowerCase();
-      const fits = words.every(word => text.includes(word));
+      const fits = chosen && words.every(word => text.includes(word));
       name.hidden = name.nextElementSibling.hidden = !fits;
       some ||= fits;
     }
@@ -261,8 +277,14 @@ document.getElementById("search").addEventListener("input", e => {
     any ||= some;
   }
   document.getElementById("none").hidden = any;
+}
+search.addEventListener("input", show);
+for (const button of types) button.addEventListener("click", () => {
+  type = button.value;
+  for (const other of types) other.setAttribute("aria-pressed", other === button);
+  show();
 });
 </script>
-<script src="../clouds.js?v=1223B"></script>
+<script src="../clouds.js?v=1223C"></script>
 </body>
 </html>

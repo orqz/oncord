@@ -17,9 +17,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=1223B">
+<link rel="stylesheet" href="style.css?v=1223C">
 </head>
-<body>
+<body class="home">
 <div class="clouds" id="clouds" aria-hidden="true">
   <div class="back"></div>
   <div class="bunnies">
@@ -61,9 +61,9 @@
     </div>
     <div class="shots">
       <div class="strip" id="strip" tabindex="0" role="region" aria-label="Pictures of oncord">
-        <picture><source srcset="assets/shot-chat-small.webp" media="(max-width: 620px)" width="520" height="560"><img src="assets/shot-chat.webp" data-bunny="wave" alt="Your chat, with a few plugins on" width="1600" height="1000"></picture>
-        <picture><source srcset="assets/shot-themes-small.webp" media="(max-width: 620px)" width="520" height="560"><img src="assets/shot-themes.webp" data-bunny="hype" alt="The same chat in other colours" width="1600" height="1000" loading="lazy"></picture>
-        <picture><source srcset="assets/shot-dms-small.webp" media="(max-width: 620px)" width="520" height="560"><img src="assets/shot-dms.webp" data-bunny="vibe" alt="DMs in groups, and Spotify" width="1600" height="1000" loading="lazy"></picture>
+        <picture><source srcset="assets/shot-chat-small.webp" media="(max-width: 620px)" width="520" height="560"><source srcset="assets/shot-chat.webp 1600w, assets/shot-chat-large.webp 2000w" sizes="(min-width: 1900px) 62vw, 66vw" media="(min-width: 1000px)"><img src="assets/shot-chat.webp" data-large="assets/shot-chat-large.webp" data-bunny="wave" alt="Your chat, with a few plugins on" width="1600" height="1000"></picture>
+        <picture><source srcset="assets/shot-themes-small.webp" media="(max-width: 620px)" width="520" height="560"><source srcset="assets/shot-themes.webp 1600w, assets/shot-themes-large.webp 2000w" sizes="(min-width: 1900px) 62vw, 66vw" media="(min-width: 1000px)"><img src="assets/shot-themes.webp" data-large="assets/shot-themes-large.webp" data-bunny="hype" alt="The same chat in other colours" width="1600" height="1000" loading="lazy"></picture>
+        <picture><source srcset="assets/shot-dms-small.webp" media="(max-width: 620px)" width="520" height="560"><source srcset="assets/shot-dms.webp 1600w, assets/shot-dms-large.webp 2000w" sizes="(min-width: 1900px) 62vw, 66vw" media="(min-width: 1000px)"><img src="assets/shot-dms.webp" data-large="assets/shot-dms-large.webp" data-bunny="vibe" alt="DMs in groups, and Spotify" width="1600" height="1000" loading="lazy"></picture>
       </div>
       <button class="prev" id="prev" type="button" aria-label="Previous picture">←</button>
       <button class="next" id="next" type="button" aria-label="Next picture">→</button>
@@ -77,7 +77,7 @@
       <p class="label">settings → oncord → plugins</p>
       <p class="lead">oncord gets its own section in Discord's settings. Turn on what you like, most of it works right away.</p>
     </div>
-    <picture><source srcset="assets/shot-settings-small.webp" media="(max-width: 620px)" width="484" height="575"><img src="assets/shot-settings.webp" alt="oncord's plugins in Discord's settings" width="1500" height="991" loading="lazy"></picture>
+    <picture><source srcset="assets/shot-settings-small.webp" media="(max-width: 620px)" width="484" height="575"><source srcset="assets/shot-settings.webp 1500w, assets/shot-settings-large.webp 1708w" sizes="(min-width: 1900px) 62vw, 66vw" media="(min-width: 1000px)"><img src="assets/shot-settings.webp" data-large="assets/shot-settings-large.webp" alt="oncord's plugins in Discord's settings" width="1500" height="991" loading="lazy"></picture>
   </section>
 
   <section id="plugins">
@@ -126,9 +126,11 @@
 
 <footer>
   <p>oncord isn't affiliated with Discord or Vencord. Client mods are against Discord's rules, so if you really care about your account, use an alt.</p>
-  <p class="links"><a href="plugins/">All plugins</a> <i>·</i> <a href="install/">How to install</a> <i>·</i> <a href="vencord/">Vencord on Phoenix</a> <i>·</i> <a href="safety/">Can I get banned?</a></p>
+  <p class="links"><a href="plugins/">All plugins</a> <i>·</i> <a href="install/">How to install</a> <i>·</i> <a href="vencord/">Vencord on Phoenix</a> <i>·</i> <a href="safety/">Can I get banned?</a> <i>·</i> <a href="privacy/">Privacy</a></p>
   <p class="links"><a href="https://github.com/orqz/oncord">GitHub</a> <i>·</i> <a href="https://oncord.dev/discord">Discord</a> <i>·</i> <a href="https://x.com/oncordapp">Twitter</a> <i>·</i> <a href="https://github.com/orqz/oncord/releases">Releases</a> <i>·</i> <a href="https://github.com/orqz/oncord/blob/main/LICENSE">GPL-3.0</a></p>
 </footer>
+
+<dialog class="large" id="large" aria-label="Large picture"><button type="button" aria-label="Close"><img alt=""></button></dialog>
 
 <script>
 (() => {
@@ -158,6 +160,23 @@
   });
   strip.addEventListener("scroll", show);
   show();
+  // desktops: a click or Enter opens a picture large; Esc, Enter or another click closes it
+  const large = document.getElementById("large"), wide = matchMedia("(min-width: 1000px)");
+  const open = shot => {
+    if (!wide.matches) return;
+    const picture = large.querySelector("img");
+    picture.src = shot.dataset.large;
+    picture.alt = shot.alt;
+    large.showModal();
+  };
+  const settings = document.querySelector(".dm img");
+  const reach = () => { settings.tabIndex = wide.matches ? 0 : -1; };
+  wide.addEventListener("change", reach);
+  reach();
+  for (const shot of [...shots, settings]) shot.addEventListener("click", () => open(shot));
+  strip.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); open(shots[at()]); } });
+  settings.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); open(settings); } });
+  large.addEventListener("click", () => large.close());
   // the real latest version, if GitHub answers
   fetch("https://api.github.com/repos/orqz/oncord/releases/latest")
     .then(r => r.ok ? r.json() : null)
@@ -165,6 +184,6 @@
     .catch(() => {});
 })();
 </script>
-<script src="clouds.js?v=1223B"></script>
+<script src="clouds.js?v=1223C"></script>
 </body>
 </html>

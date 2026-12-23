@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>oncord and your privacy · oncord</title>
+<meta name="description" content="What oncord loads by itself, what plugins send to other services, what stays on your PC and what our website logs.">
+<meta property="og:title" content="oncord and your privacy · oncord">
+<meta property="og:description" content="What oncord loads by itself, what plugins send to other services, what stays on your PC and what our website logs.">
+<meta property="og:image" content="https://oncord.dev/assets/banner.png">
+<meta property="og:url" content="https://oncord.dev/privacy/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@oncordapp">
+<link rel="canonical" href="https://oncord.dev/privacy/">
+<meta name="theme-color" content="#01000b">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=1223C">
+</head>
+<body>
+<div class="clouds" id="clouds" aria-hidden="true">
+  <div class="back"></div>
+  <div class="bunnies">
+    <picture><source srcset="../assets/bunnies/sleep-still.webp" media="(prefers-reduced-motion: reduce)"><img src="../assets/bunnies/sleep.webp" alt="" width="128" height="128"></picture>
+    <picture><source srcset="../assets/bunnies/nom-still.webp" media="(prefers-reduced-motion: reduce)"><img src="../assets/bunnies/nom.webp" alt="" width="128" height="128"></picture>
+    <picture><source srcset="../assets/bunnies/party-still.webp" media="(prefers-reduced-motion: reduce)"><img src="../assets/bunnies/party.webp" alt="" width="128" height="128"></picture>
+  </div>
+  <div class="front"></div>
+</div>
+
+<header class="top">
+  <a class="mark" href="../"><picture><source srcset="../assets/logo.svg" media="(prefers-reduced-motion: reduce)"><img src="../assets/logo-moving.webp" alt="" width="30" height="30"></picture><span>on<b>cord</b></span></a>
+  <nav id="nav">
+    <a href="../">Home</a>
+    <a href="../plugins/">Plugins</a>
+    <a href="../vencord/">Vencord</a>
+    <a href="../safety/">Safety</a>
+    <a href="https://oncord.dev/discord">Discord</a>
+    <a href="https://x.com/oncordapp">Twitter</a>
+    <a href="https://github.com/orqz/oncord">GitHub</a>
+  </nav>
+  <a class="get" href="../install/">Install</a>
+  <button class="menu" id="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav"><span></span></button>
+</header>
+
+<main class="page">
+  <h1>oncord and your privacy</h1>
+  <p class="lead">oncord runs on your own PC. We don't get your messages, your password or your login.</p>
+  <ul>
+    <li>There is no oncord account.</li>
+    <li>By itself, oncord only loads its badges and its updates.</li>
+    <li>Some plugins use other services. Those are off until you turn them on.</li>
+    <li>We count about how many people use oncord, not who they are.</li>
+  </ul>
+
+  <h2>What does oncord load by itself?</h2>
+  <p><b>Badges:</b> a list of who has an oncord badge, and the badge pictures, from oncord.dev. It loads the list when Discord starts and then every 1 to 4 hours, depending on your version. The request doesn't say who you are on Discord.</p>
+  <p><b>The count:</b> our server counts how many different IP addresses loaded that list, per day and in the last 7 days. It also looks at whether the same address was there on an earlier day, to count how many PCs are new, came back or weren't there for 3 days, and how many days a week they're there. It only saves the totals, not the addresses, and only the person who makes oncord sees them.</p>
+  <p><b>Updates:</b> oncord looks for a new version on GitHub when it starts and every 6 hours. On Linux and Mac, installing also gets some parts from PyPI, a site for Python packages.</p>
+  <p>These sites see your IP address, like any website you open.</p>
+
+  <h2>Which plugins use other services?</h2>
+  <p>Once you turn one on, its service sees your IP address and this:</p>
+  <ul>
+    <li><b>Translate:</b> Google gets the text you translate. That includes what you send if you turn on "Translate your messages".</li>
+    <li><b>Decor:</b> gets your Discord ID, and the IDs of people who write in the channel you have open or whose profile you open.</li>
+    <li><b>ReviewDB</b> (new in v0.2.4): gets the ID of the person or server you look up. With "Count in profiles" on, it's everyone whose profile or menu you open.</li>
+    <li><b>USRBG:</b> can see whose banner you load when you open a profile.</li>
+    <li><b>DeArrow:</b> gets the IDs of YouTube videos in the chats you open.</li>
+    <li><b>MusicRichPresence:</b> Last.fm gets your username and key, or ListenBrainz your username. With ListenBrainz, the song can also go to MusicBrainz and the Cover Art Archive.</li>
+    <li><b>SpotifyControls and SpotifyShareCommands:</b> use the Spotify account you connected to Discord to ask Spotify about songs and press its buttons.</li>
+    <li><b>GifProviderSwitcher:</b> Giphy gets your GIF searches and your key.</li>
+    <li><b>EditUsers:</b> loads the picture links you put in.</li>
+    <li><b>ReverseImageSearch and ReplaceGoogleSearch:</b> open the picture or text you picked in a search engine.</li>
+  </ul>
+
+  <h2>What stays on my PC?</h2>
+  <p>Most of what Discord sends and gets passes through oncord on your PC, because plugins need that. oncord saves this in your user folder:</p>
+  <ul>
+    <li><b>Settings</b> in <code>.config/oncord</code>, with the keys you gave to plugins as normal text. Some plugins keep more there, like RelationshipNotifier a list of your friends and servers, and Translate its translations until the next start.</li>
+    <li><b>A log</b> in <code>.local/share/oncord</code>, with errors, your plugins and sometimes IDs of channels or people. It's made to leave out messages, passwords and your login, but look through it before you share it.</li>
+    <li><b>Downloaded lists and pictures</b>, there and in <code>.cache/oncord</code>.</li>
+  </ul>
+  <p>MessageLogger keeps deleted messages in memory, not in a file of its own. NoTrack is on from the start and blocks Discord's usage data, except a few events that count towards badges and some crash reports.</p>
+
+  <h2>What does this website see?</h2>
+  <p>Our server logs every request, also the ones for the badge list: IP address, time, the address that was opened, and the name of the browser or program. The log is kept for about 2 weeks, and the count is made from it. Cloudflare sits in front of our server and sees the requests too.</p>
+  <p>The font comes from Google, and the main page asks GitHub for the newest version, so both see your IP address. Our pages have no ads or tracking scripts and don't set cookies.</p>
+
+  <h2>How do I switch it off?</h2>
+  <ul>
+    <li><b>Badges:</b> turn off OncordBadges in oncord's plugins. Then you aren't counted either.</li>
+    <li><b>Updates:</b> turn off "Update automatically". oncord still checks for new versions, but doesn't install them by itself.</li>
+    <li><b>Other services:</b> turn off the plugin.</li>
+    <li><b>Everything:</b> uninstall oncord. If your settings are still there after that, delete the folders above.</li>
+  </ul>
+
+  <h2>Questions?</h2>
+  <p>Ask in <a href="https://oncord.dev/discord">our Discord</a> or <a href="https://github.com/orqz/oncord/issues">on GitHub</a>. Everyone can read what you write there, and everyone can <a href="https://github.com/orqz/oncord">check the code</a>.</p>
+</main>
+
+<footer>
+  <p>oncord isn't affiliated with Discord or Vencord. Client mods are against Discord's rules, so if you really care about your account, use an alt.</p>
+  <p class="links"><a href="../plugins/">All plugins</a> <i>·</i> <a href="../install/">How to install</a> <i>·</i> <a href="../vencord/">Vencord on Phoenix</a> <i>·</i> <a href="../safety/">Can I get banned?</a> <i>·</i> <a href="../privacy/">Privacy</a></p>
+  <p class="links"><a href="https://github.com/orqz/oncord">GitHub</a> <i>·</i> <a href="https://oncord.dev/discord">Discord</a> <i>·</i> <a href="https://x.com/oncordapp">Twitter</a> <i>·</i> <a href="https://github.com/orqz/oncord/releases">Releases</a> <i>·</i> <a href="https://github.com/orqz/oncord/blob/main/LICENSE">GPL-3.0</a></p>
+</footer>
+
+<script src="../clouds.js?v=1223C"></script>
+</body>
+</html>

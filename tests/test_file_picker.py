@@ -251,6 +251,6 @@ if __name__ == "__main__":
     test_programs()
     test_owner()
     test_values()
-    if hasattr(socket, "AF_UNIX") and hasattr(os, "getuid"):
+    if sys.platform == "linux":  # the others have their own window
         test_portal()
     print("open-file window ok")

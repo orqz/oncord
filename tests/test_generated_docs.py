@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The docs tools/gen_docs.py writes match core/changelog.txt and plugins/."""
 
+import html
 import re
 import sys
 from pathlib import Path
@@ -60,6 +61,11 @@ on_site = re.findall(r"<dt>(\w+)</dt>", site)
 assert on_site and set(on_site) <= set(names), "the site shows a plugin that doesn't exist"
 listed = re.findall(r'<dt id="(\w+)">', G.SITE_PLUGINS.read_text(encoding="utf-8"))
 assert sorted(listed) == sorted(names), "site/plugins has a group missing"
+# its buttons: every type, in the app's order, each with a heading of that name
+page = G.SITE_PLUGINS.read_text(encoding="utf-8")
+kinds = re.findall(r'<button type="button" value="([^"]+)" aria-pressed="false">\1</button>', page)
+assert kinds == [html.escape(k) for k in G.constants(G.PLUGIN_INFO)["CATEGORIES"]]
+assert kinds == re.findall(r"<h2>([^<]+)</h2>", page), "site/plugins: a type's button and heading differ"
 listed = re.findall(r"^\| \*\*(\w+)\*\* \|", G.PLUGINS_MD.read_text(encoding="utf-8"), re.M)
 assert sorted(listed) == sorted(names), "docs/plugins.md has a group missing"
 print(
