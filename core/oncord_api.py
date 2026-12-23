@@ -61,6 +61,7 @@ from menus import (  # noqa: F401
     server_menu,
     user_menu,
 )
+from open_channel import MessageCopies, OpenLookups  # noqa: F401
 from paths import cache_dir, data_dir  # noqa: F401
 from plugin_settings import PluginSettings, define_settings  # noqa: F401
 from plugin_tools import Lookups, Recent, download, hold  # noqa: F401

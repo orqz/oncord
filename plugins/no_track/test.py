@@ -37,9 +37,6 @@ def test_parity_no_track():
     set_setting(NAME, "allowBadgeTracking", False)
     f, _ = send("POST", "/api/v9/science", {"token": "t", "events": [game]})
     assert f.response.status_code == 204
-    set_setting(NAME, "disableAnalytics", False)
-    f, b = send("POST", "/api/v9/science", {"token": "t", "events": [click]})
-    assert f.response is None and b["events"] == [click]
     f, _ = send("POST", "/api/v9/metrics/v2", {"metrics": []})
     assert f.response.status_code == 204
     # sentry: discord's tunnel and sentry hosts
@@ -49,6 +46,15 @@ def test_parity_no_track():
     fl.request = tutils.treq(method=b"POST", path=b"/api/1/envelope/", host="o64374.ingest.sentry.io", port=443)
     oncord.request(fl)
     assert fl.response is not None and fl.response.status_code == 200
+    # analytics allowed: everything passes untouched
+    set_setting(NAME, "disableAnalytics", False)
+    f, b = send("POST", "/api/v9/science", {"token": "t", "events": [click]})
+    assert f.response is None and b["events"] == [click]
+    for path in ("/api/v9/metrics/v2", "/error-reporting-proxy/web"):
+        f, _ = send("POST", path, {"x": 1})
+        assert f.response is None, path
+    assert pl.on_cdn(fl.request) is None
+    set_setting(NAME, "disableAnalytics", True)
     fl = tflow.tflow()
     fl.request = tutils.treq(method=b"GET", path=b"/avatars/1/a.png", host="cdn.discordapp.com", port=443)
     oncord.request(fl)

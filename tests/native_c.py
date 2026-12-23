@@ -28,6 +28,8 @@ def function(src, name):
 CORE = ROOT / "preload" / "core"
 # the lock
 LOCK = (CORE / "lock.h").read_text(encoding="utf-8")
+# where a theme's colours are
+THEME = (CORE / "theme.h").read_text(encoding="utf-8").replace("#pragma once\n", "")
 # each thread's own variables and the texts kept for good
 KEEP = (
     "#include <stdint.h>\n#include <string.h>\n"

@@ -21,7 +21,6 @@ WORKS_ANYWAY = {
 }
 
 BUILT_NAMES = {
-    "GifProviderSwitcher": ("Key", r"(tenor|giphy)Key"),
     "VcNarrator": ("Message", r"(join|leave|move|(un)?mute|(un)?deafen)Message"),
 }
 
@@ -93,7 +92,7 @@ def test_every_setting_is_used():
                 for line in code.splitlines()
                 if re.search(rf"\b{re.escape(key)}\b", line) and not re.search(rf'"{re.escape(key)}": *[{{_]', line)
             ]
-            if not uses and key != "useSpotifyUris":
+            if not uses:
                 unused.append(f"{name}.{key}")
     assert not unused, unused
 

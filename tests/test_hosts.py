@@ -73,12 +73,11 @@ def test_banner_moves():
     """The logo on oncord's page has frames to play, and the clouds still cover it at the end of their drift."""
     assert (ROOT / "assets/page/logo.webp").read_bytes().count(b"ANMF") > 1
     page = (ROOT / "preload/ui/page.c").read_text("utf-8")
-    height, tiles, around = (
+    height, tiles, turn = (
         float(re.search(rf"#define {name} ([\d.]+)", page)[1])
-        for name in ("BANNER_HEIGHT", "BANNER_CLOUDS", "CLOUDS_ROUND")
+        for name in ("BANNER_HEIGHT", "BANNER_CLOUDS", "CLOUDS_TURN")
     )
-    assert around == 4 * height
-    assert tiles * height - around >= 1500
+    assert tiles * height / 2 - turn >= 740 / 2
 
 
 def test_hosts():

@@ -420,14 +420,12 @@ def test_core_safety():
     bs = (ROOT / "plugins" / "better_sessions" / "plugin.py").read_text(encoding="utf-8")
     mi = re.search(r"^MIN_INTERVAL = (\d+)", bs, re.M).group(1)
     assert f"at most every {mi} min" in doc and f"never under {mi}" in doc
-    for plugin, const in (("valid_user", "PER_MINUTE"), ("valid_reply", "PER_MINUTE")):
+    for plugin, const in (("valid_reply", "PER_MINUTE"),):
         v = re.search(
             r"^" + const + r" = (\d+)", (ROOT / "plugins" / plugin / "plugin.py").read_text(encoding="utf-8"), re.M
         ).group(1)
         row = next(
-            line
-            for line in doc.splitlines()
-            if line.startswith("| " + {"valid_user": "ValidUser", "valid_reply": "ValidReply"}[plugin] + " |")
+            line for line in doc.splitlines() if line.startswith("| " + {"valid_reply": "ValidReply"}[plugin] + " |")
         )
         assert f"{v} a minute" in row, (plugin, row)
     mle = re.search(

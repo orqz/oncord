@@ -9,7 +9,7 @@ import urllib.request
 
 import chat_rows
 from logs import log, what
-from oncord_api import api, define_settings, my_id, presence_of, spotify_in, user_action
+from oncord_api import api, define_settings, my_id, notify, presence_of, spotify_in, user_action
 
 NAME = "SpotifyControls"
 DESCRIPTION = "Shows a small Spotify player above your account"
@@ -40,12 +40,6 @@ SETTINGS = define_settings(
             "default": False,
             "on_change": _fold,
         },
-        "useSpotifyUris": {
-            "type": "bool",
-            "label": "Open the Spotify app",
-            "description": "Opens songs and artists in the app instead of the browser",
-            "default": False,
-        },
         "previousButtonRestartsTrack": {
             "type": "bool",
             "label": "Back restarts the song first",
@@ -55,10 +49,13 @@ SETTINGS = define_settings(
     },
 )
 
+MAX_ERROR = 65536  # bytes of an error's text that are read
+_told = {"premium": False}  # the notice was shown
 token = {"account": None, "value": None, "at": 0.0}
 
 
 def spotify(method, url, bearer):
+    """(status, parsed JSON or None), of an error too. Status 0: no answer."""
     r = urllib.request.Request(
         url,
         method=method,
@@ -72,7 +69,10 @@ def spotify(method, url, bearer):
                 return res.status, None
             return res.status, json.loads(raw) if raw else None
     except urllib.error.HTTPError as e:
-        return e.code, None
+        try:
+            return e.code, json.loads(e.read(MAX_ERROR))
+        except (OSError, ValueError):
+            return e.code, None
     except (OSError, ValueError) as e:
         log.warning("SpotifyControls: no answer from Spotify (%s)", what(e))
         return 0, None
@@ -112,9 +112,18 @@ def call(method, route, query=None):
         status, data = spotify(method, url, bearer)
         if status != 401:
             break
-    if status and not 200 <= status < 300:
+    if status and not 200 <= status < 300:  # 403: no Premium, or not possible now; 404: no device is playing
         log.warning("SpotifyControls: Spotify said %s to %s %s", status, method, route or "/")
+        if status == 403 and needs_premium(data) and not _told["premium"]:
+            _told["premium"] = True
+            notify("Spotify only lets Premium accounts use the player's buttons.")
     return status, data
+
+
+def needs_premium(answer):
+    """Does Spotify's error say that the account isn't Premium?"""
+    error = answer.get("error") if isinstance(answer, dict) else None
+    return isinstance(error, dict) and "premium" in f"{error.get('reason')} {error.get('message')}".lower()
 
 
 def player():

@@ -151,6 +151,46 @@ def test_native_part_draws():
     ACTIVE.unlink()
 
 
+def test_deleted_is_different():
+    setup()
+    ACTIVE.write_text(f"{os.getpid()}\n")
+    create("181", flags=4)
+    create("182")
+    delete("181")
+    text = sent[-1][1]
+    assert text["content"] == "hello" and text["flags"] & 4 and text["flags"] != 4
+    assert answer("/api/v9/channels/9/messages", [message("180", "9")])[0]["flags"] == text["flags"]
+    menu("message", N, "highlight", "9", "181")
+    assert sent[-1][1]["flags"] == 4
+    menu("message", N, "highlight", "9", "181")
+    sent.clear()
+    set_setting(N, "deleteStyle", "overlay")
+    assert [d["id"] for _e, d in sent] == ["181"] and sent[0][1]["flags"] not in (4, text["flags"])
+    set_setting(N, "collapseDeleted", True)
+    set_setting(N, "collapseDeleted", False)
+    looks = [d["flags"] for _e, d in sent]
+    assert len(looks) == 3 and looks[1] != looks[0] == looks[2], looks
+    ACTIVE.unlink()
+
+
+def test_sent_again_by_others():
+    setup()
+    ACTIVE.write_text(f"{os.getpid()}\n")
+    create("191", attachments=[{"id": "5"}])
+    edit("191", "new", when=T1)
+    delete("191")
+    look = sent[-1][1]
+    mark = P["WhoReacted"].MARKS[0]
+    assert not look["flags"] & sum(P["WhoReacted"].MARKS)
+    for flags in (mark, mark | ml.LOOKS["overlay"] | ml.FOLDED):  # a clean copy, and one with an older look
+        data = {"id": "191", "channel_id": "9", "content": "new", "attachments": [], "flags": flags}
+        ml.on_resend("MESSAGE_UPDATE", data)
+        assert data["content"] == look["content"] != "new" and data["flags"] == look["flags"] | mark, data
+    data = {"id": "192", "channel_id": "9", "content": "x", "flags": mark}
+    assert not ml.on_resend("MESSAGE_UPDATE", data) and data["content"] == "x" and data["flags"] == mark
+    ACTIVE.unlink()
+
+
 def test_edit_history():
     setup()
     create("141", text="one")

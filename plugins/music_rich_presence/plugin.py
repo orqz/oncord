@@ -6,11 +6,20 @@ import threading
 import time
 import urllib.error
 import urllib.parse
-import urllib.request
 
 import oncord_api
 from logs import log
-from oncord_api import CUSTOM, LISTENING, PLAYING, api, define_settings, presence_of, resend_presence
+from oncord_api import (
+    CUSTOM,
+    LISTENING,
+    PLAYING,
+    Recent,
+    api,
+    define_settings,
+    download,
+    presence_of,
+    resend_presence,
+)
 
 NAME = "MusicRichPresence"
 DESCRIPTION = "Shows the music you scrobble as your activity"
@@ -23,7 +32,10 @@ RESTART_NEEDED = False
 LASTFM_NO_ART = "2a96cbd8b46e442fc41c2b86b821562f"
 INTERVAL = 16  # seconds, like the two below
 TIMEOUT = 10
+MAX_ANSWER = 4 * 1024 * 1024  # bytes of JSON; a longer one is cut off, so it isn't JSON any more
 CACHE_TTL = 15 * 60
+GONE = 6 * 3600  # seconds before a picture that isn't there or was refused is asked for again
+NO_ANSWER = 5 * 60  # the same when there was no answer: offline, too many requests
 FAILURES = (OSError, ValueError)  # no answer, or not the JSON it should be
 
 
@@ -188,16 +200,15 @@ SETTINGS = define_settings(
 )
 
 state = {"activity": None, "thread": None, "others": []}
-_assets = {}
+_assets = Recent(500)  # (application id, URL or name) -> asset id
+_failed = Recent(500)  # the same, and "caa:<id>" for a cover -> when it may be asked for again
 _cache = {}  # key -> (time, value): cover art and MusicBrainz lookups
 _told = {"why": None}  # the reason last shown, so it's said once
 lock = threading.Lock()
 
 
 def fetch(url):  # tests swap this
-    req = urllib.request.Request(url, headers={"user-agent": "oncord (MusicRichPresence)"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as res:
-        return json.loads(res.read())
+    return json.loads(download(url, timeout=TIMEOUT, agent="oncord (MusicRichPresence)", limit=MAX_ANSWER))
 
 
 def enabled():
@@ -211,6 +222,19 @@ def cached(key, fn):
     value = fn()
     _cache[key] = (time.monotonic(), value)
     return value
+
+
+def failed(key):
+    """Did this picture fail a while ago, so it isn't asked for yet?"""
+    return time.monotonic() < _failed.get(key, 0)
+
+
+def answered(status):
+    return 200 <= status < 500 and status != 429
+
+
+def note_failure(key, for_good=True):
+    _failed[key] = time.monotonic() + (GONE if for_good else NO_ANSWER)
 
 
 # Last.fm
@@ -237,7 +261,7 @@ def lastfm_track():
         data = fetch("https://ws.audioscrobbler.com/2.0/?" + q)
     except urllib.error.HTTPError as e:
         try:
-            body = json.loads(e.read())
+            body = json.loads(e.read(MAX_ANSWER))
         except FAILURES:
             body = {}
         if e.code == 403 and body.get("error") in (10, 26):  # invalid / suspended key
@@ -286,7 +310,7 @@ def youtube_thumb(origin):
 
 def cover_art(release, group, origin):
     for mbid, path in ((release, "/release/"), (group, "/release-group/")):
-        if not mbid:
+        if not mbid or failed("caa:" + mbid):
             continue
         try:
             url = cached(
@@ -295,8 +319,11 @@ def cover_art(release, group, origin):
             )
             if url:
                 return url
-        except (*FAILURES, LookupError, TypeError):  # mostly a 404: no cover there
+        except (*FAILURES, LookupError, TypeError) as e:  # mostly a 404: no cover there
+            code = e.code if isinstance(e, urllib.error.HTTPError) else 0 if isinstance(e, OSError) else 200
+            note_failure("caa:" + mbid, answered(code))
             continue
+        note_failure("caa:" + mbid)
     return youtube_thumb(origin)
 
 
@@ -374,19 +401,23 @@ def app_id():
 
 def asset(key):
     """The asset id for a URL or an asset name of your application. Blocks: poll thread only."""
-    if key in _assets:
-        return _assets[key]
+    app = app_id()
+    k = (app, key)
+    if k in _assets or failed(k):
+        return _assets.get(k)
     value = None
     if re.match(r"^https?://", key):
-        status, data = api("POST", f"/applications/{app_id()}/external-assets", {"urls": [key]})
+        status, data = api("POST", f"/applications/{app}/external-assets", {"urls": [key]})
         if status == 200 and isinstance(data, list) and data and data[0].get("external_asset_path"):
             value = "mp:" + data[0]["external_asset_path"]
     else:
-        status, data = api("GET", f"/oauth2/applications/{app_id()}/assets")
+        status, data = api("GET", f"/oauth2/applications/{app}/assets")
         if status == 200 and isinstance(data, list):
             value = next((str(a["id"]) for a in data if isinstance(a, dict) and a.get("name") == key), None)
     if value:
-        _assets[key] = value
+        _assets[k] = value
+    else:
+        note_failure(k, answered(status))
     return value
 
 
@@ -549,6 +580,10 @@ def hidden(own):
     ):
         return True
     return False
+
+
+def on_switch(on):
+    _failed.clear()  # you may have just uploaded the missing picture
 
 
 def on_dispatch(event, data):

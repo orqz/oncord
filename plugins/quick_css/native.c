@@ -2,7 +2,10 @@
 
 static char palette_path[512];          // native-palette.txt
 #ifdef HAVE_THEME_START                  // the build tables say where THEME starts
-#define PALETTE_TABLES 4
+#define PALETTE_THEMES 4                 // built-in themes: they stay, so each keeps its place
+#define PALETTE_TABLES (PALETTE_THEMES + 4)   // and after them the last few Arcs
+#define PALETTE_THEME_SIZE 0xc28         // one built-in theme...
+#define PALETTE_THEME_COLOURS 0x60       //   ...and its colours in it
 struct palette_entry {
     uint32_t token, rgba;
 };
@@ -98,6 +101,13 @@ static void palette_paint(struct palette_table *p) {
     p->gen = palette_gen;
 }
 
+// Which built-in theme's colours t is, or -1.
+static long palette_builtin(const uint32_t *t) {
+    if (!B->themes) return -1;
+    uintptr_t off = (uintptr_t)t - (uintptr_t)(base + B->themes) - PALETTE_THEME_COLOURS;   // huge if t is before
+    return off % PALETTE_THEME_SIZE || off / PALETTE_THEME_SIZE >= PALETTE_THEMES ? -1 : (long)(off / PALETTE_THEME_SIZE);
+}
+
 static uint8_t *theme_hook(void *cx) {
     uint8_t *theme = orig_theme(cx);
     if (!palette_ticking) {
@@ -115,14 +125,23 @@ static uint8_t *theme_hook(void *cx) {
         palette_load();
     }
 #endif
-    if (*(uint64_t *)(theme + 0x10) != 2) return theme;
-    uint32_t *t = (uint32_t *)(*(uint8_t **)(theme + 0x18) + 0x10);
+    uint32_t *t = theme_colours(theme + THEME_COLOURS);
+    if (!t) return theme;
+    long builtin = palette_builtin(t);
+    if (!*(uint64_t *)(theme + THEME_COLOURS) && builtin < 0) {   // not ours to write
+        static int said;
+        if (npalette && !said++) LOG("QuickCSS: a theme whose colours aren't where they should be, left alone\n");
+        return theme;
+    }
     struct palette_table *p = NULL;
     for (size_t k = 0; k < PALETTE_TABLES; k++)
         if (palette_tables[k].t == t) p = &palette_tables[k];
     if (!p) {
         if (!npalette) return theme;   // nothing to write
-        p = &palette_tables[palette_next++ % PALETTE_TABLES];
+        p = &palette_tables[builtin >= 0 ? (size_t)builtin
+                                         : PALETTE_THEMES + palette_next++ % (PALETTE_TABLES - PALETTE_THEMES)];
+        LOG("QuickCSS: colouring %s %ld\n", builtin >= 0 ? "built-in theme" : "a theme of kind",
+            builtin >= 0 ? builtin : (long)*(uint64_t *)(theme + THEME_COLOURS));
         if (!p->was) {
             p->was = malloc(B->ntokens * sizeof *p->was);
             p->kept = calloc(B->ntokens, 1);
@@ -133,7 +152,12 @@ static uint8_t *theme_hook(void *cx) {
         p->gen = 0;
     }
     // Phoenix may rewrite a table in place: our first colour gone means it did
+    int anew = !p->gen;
     if (p->gen != palette_gen || (npalette && t[palette[0].token] != palette[0].rgba)) palette_paint(p);
+    long from = anew ? palette_builtin(theme_colours(theme + THEME_BASE)) : -1;
+    if (from >= 0 && builtin < 0 && palette_tables[from].t)
+        for (uint32_t i = 0; i < B->ntokens; i++)
+            if (p->kept[i] && palette_tables[from].kept[i]) p->was[i] = palette_tables[from].was[i];
     return theme;
 }
 

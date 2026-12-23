@@ -67,7 +67,7 @@ def test_parity_client_theme():
     fresh()
     Q.sync()
     lines = dict(line.split("\t") for line in Q.PALETTE.read_text(encoding="utf-8").splitlines())
-    assert lines["background-base-low"] == "010203ff" and lines["chat-background"] == "010203ff"  # QuickCSS's
+    assert lines["background-base-lower"] == "010203ff" and lines["chat-background"] == "010203ff"  # QuickCSS's
     assert lines["text-default"] == "fefefeff"
     assert (
         lines["background-base-lowest"] == f"{C.palette_for('3a2550')['background-base-lowest']:08x}"
@@ -85,7 +85,7 @@ def test_parity_client_theme():
     Q.sync()
     assert (
         Q.PALETTE.read_text(encoding="utf-8")
-        == "background-base-low\t010203ff\nchat-background\t010203ff\ntext-default\tfefefeff\n"
+        == "background-base-lower\t010203ff\nchat-background\t010203ff\ntext-default\tfefefeff\n"
     )
     # both off: empty, Phoenix's own colours
     turn_on()

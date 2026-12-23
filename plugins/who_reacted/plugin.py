@@ -6,10 +6,12 @@ import threading
 import time
 import urllib.parse
 
+import oncord_guilds
+import open_channel
 import paths
 from files import write_atomic
 from logs import log
-from oncord_api import CDN, api, default_avatar, send_event
+from oncord_api import CDN, api, default_avatar, hooks, known_user, send_event
 
 NAME = "WhoReacted"
 DESCRIPTION = "Shows who reacted, and sends Discord requests for that while you scroll"
@@ -19,39 +21,39 @@ SHOWN = 5  # avatars per reaction (the native side draws at most 5)
 KEEP = 3000  # reactions and messages remembered, oldest dropped first
 WORKERS = 2  # requests at a time
 START_GAP = 0.25  # seconds between the starts of any two requests
-BG_GAP = 1.5
-MAX_QUEUE = 40
-FRESH = 120.0
+MAX_QUEUE = 40  # reactions that may wait; past it the oldest are dropped (asked for when they're drawn again)
+MANY = 8  # different reactions on a message; with more than this none are asked for
+RETRY = 120.0  # seconds before a reaction is asked for again after a failure
 CONTEXT = 50  # messages asked for around a message we have no copy of
 REDRAWS = (0.05, 0.6, 1.6)
-NATIVE_ON = 600.0
+MARKS = (1 << 26, 1 << 27)
 POLL = 0.1  # seconds between looks at the requests file
+OFF_POLL = 1.0  # seconds between looks at whether the plugin is on again
 FILE = paths.config_dir() / "native-reactors.txt"
 REQUESTS_NAME = "native-reactor-requests.txt"  # next to FILE
 
 MESSAGES = re.compile(r"^/channels/(\d+)/messages$")
-VIEWED = re.compile(r"^/channels/(\d+)/(?:messages(?:/\d+/ack)?|typing)$")
 
 lock = threading.RLock()
 cv = threading.Condition(lock)
-users = collections.OrderedDict()
-counts = {}
-fetched = {}
+users = collections.OrderedDict()  # (message id, emoji key) -> [(avatar url, name, user id), ...]
+counts = {}  # (message id, emoji key) -> how many reacted, as last seen in a list
+kinds = {}  # (message id, emoji key) -> which to ask for: 0 reactions, 1 super reactions
+variety = collections.OrderedDict()  # message id -> the keys of its reactions
+not_before = {}  # (message id, emoji key) -> when it may be asked for (monotonic; inf: it was)
 emojis = collections.OrderedDict()  # (message id, emoji key) -> the emoji, as Discord sends it
 messages = collections.OrderedDict()
 channel_of = collections.OrderedDict()  # message id -> channel id
 guild_of = {}
-recent = collections.OrderedDict()
 visible = collections.deque()  # jobs: reactions on screen (and messages around them)
-urgent = collections.deque()
-background = collections.deque()
 queued = set()  # (message id, emoji key) of each reaction job; ("ctx", message id)
 waiting = {}  # message id -> reactions on screen waiting for its context
 asking = {}  # channel id ("": not known) -> the message its context is asked around
-context_at = {}
-pace = {"next": 0.0, "paused": 0.0, "bg": -1e9}
-native = {"seen": -1e9, "stamp": None, "started": time.time()}
+around = collections.OrderedDict()  # message id -> when its context may be asked for again (inf: it was)
+pace = {"next": 0.0, "paused": 0.0}
+native = {"stamp": None, "started": time.time()}
 redrawing = set()
+marked = {}
 logged = set()  # what failed before and is in the log
 
 
@@ -73,6 +75,10 @@ def avatar_url(user):
     return default_avatar(uid, user.get("discriminator"))
 
 
+def person(user):
+    return avatar_url(user), clean(user.get("global_name") or user.get("username")), str(user["id"])
+
+
 def clean(text):
     return re.sub(r"[\t\r\n]+", " ", text or "").strip() or "?"
 
@@ -83,38 +89,22 @@ def _cap(d, n=None):
         d.popitem(last=False)
 
 
-def native_on():
-    return time.monotonic() - native["seen"] < NATIVE_ON
-
-
 def idle():
     """Nothing waiting or being fetched (for tests)."""
     with lock:
-        return not (visible or urgent or background or queued)
+        return not (visible or queued)
 
 
-def enqueue(cid, mid, emoji, burst=False, count=None, where=background):
+def enqueue(cid, mid, emoji):
     k = (str(mid), key_of(emoji))
-    if not k[1] or not cid:
-        return
     with lock:
-        if count is not None and counts.get(k) == count:
-            return
-        emojis[k] = emoji
-        _cap(emojis)
         if k in queued:
-            lower = (background,) if where is urgent else (background, urgent) if where is visible else ()
-            for other in lower:
-                for j in list(other):
-                    if j[0] == "r" and (j[2], key_of(j[3])) == k:
-                        other.remove(j)
-                        where.append(j)
-                        cv.notify()
             return
         queued.add(k)
-        where.append(("r", str(cid), str(mid), emoji, burst))
-        while len(background) > MAX_QUEUE:
-            old = background.popleft()
+        visible.append(("r", str(cid), str(mid), emoji))
+        jobs = [j for j in visible if j[0] == "r"]
+        for old in jobs[: max(0, len(jobs) - MAX_QUEUE)]:
+            visible.remove(old)
             queued.discard((old[2], key_of(old[3])))
         cv.notify()
 
@@ -123,22 +113,21 @@ def want(mid, key, cid="0"):
     """A reaction on screen with nobody yet (from the native side)."""
     mid, key = str(mid), str(key)
     k = (mid, key)
-    now = time.monotonic()
     with lock:
         if cid and cid != "0":
             channel_of[mid] = cid
             _cap(channel_of)
-        if k in users or now - fetched.get(k, -1e9) < FRESH:
+        if k in users or time.monotonic() < not_before.get(k, 0) or len(variety.get(mid, ())) > MANY:
             return
         emoji = emojis.get(k) or (None if key.isdigit() else {"id": None, "name": key})
         cid = channel_of.get(mid)
         if mid in messages and emoji and cid:
-            enqueue(cid, mid, emoji, where=visible)
+            enqueue(cid, mid, emoji)
         elif (cid or "") in asking:  # the messages around another one on screen are coming
             waiting[asking[cid or ""]].add(k)
-        elif now - context_at.get(mid, -1e9) < FRESH:
+        elif time.monotonic() < around.get(mid, 0):
             if emoji and cid:
-                enqueue(cid, mid, emoji, where=visible)
+                enqueue(cid, mid, emoji)
         else:
             asking[cid or ""] = mid
             waiting[mid] = {k}
@@ -147,25 +136,23 @@ def want(mid, key, cid="0"):
             cv.notify()
 
 
-def _wait_turn(bg=False):
+def _wait_turn():
     """Block until a request may start (START_GAP apart, after a 429's wait)."""
     while True:
         with lock:
             now = time.monotonic()
-            at = max(pace["next"], pace["paused"], pace["bg"] + BG_GAP if bg else 0)
+            at = max(pace["next"], pace["paused"])
             if at <= now:
                 pace["next"] = now + START_GAP
-                if bg:
-                    pace["bg"] = now
                 return
         time.sleep(min(at - now, 1.0))
 
 
-def call(path, bg=False):
+def call(path):
     """GET path, paced. A 429 holds every request here for as long as Discord
     says, and is retried once."""
     for attempt in (0, 1):
-        _wait_turn(bg)
+        _wait_turn()
         status, data = api("GET", path)
         if status != 429 or attempt:
             break
@@ -180,46 +167,45 @@ def call(path, bg=False):
     return status, data
 
 
-def fetch(job, bg=False):
-    _, cid, mid, emoji, burst = job
+def fetch(job):
+    """[(avatar url, name, user id), ...], or None if Discord didn't say."""
+    _, cid, mid, emoji = job
     name = f"{emoji['name']}:{emoji['id']}" if emoji.get("id") else emoji.get("name") or ""
     path = f"/channels/{cid}/messages/{mid}/reactions/{urllib.parse.quote(name, safe='')}"
     found, seen = [], set()
-    for kind in (0, 1) if burst else (0,):
-        status, data = call(f"{path}?limit={SHOWN}&type={kind}", bg)
-        if status == 404:
-            return []
+    for kind in kinds.get((mid, key_of(emoji)), (0,)):
+        if len(found) >= SHOWN:
+            break
+        status, data = call(f"{path}?limit={SHOWN}&type={kind}")
+        if status in (403, 404):
+            return []  # not for you, or the reaction is gone
         if status != 200 or not isinstance(data, list):
             return None
         for u in data:
             if isinstance(u, dict) and u.get("id") and u["id"] not in seen:
                 seen.add(u["id"])
-                found.append((avatar_url(u), clean(u.get("global_name") or u.get("username"))))
+                found.append(person(u))
     return found[:SHOWN]
 
 
 def context(mid):
     with lock:
-        context_at[mid] = time.monotonic()
-        _cap_times(context_at)
-        cid = channel_of.get(mid)
-        tries = [cid] if cid else list(reversed(recent))[:2]
-    for c in tries:
-        status, data = call(f"/channels/{c}/messages?around={mid}&limit={CONTEXT}")
-        if status != 200 or not isinstance(data, list):
-            continue
-        if c not in guild_of:
+        c = channel_of.get(mid) or open_channel.current()
+    status, data = call(f"/channels/{c}/messages?around={mid}&limit={CONTEXT}") if c else (404, None)
+    answered = 200 <= status < 500 and status != 429
+    with lock:
+        around[mid] = float("inf") if answered else time.monotonic() + RETRY
+        _cap(around)
+    if status == 200 and isinstance(data, list):
+        home = oncord_guilds.channel(c) or {}
+        if not home.get("guild_id") and home.get("type") is None and c not in guild_of:
             s2, ch = call(f"/channels/{c}")
             if s2 == 200 and isinstance(ch, dict):
-                guild_of[c] = str(ch.get("guild_id") or "")
-        hit = False
+                guild_of[c] = ch.get("guild_id")
         for msg in data:
             if isinstance(msg, dict) and msg.get("id"):
                 msg.setdefault("channel_id", c)
-                remember(msg, fetch_them=False)
-                hit |= str(msg["id"]) == mid
-        if hit:
-            break
+                remember(msg)
     with lock:
         queued.discard(("ctx", mid))
         for c, m in list(asking.items()):
@@ -234,7 +220,7 @@ def lines():
     out = []
     for (mid, key), us in users.items():
         if us:
-            out.append(f"{mid}\t{key}\t" + "\t".join(f"{url}\t{name}" for url, name in us))
+            out.append(f"{mid}\t{key}\t" + "\t".join(f"{url}\t{name}" for url, name, _uid in us))
     return out
 
 
@@ -259,10 +245,17 @@ def keep(msg):
             if isinstance(r, dict) and isinstance(r.get("emoji"), dict) and key_of(r["emoji"]):
                 emojis[(mid, key_of(r["emoji"]))] = r["emoji"]
         _cap(emojis)
-        g = guild_of.get(cid)
-        if g and not messages[mid].get("guild_id"):
-            messages[mid]["guild_id"] = g  # Phoenix ignores a server message's update without it
         _cap(messages)
+
+
+def next_mark(mid, more):
+    left, last = marked.pop(mid, (0, 0))
+    left += more
+    if left <= 0:
+        return 0
+    mark = MARKS[last == MARKS[0]]
+    marked[mid] = (left, mark)
+    return mark
 
 
 def redraw(mid, again=True):
@@ -270,11 +263,13 @@ def redraw(mid, again=True):
         if again:
             redrawing.discard(mid)
         msg = messages.get(mid)
-        msg = dict(msg) if msg else None
-    if not msg:
-        return
-    g = guild_of.get(str(msg.get("channel_id")))
-    if g and not msg.get("guild_id"):
+        if not msg:
+            marked.pop(mid, None)
+            return
+        msg = dict(msg, flags=(msg.get("flags") or 0) | next_mark(mid, len(REDRAWS) - 1 if again else -1))
+    cid = str(msg.get("channel_id"))
+    g = (oncord_guilds.channel(cid) or {}).get("guild_id") or guild_of.get(cid)
+    if g and not msg.get("guild_id"):  # Phoenix ignores a server message's update without it
         msg["guild_id"] = g
     send_event("MESSAGE_UPDATE", msg)
     if again:
@@ -294,14 +289,12 @@ def schedule_redraw(mid):
     t.start()
 
 
-def _cap_times(d):
-    if len(d) > KEEP * 2:
-        for k in sorted(d, key=d.get)[: len(d) - KEEP]:
-            del d[k]
+def _cap_plain(d):
+    while len(d) > KEEP * 2:
+        del d[next(iter(d))]
 
 
-def store(job, found):
-    mid, emoji = job[2], job[3]
+def store(mid, emoji, found):
     changed = False
     with lock:
         for k in keys_of(emoji):
@@ -309,15 +302,23 @@ def store(job, found):
             if found:
                 users[(mid, k)] = found
             changed |= old != (found or None)
-            fetched[(mid, k)] = time.monotonic()
         _cap(users)
-        _cap_times(fetched)
         try:
             write()
         except OSError:
             pass
     if changed:
         schedule_redraw(mid)
+
+
+def ask_again_after(mid, emoji, seconds):
+    """seconds: 0 when its count changed, inf when Discord has answered."""
+    with lock:
+        for k in keys_of(emoji):
+            not_before.pop((mid, k), None)
+            if seconds:
+                not_before[(mid, k)] = time.monotonic() + seconds
+        _cap_plain(not_before)
 
 
 def log_failure(doing):
@@ -330,30 +331,27 @@ def log_failure(doing):
 
 def take():
     with lock:
-        while True:
-            for q in (visible, urgent):
-                if q:
-                    return q.popleft(), False
-            if background:
-                return background.popleft(), True
+        while not visible:
             cv.wait()
+        return visible.popleft()
 
 
 def worker():
     while True:
-        job, bg = take()
+        job = take()
         try:
             if job[0] == "c":
                 context(job[1])
                 continue
-            found = fetch(job, bg)
-            k = (job[2], key_of(job[3]))
-            if found is not None:
-                store(job, found)
+            _, _cid, mid, emoji = job
+            ask_again_after(mid, emoji, float("inf"))  # now: a change while it's asked for counts
+            found = fetch(job)
+            if found is None:
+                ask_again_after(mid, emoji, RETRY)
+            else:
+                store(mid, emoji, found)
             with lock:
-                queued.discard(k)
-                if found is None:
-                    counts.pop(k, None)
+                queued.discard((mid, key_of(emoji)))
         except Exception:
             log_failure("a lookup")
             with lock:
@@ -364,6 +362,7 @@ def worker():
                             del asking[c]
                     waiting.pop(job[1], None)
                 else:
+                    ask_again_after(job[2], job[3], RETRY)
                     queued.discard((job[2], key_of(job[3])))
 
 
@@ -384,7 +383,6 @@ def read_requests():
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return
-    native["seen"] = time.monotonic()
     rows = []
     for line in text.split("\n"):
         f = line.split("\t")
@@ -396,11 +394,13 @@ def read_requests():
 
 def watcher():
     while True:
+        on = hooks["plugin_enabled"](NAME)
         try:
-            read_requests()
+            if on:
+                read_requests()
         except Exception:
             log_failure("reading the requests")
-        time.sleep(POLL)
+        time.sleep(POLL if on else OFF_POLL)
 
 
 for _i in range(WORKERS):
@@ -408,39 +408,55 @@ for _i in range(WORKERS):
 threading.Thread(target=watcher, daemon=True, name="oncord-whoreacted-requests").start()
 
 
-def remember(msg, fetch_them=True):
+def remember(msg):
+    """Keep a message from a list, and what it says about its reactions."""
     if not isinstance(msg, dict) or not msg.get("id") or not msg.get("channel_id"):
         return
     keep(msg)
-    fetch_them = fetch_them and not native_on()
-    for r in msg.get("reactions") or []:
-        if isinstance(r, dict) and isinstance(r.get("emoji"), dict):
-            k = (str(msg["id"]), key_of(r["emoji"]))
-            with lock:
-                if k in counts and counts[k] != r.get("count"):
-                    fetched.pop(k, None)
-            if fetch_them:
-                burst = bool((r.get("count_details") or {}).get("burst"))
-                enqueue(msg["channel_id"], msg["id"], r["emoji"], burst, count=r.get("count"))
-            with lock:
-                counts[k] = r.get("count")
+    mid, keys = str(msg["id"]), set()
+    with lock:
+        for r in msg.get("reactions") or []:
+            if not isinstance(r, dict) or not isinstance(r.get("emoji"), dict):
+                continue
+            k = (mid, key_of(r["emoji"]))
+            keys.add(k[1])
+            if k in counts and counts[k] != r.get("count"):
+                ask_again_after(mid, r["emoji"], 0)
+            counts.pop(k, None)
+            counts[k] = r.get("count")
+            how = r.get("count_details") or {}
+            kinds.pop(k, None)
+            if how.get("burst"):
+                kinds[k] = (0, 1) if how.get("normal") else (1,)
+        variety.pop(mid, None)
+        variety[mid] = keys
+        _cap(variety)
+        _cap_plain(counts)
+        _cap_plain(kinds)
 
 
-def note_guild(g):
-    if isinstance(g, dict) and g.get("id"):
-        for c in (g.get("channels") or []) + (g.get("threads") or []):
-            if isinstance(c, dict) and c.get("id"):
-                guild_of[str(c["id"])] = str(g["id"])
-
-
-def on_request(req):
-    m = VIEWED.match(req.oncord_path)
-    if m:
-        with lock:
-            recent.pop(m.group(1), None)
-            recent[m.group(1)] = time.monotonic()
-            _cap(recent, 4)
-    return None
+def reacted(data, added):
+    """Somebody reacted or took it back, on screen or not. Nothing is asked for: the event says who."""
+    mid, emoji, uid = str(data.get("message_id")), data["emoji"], str(data.get("user_id"))
+    k = (mid, key_of(emoji))
+    ask_again_after(mid, emoji, 0)  # if nobody is known for it and it's on screen
+    with lock:
+        if added and mid in variety:
+            variety[mid].add(k[1])
+        if added and (data.get("burst") or data.get("type") == 1) and 1 not in kinds.get(k, ()):
+            kinds[k] = (*kinds.get(k, (0,)), 1)
+        have = users.get(k)
+    if not have:
+        return
+    left = [u for u in have if u[2] != uid]
+    if added and len(left) < SHOWN:
+        user = (data.get("member") or {}).get("user") or known_user(uid)
+        if not user or not user.get("id"):
+            return
+        left.append(person(user))
+    if added and len(have) == len(left):
+        return  # there already
+    store(mid, emoji, left)
 
 
 def on_response(req, data):
@@ -453,34 +469,17 @@ def on_response(req, data):
 def on_dispatch(event, data):
     if not isinstance(data, dict):
         return False
-    if event == "READY":
-        for g in data.get("guilds") or []:
-            note_guild(g)
-    elif event == "GUILD_CREATE":
-        note_guild(data)
-    elif event in ("CHANNEL_CREATE", "CHANNEL_UPDATE", "THREAD_CREATE", "THREAD_UPDATE") and data.get("guild_id"):
-        guild_of[str(data.get("id"))] = str(data["guild_id"])
-    elif event in ("MESSAGE_CREATE", "MESSAGE_UPDATE"):
-        if data.get("guild_id") and data.get("channel_id"):
-            guild_of[str(data["channel_id"])] = str(data["guild_id"])
+    if event in ("MESSAGE_CREATE", "MESSAGE_UPDATE"):
         keep(data)
     elif event == "MESSAGE_DELETE":
         with lock:
             messages.pop(str(data.get("id")), None)
     elif event in ("MESSAGE_REACTION_ADD", "MESSAGE_REACTION_REMOVE") and isinstance(data.get("emoji"), dict):
-        with lock:
-            for k in keys_of(data["emoji"]):
-                fetched.pop((str(data.get("message_id")), k), None)
-        enqueue(
-            data.get("channel_id"),
-            data.get("message_id"),
-            data["emoji"],
-            bool(data.get("burst")) or data.get("type") == 1,
-            where=urgent,
-        )
+        reacted(data, event == "MESSAGE_REACTION_ADD")
     elif event == "MESSAGE_REACTION_REMOVE_ALL":
         mid = str(data.get("message_id"))
         with lock:
+            variety.pop(mid, None)
             for k in [k for k in users if k[0] == mid]:
                 del users[k]
             try:
@@ -488,5 +487,8 @@ def on_dispatch(event, data):
             except OSError:
                 pass
     elif event == "MESSAGE_REACTION_REMOVE_EMOJI" and isinstance(data.get("emoji"), dict):
-        store(("r", None, str(data.get("message_id")), data["emoji"], False), [])
+        mid = str(data.get("message_id"))
+        with lock:
+            variety.get(mid, set()).discard(key_of(data["emoji"]))
+        store(mid, data["emoji"], [])
     return False

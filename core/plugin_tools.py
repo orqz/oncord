@@ -70,10 +70,11 @@ class Lookups:
         while True:
             self._some.wait()
             with self._lock:
-                if self._keys:
-                    key = self._keys.popleft()
-                    break
                 self._some.clear()
+                key = self._take()
+                if key is not None:
+                    self._some.set()  # there may be more
+                    break
         while self._per_minute:
             with self._lock:
                 wait = self._wait()
@@ -82,6 +83,10 @@ class Lookups:
                     break
             time.sleep(max(0.1, wait))
         return key
+
+    def _take(self):
+        """The next key, off the queue, or None (lock held)."""
+        return self._keys.popleft() if self._keys else None
 
     def _wait(self):
         """Seconds until per_minute allows another lookup (lock held)."""

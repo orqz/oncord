@@ -21,6 +21,7 @@ import account
 import menus
 import oncord_api
 import oncord_guilds
+import open_channel
 
 P = {p.NAME: p for p in oncord.PLUGINS}
 ME = "42"
@@ -88,8 +89,14 @@ def answer(path, data, method="GET"):
     return json.loads(f.response.content)
 
 
+def go_to(cid):
+    """Open a channel in Phoenix: it asks for the history."""
+    send("GET", f"/api/v9/channels/{cid}/messages?limit=50")
+
+
 def dispatch(event, data):
     oncord_guilds.on_dispatch(event, data)
+    open_channel.on_dispatch(event, data)
     for p in oncord.active_plugins():
         if oncord._call(p, "on_dispatch", event, data) is oncord_api.DROP:
             return oncord_api.DROP

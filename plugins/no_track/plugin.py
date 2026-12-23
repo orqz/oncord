@@ -15,7 +15,7 @@ SETTINGS = define_settings(
         "disableAnalytics": {
             "type": "bool",
             "label": "Block analytics",
-            "description": "Stops Discord from hearing what you click and open",
+            "description": "Stops usage data, metrics and error reports from reaching Discord",
             "default": True,
         },
         "allowBadgeTracking": {
@@ -47,6 +47,8 @@ def is_badge_event(type_, properties):
 
 
 def on_request(req):
+    if not SETTINGS.store.disableAnalytics:
+        return None
     path = req.oncord_path
     if SENTRY_PATH.match(path):
         return block(204)
@@ -54,7 +56,7 @@ def on_request(req):
         return None
     if METRICS.match(path):
         return block(204)
-    if not SCIENCE.match(path) or not SETTINGS.store.disableAnalytics:
+    if not SCIENCE.match(path):
         return None
     if not SETTINGS.store.allowBadgeTracking:
         return block(204)
@@ -73,6 +75,6 @@ def on_request(req):
 def on_cdn(req):
     """Gets every request to a host other than discord.com."""
     host = req.host.lower()
-    if host == "sentry.io" or host.endswith(".sentry.io"):
+    if SETTINGS.store.disableAnalytics and (host == "sentry.io" or host.endswith(".sentry.io")):
         return block(200, {})
     return None

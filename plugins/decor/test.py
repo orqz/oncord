@@ -60,11 +60,16 @@ def message(uid, channel="5", mid="1", **more):
 
 
 def cdn(path):
+    """The answer to a picture request, or where it is sent."""
     f = tflow.tflow()
     f.request = tutils.treq(method=b"GET", path=path.encode(), host="cdn.discordapp.com", port=443)
     f.request.headers["host"] = "cdn.discordapp.com"
     oncord.request(f)
-    return f.response
+    return f.response or f.request.path
+
+
+def shop(sku, kind="animated"):
+    return f"/media/v1/collectibles-shop/{sku}/{kind}"
 
 
 def shown(uid, **more):
@@ -77,17 +82,47 @@ def test_decorations():
     # a Decor decoration overrides a real one; without one the real one stays
     dc.known["9"] = ["a_deadbeef", 9e18]
     dc.known["8"] = [None, 9e18]
-    ours = {"asset": "a_deadbeef", "sku_id": dc.SKU_ID, "expires_at": None}
-    assert shown("9", avatar_decoration_data=dict(REAL)) == ours
+    ours = shown("9", avatar_decoration_data=dict(REAL))
+    assert ours["asset"] == "a_deadbeef" and ours["expires_at"] is None
     assert shown("8", avatar_decoration_data=dict(REAL)) == REAL
     # also where nobody is asked about, like a member list
-    assert dispatch("GUILD_MEMBER_UPDATE", {"user": person("9")})["user"]["avatar_decoration_data"] == ours
+    seen = dispatch("GUILD_MEMBER_UPDATE", {"user": person("9")})["user"]["avatar_decoration_data"]
+    assert seen["asset"] == "a_deadbeef"
 
+    # Phoenix asks by SKU id, so each decoration needs its own: an id of ours that stays the same
+    dc.known["6"] = ["a_c0ffee", 9e18]
+    other = shown("6")
+    assert ours["sku_id"] != other["sku_id"] and shown("6") == other
+    assert all(d["sku_id"].isdecimal() and 0 < int(d["sku_id"]) < dc.MADE_UP for d in (ours, seen, other))
+    assert cdn(shop(ours["sku_id"])).content == PNG + b"https://ugc.decor.fieryflames.dev/a_deadbeef.png"
+    assert cdn(shop(ours["sku_id"], "static")).content == PNG + b"https://ugc.decor.fieryflames.dev/deadbeef.png"
+    assert cdn(shop(other["sku_id"])).content == PNG + b"https://ugc.decor.fieryflames.dev/a_c0ffee.png"
+    assert cdn(shop("1144058844004233369")) == shop("1144058844004233369"), "Discord's own go to Discord"
+    assert cdn(shop("4242")).status_code == 404, "one of ours from before a restart doesn't"
+
+    # and by the asset where there is no SKU id
     r = cdn("/avatar-decoration-presets/a_deadbeef.png?size=96&passthrough=true")
     assert r.content == PNG + b"https://ugc.decor.fieryflames.dev/a_deadbeef.png", r.content
     r = cdn("/avatar-decoration-presets/a_deadbeef.png?size=96&passthrough=false")
     assert r.content == PNG + b"https://ugc.decor.fieryflames.dev/deadbeef.png", r.content
-    assert cdn("/avatar-decoration-presets/a_other.png?passthrough=false") is None, "not Decor's: goes to Discord"
+    path = "/avatar-decoration-presets/a_other.png?passthrough=false"
+    assert cdn(path) == path, "not Decor's: goes to Discord"
+
+
+def test_the_real_one_when_decor_has_no_picture():
+    start()
+    dc.known["9"] = ["a_gone", 9e18]
+
+    def down(url, **_):
+        raise OSError("down")
+
+    pictures.download = down
+    with_real = shown("9", avatar_decoration_data=dict(REAL))
+    assert shown("9", avatar_decoration_data=dict(with_real)) == with_real, "decorated twice, the real one is kept"
+    for _ in range(2):  # the second time it's known to fail
+        assert cdn(shop(with_real["sku_id"])) == shop("123")
+        assert cdn(shop(with_real["sku_id"], "static")) == shop("123", "static")
+        assert cdn(shop(shown("9")["sku_id"])).status_code == 404
 
 
 def test_only_decors_own_pictures():
@@ -95,9 +130,8 @@ def test_only_decors_own_pictures():
     link = dc.CDN_URL + "raw/deco.png"
     dc.known["7"] = [link, 9e18]
     d = shown("7")
-    assert d["sku_id"] == dc.RAW_SKU_ID == "11497119" and d["asset"].startswith("decorraw_"), d
-    r = cdn("/avatar-decoration-presets/{}.png?size=96&passthrough=false".format(d["asset"]))
-    assert r.content == PNG + link.encode()
+    assert d["asset"].startswith("decorraw_"), d
+    assert cdn(shop(d["sku_id"], "static")).content == PNG + link.encode()
     for bad in (
         "https://example.invalid/deco.png",
         "http://ugc.decor.fieryflames.dev/deco.png",

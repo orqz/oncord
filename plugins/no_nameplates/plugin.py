@@ -1,10 +1,27 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from oncord_api import hide_fields
+from oncord_api import my_id, walk
 
 NAME = "NoNameplates"
 DESCRIPTION = "Hides the pictures behind other people's names in the lists"
 CATEGORY = "Appearance"
 
-on_dispatch, on_response = hide_fields("collectibles")
+
+def clear(d):
+    worn = d.get("collectibles")
+    if not isinstance(worn, dict) or "nameplate" not in worn or d.get("id") == my_id():
+        return False
+    # None, not a missing field: it also clears what Phoenix cached
+    d["collectibles"] = {k: v for k, v in worn.items() if k != "nameplate"} or None
+    return True
+
+
+def on_dispatch(event, data):
+    return walk(data, clear)
+
+
+def on_response(req, data):
+    return walk(data, clear)
+
+
 on_resend = on_dispatch

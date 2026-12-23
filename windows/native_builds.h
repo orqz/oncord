@@ -75,7 +75,8 @@ static const struct build BUILDS[] = {
         [NODE_PUSH]      = {0x81f5b99,  0x40,  0xf2505aa379e08a84},
         [NODE_MARGIN_LEFT]={0xa0609e3,  0x40,  0x7f6edb496516b594},
     }, 0x17522b50, 0x20565890, 0x3e8, 0x1d20 - 0xc10, 0x170dbe50, 0x1d58 - 0xc10, 0x171e0588,
-       0x147a0be8, 752, 0x3c910ae453de414f},   // QuickCSS: the colour tokens' names
+       0x147a0be8, 752, 0x3c910ae453de414f,   // QuickCSS: the colour tokens' names
+       0x205627e8},   // and the built-in themes: what the only `n * 0xc28` lookups index
 };
 
 #define HAVE_THEME_START

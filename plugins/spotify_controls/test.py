@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import io
 import pathlib
 import sys
+import urllib.error
 import urllib.parse
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from parity_common import P, set_setting, turn_on  # noqa: E402
+from parity_common import P, notes, set_setting, turn_on  # noqa: E402
 
 
 def test_parity_spotify_controls():
@@ -54,6 +56,16 @@ def test_parity_spotify_controls():
             return 200, PLAYER
         return 204, None
 
+    # an error's text is read too
+    def refused(request, timeout):
+        body = io.BytesIO(b'{"error": {"status": 403, "reason": "PREMIUM_REQUIRED"}}')
+        raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, body)
+
+    real_open, s.urllib.request.urlopen = s.urllib.request.urlopen, refused
+    status, data = s.spotify("PUT", s.API_BASE + "/play", "T")
+    s.urllib.request.urlopen = real_open
+    assert status == 403 and s.needs_premium(data) and not s.needs_premium(None)
+
     s.api = fake_api
     s.spotify = fake_spotify
     turn_on(N)
@@ -95,6 +107,21 @@ def test_parity_spotify_controls():
     s.press("next")
     assert last()[1] == "/next" and spotify_calls[-1][2] == "T2", spotify_calls[-1]
     reply["expire"] = False
+
+    # no Premium: said once; another 403 (a button that can't be used now) isn't about that
+    def refuse(reason, message):
+        s.spotify = lambda m, u, b: (
+            (200, PLAYER) if m == "GET" else (403, {"error": {"reason": reason, "message": message}})
+        )
+
+    before = len(notes)
+    refuse("UNKNOWN", "Player command failed: Restriction violated")
+    s.press("prev")
+    assert len(notes) == before
+    refuse("PREMIUM_REQUIRED", "Player command failed: Premium required")
+    s.press("next")
+    s.press("next")
+    assert len(notes) == before + 1 and "Premium" in notes[-1], notes[before:]
 
     # nothing playing / no Spotify connected
     s.spotify = lambda m, u, b: (204, None)

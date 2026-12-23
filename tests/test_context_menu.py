@@ -147,7 +147,7 @@ assert click("ViewIcons", "avatar", "77", "0", "user") == []
 assert opened == ["https://cdn.discordapp.com/avatars/77/abc.webp?size=1024"], opened
 assert click("ViewIcons", "banner", "77", "0", "user") == []
 assert opened[-1] == "https://cdn.discordapp.com/banners/77/bnr.webp?size=1024", opened
-vi.member_avatars[("5", "77")] = {"avatar": "sa", "banner": None}
+vi.member_avatars["77"] = {"5": {"avatar": "sa", "banner": None}}
 assert click("ViewIcons", "avatar", "77", "5", "user") == [
     "Server avatar here: https://cdn.discordapp.com/guilds/5/users/77/avatars/sa.webp?size=1024"
 ]

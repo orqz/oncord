@@ -354,8 +354,8 @@ static void *view_check_button(const char *id, int variant, void *style) {
 }
 
 #define BANNER_HEIGHT 128.0f
-#define BANNER_CLOUDS 16
-#define CLOUDS_ROUND 512.0f
+#define BANNER_CLOUDS 16    // tiles: wider than the page gets, with the drift
+#define CLOUDS_TURN 600.0f   // px until the clouds turn around
 
 static float clouds_drift(void) {
     static long long last;
@@ -363,8 +363,8 @@ static float clouds_drift(void) {
     long long now = oncord_now_ms(), ms = now - last;
     last = now;
     if (ms > 0 && ms <= 100) px += (float)ms * 0.01f;
-    if (px >= CLOUDS_ROUND) px -= CLOUDS_ROUND;
-    return px;
+    if (px >= 2 * CLOUDS_TURN) px -= 2 * CLOUDS_TURN;
+    return px < CLOUDS_TURN ? px : 2 * CLOUDS_TURN - px;
 }
 
 static void *view_banner(const char *count, void *style) {
@@ -392,11 +392,11 @@ static void *view_banner(const char *count, void *style) {
     for (int i = 0; i < BANNER_CLOUDS; i++) sky = ADD(sky, view_picture(clouds[i % 4], BANNER_HEIGHT, 0));
     for (int i = 0; i < 2; i++) right = ADD(right, view_picture(big_bunny[i], BANNER_HEIGHT, 0));
     void *front = DO(ITEMS_CENTER, DO(FLEX_1, ROW(NEW())));
-    front = ADD(front, DO(FLEX_NONE, F(PAD, ADD(NEW(), logo), (BANNER_HEIGHT - 96) / 2)));
-    front = ADD(ADD(front, F(NODE_MARGIN_LEFT, intro, 4)), F(NODE_MARGIN_LEFT, right, -BANNER_HEIGHT));
+    front = ADD(front, DO(FLEX_NONE, F(NODE_MARGIN_LEFT, F(PAD, ADD(NEW(), logo), 8), 8)));
+    front = ADD(ADD(front, F(NODE_MARGIN_LEFT, intro, 12)), F(NODE_MARGIN_LEFT, right, -BANNER_HEIGHT));
     void *card = DO(OVERFLOW_HIDDEN, F(ROUNDED, U(BG, ROW(NEW()), NIGHT), 8));
-    float drift = clouds_drift();
-    return ADD(ADD(card, F(NODE_MARGIN_LEFT, sky, -drift)), F(NODE_MARGIN_LEFT, front, drift - BANNER_HEIGHT * BANNER_CLOUDS));
+    void *box = DO(FLEX_NONE, F(SIZE, ROW(NEW()), 0));
+    return ADD(ADD(card, ADD(box, F(NODE_MARGIN_LEFT, sky, -clouds_drift()))), front);
 }
 
 static void *view_tab_oncord(void *style, size_t on) {

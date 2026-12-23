@@ -15,10 +15,11 @@ static int at_apply(const struct native_build *b, size_t from, size_t to) {
     return 0;
 }
 
+// Is this option on? Without the file: plugin.py's defaults, so downloads keep their warning.
 static int at_opt(const char *key) {
     char v[8];
     const char *got = cr_read_opt("native-always-trust.txt", key, v, sizeof v);
-    return !got || strcmp(got, "0");
+    return got ? !strcmp(got, "1") : !strcmp(key, "domain");
 }
 
 static void at_install(const struct native_build *b) {

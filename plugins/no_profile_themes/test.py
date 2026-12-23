@@ -33,6 +33,10 @@ def test_no_profile_themes():
         assert p["user_profile"]["profile_effect"] is None
     assert opened(profile(banner="a1"))["user"]["banner"] == "a1", "the picture stays"
     assert opened(profile(ME, banner="a1")) == profile(ME, banner="a1"), "yours is left alone"
+    p = profile()
+    other = {"sku_id": "8", "type": 2}
+    p["user_profile"]["collectibles"] = [{"sku_id": "7", "type": 3}, other]
+    assert opened(p)["user_profile"]["collectibles"] == [other], "only the effect goes"
     turn_on()
     assert opened(profile(banner="a1")) == profile(banner="a1")
 

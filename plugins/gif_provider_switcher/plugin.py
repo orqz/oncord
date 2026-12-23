@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import json
-import threading
 import time
 import urllib.parse
 
 from logs import log, what
-from oncord_api import block, define_settings, download, json_body, later
+from oncord_api import block, define_settings, download, later
 
 NAME = "GifProviderSwitcher"
-DESCRIPTION = "Fills the GIF picker from Tenor or Giphy with your own API key"
+DESCRIPTION = "Fills the GIF picker from Giphy with your own API key"
 SETUP = "add your API key in its settings"
 CATEGORY = "Chat"
 RESTART_NEEDED = False
@@ -17,13 +16,13 @@ RESTART_NEEDED = False
 GIF_COUNT = 100  # picker results for a search
 HOT_COUNT = 50  # results for the trending grid
 TIPS = 5  # search suggestions
-BATCH = 50
-BACKOFF = 240
+BATCH = 50  # most items Giphy returns per request
+BACKOFF = 240  # seconds Giphy is skipped after a failure
 TIMEOUT = 5
 MAX_ANSWER = 8 * 1024 * 1024  # bytes of JSON
 
-skip_until = {}
-cat_cache = {}
+skip_until = [0.0]  # monotonic
+cat_cache = {}  # the /gifs/trending answer, once there is one
 
 SETTINGS = define_settings(
     NAME,
@@ -32,14 +31,8 @@ SETTINGS = define_settings(
             "type": "select",
             "label": "Provider",
             "description": "Where the GIF picker gets its GIFs",
-            "default": "tenor",
-            "options": [("tenor", "Tenor"), ("giphy", "Giphy"), ("klipy", "Klipy (Discord's own)")],
-        },
-        "tenorKey": {
-            "type": "string",
-            "label": "Tenor API key",
-            "description": "Your own Tenor API key, which developers.google.com/tenor gives you",
-            "default": "",
+            "default": "giphy",
+            "options": [("giphy", "Giphy"), ("klipy", "Klipy (Discord's own)")],
         },
         "giphyKey": {
             "type": "string",
@@ -51,67 +44,8 @@ SETTINGS = define_settings(
 )
 
 
-def key_for(provider):
-    return SETTINGS.get(provider + "Key").strip()
-
-
 def fetch(url):  # tests swap this
     return json.loads(download(url, timeout=TIMEOUT, limit=MAX_ANSWER + 1))
-
-
-def _run(fn):  # tests swap this for a direct call
-    threading.Thread(target=fn, daemon=True).start()
-
-
-def _first(d, names):
-    for n in names:
-        if d.get(n):
-            return d[n]
-    return None
-
-
-def tenor_get(endpoint, locale, **params):
-    params.update(key=key_for("tenor"), client_key="oncord", locale=(locale or "en-US").replace("-", "_"))
-    return fetch("https://tenor.googleapis.com/v2/" + endpoint + "?" + urllib.parse.urlencode(params))
-
-
-def tenor_collect(endpoint, want, locale, **params):
-    found, ids, cursor = [], set(), None
-    while len(found) < want:
-        extra = dict(params, limit=str(min(BATCH, want - len(found))))
-        if cursor:
-            extra["pos"] = cursor
-        page = tenor_get(endpoint, locale, **extra)
-        before = len(found)
-        for r in page.get("results") or []:
-            if len(found) < want and r.get("id") not in ids:
-                ids.add(r.get("id"))
-                found.append(r)
-        if len(found) == before:
-            break
-        cursor, last = page.get("next"), cursor
-        if not cursor or cursor == last:
-            break
-    return found
-
-
-def tenor_to_discord(r, still):
-    fmts = r.get("media_formats") or {}
-    full = fmts.get("gif") or {}
-    shown = _first(fmts, ("webp", "tinywebp", "tinygif", "gif") if still else ("tinywebm", "tinymp4", "webm", "mp4"))
-    if not full.get("url") or not shown or not shown.get("url"):
-        return None
-    w, h = (shown.get("dims") or [0, 0])[:2]
-    return {
-        "id": r.get("id"),
-        "title": r.get("content_description") or r.get("title") or "",
-        "url": r.get("itemurl") or r.get("url"),
-        "gif_src": full["url"],
-        "src": shown["url"],
-        "width": int(w or 0),
-        "height": int(h or 0),
-        "preview": shown.get("preview") or full.get("preview"),
-    }
 
 
 def giphy_language(locale):
@@ -122,7 +56,7 @@ def giphy_language(locale):
 
 
 def giphy_get(endpoint, locale, **params):
-    params.update(api_key=key_for("giphy"), lang=giphy_language(locale))
+    params.update(api_key=SETTINGS.store.giphyKey.strip(), lang=giphy_language(locale))
     return fetch("https://api.giphy.com/v1/" + endpoint + "?" + urllib.parse.urlencode(params))
 
 
@@ -161,62 +95,48 @@ def giphy_to_discord(item, still):
 # answering the picker
 
 
-def gif_list(provider, text, want, locale, still):
-    if provider == "tenor":
-        raw = (
-            tenor_collect("search", want, locale, q=text)
-            if text is not None
-            else tenor_collect("featured", want, locale)
-        )
-        return [g for g in (tenor_to_discord(r, still) for r in raw) if g]
-    raw = (
-        giphy_collect("gifs/search", want, locale, q=text)
-        if text is not None
-        else giphy_collect("gifs/trending", want, locale)
-    )
-    return [g for g in (giphy_to_discord(r, still) for r in raw) if g]
+def gif_list(text, want, locale, still):
+    if text is None:
+        found = giphy_collect("gifs/trending", want, locale)
+    else:
+        found = giphy_collect("gifs/search", want, locale, q=text)
+    return [g for g in (giphy_to_discord(item, still) for item in found) if g]
 
 
-def tips(provider, text, locale):
-    if provider == "tenor":
-        return [str(t) for t in tenor_get("search_suggestions", locale, q=text, limit=str(TIPS)).get("results") or []]
+def tips(text, locale):
     rows = giphy_get("gifs/search/tags", locale, q=text, limit=str(TIPS)).get("data") or []
     return [r["name"] for r in rows if r.get("name")]
 
 
-def categories(provider, locale):
-    if provider not in cat_cache:
-        if provider == "tenor":
-            tags = tenor_get("categories", locale, type="featured").get("tags") or []
-            cats = [{"name": t.get("searchterm") or t.get("name"), "src": t.get("image")} for t in tags]
-        else:
-            rows = giphy_get("gifs/categories", locale).get("data") or []
-            cats = [
-                {
-                    "name": r.get("name"),
-                    "src": (((r.get("gif") or {}).get("images") or {}).get("fixed_height") or {}).get("url"),
-                }
-                for r in rows
-            ]
+def categories(locale):
+    if not cat_cache:
+        rows = giphy_get("gifs/categories", locale).get("data") or []
+        cats = [
+            {
+                "name": r.get("name"),
+                "src": (((r.get("gif") or {}).get("images") or {}).get("fixed_height") or {}).get("url"),
+            }
+            for r in rows
+        ]
         cats = [c for c in cats if c["src"]]
         if not cats:
-            raise ValueError("provider sent no categories")
-        cat_cache[provider] = {"categories": cats, "gifs": [{"src": cats[0]["src"]}]}
-    return cat_cache[provider]
+            raise ValueError("Giphy sent no categories")
+        cat_cache.update(categories=cats, gifs=[{"src": cats[0]["src"]}])
+    return cat_cache
 
 
-def answer(provider, path, query):
+def answer(path, query):
     locale = query.get("locale") or "en-US"
     still = query.get("media_format") == "tinywebp"
     text = query.get("q") or ""
     if path == "/gifs/search":
-        return gif_list(provider, text, GIF_COUNT, locale, still)
+        return gif_list(text, GIF_COUNT, locale, still)
     if path == "/gifs/trending-gifs":
-        return gif_list(provider, None, HOT_COUNT, locale, still)
+        return gif_list(None, HOT_COUNT, locale, still)
     if path == "/gifs/suggest":
-        return tips(provider, text, locale) if text else []
+        return tips(text, locale) if text else []
     if path == "/gifs/trending":
-        return categories(provider, locale)
+        return categories(locale)
     raise KeyError(path)
 
 
@@ -227,32 +147,20 @@ def on_request(req):
     path = req.oncord_path
     if not path.startswith("/gifs/"):
         return None
-    provider = SETTINGS.store.provider
-    if provider == "klipy" or not key_for(provider):
+    if SETTINGS.store.provider != "giphy" or not SETTINGS.store.giphyKey.strip():
         return None
     if req.method == "POST" and path == "/gifs/select":
-        body = json_body(req) or {}
-        if provider == "tenor" and body.get("id"):
-            gid, q = str(body["id"]), str(body.get("q") or "")
-            _run(lambda: tell_tenor(gid, q))
         return block(204)
-    if req.method != "GET" or path not in READS or skip_until.get(provider, 0) > time.monotonic():
+    if req.method != "GET" or path not in READS or skip_until[0] > time.monotonic():
         return None
     query = {k: req.query.get(k) for k in ("q", "locale", "media_format")}
 
     def ask():
         try:
-            return block(200, answer(provider, path, query))
+            return block(200, answer(path, query))
         except Exception as e:  # whatever it is, the picker must not stall
-            log.warning("GIFs: %s failed (%s), skipped for %d seconds", provider, what(e), BACKOFF)
-            skip_until[provider] = time.monotonic() + BACKOFF
+            log.warning("GIFs: Giphy failed (%s), skipped for %d seconds", what(e), BACKOFF)
+            skip_until[0] = time.monotonic() + BACKOFF
             return None
 
     return later(ask)
-
-
-def tell_tenor(gif_id, text):
-    try:
-        tenor_get("registershare", "en-US", id=gif_id, q=text)
-    except (OSError, ValueError):
-        pass

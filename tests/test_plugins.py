@@ -655,7 +655,8 @@ def test_plugins():
         "Decor's decoration wins over a real one (Vencord)"
     )
     dc.pictures.kept[dc.CDN_URL + "a_deadbeef.png"] = b"\x89PNG\r\n\x1a\nfake"
-    r = cdn("/avatar-decoration-presets/a_deadbeef.png?size=96&passthrough=true").response
+    sku = m["author"]["avatar_decoration_data"]["sku_id"]
+    r = cdn(f"/media/v1/collectibles-shop/{sku}/animated").response
     assert r is not None and r.content == b"\x89PNG\r\n\x1a\nfake"
     assert cdn("/avatar-decoration-presets/a_other.png").response is None
     turn_on()

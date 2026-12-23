@@ -5,8 +5,8 @@ import threading
 import time
 
 import chat_rows
-import oncord_api
 import oncord_guilds
+import open_channel
 from oncord_api import api, my_id
 
 NAME = "ForceOwnerCrown"
@@ -19,9 +19,7 @@ GUILD = re.compile(r"^/guilds/(\d+)$")
 MY_GUILDS = re.compile(r"^/users/@me/guilds$")
 
 NONE = "-"  # asked, and Discord wouldn't show the server: never asked again
-WAIT = 6.0
-GAP = 6.0
-RETRY = 60.0
+RETRY = 60.0  # seconds before a refused or failed ask may be tried again
 FILE = chat_rows.ChatFile("owner-crown")
 try:  # what an earlier run learnt: owners rarely change
     for _line in FILE.path.read_text(encoding="utf-8").splitlines():
@@ -76,96 +74,32 @@ def ask(gid):
     return False
 
 
-lock = threading.Lock()
-wake = threading.Event()
-Q = {"due": {}, "focus": None, "last": -1e9, "running": False, "queued": False}
+asked = {}  # server id -> when it was asked for last
 clock = time.monotonic
 
 
-def queue(gids, at):
-    with lock:
-        for g in gids:
-            if g not in FILE.lines:
-                Q["due"].setdefault(g, at)
-    _run()
-
-
-def focus(gid):
-    gid = str(gid or "")
-    if not gid.isdigit() or gid in FILE.lines:
+def look():
+    """Find out who owns the open server, unless that's known or was asked a moment ago."""
+    gid = open_channel.server()
+    if not gid or gid in FILE.lines:
         return
-    with lock:
-        Q["focus"] = gid
-        Q["due"][gid] = min(Q["due"].get(gid, clock()), clock())
-    wake.set()
-    _run()
-
-
-def tick(now):
-    with lock:
-        if now - Q["last"] < GAP:
-            return None
-        due = {g: t for g, t in Q["due"].items() if t <= now and g not in FILE.lines}
-        for g in [g for g in Q["due"] if g in FILE.lines]:
-            del Q["due"][g]
-        if not due:
-            return None
-        gid = Q["focus"] if Q["focus"] in due else min(due, key=lambda g: (due[g], g))
-        del Q["due"][gid]
-        Q["last"] = now
-    if not ask(gid):
-        with lock:
-            Q["due"].setdefault(gid, now + RETRY)
-    return gid
-
-
-def until_next(now):
-    with lock:
-        if not Q["due"]:
-            return None
-        return max(Q["last"] + GAP, min(Q["due"].values())) - now
-
-
-def _worker():
-    while True:
-        if not oncord_api.hooks["plugin_enabled"](NAME):
-            break
-        tick(clock())
-        wait = until_next(clock())
-        if wait is None:
-            break
-        wake.wait(max(0.05, wait))
-        wake.clear()
-    with lock:
-        Q["running"] = False
-    if until_next(clock()) is not None:
-        _run()
-
-
-def _run():
-    with lock:
-        if Q["running"]:
-            return
-        Q["running"] = True
-    threading.Thread(target=_worker, daemon=True, name="oncord-ownercrown").start()
+    owner = (oncord_guilds.guild(gid) or {}).get("owner_id")
+    if owner:  # came by while the plugin was off
+        note([{"id": gid, "owner_id": owner}])
+        return
+    if clock() - asked.get(gid, -1e9) < RETRY:
+        return
+    asked[gid] = clock()
+    threading.Thread(target=ask, args=(gid,), daemon=True, name="oncord-ownercrown").start()
 
 
 def on_dispatch(event, data):
     if event == "READY" and isinstance(data, dict):
         note(data.get("guilds") or [])
-        Q["queued"] = True
-        queue(
-            [str(g.get("id")) for g in data.get("guilds") or [] if isinstance(g, dict) and g.get("id")], clock() + WAIT
-        )
     elif event in ("GUILD_CREATE", "GUILD_UPDATE"):
         note([data])
-    elif event == "GUILD_MEMBER_LIST_UPDATE" and isinstance(data, dict):
-        focus(data.get("guild_id"))
-    if not Q["queued"] and oncord_guilds.guild_ids():
-        Q["queued"] = True
-        queue(oncord_guilds.guild_ids(), clock())
-    elif Q["queued"] and not Q["running"] and Q["due"]:
-        _run()
+    elif event == "GUILD_MEMBER_LIST_UPDATE":  # also comes for servers you had open before
+        look()
     return False
 
 

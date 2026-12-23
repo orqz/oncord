@@ -24,8 +24,8 @@ SETTINGS = define_settings(
     {
         "anonymiseByDefault": {
             "type": "bool",
-            "label": "Anonymise by default",
-            "description": "Renames every upload unless you say otherwise",
+            "label": "Rename uploads",
+            "description": "Renames every file you upload",
             "default": True,
         },
         "method": {

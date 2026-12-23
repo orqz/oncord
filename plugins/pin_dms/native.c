@@ -3,6 +3,7 @@
 #include "native.addr.h"
 #include "../../preload/native/chat_rows.h"   // colours
 #include "../../preload/native/redraw.h"
+#include "../../preload/native/text_colour.h"
 
 #define PD_NAME "PinDMs"
 #define PD_VIEW 3              // redraw.h's slot: the sidebar, which draws the DM list
@@ -214,8 +215,6 @@ static void pd_heights(struct pd_items *v, void *const *from) {
 #define PD_DIV_INTER 0x8
 #define PD_INTER_STYLE 0x448
 #define PD_DIV_CHILDREN 0x40
-#define PD_TEXT_STYLE 0x10
-#define PD_S_TEXT_COLOR 0x88
 #define PD_S_PADDING 0x198     // top, right, bottom, left
 #define PD_S_SIZE 0x1e8        // width, height
 #define PD_S_DISPLAY 0x277     // u8: 1 flex
@@ -248,8 +247,8 @@ static void pd_find_token(void) {
 static uint32_t pd_muted(void **cx) {
     if (pd_token >= 0 && pd_b->fn[PD_THEME].addr && cx && *cx) {
         const uint8_t *theme = ((uint8_t *(*)(void *))NATIVE_AT(pd_b, PD_THEME))(*cx);
-        if (theme && *(const uint64_t *)(theme + 0x10) == 2)
-            return ((const uint32_t *)(*(uint8_t *const *)(theme + 0x18) + 0x10))[pd_token];
+        const uint32_t *t = theme ? theme_colours(theme + THEME_COLOURS) : NULL;
+        if (t) return t[pd_token];
     }
     return 0xa0a0aaff;   // Discord's dark theme
 }
@@ -289,11 +288,7 @@ static void pd_wrap(uint8_t *row, const char *name, uint32_t rgba) {
     uint64_t shared[3] = {24, (uint64_t)(uintptr_t)name, strlen(name)};   // SharedString: a &'static str
     memset(text, 0, sizeof text);
     CALL_OUT((pd_text_new_fn)NATIVE_AT(pd_b, PD_TEXT_NEW), text, PD_TITLE_STYLE, shared, (const void *)(base + B->div_location));
-    uint32_t some = 1;
-    float hsla[4];
-    cr_hsla(rgba, hsla);
-    memcpy(text + PD_TEXT_STYLE + PD_S_TEXT_COLOR, &some, 4);
-    memcpy(text + PD_TEXT_STYLE + PD_S_TEXT_COLOR + 4, hsla, 16);
+    text_colour(text, rgba);
 
     CALL_OUT((pd_into_any_fn)NATIVE_AT(pd_b, PD_TEXT_INTO_ANY), any, text);
     pd_push(line, any);

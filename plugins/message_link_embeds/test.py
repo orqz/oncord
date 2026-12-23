@@ -8,11 +8,12 @@ import time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from helpers import METHOD_PATH, FakeApi  # noqa: E402
 
-from parity_common import ME, P, answer, dispatch, sent, set_setting, turn_on
+from parity_common import ME, P, answer, dispatch, go_to, sent, set_setting, turn_on
 
 
 def test_parity_message_link_embeds():
     ml = P["MessageLinkEmbeds"]
+    ml.GAP = 0
     turn_on("MessageLinkEmbeds")
     assert ml.DESCRIPTION
 
@@ -70,8 +71,12 @@ def test_parity_message_link_embeds():
         "embeds": [{"type": "rich", "title": "keep me"}],
     }
     n = len(sent)
+    go_to("801")
     dispatch("MESSAGE_CREATE", host)
     assert host["embeds"] == [{"type": "rich", "title": "keep me"}]
+    time.sleep(0.3)
+    assert not asked, "its channel isn't open"
+    go_to("800")
     up = wait_update(n, host["id"])
     assert up["guild_id"] == G and up["content"] == host["content"]
     assert up["embeds"][0]["title"] == "keep me" and len(up["embeds"]) == 2, up["embeds"]
@@ -199,6 +204,29 @@ def test_parity_message_link_embeds():
 
     # a message that links itself gets no preview of itself
     assert ml.links_in({"id": M, "channel_id": C, "content": link}) == []
+
+    # only channels you can see: your servers and DMs, not hidden channels or a wrong server
+    D, H, X = "200000000000000004", "200000000000000005", "200000000000000006"
+    dispatch(
+        "READY",
+        {
+            "user": {"id": ME},
+            "guilds": [
+                {"id": G, "channels": [{"id": H, "type": 0, "flags": 1 << 17}, {"id": C, "type": 0}]},
+                {"id": X},
+            ],
+            "private_channels": [{"id": D, "type": 1}],
+        },
+    )
+    assert ml.may_see(G, C) and ml.may_see(G, "200000000000000009") and ml.may_see("@me", D)
+    assert not ml.may_see(G, H) and not ml.may_see(X, C) and not ml.may_see("@me", C)
+    assert not ml.may_see("100000000000000009", C) and not ml.may_see("@me", "200000000000000009")
+    k = len(asked)
+    for i, place in enumerate((f"{G}/{H}", f"100000000000000009/{C}", "@me/200000000000000009")):
+        no = {"id": f"90000000000000002{i}", "channel_id": "800", "author": {"id": "7"}, "embeds": []}
+        dispatch("MESSAGE_CREATE", dict(no, content=f"https://discord.com/channels/{place}/300000000000000055"))
+    time.sleep(0.3)
+    assert len(asked) == k, asked[k:]
     print("MessageLinkEmbeds ok")
 
 

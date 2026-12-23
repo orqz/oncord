@@ -3,6 +3,7 @@
 
 import pathlib
 import sys
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from parity_common import P, send, sent, turn_on  # noqa: E402
@@ -26,7 +27,7 @@ def test_parity_sticker_paste():
     assert f.response is not None and f.response.status_code == 200
     ev, msg = sent[n]
     assert ev == "MESSAGE_CREATE" and msg["channel_id"] == "9" and msg["nonce"] == "77" and msg["flags"] == 64
-    assert sp.held == {"9": ["111"]}
+    assert sp.held["9"][0] == ["111"] and "3 minutes" in msg["content"]
 
     # another channel isn't affected
     _, b = send("POST", "/api/v9/channels/8/messages", {"content": "hi"})
@@ -54,6 +55,19 @@ def test_parity_sticker_paste():
         assert f.response is None and b == body, body
     f, b = send("PATCH", MSG + "/5", {"sticker_ids": ["1"]})
     assert f.response is None
+
+    # picked too long ago
+    send("POST", MSG, dict(PICK))
+    sp.held["9"] = (["111"], time.monotonic() - sp.HOLD_FOR - 1)
+    _, b = send("POST", MSG, {"content": "later"})
+    assert b == {"content": "later"} and not sp.held, b
+    # switched off in between
+    send("POST", MSG, dict(PICK))
+    turn_on()
+    send("GET", "/api/v9/users/@me")
+    turn_on(N)
+    _, b = send("POST", MSG, {"content": "back on"})
+    assert b == {"content": "back on"}, b
 
     print("StickerPaste ok")
 

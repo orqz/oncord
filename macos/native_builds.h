@@ -81,7 +81,8 @@ static const struct build BUILDS[] = {
         [INPUT_RENDER]   = {0x106e069a0, 0x40,  0x4d3077af4529ea97},  // out in x8
         [INPUT_NODE]     = {0x106dc4074, 0x40,  0x29feddb0203ae964},
     }, 0x11a3e9b58, 0x11a445cc0, 0x3e8, 0x1b0 - 0x1540, 0x11a10f140, 0xd8 - 0x1540, 0x11a19cca0,
-       0x119ff8ff8, 752, 0x3c910ae453de414f},   // QuickCSS: the colour tokens' names (the same 752 as Linux, Windows)
+       0x119ff8ff8, 752, 0x3c910ae453de414f,   // QuickCSS: the colour tokens' names (the same 752 as Linux, Windows)
+       0x11a990508},   // and the built-in themes: what the only `n * 0xc28` lookups index
 };
 
 #define HAVE_REACTION_SLOT_START

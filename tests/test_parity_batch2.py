@@ -6,7 +6,7 @@ import sys
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from parity_common import ME, P, dispatch, send, sent, set_setting, turn_on
+from parity_common import ME, P, answer, dispatch, go_to, send, sent, set_setting, turn_on
 
 # OnePingPerDM
 
@@ -106,13 +106,19 @@ def test_parity_batch2():
     # Dearrow
     da = P["Dearrow"]
     turn_on("Dearrow")
-    da.lookup = lambda vid: ("Calm title", da.THUMB.format(vid, 12.5))
+    asked = []
 
-    def yt():
+    def look_up(vid):
+        asked.append(vid)
+        return "Calm title", da.THUMB.format(vid, 12.5)
+
+    da.lookup = look_up
+
+    def yt(vid="abcdefghijk"):
         return {
             "provider": {"name": "YouTube"},
             "title": "YOU WON'T BELIEVE",
-            "video": {"url": "https://www.youtube.com/embed/abcdefghijk"},
+            "video": {"url": f"https://www.youtube.com/embed/{vid}"},
             "thumbnail": {"url": "https://i.ytimg.com/x.jpg", "proxy_url": "https://images-ext/x.jpg"},
         }
 
@@ -120,6 +126,13 @@ def test_parity_batch2():
     n = len(sent)
     dispatch("MESSAGE_CREATE", m)
     assert m["embeds"][0]["title"] == "YOU WON'T BELIEVE"  # not known yet: as it was
+    go_to("8")
+    gone = {"id": "69", "channel_id": "9", "content": "", "author": {"id": "1"}, "embeds": [yt("deleted-vid")]}
+    dispatch("MESSAGE_CREATE", gone)
+    dispatch("MESSAGE_DELETE", {"id": "69", "channel_id": "9"})
+    time.sleep(0.3)
+    assert not asked, "its channel isn't open"
+    go_to("9")
     for _ in range(50):
         if any(e == "MESSAGE_UPDATE" for e, _ in sent[n:]):
             break
@@ -136,6 +149,17 @@ def test_parity_batch2():
     assert m3["embeds"][0]["title"] == "Calm title" and m3["embeds"][0]["thumbnail"]["url"].startswith(
         "https://i.ytimg"
     )
+    answer("/api/v9/channels/9/messages", [{"id": "73", "channel_id": "9", "embeds": [yt(), yt("another-vid")]}])
+    time.sleep(0.5)
+    assert asked == ["abcdefghijk", "another-vid"], asked  # each video once
+    dispatch("MESSAGE_CREATE", {"id": "74", "channel_id": "8", "embeds": [yt("not-for-off")]})
+    turn_on()
+    go_to("8")  # switched off meanwhile: nothing waits any more
+    time.sleep(0.2)
+    turn_on("Dearrow")
+    go_to("9"), go_to("8")
+    time.sleep(0.2)
+    assert len(asked) == 2, asked
     assert da.tidy(">Calm >title here") == "Calm title here"
     print("Dearrow ok")
 

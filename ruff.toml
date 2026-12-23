@@ -19,7 +19,7 @@ ignore = [
 "plugins/no_server_emojis/test.py" = ["W291"]  # the expected output has spaces at line ends
 
 [lint.isort]
-known-first-party = ["account", "backup", "chat_rows", "connections_page", "data_shapes", "desktop", "discord_api", "discord_data", "discord_users", "event_filter", "facade", "files", "gateway", "gateway_codec", "hidden_channels", "host", "http_traffic", "injector", "launcher", "local_only", "logs", "menus", "notices", "oncord", "oncord_api", "oncord_guilds", "oncord_native", "paths", "phoenix_access", "phoenix_download", "pictures", "plugin_commands", "plugin_files", "plugin_info", "plugin_loader", "plugin_settings", "plugin_switch", "plugin_tools", "presence", "proxy_args", "role_info", "settings_page", "settings_proto", "settings_store", "themes", "updater"]
+known-first-party = ["account", "backup", "chat_rows", "connections_page", "data_shapes", "desktop", "discord_api", "discord_data", "discord_users", "event_filter", "facade", "files", "gateway", "gateway_codec", "hidden_channels", "host", "http_traffic", "injector", "launcher", "local_only", "logs", "menus", "notices", "oncord", "oncord_api", "oncord_guilds", "oncord_native", "open_channel", "paths", "phoenix_access", "phoenix_download", "pictures", "plugin_commands", "plugin_files", "plugin_info", "plugin_loader", "plugin_settings", "plugin_switch", "plugin_tools", "presence", "proxy_args", "role_info", "settings_page", "settings_proto", "settings_store", "themes", "updater"]
 # parity_common puts core/ on sys.path, so tests import it before oncord's own modules
 section-order = ["future", "standard-library", "third-party", "test-setup", "first-party", "local-folder"]
 

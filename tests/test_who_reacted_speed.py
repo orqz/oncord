@@ -9,6 +9,8 @@ from pathlib import Path
 
 from parity_common import P, answer, dispatch, send, sent, turn_on
 
+import oncord_guilds
+
 
 def test_who_reacted_speed():
     NAME = "WhoReacted"
@@ -16,9 +18,9 @@ def test_who_reacted_speed():
     wr.FILE = Path(tempfile.mkdtemp()) / "native-reactors.txt"
     REQ = wr.FILE.parent / wr.REQUESTS_NAME
     wr.START_GAP = 0.02
-    wr.BG_GAP = 0
     wr.REDRAWS = (0.01, 0.05)
     turn_on(NAME)
+    time.sleep(wr.OFF_POLL)  # the watcher sees that it's on
 
     # defaults: fast enough for 1-2 s, still polite
     src = Path(wr.__file__).read_text(encoding="utf-8")
@@ -29,7 +31,6 @@ def test_who_reacted_speed():
     inflight = [0, 0]  # now, most at once
     gate = threading.Event()
     gate.set()
-    GUILD = {"300": "900"}
     MSGS = {}  # channel -> messages (for ?around=)
     rate_limited = set()
 
@@ -55,8 +56,7 @@ def test_who_reacted_speed():
                 c = path.split("/")[2]
                 return 200, [dict(m) for m in MSGS.get(c, [])]
             if path.startswith("/channels/") and path.count("/") == 2:
-                c = path.split("/")[2]
-                return 200, {"id": c, "guild_id": GUILD.get(c)}
+                return 200, {"id": path.split("/")[2], "guild_id": None}
             return 404, None
         finally:
             inflight[0] -= 1
@@ -93,17 +93,15 @@ def test_who_reacted_speed():
             "reactions": [{"emoji": {"id": None, "name": n}, "count": 1} for n in names],
         }
 
-    gate.clear()
+    # 1. a message list alone asks nothing, however new the session is
     answer("/api/v9/channels/100/messages?limit=50", [react(str(10 + i), "a", "b") for i in range(6)])
-    time.sleep(0.1)
-    request_lines(("15", "b", "100"))
     time.sleep(0.3)
-    gate.set()
+    assert not asked, paths()
+    # what's on screen is asked for, each reaction once
+    request_lines(*[(str(10 + i), e, "100") for i in range(6) for e in "ab"])
     wait_idle()
     order = paths()
-    first_after = order[2]
-    assert "/messages/15/reactions/b" in first_after, order
-    assert len(order) == 12, order
+    assert len(order) == len(set(order)) == 12 and "/messages/15/reactions/b" in order[0] + order[1], order
     assert inflight[1] <= wr.WORKERS, inflight
 
     # requests start START_GAP apart, never in a burst
@@ -111,11 +109,11 @@ def test_who_reacted_speed():
     gaps = [b - a for a, b in zip(starts, starts[1:], strict=False)]
     assert min(gaps) >= wr.START_GAP * 0.8, gaps
 
+    # 2. on screen
     n = len(asked)
     answer("/api/v9/channels/100/messages?limit=50", [react("20", "c")])
     time.sleep(0.3)
     assert len(asked) == n, paths(n)
-    assert wr.native_on()
 
     # on screen: asked once, even when the file lists it again and again
     request_lines(("20", "c", "0"))
@@ -130,13 +128,14 @@ def test_who_reacted_speed():
     ups = [d for e, d in sent if e == "MESSAGE_UPDATE" and d["id"] == "20"]
     assert len(ups) >= 2 and ups[0]["content"] == "m20" and "reactions" not in ups[0], ups
 
+    # someone reacts: the event says who, nothing is asked
     n = len(asked)
     dispatch(
         "MESSAGE_REACTION_ADD",
         {"channel_id": "100", "message_id": "20", "user_id": "7", "emoji": {"id": None, "name": "c"}, "type": 0},
     )
-    wait_idle()
-    assert paths(n) == ["/channels/100/messages/20/reactions/c?limit=5&type=0"], paths(n)
+    time.sleep(0.2)
+    assert len(asked) == n, paths(n)
 
     # known already: not asked again
     n = len(asked)
@@ -144,6 +143,7 @@ def test_who_reacted_speed():
     time.sleep(0.3)
     assert len(asked) == n
 
+    oncord_guilds.on_send(37, {"subscriptions": {"900": {"channels": {"300": [[0, 99]]}}}})
     custom = {"id": "555", "name": "pog"}
     MSGS["300"] = [
         {
@@ -159,9 +159,8 @@ def test_who_reacted_speed():
     wait_idle()
     got = paths(n)
     assert got[0] == "/channels/300/messages?around=32&limit=50", got  # the newest drawn first
-    assert got[1] == "/channels/300", got
     assert sum("around=" in p for p in got) == 1, got  # one for the whole screen
-    assert sorted(got[2:]) == sorted(
+    assert sorted(got[1:]) == sorted(
         [
             "/channels/300/messages/31/reactions/pog%3A555?limit=5&type=0",
             "/channels/300/messages/31/reactions/x?limit=5&type=0",
@@ -223,6 +222,29 @@ def test_who_reacted_speed():
     time.sleep(0.4)
     wait_idle()
     assert paths(n) == ["/channels/100/messages/61/reactions/w?limit=5&type=0"], paths(n)
+
+    # 7. more than MANY different reactions: none are asked for, known or after the messages around it
+    n = len(asked)
+    names = [chr(97 + i) for i in range(wr.MANY + 1)]
+    wr.remember(react("70", *names))
+    MSGS["300"] = [react("71", *names, cid="300"), react("72", *names[:-1], cid="300")]
+    request_lines(("70", "a", "100"), ("71", "a", "300"), ("72", "a", "300"))
+    wait_idle()
+    assert paths(n) == [
+        "/channels/300/messages?around=72&limit=50",
+        "/channels/300/messages/72/reactions/a?limit=5&type=0",
+    ]
+
+    # 8. refused: not asked again; no answer: not right away
+    for mid, status in (("81", 403), ("82", 0)):
+        wr.keep(react(mid, "q"))
+        wr.api = lambda _method, path, status=status: asked.append((0, path)) or (status, None)
+        n = len(asked)
+        for _ in range(2):
+            request_lines((mid, "q", "100"))
+            wait_idle()
+        assert len(asked) == n + 1, paths(n)
+        assert (wr.not_before[(mid, "q")] == float("inf")) == (status == 403)
     print("WhoReacted speed ok")
 
 

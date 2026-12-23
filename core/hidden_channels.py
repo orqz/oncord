@@ -8,11 +8,11 @@ from urllib.parse import unquote
 from mitmproxy import http
 
 import oncord_native
+from discord_data import OBFUSCATED
 from local_only import BATCHES
 from logs import log, where
 
 FILE = oncord_native.DIR / "native-hidden-channels.txt"
-OBFUSCATED = 1 << 17
 IDENTIFY, PRESENCE, RESUME = 2, 3, 6
 _ID = re.compile(r"(?<!\d)\d{17,20}(?!\d)")
 

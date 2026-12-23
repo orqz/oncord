@@ -4,14 +4,16 @@ import threading
 import time
 
 import oncord_api
+from discord_data import OBFUSCATED
 
 THREAD_TYPES = (10, 11, 12)
 ASK_AGAIN = 60.0  # seconds before the same thing is asked for again
 
 _lock = threading.RLock()
-guilds = {}
+guilds = {}  # guild id -> {"id", "name", "owner_id", "default_notifications", "roles": {role id: role},
 #                              "unavailable", "channels_known", "roles_known"}
 channels = {}  # channel id -> {"id", "type", "name", "guild_id", "parent_id", "last_message_id",
+#                                "owner_id", "archived", "hidden" (you can't open it), "recipients": [user]}
 my_roles = {}  # guild id -> {role id}, from your own member entry
 voice = {}  # user id -> (guild id, or None for a DM call, channel id)
 me = {"id": None}
@@ -46,6 +48,7 @@ def _guild_entry(gid):
         {
             "id": gid,
             "name": None,
+            "owner_id": None,
             "default_notifications": None,
             "roles": {},
             "unavailable": False,
@@ -68,6 +71,7 @@ def _channel(c, gid=None, users=None):
         "last_message_id": None,
         "owner_id": None,
         "archived": False,
+        "hidden": False,
         "recipients": [],
     }
     new = dict(old)
@@ -75,6 +79,8 @@ def _channel(c, gid=None, users=None):
         if c.get(key) is not None:
             new[key] = _id(c[key]) if key.endswith("_id") else c[key]
     new["guild_id"] = _id(c.get("guild_id")) or gid or old["guild_id"]
+    if isinstance(c.get("flags"), int):
+        new["hidden"] = bool(c["flags"] & OBFUSCATED)
     meta = c.get("thread_metadata")
     if isinstance(meta, dict) and "archived" in meta:
         new["archived"] = bool(meta["archived"])
@@ -115,6 +121,8 @@ def _guild(g):
     props = g.get("properties") if isinstance(g.get("properties"), dict) else g
     if props.get("name"):
         info["name"] = props["name"]
+    if _id(props.get("owner_id")):
+        info["owner_id"] = _id(props["owner_id"])
     if props.get("default_message_notifications") is not None:
         info["default_notifications"] = props["default_message_notifications"]
     if isinstance(g.get("channels"), list):  # the full list: forget what's not in it

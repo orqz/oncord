@@ -12,6 +12,7 @@ import local_only
 import notices
 import oncord_api
 import oncord_guilds
+import open_channel
 import phoenix_access
 import plugin_loader
 import presence
@@ -115,6 +116,10 @@ def _dispatch(event, d):
         hidden_channels.on_dispatch(event, d)
     except Exception:
         log.exception("could not read %s for hidden channels", event)
+    try:
+        open_channel.on_dispatch(event, d)
+    except Exception:
+        log.exception("could not bring the waiting messages up to date with %s", event)
     if event == "READY":
         changed = _on_ready(d)
     for p in plugin_loader.active().for_event(event):
@@ -132,7 +137,9 @@ def _dispatch(event, d):
 def _on_ready(d):
     changed = False
     try:
+        before = account.my_id()
         account.on_ready(d)
+        oncord_api.menu_update("user", before, account.my_id())  # entries that are only in your own menu
         # Phoenix takes its Connections list from here and from GET /users/@me/connections
         changed = isinstance(d, dict) and connections_page.on_connections_response(d.get("connected_accounts"))
     except Exception:
@@ -171,6 +178,7 @@ def on_client_message(msg):
         return None
     op, d = payload.get("op"), payload["d"]
     oncord_guilds.on_send(op, d)
+    open_channel.on_send(op, d)
     wanted = oncord_api.presence_of(op, d)
     if wanted is not None:
         presence.from_phoenix(wanted)

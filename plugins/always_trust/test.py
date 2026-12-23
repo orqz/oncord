@@ -9,7 +9,7 @@ import time
 os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp()
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 import check_native  # noqa: E402
-from native_c import NATIVE  # noqa: E402
+from native_c import NATIVE, function, run  # noqa: E402
 
 from parity_common import P  # noqa: E402
 
@@ -43,6 +43,23 @@ assert hdr.count("#define AT_NDOMAIN 1") == 1
 src = (NATIVE.parent.parent / "plugins" / "always_trust" / "native.c").read_text(encoding="utf-8")
 assert 'native_on("AlwaysTrust")' in src
 assert "at_apply(b, 0, AT_NDOMAIN)" in src and "at_apply(b, AT_NDOMAIN, n)" in src
+
+# what the options are with this text in the file, or without a file
+OPTIONS = (
+    "static const char *line;\n"
+    "static const char *cr_read_opt(const char *file, const char *key, char *out, size_t n) {\n"
+    "    const char *at = strstr(line, key);\n"
+    "    if (!at) return NULL;\n"
+    '    snprintf(out, n, "%c", at[strlen(key) + 1]);\n'
+    "    return out;\n"
+    "}\n" + function(src, "at_opt") + "\nint main(int argc, char **argv) {\n"
+    '    line = argc > 1 ? argv[1] : "";\n'
+    '    printf("%d%d", at_opt("domain"), at_opt("file"));\n'
+    "    return 0;\n"
+    "}\n"
+)
+for text, want in (("", "10"), ("domain 1 file 0", "10"), ("domain 0 file 1", "01")):
+    assert run("#include <string.h>\n" + OPTIONS, text) in (want, None), text
 
 at = P["AlwaysTrust"]
 assert at.NATIVE is True and at.RESTART_NEEDED is True and at.DESCRIPTION

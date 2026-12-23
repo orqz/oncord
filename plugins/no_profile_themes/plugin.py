@@ -10,6 +10,7 @@ CATEGORY = "Profiles"
 
 PROFILE = re.compile(r"^/users/(\d+)/profile$")
 KEYS = ("theme_colors", "profile_effect", "popout_animation_particle_type", "emoji")
+EFFECT = 3  # the type of a profile effect in a profile's list of collectibles
 
 # Phoenix draws the card about 0.4 times as bright as its theme: this gives #27282c, the plain card is #383a40.
 # A lighter grey such as #8b909f counts as a light theme and gives a light card (2.0.101989, Windows).
@@ -29,6 +30,10 @@ def clear(p):
         if isinstance(p, dict) and p.get(k) is not None:
             p[k] = None
             changed = True
+    items = p.get("collectibles") if isinstance(p, dict) else None
+    if isinstance(items, list):
+        p["collectibles"] = [c for c in items if not (isinstance(c, dict) and c.get("type") == EFFECT)]
+        changed |= len(p["collectibles"]) < len(items)
     return changed
 
 

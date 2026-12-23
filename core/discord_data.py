@@ -13,6 +13,8 @@ EPHEMERAL = 1 << 6  # "Only you can see this"
 SUPPRESS_NOTIFICATIONS = 1 << 12  # sent with @silent
 IS_VOICE_MESSAGE = 1 << 13
 
+OBFUSCATED = 1 << 17  # channel flag: you can't open it, so Discord left out the name and the roles
+
 MESSAGE_LISTS = re.compile(r"^/channels/(\d+)/messages(?:/pins|/search)?$|^/guilds/\d+/messages/search$")
 APART_LISTS = re.compile(r"^/channels/\d+/messages/(?:pins|search)$|^/guilds/\d+/messages/search$")
 

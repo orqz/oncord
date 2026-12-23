@@ -19,6 +19,7 @@
 #include "../../plugins/full_search_context/native.c"
 #include "../../plugins/gif_paste/native.c"
 #include "../../plugins/hide_media/native.c"
+#include "../../plugins/image_link/native.c"
 #include "../../plugins/in_app_notices/native.c"
 #include "../../plugins/irc_colors/native.c"
 #include "../../plugins/loading_quotes/native.c"

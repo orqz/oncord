@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import oncord_guilds
 from oncord_api import user_menu
 
 NAME = "MutualGroupDMs"
@@ -66,6 +67,14 @@ def on_dispatch(event, data):
         elif "nickname" in data:
             nicknames.pop(str(data["id"]), None)
     return False
+
+
+def on_switch(on):
+    """Switched on after READY: start from the DMs the shared view has seen."""
+    for c in oncord_guilds.private_channels() if on else ():
+        for user in c["recipients"]:
+            remember(user)
+        add_channel(c)
 
 
 def display(uid):

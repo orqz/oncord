@@ -34,7 +34,16 @@ DESCRIPTION = "Keeps deleted messages and the earlier text of edited ones"
 CATEGORY = "Chat"
 NATIVE = True
 KEEP = 5000
+LOOKS = {"text": 1 << 29, "overlay": 1 << 30}
+FOLDED = 1 << 28
 EVENTS = ("MESSAGE_CREATE", "MESSAGE_UPDATE", "MESSAGE_DELETE", "MESSAGE_DELETE_BULK")
+
+
+def _look_changed(_value):
+    with lock:
+        for mid in filter(is_deleted, list(history)):
+            show_again(mid)
+
 
 SETTINGS = define_settings(
     NAME,
@@ -45,6 +54,7 @@ SETTINGS = define_settings(
             "description": "How a deleted message is shown",
             "default": "text",
             "options": [("text", "Red text"), ("overlay", "Red overlay")],
+            "on_change": _look_changed,
         },
         "logDeletes": {
             "type": "bool",
@@ -57,6 +67,7 @@ SETTINGS = define_settings(
             "label": "Collapse deleted",
             "description": "Folds deleted messages away the way blocked ones are",
             "default": False,
+            "on_change": _look_changed,
         },
         "logEdits": {
             "type": "bool",
@@ -217,6 +228,12 @@ def shown(m):
     if h["deleted"] and not h["plain"] and not oncord_native.plugin_active("message-logger"):
         parts.append("-# 🗑️ deleted")
     out["content"] = "\n".join(parts)
+    if h["deleted"]:
+        out["flags"] = m.get("flags") or 0
+        if not h["plain"]:
+            out["flags"] |= LOOKS[SETTINGS.store.deleteStyle]
+        if SETTINGS.store.collapseDeleted:
+            out["flags"] |= FOLDED
     if h["gone"]:
         have = {a.get("id") for a in out.get("attachments") or []}
         out["attachments"] = list(out.get("attachments") or []) + [a for a in h["gone"] if a.get("id") not in have]
@@ -232,6 +249,23 @@ def show_again(mid):
     view = shown(cache[mid])
     view.pop("reactions", None)
     send_event("MESSAGE_UPDATE", view)
+
+
+def on_resend(event, data):
+    with lock:
+        mid = data.get("id")
+        if event != "MESSAGE_UPDATE" or mid not in cache or not has_history(mid):
+            return False
+        view = shown(cache[mid])
+        data["content"] = view.get("content")
+        ours = FOLDED | LOOKS["text"] | LOOKS["overlay"]  # its copy may have them from before
+        data["flags"] = (data.get("flags") or 0) & ~ours | (view.get("flags") or 0)
+        have = {a.get("id") for a in data.get("attachments") or []}
+        gone = {a.get("id") for a in history[mid]["gone"]}
+        back = [a for a in view.get("attachments") or [] if a.get("id") in gone - have]
+        if back:
+            data["attachments"] = list(data.get("attachments") or []) + back
+    return True
 
 
 def on_update(data):

@@ -37,8 +37,6 @@ typedef void *(*svg_new_fn)(void *out, const char *path, size_t len, float size)
 typedef void *(*svg_child_fn)(void *node, void *svg);
 typedef uint8_t *(*theme_fn)(void *cx);
 
-#define THEME_KIND 0x10
-#define THEME_STYLES 0x18
 #define STYLE_DIVIDER 0x1b4        // style: the divider's colour (u32)
 #define STYLE_TITLE 0xaec          // style: TITLE_TEXT's colour (u32)
 #define BUTTON_ICON 0x23a          // button: its icon's index (u16), 0xffff none
@@ -57,10 +55,7 @@ typedef uint8_t *(*theme_fn)(void *cx);
 #define INPUT_NODE_ID 0x458        // the node's copy: the id after both parts
 #define INPUT_NODE_STYLE 0x470     //   and the style after that
 
+// The style Phoenix's views draw with: the theme's colours.
 static uint8_t *theme_style(void *cx) {
-    uint8_t *theme = ((theme_fn)at(THEME))(cx);
-    uint64_t kind = *(uint64_t *)(theme + THEME_KIND);
-    uint8_t *style = *(uint8_t **)(theme + THEME_STYLES);
-    return style + (kind == 2 ? 0x10 : kind ? 0x70
-                                            : 0);
+    return (uint8_t *)theme_colours(((theme_fn)at(THEME))(cx) + THEME_COLOURS);
 }

@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+enum { IL_ONLY_LINK, IL_NFN };
+enum { IL_NDATA };
+
+static const struct native_build IL_BUILDS[] = {
+#if NATIVE_LINUX
+    {"2.0.101989",
+     .fn = {
+        [IL_ONLY_LINK] = {0x19631fa0, 0xa0, 0x6e92c783cc45cb8a},    // the whole function
+     },
+     .patch = {
+        {0x19631fa8, FROM(0x0f, 0x85), TO(0x90, 0xe9)},    // jne false -> nop; jmp false
+     }},
+#elif NATIVE_WINDOWS
+    {"2.0.101989",
+     .fn = {
+        [IL_ONLY_LINK] = {0xe83e700, 0xa7, 0x6acd8b371118d435},     // the whole function
+     },
+     .patch = {
+        {0xe83e70a, FROM(0x0f, 0x85), TO(0x90, 0xe9)},     // jne false -> nop; jmp false
+     }},
+#elif NATIVE_MAC
+    {"2.0.101989",
+     .fn = {
+        [IL_ONLY_LINK] = {0x10d6e203c, 0x108, 0xe39b108c6759ca7b},  // the whole function
+     },
+     .patch = {
+        {0x10d6e204c, FROM(A64(0x54000561)), TO(A64(0x1400002b))},  // b.ne false -> b false
+     }},
+#endif
+    {0},
+};

@@ -9,7 +9,7 @@ import time
 
 from files import write_atomic
 from logs import log, what
-from oncord_api import data_dir, download, my_id
+from oncord_api import data_dir, download, hooks, my_id
 from pictures import LIMIT, Pictures, image_type
 
 NAME = "OncordBadges"
@@ -88,15 +88,18 @@ def refresh():
 
 
 def _loop():
-    while True:
+    global _started
+    while hooks["plugin_enabled"](NAME):
         try:
             refresh()
         except Exception:
             log.exception("OncordBadges: refreshing the list failed")
         time.sleep(REFRESH)
+    _started = False  # off: the next event once it's on starts it again
 
 
 def start():
+    """Start the background download, if it isn't running. Not in tests: no network there."""
     global _started
     with _lock:
         if _started:

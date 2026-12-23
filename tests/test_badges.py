@@ -120,6 +120,23 @@ def test_badges():
     assert cdn("/badge-icons/oncord_junk.png") is None  # not an image: Discord's answer
     assert cdn("/badge-icons/oncord_..%2fx.png") is None
 
+    # switched off: the downloads stop
+    fetched.clear()
+    naps = []
+
+    def nap(seconds):
+        naps.append(seconds)
+        assert len(naps) < 3
+        if len(naps) == 2:
+            oncord.CONFIG.write_text(json.dumps({"plugins": {"OncordBadges": False}}))
+
+    real_sleep, ob.time.sleep = ob.time.sleep, nap
+    try:
+        ob._loop()
+    finally:
+        ob.time.sleep = real_sleep
+    assert naps == [ob.REFRESH] * 2 and fetched == [ob.LIST_URL] * 2 and not ob._started
+
     print("badges ok")
 
 

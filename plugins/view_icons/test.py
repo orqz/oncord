@@ -69,6 +69,20 @@ def test_parity_view_icons():
     assert "banners/3/gb.png" in menu("server", N, "banner", "3")
     assert "icons/9/ic9.png" in menu("server", N, "icon", "9")  # not seen: asked of Discord
     assert menu("server", N, "banner", "9") == "Nine has no banner."
+
+    # many people: only server pictures are kept, and not without end
+    def member(uid, avatar=None):
+        return {"user": {"id": str(uid), "username": "u", "banner": None}, "avatar": avatar, "joined_at": "x"}
+
+    kept = len(pl.member_avatars)
+    dispatch("GUILD_MEMBERS_CHUNK", {"guild_id": "3", "members": [member(uid) for uid in range(1000, 2000)]})
+    assert len(pl.member_avatars) == kept
+    pl.users.keep = pl.member_avatars.keep = 50
+    dispatch("GUILD_MEMBERS_CHUNK", {"guild_id": "3", "members": [member(uid, "av") for uid in range(3000, 4000)]})
+    assert len(pl.member_avatars) == 50 and len(pl.users) == 50
+    newest = next(reversed(pl.member_avatars))
+    dispatch("GUILD_MEMBER_UPDATE", dict(member(newest), guild_id="3"))  # took it off
+    assert newest not in pl.member_avatars
     print("ViewIcons ok")
 
 

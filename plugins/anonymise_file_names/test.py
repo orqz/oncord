@@ -18,7 +18,7 @@ def test_parity_anonymise_file_names():
     assert pl.DESCRIPTION
     defs = pl.SETTINGS.defs
     assert defs["anonymiseByDefault"]["default"] is True
-    assert defs["anonymiseByDefault"]["description"] == "Renames every upload unless you say otherwise"
+    assert defs["anonymiseByDefault"]["description"] == "Renames every file you upload"
     assert defs["method"]["type"] == "select" and defs["method"]["default"] == 0
     assert defs["method"]["description"] == "How the new name is made"
     assert [line for _v, line in defs["method"]["options"]] == ["Random Characters", "Consistent", "Timestamp"]

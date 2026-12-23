@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import time
+
+import settings_store
 from oncord_api import SEND_MESSAGE, block, json_body, local_message, send_event, set_json_body
 
 NAME = "StickerPaste"
@@ -8,7 +11,14 @@ CATEGORY = "Chat"
 RESTART_NEEDED = False
 
 MAX_STICKERS = 3
-held = {}
+HOLD_FOR = 180  # seconds
+held = {}  # channel id -> ([sticker ids], when they were picked)
+
+
+@settings_store.on_change
+def forget_when_off(data):
+    if not data.get("plugins", {}).get(NAME):
+        held.clear()
 
 
 def sticker_only(body):
@@ -30,13 +40,17 @@ def on_request(req):
     if not isinstance(body, dict):  # files sent as form data: left alone, the stickers stay held
         return None
     if sticker_only(body):
-        held[cid] = [str(s) for s in body["sticker_ids"]][:MAX_STICKERS]
-        msg = local_message(cid, "Sticker held: it will be sent with your next message here.", body.get("nonce"))
+        held[cid] = [str(s) for s in body["sticker_ids"]][:MAX_STICKERS], time.monotonic()
+        text = f"Sticker held: it will be sent with your next message here in the next {HOLD_FOR // 60} minutes."
+        msg = local_message(cid, text, body.get("nonce"))
         send_event("MESSAGE_CREATE", msg)
         return block(200, msg)
     if cid in held and ((body.get("content") or "").strip() or body.get("attachments")):
         stickers = [str(s) for s in body.get("sticker_ids") or []]
-        for s in held.pop(cid):
+        waiting, picked = held.pop(cid)
+        if time.monotonic() - picked > HOLD_FOR:
+            return None
+        for s in waiting:
             if s not in stickers:
                 stickers.append(s)
         body["sticker_ids"] = stickers[:MAX_STICKERS]

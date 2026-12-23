@@ -153,6 +153,7 @@ def test_forums_ready_leaves_out():
 
 
 def test_switched_on():
+    """Nothing is asked for on the switch, only for a forum you open then."""
     N, calls = "OverrideForumDefaults", []
     f = P[N]
     turn_on()
@@ -173,6 +174,9 @@ def test_switched_on():
     )
     sent.clear()
     plugin_switch.set_plugin(N, True)
+    time.sleep(0.3)
+    assert not calls and not sent
+    send("GET", "/api/v9/channels/81/threads/search")
     until(lambda: sent)
     assert sent[0][1]["default_forum_layout"] == f.SETTINGS.get("defaultLayout") and len(calls) == 1
     turn_on()

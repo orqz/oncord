@@ -46,7 +46,6 @@ SETTINGS = define_settings(
 
 FORUM, MEDIA = 15, 16
 PER_MINUTE = 10  # channels asked for by themselves
-KNOWN = 20
 CHANNEL = re.compile(r"^/channels/(\d+)$")
 CHANNELS = re.compile(r"^/guilds/\d+/channels$|^/channels/\d+$")
 OPENED = re.compile(r"^/channels/(\d+)/(?:threads/search|post-data)$")  # what Phoenix asks when you open a forum
@@ -198,10 +197,7 @@ def on_switch(on):
     with lock:
         asked.clear()
     if on:
-        show_all()
-        known = [c["id"] for c in oncord_guilds.all_channels() if c["type"] in (FORUM, MEDIA)]
-        for cid in [cid for cid in known if cid not in forums][:KNOWN]:
-            ask(cid)
+        show_all()  # the rest when you open them
     else:
         threading.Thread(target=user_action(give_back), daemon=True, name="oncord-forumdefaults-off").start()
 

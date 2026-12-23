@@ -2,22 +2,12 @@
 
 from datetime import datetime
 
-from oncord_api import api, copy_text, menu_update, my_id, user_menu
+from oncord_api import api, copy_text, my_id, user_menu
 
 NAME = "FriendInvites"
 DESCRIPTION = "Makes and cancels friend invite links from your own right-click menu"
 CATEGORY = "Servers & Members"
 RESTART_NEEDED = False
-
-EVENTS = ("READY", "READY_SUPPLEMENTAL", "MESSAGE_CREATE", "PRESENCE_UPDATE")
-shown = {"id": None}
-
-
-def on_dispatch(event, data):
-    if my_id() != shown["id"]:
-        before, shown["id"] = shown["id"], my_id()
-        menu_update("user", before, shown["id"])
-    return False
 
 
 def runs_out(inv):

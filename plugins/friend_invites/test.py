@@ -7,8 +7,10 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from datetime import datetime
 
-from parity_common import ME, P, dispatch, menu, shows, turn_on
+from parity_common import ME, P, menu, shows, turn_on
 
+import account
+import gateway
 from menus import menu_when_lines
 
 
@@ -31,8 +33,13 @@ def test_parity_friend_invites():
     # your own menu, and nobody else's: make a link and copy it, or cancel them all
     N, got = "FriendInvites", []
     fi.copy_text = lambda t: got.append(t) or True
-    dispatch("MESSAGE_CREATE", {"id": "1", "channel_id": "2", "content": "x", "author": {"id": "7"}})
+    # known from the start, so they are there the moment the plugin is switched on
+    turn_on()
+    account.me["id"] = "41"
+    for uid in ("41", ME):  # another account signs in
+        gateway._on_ready({"user": {"id": uid}})
     ids = [i for p, _a, m, i in menu_when_lines() if p == N]
+    turn_on(N)
     assert ids == [ME, ME] and shows("user", N, "make", ME) and not shows("user", N, "cancel", "7"), ids
     calls.clear()
     replies["POST"] = (200, INV)

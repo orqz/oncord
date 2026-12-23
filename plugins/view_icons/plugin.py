@@ -4,6 +4,7 @@ import re
 
 from oncord_api import (
     CDN,
+    Recent,
     api,
     default_avatar,
     define_settings,
@@ -44,10 +45,10 @@ SETTINGS = define_settings(
     },
 )
 
-users = {}  # user id -> {"avatar", "banner", "decoration", "name", "discriminator"}
-member_avatars = {}
+KEEP = 20000  # people
+users = Recent(KEEP)  # user id -> {"avatar", "banner", "decoration", "name", "discriminator"}
+member_avatars = Recent(KEEP)  # user id -> {guild id: {"avatar", "banner"}}, only for people who have one there
 guilds = {}  # guild id -> {"icon", "banner", "name"}
-KEEP = 20000
 
 
 def url(path, hash_):
@@ -61,8 +62,6 @@ def url(path, hash_):
 
 def note_user(u):
     uid = str(u["id"])
-    if len(users) > KEEP and uid not in users:
-        return
     rec = users.setdefault(uid, {})
     before = ("banner" in rec, rec.get("banner"))
     for k in ("avatar", "banner", "discriminator"):
@@ -91,10 +90,22 @@ def note_guild(g):
         menu_update("server", str(g["id"]))
 
 
+def note_pictures(gid, uid, avatar, banner):
+    """Remember someone's pictures in one server, or that they have none there."""
+    here = dict(member_avatars.get(uid) or {})  # a copy, as a menu may be reading the old one
+    here.pop(gid, None)
+    if avatar or banner:
+        here[gid] = {"avatar": avatar, "banner": banner}
+    if here:
+        member_avatars[uid] = here
+    else:
+        member_avatars.pop(uid, None)
+
+
 def note_member(gid, m):
     u = m.get("user")
     if gid and isinstance(u, dict) and u.get("id") and ("avatar" in m or "banner" in m):
-        member_avatars[(str(gid), str(u["id"]))] = {"avatar": m.get("avatar"), "banner": m.get("banner")}
+        note_pictures(str(gid), str(u["id"]), m.get("avatar"), m.get("banner"))
 
 
 def scan(node, gid=None):
@@ -152,7 +163,7 @@ def profile(data):
     gp = data.get("guild_member_profile") or {}
     gid = gp.get("guild_id")
     if gid and (gm.get("avatar") or gp.get("banner")):
-        member_avatars[(str(gid), str(u["id"]))] = {"avatar": gm.get("avatar"), "banner": gp.get("banner")}
+        note_pictures(str(gid), str(u["id"]), gm.get("avatar"), gp.get("banner"))
     users[str(u["id"])].setdefault("banner", None)  # a profile without one: they have no banner
     menu_update("user", str(u["id"]))
     return str(u["id"])
@@ -168,9 +179,7 @@ def user_icons(uid):
         "Avatar: " + (url(f"avatars/{uid}", rec.get("avatar")) or default_avatar(uid, rec.get("discriminator"))),
     ]
     names = guild_names(ask=False)
-    for (gid, u), m in member_avatars.items():
-        if u != uid:
-            continue
+    for gid, m in member_avatars.get(uid, {}).items():
         where = names.get(gid) or guilds.get(gid, {}).get("name") or gid
         if m.get("avatar"):
             lines.append(f"Server avatar ({where}): " + url(f"guilds/{gid}/users/{uid}/avatars", m["avatar"]))
@@ -230,7 +239,7 @@ def menu_user_avatar(uid, gid):
         return f"Couldn't read user {uid}."
     link = url(f"avatars/{uid}", rec.get("avatar")) or default_avatar(uid, rec.get("discriminator"))
     answer = opened(link, f"Avatar of {rec.get('name') or uid}")
-    server = member_avatars.get((gid, uid), {}).get("avatar") if gid else None
+    server = member_avatars.get(uid, {}).get(gid, {}).get("avatar")
     if server:
         extra = "Server avatar here: " + url(f"guilds/{gid}/users/{uid}/avatars", server)
         return f"{answer}\n{extra}" if answer else extra
@@ -242,7 +251,7 @@ def menu_user_banner(uid, gid):
     rec = know_user(uid, banner=True)
     if not rec:
         return f"Couldn't read user {uid}."
-    server = member_avatars.get((gid, uid), {}).get("banner") if gid else None
+    server = member_avatars.get(uid, {}).get(gid, {}).get("banner")
     if server:
         return opened(url(f"guilds/{gid}/users/{uid}/banners", server), "Server banner")
     if not rec.get("banner"):
@@ -280,7 +289,7 @@ def menu_server_banner(gid):
 def has_banner(uid):
     """None until oncord knows; the menu entry is shown then."""
     rec = users.get(uid) or {}
-    if any(b.get("banner") for (_g, u), b in list(member_avatars.items()) if u == uid):
+    if any(m["banner"] for m in member_avatars.get(uid, {}).values()):
         return True
     return bool(rec["banner"]) if "banner" in rec else None
 

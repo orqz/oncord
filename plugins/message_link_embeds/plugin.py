@@ -7,10 +7,12 @@ import re
 import threading
 import time
 
+import hidden_channels
+import oncord_guilds
 from logs import log
 from oncord_api import (
     CDN,
-    Lookups,
+    OpenLookups,
     Recent,
     api,
     default_avatar,
@@ -54,17 +56,17 @@ MAX_LINKS = 5
 KEEP = 2000  # linked messages / seen messages remembered
 GAP = 1.5  # seconds between requests; they're automatic, so keep it slow
 SPOILER = 1 << 3  # attachment flag
+NAMES_AGE = 24 * 3600  # seconds before the server names are asked for again
 NAMES_MAX = 3  # files and embeds named for a message without text
 DESC_MAX = 4096
 
 cache = Recent(KEEP)  # (channel id, message id) -> message, or None (Discord won't show it)
 seen = Recent(KEEP)  # (channel id, message id) -> message seen in a list or event
-waiting = collections.defaultdict(dict)
 channels = {}  # channel id -> {"name", "type", "guild_id", "recipients"}
 guilds = {}  # server id -> name
 guild_of = {}  # channel id -> server id (a message list doesn't say)
 lock = threading.Lock()
-lookups = Lookups(lock)
+lookups = OpenLookups(NAME, lock)  # (channel id, message id)
 
 
 def avatar_url(user):
@@ -173,6 +175,16 @@ def links_in(msg):
     return list(itertools.islice(links, MAX_LINKS))
 
 
+def may_see(gid, cid):
+    """Is this link to one of your servers or DMs, and not to a channel you can't open?"""
+    c = oncord_guilds.channel(cid)
+    if gid == "@me":
+        return bool(c) and c["type"] in (1, 3)
+    if gid not in oncord_guilds.guild_ids() or cid in hidden_channels.listed():
+        return False
+    return not c or (not c["hidden"] and c["guild_id"] in (None, gid))
+
+
 def apply(msg):
     """Put the previews we have into the message; True if its embeds changed."""
     before = msg.get("embeds") or []
@@ -194,7 +206,6 @@ def remember_seen(msg):
 
 
 def see(msg):
-    """Add the previews we know now, queue the rest. True if msg changed."""
     if not isinstance(msg, dict) or "embeds" not in msg or not msg.get("id") or not msg.get("channel_id"):
         return False
     if not msg.get("content"):
@@ -202,16 +213,15 @@ def see(msg):
     if not msg.get("guild_id") and guild_of.get(str(msg["channel_id"])):
         msg["guild_id"] = guild_of[str(msg["channel_id"])]  # Phoenix ignores a server message's update without it
     with lock:
-        for _gid, cid, mid in links_in(msg):
+        for gid, cid, mid in links_in(msg):
             key = (cid, mid)
             if key in cache:
                 continue
             if key in seen:
                 cache[key] = seen[key]
                 continue
-            if not waiting[key]:
-                lookups.add(key, first=True)
-            waiting[key][str(msg["id"])] = json.loads(json.dumps(msg))
+            if may_see(gid, cid):
+                lookups.add(key, msg)
         changed = apply(msg)
     return changed
 
@@ -248,7 +258,7 @@ def note_guild(g):
 
 def fetch(key):
     cid, mid = key
-    guild_names()
+    guild_names(max_age=NAMES_AGE)  # for the footer: READY often has no server names
     status, data = api("GET", f"/channels/{cid}/messages?limit=1&around={mid}")
     if status == 429:
         time.sleep(min(float((data or {}).get("retry_after") or 1), 10))
@@ -258,6 +268,8 @@ def fetch(key):
     msg = data[0] if status == 200 and isinstance(data, list) and data else None
     if not isinstance(msg, dict) or str(msg.get("id")) != mid:
         return None
+    if (channels.get(cid) or {}).get("type") is None:
+        note_channel(oncord_guilds.channel(cid))
     if (channels.get(cid) or {}).get("type") is None:
         s, ch = api("GET", f"/channels/{cid}")
         if s == 200 and isinstance(ch, dict):
@@ -271,15 +283,15 @@ def look_up(key, tries):
         tries[key] += 1
         with lock:
             if tries[key] < 3:
-                lookups.add(key)
+                lookups.again(key)
             else:
-                waiting.pop(key, None)  # not remembered: asked again next time it's seen
+                tries.pop(key)
+                lookups.done(key)  # not remembered: asked again next time it's seen
         return
     tries.pop(key, None)
     with lock:
         cache[key] = got
-        msgs = waiting.pop(key, {})
-        redo = [m for m in msgs.values() if got and apply(m)]
+        redo = [m for m in lookups.done(key) if got and apply(m)]
     for m in redo:
         send_event("MESSAGE_UPDATE", m)
 
@@ -296,7 +308,7 @@ def worker():
                 log.exception("MessageLinkEmbeds couldn't preview a message")
                 said = True
             with lock:
-                waiting.pop(key, None)
+                lookups.done(key)
         time.sleep(GAP)
 
 
@@ -309,7 +321,6 @@ def on_dispatch(event, data):
     if event == "READY":
         for g in data.get("guilds") or []:
             note_guild(g)
-        threading.Thread(target=lambda: (time.sleep(5), guild_names()), daemon=True).start()
         users = {str(u.get("id")): u for u in data.get("users") or [] if isinstance(u, dict)}
         for c in data.get("private_channels") or []:
             if isinstance(c, dict) and not c.get("recipients") and c.get("recipient_ids"):

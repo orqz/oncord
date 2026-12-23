@@ -22,7 +22,7 @@ from oncord_api import (
 )
 
 NAME = "BlurNSFW"
-DESCRIPTION = "Blurs pictures in age-restricted channels until you click them"
+DESCRIPTION = "Blurs uploaded pictures in age-restricted channels, but not link previews"
 CATEGORY = "Privacy"
 RESTART_NEEDED = False
 

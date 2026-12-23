@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """MusicRichPresence: scrobbler -> activity in the sent presence, with the user's own app id and key. No network."""
 
+import io
 import pathlib
 import sys
 import urllib.parse
+from types import SimpleNamespace
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from parity_common import P, set_setting, turn_on  # noqa: E402
@@ -60,6 +62,24 @@ def fake_api(method, path, body=None):
         {"id": "14", "name": "placeholder"},
     ]
 
+
+# an answer without end is cut off, and counts as none
+import plugin_tools  # noqa: E402
+
+
+class Endless(io.BytesIO):
+    def read(self, size=-1):
+        assert 0 < size <= m.MAX_ANSWER, size
+        return b"[" + b" " * (size - 1)
+
+
+real_open, plugin_tools.urllib.request.urlopen = plugin_tools.urllib.request.urlopen, lambda *a, **k: Endless()
+try:
+    m.fetch("https://x.example/")
+    raise AssertionError("cut off JSON was read")
+except ValueError:
+    pass
+plugin_tools.urllib.request.urlopen = real_open
 
 m.fetch = fake_fetch
 m.api = fake_api
@@ -190,7 +210,6 @@ pres = {"status": "online", "activities": [{"application_id": APP, "name": "old"
 assert oncord.apply_send(3, pres) is not False and pres["activities"] == []
 
 # Last.fm refuses the key: idle, said once, no crash
-import io
 import urllib.error  # noqa: E402
 
 
@@ -272,4 +291,34 @@ assert a["assets"]["large_image"].startswith("mp:external/")  # the YouTube thum
 answers["api.listenbrainz.org"] = {"payload": {"listens": []}}
 m.tick()
 assert m.state["activity"] is None
+
+# a picture that isn't there or was refused isn't asked for every 16 seconds
+calls, status = [], [200]
+
+
+def no_pictures(method, path, body=None):
+    calls.append(path)
+    return status[0], [] if status[0] == 200 else None
+
+
+m.api = no_pictures
+m._assets.clear()
+clock = [m.time.monotonic()]
+real_time, m.time = m.time, SimpleNamespace(monotonic=lambda: clock[0], sleep=m.time.sleep)
+for key in ("lastfm-large", "https://example.com/cover.jpg"):
+    for status[0], wait in ((200, m.GONE), (403, m.GONE), (0, m.NO_ANSWER), (429, m.NO_ANSWER)):
+        m.on_switch(True)  # forgets
+        calls.clear()
+        for _ in range(3):
+            assert m.asset(key) is None
+        assert len(calls) == 1, (key, status, calls)
+        clock[0] += wait - 1
+        assert m.asset(key) is None and len(calls) == 1
+        clock[0] += 2
+        assert m.asset(key) is None and len(calls) == 2
+fetched.clear()
+answers["coverartarchive.org"] = {"images": []}
+assert m.cover_art("norel", None, None) is None and m.cover_art("norel", None, None) is None
+assert len(fetched) == 1, fetched
+m.time = real_time
 print("MusicRichPresence ok")

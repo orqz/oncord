@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import json
 import os
 import pathlib
 import sys
+from types import SimpleNamespace
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from helpers import temp_xdg  # noqa: E402
@@ -13,6 +15,8 @@ from native_c import NATIVE, defines, function, run  # noqa: E402
 
 from parity_common import ME, P, answer, dispatch, turn_on  # noqa: E402
 
+import gateway  # noqa: E402
+
 fc = P["ForceOwnerCrown"]
 assert fc.NATIVE is True and fc.RESTART_NEEDED is False and fc.DESCRIPTION
 turn_on("ForceOwnerCrown")
@@ -22,8 +26,6 @@ FILE = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "oncord" / "native-owner-cr
 def owners():
     return dict(line.split("\t") for line in FILE.read_text(encoding="utf-8").splitlines() if not line.startswith("@"))
 
-
-import oncord_guilds  # noqa: E402
 
 asked = []
 answers = {
@@ -40,86 +42,50 @@ def fake_api(method, path):
 
 
 fc.api = fake_api
-fc._run = lambda: None
+fc.threading = SimpleNamespace(  # at once, so the test needn't wait
+    Thread=lambda target, args, **_kw: SimpleNamespace(start=lambda: target(*args))
+)
 now = [1000.0]
 fc.clock = lambda: now[0]
 
 
-def gateway(event, data):
-    oncord_guilds.on_dispatch(event, data)
-    return dispatch(event, data)
+def open_server(gid, *others):
+    asked.clear()
+    ask = {"op": 37, "d": {"subscriptions": {gid: {"channels": {gid + "0": [[0, 99]]}}}}}
+    gateway.on_client_message(SimpleNamespace(content=json.dumps(ask).encode()))
+    for g in (*others, gid):
+        dispatch("GUILD_MEMBER_LIST_UPDATE", {"guild_id": g, "id": "everyone", "ops": [], "groups": []})
+    return [path for _method, path in asked]
 
 
-def run_until(t):
-    out = []
-    while True:
-        wait = fc.until_next(now[0])
-        if wait is None or now[0] + max(wait, 0) > t:
-            now[0] = t
-            return out
-        now[0] += max(wait, 0)
-        gid = fc.tick(now[0])
-        if gid:
-            out.append((now[0], gid))
-
-
-gateway(
-    "READY",
-    {
-        "user": {"id": ME},
-        "guilds": [
-            {
-                "id": "30",
-                "data_mode": "partial",
-                "lazy": True,
-                "version": 4,
-                "partial_updates": {"channels": [], "deleted_channel_ids": [], "roles": [], "deleted_role_ids": []},
-                "channel_updates": [{"id": "300", "last_message_id": "9"}],
-            },
-            {"id": "31", "data_mode": "partial", "partial_updates": {}, "channel_updates": []},
-            {"id": "32", "data_mode": "partial", "partial_updates": {}, "channel_updates": []},
-            {"id": "33", "data_mode": "partial", "partial_updates": {}, "channel_updates": []},
-            {"id": "34", "data_mode": "partial", "partial_updates": {}, "channel_updates": []},
-            {
-                "id": "10",
-                "data_mode": "full",
-                "properties": {"owner_id": "20", "name": "x"},
-                "roles": [],
-                "channels": [],
-            },
-        ],
-        "merged_members": [[], [], [], [], [], []],
-    },
-)
+partial = [{"id": g, "data_mode": "partial", "partial_updates": {}} for g in ("30", "31", "32", "33", "34")]
+full = {"id": "10", "data_mode": "full", "properties": {"owner_id": "20", "name": "x"}, "roles": [], "channels": []}
+dispatch("READY", {"user": {"id": ME}, "guilds": [*partial, full], "merged_members": [[]] * 6})
 assert owners() == {"10": "20"}, owners()
-assert sorted(g for g in fc.oncord_guilds.guild_ids() if g not in fc.FILE.lines) == ["30", "31", "32", "33", "34"]
-assert sorted(fc.Q["due"]) == ["30", "31", "32", "33", "34"], fc.Q
-assert run_until(1005.9) == [] and asked == [], "nothing in the first WAIT seconds"
-gateway("GUILD_MEMBER_LIST_UPDATE", {"guild_id": "34", "id": "everyone", "ops": [], "groups": []})
-answers["34"] = (200, {"id": "34", "owner_id": ME})
-got = run_until(1030.0)
-times = [t for t, _ in got]
-assert got[0][1] == "34", got
-assert all(b - a >= fc.GAP for a, b in zip(times, times[1:], strict=False)), "paced: one ask every GAP seconds"
-assert [g for _, g in got] == ["34", "30", "31", "32", "33"], got
-assert owners() == {"10": "20", "34": ME, "30": ME, "31": "77", "32": "-"}, owners()
-assert fc.Q["due"] == {"33": got[-1][0] + fc.RETRY}, "a failure is tried again a minute later"
+dispatch("GUILD_MEMBER_LIST_UPDATE", {"guild_id": "31", "id": "everyone", "ops": [], "groups": []})
+now[0] += 1000
+assert not asked, "no server is asked for until you open it"
+
+assert open_server("30", "31", "32") == ["/guilds/30"], "only the open one, not those that send lists too"
+assert open_server("30") == [] and open_server("10") == [], "known"
+assert open_server("31") == ["/guilds/31"] and open_server("32") == ["/guilds/32"]
+assert open_server("32") == [], "Discord won't show it: asked once ever"
+assert open_server("33") == ["/guilds/33"] and open_server("33") == []  # no answer: not kept, nor asked right away
+assert owners() == {"10": "20", "30": ME, "31": "77", "32": "-"}, owners()
+now[0] += fc.RETRY + 1
 answers["33"] = (200, {"id": "33", "owner_id": "88"})
-assert run_until(got[-1][0] + fc.RETRY + 1) == [(got[-1][0] + fc.RETRY, "33")]
-assert owners()["33"] == "88"
-asked.clear()
-gateway(
-    "READY",
-    {"user": {"id": ME}, "guilds": [{"id": g, "data_mode": "partial"} for g in ("10", "30", "31", "32", "33", "34")]},
-)
-assert run_until(now[0] + 100) == [] and asked == [], "each server asked once ever"
-gateway("GUILD_MEMBER_LIST_UPDATE", {"guild_id": "31"})
-assert fc.Q["due"] == {}
+assert open_server("33") == ["/guilds/33"] and owners()["33"] == "88"
+
+# an owner that came by while the plugin was off
+turn_on()
+dispatch("GUILD_UPDATE", {"id": "34", "properties": {"owner_id": ME}})
+turn_on("ForceOwnerCrown")
+assert open_server("34") == [] and owners()["34"] == ME
 
 # the other shapes a server comes in
-gateway("GUILD_CREATE", {"id": "13", "properties": {"owner_id": "23"}})
-gateway("GUILD_UPDATE", {"guild": {"id": "10", "owner_id": "24"}})  # ownership moved
-gateway("GUILD_UPDATE", {"id": "31", "name": "no owner here"})  # keeps the known one
+dispatch("GUILD_CREATE", {"id": "13", "properties": {"owner_id": "23"}})
+dispatch("GUILD_UPDATE", {"guild": {"id": "10", "owner_id": "24"}})  # ownership moved
+dispatch("GUILD_UPDATE", {"id": "31", "name": "no owner here"})  # keeps the known one
 answer("/api/v9/guilds/14", {"id": "14", "owner_id": "25"})
 answer("/api/v9/users/@me/guilds?with_counts=true", [{"id": "15", "owner": True}, {"id": "16", "owner": False}])
 answer("/api/v9/guilds/17/members", [{"user": {"id": "1"}}])  # not a server object

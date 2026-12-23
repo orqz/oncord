@@ -12,7 +12,7 @@ from oncord_api import (
 )
 
 NAME = "CopyFileContents"
-DESCRIPTION = "Copies the text of files attached to a message"
+DESCRIPTION = "Copies the text of files attached to messages loaded since you switched it on"
 CATEGORY = "Utility"
 RESTART_NEEDED = False
 

@@ -33,7 +33,6 @@ class BadBackup(ValueError):
 
 # (plugin, setting) -> what it is
 LEFT_OUT = {
-    ("GifProviderSwitcher", "tenorKey"): "Tenor API key",
     ("GifProviderSwitcher", "giphyKey"): "Giphy API key",
     ("MusicRichPresence", "apiKey"): "Last.fm API key",
     ("BetterSessions", "known"): "IDs of your logins",

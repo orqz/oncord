@@ -73,7 +73,8 @@ static const struct build BUILDS[] = {
         [NODE_PUSH]      = {0x13ead798, 0x40,  0x80eaae9e46cd301a},
         [NODE_MARGIN_LEFT]={0x10a5c26f, 0x40,  0xd7093a403071c997},
     }, 0x1ab2c0e8, 0x1b567a68, 0x3e8, 0x38 - 0xcc0, 0x1aea0e38, 0x18 - 0xcc0, 0x1af01cb0,
-       0x1adfcdc0, 752, 0x3c910ae453de414f},   // QuickCSS: the colour tokens' names (the same 752 as Windows)
+       0x1adfcdc0, 752, 0x3c910ae453de414f,   // QuickCSS: the colour tokens' names (the same 752 as Windows)
+       0x1b92d750},   // and the built-in themes: what the only `n * 0xc28` lookups index
 };
 #define HAVE_REACTION_SLOT_START
 #define PILL_CLOSURE_VTABLE 0x1ac7b038

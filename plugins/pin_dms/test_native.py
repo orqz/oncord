@@ -8,7 +8,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
 import check_native  # noqa: E402
-from native_c import FILES, NATIVE, function, run  # noqa: E402
+from native_c import FILES, NATIVE, THEME, function, run  # noqa: E402
 
 table = check_native.native_plugins()["pin_dms"]
 assert table["name"] == "PinDMs" and set(table["os"]) == {"linux", "windows", "mac"}
@@ -21,10 +21,11 @@ CODE = (
     r"""
 #include <stdint.h>
 #include <string.h>
-#include <math.h>
 #include <assert.h>
 """
     + FILES
+    + THEME
+    + (NATIVE / "text_colour.h").read_text(encoding="utf-8")
     + r"""
 #define LOG(...) ((void)0)
 #define CALL_OUT(f, out, ...) (f)((out), __VA_ARGS__)
@@ -44,7 +45,7 @@ static void rd_view(int slot, void **cx) { if (slot == 3) shown = cx; }
 static void rd_start(void) {}
 static void rd_redraw(int slot) { redraws += slot == 3; }
 """
-    + "\n".join(function(cr, n) for n in ("cr_slot", "cr_rgb", "cr_hsla"))
+    + "\n".join(function(cr, n) for n in ("cr_slot", "cr_rgb"))
     + "\n"
     + body
     + tick
@@ -55,7 +56,7 @@ static struct made { uint8_t style[0x400], inter[0x500]; const uint8_t *style_at
 static int ndivs, no_style;
 static char last_text[64];
 static uint32_t last_style;
-static float last_color[4];
+static uint32_t last_color;
 static struct made *made_of(const uint8_t *div) { return *(struct made *const *)div; }
 static void *fake_div(void *out, const void *loc) {
     (void)loc;
@@ -91,8 +92,8 @@ static void *fake_text(void *out, uint32_t style, void *text, const void *loc) {
     return out;
 }
 static void *fake_text_any(void *out, void *text) {
-    assert(*(uint32_t *)((char *)text + 0x98) == 1);
-    memcpy(last_color, (char *)text + 0x9c, 16);
+    assert(*(uint32_t *)((char *)text + 0x2d8) == 10);   // a colour of our own, not one of the theme's
+    memcpy(&last_color, (char *)text + 0x2dc, 4);
     memset(out, 0, 32);
     *(int *)out = 1;
     return out;
@@ -183,7 +184,10 @@ static const char *row(size_t index, struct pd_slots slots) {
     return last_text;
 }
 #define ROW(i, want) assert(!strcmp(row(i, slots), want))
-static int near(float a, float b) { return fabsf(a - b) < 0.002f; }
+
+static uint64_t theme[26];
+static uint8_t *fake_theme(void *app) { return app; }
+static const struct native_build with_theme = {.fn[PD_THEME] = {1}};
 
 int main(int argc, char **argv) {
     (void)argc;
@@ -207,6 +211,24 @@ int main(int argc, char **argv) {
     assert(synced(1, 0, 1) == 1 && synced(1, 0, 0) == 0);
     ROW(4, "");
 
+    // a title's colour: the theme's, whichever way the theme refers to its colours; else the fixed one
+    static uint32_t data[64];
+    static const int in[] = {0, 0x70 / 4, 0x10 / 4};
+    void *app[1] = {theme};
+    fns[PD_THEME] = fake_theme;
+    pd_token = 5;
+    assert(pd_muted(app) == 0xa0a0aaff);   // this build has no THEME
+    pd_b = &with_theme;
+    for (uint64_t tag = 0; tag < 4; tag++) {
+        memset(data, 0, sizeof data);
+        if (tag < 3) data[in[tag] + 5] = 0x112233ff;
+        theme[2] = tag;
+        theme[3] = (uintptr_t)data;
+        assert(pd_muted(app) == (tag < 3 ? 0x112233ff : 0xa0a0aaff));
+    }
+    pd_b = &build;
+    pd_token = -1;
+
     // two groups; a DM that isn't in the list; bad lines
     put("#0\t-\tImportant\n#1\t00ff00\tCalm\n#2\t-\tEmpty\n100\t0\t0\n98\t1\t0\n102\t0\t0\n120\t1\t0\n"
         "bad\n97\t9\t0\n97\t3\t0\nx97\t0\t0\n0\t0\t0\n#77\t-\tToo many\n97\t0\t0");
@@ -220,10 +242,10 @@ int main(int argc, char **argv) {
     ROW(0, "");
     ROW(3, "");
     ROW(4, "Important");
-    assert(last_style == 15 && near(last_color[2], 0.647f));
+    assert(last_style == 15 && last_color == 0xa0a0aaff);
     ROW(5, "");
     ROW(6, "Calm");
-    assert(near(last_color[0], 1 / 3.0f) && near(last_color[1], 1) && near(last_color[2], 0.5f) && last_color[3] == 1);
+    assert(last_color == 0x00ff00ff);
     ROW(7, "Other");
     ROW(8, "");
     ROW(9, "");

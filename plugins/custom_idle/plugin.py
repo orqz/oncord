@@ -6,7 +6,7 @@ import time
 from oncord_api import config, define_settings, notify, presence_of, resend_presence, save_config
 
 NAME = "CustomIdle"
-DESCRIPTION = "Changes how long you can be away before you show as idle"
+DESCRIPTION = "Changes when you show as idle, and can keep you idle after you come back"
 SETUP = "set the minutes in its settings"
 CATEGORY = "Utility"
 PHOENIX_IDLE_MINUTES = 10  # Discord's own idle time

@@ -52,6 +52,7 @@ __attribute__((constructor)) static void oncord_native_off(void) {
 #include "core/keep.c"
 #include "core/files.c"
 #include "core/state.c"
+#include "core/theme.h"
 #include "ui/ui.h"
 #include "ui/gpui.h"
 #include "ui/strings.c"

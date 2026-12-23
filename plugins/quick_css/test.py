@@ -56,7 +56,7 @@ def test_parity_quick_css():
 .theme-dark { --text-default: rgb(240 240 240); }
 """
     c = Q.compile_css(css)["colors"]
-    assert c["background-base-low"] == 0x1E1F22FF and c["chat-background"] == 0x1E1F22FF
+    assert c["background-base-lower"] == 0x1E1F22FF and c["chat-background"] == 0x1E1F22FF
     assert c["background-brand"] == 0xFF00AAFF and c["control-primary-background-default"] == 0xFF00AAFF
     assert c["background-surface-high"] == 0x101010FF  # var() fallback
     assert c["text-default"] == 0xF0F0F0FF  # later wins: --text-default after --text-normal
@@ -64,6 +64,37 @@ def test_parity_quick_css():
     applied = ("background-primary", "text-normal", "brand-experiment", "background-floating", "text-default")
     assert set(c) == {t for name in applied for t in Q.tokens_for(name)}, c
     assert Q.compile_css("")["colors"] == {}
+
+    # the web's surfaces land where Phoenix draws them, in any order
+    lines = ["--background-primary: #000001;", "--background-secondary: #000002;", "--background-tertiary: #000003;"]
+    chat, lists, panel = "background-base-lower", "background-base-lowest", "background-base-low"
+    for css in ("".join(lines), "".join(reversed(lines))):
+        c = Q.compile_css(css)["colors"]
+        assert (c[chat], c[lists], c[panel]) == (0x1FF, 0x2FF, 0x2FF), c
+    c = Q.compile_css(lines[0] + lines[2])["colors"]  # no channel list colour: the server list's
+    assert c[lists] == 0x3FF and panel not in c, c
+    c = Q.compile_css("--background-secondary-alt: #000004; --channeltextarea-background: #000005;" + lines[1])[
+        "colors"
+    ]
+    assert (c[panel], c["chat-background-default"], c[lists]) == (0x4FF, 0x5FF, 0x2FF), c
+    c = Q.compile_css("--background-base-low: #000006; --background-base-lowest: #000007;" + lines[2])["colors"]
+    assert (c[panel], c[lists]) == (0x6FF, 0x7FF), c  # Phoenix's own names win over a stand-in
+
+    # variables that lead back to each other are skipped, or give the fallback; the rest still counts
+    start = time.monotonic()
+    loop = "--a: var(--b) var(--b); --b: var(--a) var(--a); --me: var(--me);"
+    c = Q.compile_css(loop + "--text-muted: var(--a); --text-default: var(--b, red); --white: var(--me, #000);")
+    assert c["colors"] == {"text-default": 0xFF0000FF, "white": 0x000000FF}, c
+    # long chains work, endless ones and values that double each time are skipped
+    chain = "".join(f"--v{i}: var(--v{i + 1});" for i in range(100)) + "--v100: blue; --white: var(--v0);"
+    assert Q.compile_css(chain)["colors"] == {"white": 0x0000FFFF}
+    chain = "--white: var(--v0);" + "".join(f"--v{i}: var(--v{i + 1});" for i in range(5000)) + "--v5000: blue;"
+    assert Q.compile_css(chain)["colors"] == {}
+    double = "".join(f"--v{i}: var(--v{i + 1}) var(--v{i + 1});" for i in range(60)) + "--v60: blue;"
+    assert Q.compile_css(double + "--white: var(--v0); --text-muted: var(--v60);")["colors"] == {
+        "text-muted": 0x0000FFFF
+    }
+    assert time.monotonic() - start < 5
 
     # the file for the native side: token<TAB>rrggbbaa, in palette order
     text = Q.palette_text({"white": 0xFFFFFFFF, "background-base-low": 0x1E1F22FF})
@@ -80,7 +111,7 @@ def test_parity_quick_css():
     t = time.time_ns() + 10**9
     os.utime(Q.CSS, ns=(t, t))
     Q.sync()
-    assert Q.PALETTE.read_text(encoding="utf-8") == "background-base-low\t000000ff\nchat-background\t000000ff\n"
+    assert Q.PALETTE.read_text(encoding="utf-8") == "background-base-lower\t000000ff\nchat-background\t000000ff\n"
     before = Q.PALETTE.stat().st_mtime_ns
     Q.sync()  # unchanged: not rewritten (the native side redraws Discord when it changes)
     assert Q.PALETTE.stat().st_mtime_ns == before

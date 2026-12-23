@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import collections
-import json
 import re
 import threading
-import time
 
 from oncord_api import (
-    APART_LISTS,
     MESSAGE_LISTS,
-    Lookups,
+    MessageCopies,
     Recent,
     find_user,
-    hold,
-    later,
+    known_user,
+    menu_update,
+    message_menu,
     my_id,
     send_event,
     top_messages,
@@ -21,30 +18,40 @@ from oncord_api import (
 )
 
 NAME = "ValidUser"
-DESCRIPTION = "Shows real names in mentions of people Discord hasn't loaded"
+DESCRIPTION = "Shows real names in unknown mentions, sometimes only after you click them"
 CATEGORY = "Chat"
 RESTART_NEEDED = False
 
 MENTION = re.compile(r"<@!?(\d{15,21})>")
-PER_MESSAGE = 5
-PER_MINUTE = 10  # well under Discord's limits; oncord_api also caps all plugins together
+PER_CLICK = 5  # unknown people looked up per click
 KEEP_USERS = 5000
 FIELDS = ("id", "username", "global_name", "avatar", "discriminator", "public_flags", "bot", "avatar_decoration_data")
 
 users = Recent(KEEP_USERS)  # id -> small user object
 failed = set()  # ids Discord won't show
-waiting = collections.defaultdict(dict)
 guild_of = {}  # channel id -> server id
 lock = threading.Lock()
-lookups = Lookups(lock, per_minute=PER_MINUTE)
+copies = MessageCopies(lock)  # messages with a mention nobody is known for
+waiting = Recent(1000)  # user id -> ids of those messages
+
+
+def small(u):
+    return {k: u[k] for k in FIELDS if k in u}
 
 
 def learn(u):
+    """Remember a user. Messages that waited for the name are sent to Phoenix again."""
     if not isinstance(u, dict) or not u.get("id") or not u.get("username"):
         return
-    small = {k: u[k] for k in FIELDS if k in u}
+    uid = str(u["id"])
     with lock:
-        users[str(u["id"])] = small
+        users[uid] = small(u)
+        failed.discard(uid)
+        msgs = [copies[i] for i in waiting.pop(uid, ()) if i in copies]
+    for m in msgs:
+        if fill(m)[0]:
+            send_event("MESSAGE_UPDATE", m)
+        menu_update("message", m["id"])
 
 
 def text_of(msg):
@@ -72,6 +79,7 @@ def fill(msg):
     for uid in missing(msg):
         with lock:
             u = users.get(uid)
+        u = u or small(known_user(uid) or {})
         if u:
             msg.setdefault("mentions", [])
             if not isinstance(msg["mentions"], list):
@@ -85,62 +93,40 @@ def fill(msg):
 
 def see(msg):
     changed, unknown = fill(msg)
-    if not unknown:
-        return changed
-    copy = json.loads(json.dumps(msg))
-    copy.pop("reactions", None)
-    with lock:
-        for uid in unknown[:PER_MESSAGE]:
-            if not waiting[uid]:
-                lookups.add(uid)
-            waiting[uid][str(msg["id"])] = copy
-        lookups.start(resolve, "oncord-validuser")
+    if unknown:
+        mid = str(msg["id"])
+        with lock:
+            copies.put(msg)
+            for uid in unknown:
+                waiting[uid] = {*waiting.get(uid, ()), mid}
+        menu_update("message", mid)
     return changed
 
 
-def lookup(uid):
-    user, status, data = find_user(uid)
-    if user:
-        return user
-    if status in (403, 404):
-        return None
-    if status == 429:
-        time.sleep(min(float((data or {}).get("retry_after") or 1), 10))
-    return "retry"
-
-
-def resolve(uid):
-    got = lookup(uid)
-    if got == "retry":
-        with lock:
-            waiting.pop(uid, None)
-        return
-    if got is None:
-        failed.add(uid)
-        with lock:
-            waiting.pop(uid, None)
-        return
-    learn(got)
+def nameless(mid):
+    """The people in a waiting message whose name it still lacks."""
     with lock:
-        msgs = waiting.pop(uid, {})
-    for m in msgs.values():
-        changed, _ = fill(m)
-        if changed:
-            send_event("MESSAGE_UPDATE", m)
+        msg = copies.get(str(mid))
+        return [uid for uid in missing(msg) if uid not in failed] if msg else []
 
 
-def known(uid):
-    """Found, or no longer being asked (hold() stops waiting for it)."""
-    with lock:
-        return uid in users or uid in failed or uid not in waiting
+def show_names(_channel_id, message_id):
+    """A click in the message's menu: look up the people it mentions."""
+    hidden = 0
+    for uid in nameless(message_id)[:PER_CLICK]:
+        user, status, _answer = find_user(uid)
+        if user:
+            learn(user)
+        elif status in (403, 404):
+            failed.add(uid)
+            hidden += 1
+        else:
+            return "Discord didn't answer. Try again in a moment."
+    menu_update("message", message_id)
+    return "Discord doesn't say who that is." if hidden else None
 
 
-def fill_held(msgs):
-    hold(lookups, [uid for m in msgs for uid in missing(m)[:PER_MESSAGE]], resolve, known)
-    changed = False
-    for m in msgs:
-        changed |= fill(m)[0]
-    return changed
+message_menu(NAME, "names", "Show Mention Names", show_names, icon="At", when=lambda mid: bool(nameless(mid)))
 
 
 def note_guild(msg):
@@ -159,7 +145,7 @@ def fix(node):
         note_guild(msg)
         ref = msg.get("referenced_message")
         if isinstance(ref, dict):
-            changed |= fill(ref)[0]
+            changed |= fill(ref)[0]  # a resend carries the reply, not this
         changed |= see(msg)
     return changed
 
@@ -189,11 +175,7 @@ def on_dispatch(event, data):
 
 def on_response(req, data):
     if req.method == "GET" and MESSAGE_LISTS.match(req.oncord_path):
-        changed = fix(data)
-        msgs = [m for m in top_messages(data) if fill(m)[1]]
-        if msgs and APART_LISTS.match(req.oncord_path):
-            return later(lambda: fill_held(msgs) or changed)
-        return changed
+        return fix(data)
     if req.method == "GET" and req.oncord_path.startswith("/users/"):
         for u in users_in(data):
             learn(u)

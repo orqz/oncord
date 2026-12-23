@@ -7,10 +7,13 @@ import threading
 import time
 import urllib.parse
 
+from mitmproxy import http
+
 from files import write_atomic
 from logs import log
-from oncord_api import OpenedChannel, Recent, cache_dir, download, messages_in, my_id, users_in
+from oncord_api import Later, OpenedChannel, Recent, cache_dir, download, later, messages_in, my_id, users_in
 from pictures import Pictures
+from settings_store import debug
 
 NAME = "Decor"
 DESCRIPTION = "Shows the avatar decorations people chose at Decor"
@@ -18,19 +21,20 @@ CATEGORY = "Profiles"
 
 API = "https://decor.fieryflames.dev/api/users?ids="
 CDN_URL = "https://ugc.decor.fieryflames.dev/"
-SKU_ID = "100101099111114"
-RAW_SKU_ID = "11497119"
 KEEP = 4 * 3600
 PEOPLE = 5000  # how many are remembered, the newest
+MADE_UP = 2**52  # SKU ids below this are ours: Discord's own passed it in January 2015
 PAUSE = 300  # seconds without asking after Decor fails
 MAX_ANSWER = 1024 * 1024  # bytes
 CACHE = cache_dir() / "decor.json"
-PRESET = re.compile(r"^/avatar-decoration-presets/([A-Za-z0-9_]+)\.(png|webp|gif)$")
+BY_SKU = re.compile(r"^/media/v1/collectibles-shop/(\d+)/(static|animated)$")
+PRESET = re.compile(r"^/avatar-decoration-presets/([A-Za-z0-9_]+)\.(png|webp|gif)$")  # what has no SKU id
 PROFILE = re.compile(r"^/users/(\d+)/profile$")
 ASSET = re.compile(r"[A-Za-z0-9_]+")
 
 known = Recent(PEOPLE)  # user id -> [asset or None, when asked]
 raw_urls = Recent(PEOPLE)  # token Phoenix sees -> the raw decoration's URL
+by_sku = Recent(PEOPLE)  # made-up SKU id -> (asset Phoenix sees, the person's real avatar_decoration_data or None)
 pictures = Pictures(keep=200)
 opened = OpenedChannel(typing=True)
 _wanted = set()
@@ -58,14 +62,23 @@ def raw_token(url):
     return token
 
 
-def decoration_for(asset):
+def decoration_for(asset, real=None):
     if not isinstance(asset, str):
         return None
     if asset.startswith(CDN_URL):
-        return {"asset": raw_token(asset), "sku_id": RAW_SKU_ID, "expires_at": None}
-    if ASSET.fullmatch(asset):
-        return {"asset": asset, "sku_id": SKU_ID, "expires_at": None}
-    return None
+        asset = raw_token(asset)
+    elif not ASSET.fullmatch(asset):
+        return None
+    real = real if isinstance(real, dict) else None
+    sku = made_up_sku(asset, real)
+    by_sku[sku] = (asset, real)
+    return {"asset": asset, "sku_id": sku, "expires_at": None}
+
+
+def made_up_sku(asset, real):
+    """The same each time, as Phoenix keeps pictures, and below MADE_UP."""
+    key = json.dumps([asset, real and [real.get("sku_id"), real.get("asset")]])
+    return str(int(hashlib.sha1(key.encode()).hexdigest()[:13], 16) or 1)
 
 
 def want(uid, force=False):
@@ -91,8 +104,14 @@ def want_authors(messages):
 
 def decorate(user):
     entry = known.get(user.get("id"))
-    data = decoration_for(entry[0]) if entry else None
-    if data is None or user.get("avatar_decoration_data") == data:
+    if not entry:
+        return False
+    now = user.get("avatar_decoration_data")
+    real = now
+    if isinstance(now, dict) and now.get("sku_id") in by_sku:  # decorated before
+        real = by_sku[now["sku_id"]][1]
+    data = decoration_for(entry[0], real)
+    if data is None or now == data:
         return False  # the real one, if any, stays
     user["avatar_decoration_data"] = data
     return True
@@ -180,13 +199,35 @@ def image_url(asset, animate):
 
 
 def on_cdn(req):
-    m = PRESET.match(req.path.split("?")[0])
+    path = req.path.split("?")[0]
+    m = BY_SKU.match(path)
+    if m:
+        ours = by_sku.get(m[1])
+        if debug():
+            log.info("Decor: Phoenix asks for the %s picture %s, %s", m[2], m[1], "Decor's" if ours else "not Decor's")
+        if not ours:  # one of Discord's, or made up before a restart
+            return http.Response.make(404, b"") if int(m[1]) < MADE_UP else None
+        asset, real = ours
+        res = pictures.answer(image_url(asset, m[2] == "animated"))
+        if isinstance(res, Later):
+            return later(lambda: res.work() or real_picture(req, real, m[2]))
+        return res or real_picture(req, real, m[2])
+    m = PRESET.match(path)
     if not m:
         return None
-    asset = m.group(1)
+    asset = m[1]
     with _lock:
         ours = asset in raw_urls or any(e[0] == asset for e in known.values())
     if not ours:
         return None
     animate = (req.query.get("passthrough") or "").lower() == "true"
     return pictures.answer(image_url(asset, animate))
+
+
+def real_picture(req, real, kind):
+    sku = str((real or {}).get("sku_id") or "")
+    log.info("Decor: no picture for a decoration, %s", "showing the real one" if sku.isdecimal() else "showing none")
+    if not sku.isdecimal():
+        return http.Response.make(404, b"")
+    req.path = f"/media/v1/collectibles-shop/{sku}/{kind}"
+    return None

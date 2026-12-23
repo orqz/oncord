@@ -84,8 +84,29 @@ def test_parity_mutual_group_dms():
         == "Group chats with Bob (7): group 0, group 1, group 2, group 3, group 4 and 2 more"
     )
     assert menu("user", "MutualGroupDMs", "groups", "99") == "You share no group chats with 99."
-    print("MutualGroupDMs ok")
+
+
+def test_switched_on_later():
+    turn_on()
+    P["MutualGroupDMs"].groups.clear()
+    dispatch(
+        "READY",
+        {
+            "user": {"id": ME},
+            "users": [{"id": "61", "username": "eve"}, {"id": "62", "username": "kim"}],
+            "private_channels": [
+                {"id": "91", "type": 1, "recipient_ids": ["61"]},
+                {"id": "92", "type": 3, "name": "trio", "recipient_ids": ["62"]},
+            ],
+        },
+    )
+    turn_on("MutualGroupDMs")
+    P["MutualGroupDMs"].on_switch(True)
+    assert menu("user", "MutualGroupDMs", "groups", "61") == "You share no group chats with eve."
+    assert menu("user", "MutualGroupDMs", "groups", "62") == "Group chats with kim (1): trio"
 
 
 if __name__ == "__main__":
     test_parity_mutual_group_dms()
+    test_switched_on_later()
+    print("MutualGroupDMs ok")

@@ -27,12 +27,13 @@ TOKENS = Path(__file__).with_name("quick_css_tokens.txt").read_text(encoding="ut
 TOKEN_SET = set(TOKENS)
 
 ALIASES = {
-    "background-primary": ("background-base-low", "chat-background"),
-    "bg-base-primary": ("background-base-low", "chat-background"),
-    "background-secondary": ("background-base-lower", "channel-background-default"),
-    "bg-base-secondary": ("background-base-lower", "channel-background-default"),
-    "background-tertiary": ("background-base-lowest", "app-frame-background"),
-    "bg-base-tertiary": ("background-base-lowest", "app-frame-background"),
+    "background-primary": ("background-base-lower", "chat-background"),
+    "bg-base-primary": ("background-base-lower", "chat-background"),
+    "background-secondary": ("background-base-lowest", "channel-background-default"),
+    "bg-base-secondary": ("background-base-lowest", "channel-background-default"),
+    "background-tertiary": ("app-frame-background",),
+    "bg-base-tertiary": ("app-frame-background",),
+    "background-secondary-alt": ("background-secondary-alt", "background-base-low"),
     "background-floating": ("background-surface-high",),
     "bg-surface-overlay": ("background-surface-high",),
     "background-modifier-hover": ("interactive-background-hover", "message-background-hover"),
@@ -42,7 +43,11 @@ ALIASES = {
     "background-message-hover": ("message-background-hover",),
     "background-mentioned": ("message-mentioned-background-default",),
     "background-mentioned-hover": ("message-mentioned-background-hover",),
-    "channeltextarea-background": ("channeltextarea-background", "redesign-chat-input-background"),
+    "channeltextarea-background": (
+        "channeltextarea-background",
+        "redesign-chat-input-background",
+        "chat-background-default",
+    ),
     "deprecated-card-bg": ("card-background-default",),
     "input-background": ("input-background-default",),
     # text and icons
@@ -77,6 +82,15 @@ ALIASES = {
     "status-offline": ("text-status-offline",),
 }
 
+# Phoenix token -> the variables that set it if nothing else in the file does, the first one there wins
+FALLBACKS = {
+    "background-base-lowest": (
+        "background-tertiary",
+        "bg-base-tertiary",
+    ),  # the lists have one colour: the channel list's
+    "background-base-low": ("background-secondary", "bg-base-secondary"),
+}
+
 EXAMPLE = """\
 /* oncord QuickCSS: Discord's colours, live.
 
@@ -93,9 +107,10 @@ EXAMPLE = """\
    colours. */
 
 :root {
-  /* --background-primary: #1e1f22; */      /* the chat */
-  /* --background-secondary: #2b2d31; */    /* the channel list */
-  /* --background-tertiary: #111214; */     /* the server list */
+  /* --background-primary: #313338; */        /* the chat and member list */
+  /* --background-secondary: #2b2d31; */      /* the server and channel lists */
+  /* --background-secondary-alt: #232428; */  /* your account panel, Settings */
+  /* --channeltextarea-background: #383a40; */  /* the chat bar */
   /* --text-normal: hsl(220 13% 91%); */
   /* --header-primary: #ffffff; */
   /* --text-muted: #949ba4; */
@@ -255,6 +270,9 @@ NAMED = {
     "yellowgreen": 0x9ACD32,
 }
 
+MAX_VALUE = 1000  # characters; no colour is longer
+MAX_LINKS = 200  # variables that lead to each other, one after another
+
 _NUM = r"[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?"
 
 
@@ -337,20 +355,25 @@ def declarations(css):
     ]
 
 
-def resolve(value, defined, depth=0):
+def resolve(value, defined, known, depth=0):
 
     def sub(m):
         name, fallback = m.group(1).lower(), m.group(2)
-        if name in defined and depth < 10:
-            return resolve(defined[name], defined, depth + 1)
+        if name in defined and name not in known and depth < MAX_LINKS:
+            known[name] = None  # what a loop finds when it gets back here
+            known[name] = resolve(defined[name], defined, known, depth + 1)
+        if known.get(name) is not None:
+            return known[name]
         return fallback.strip() if fallback is not None else m.group(0)
 
     for _ in range(10):
+        if len(value) > MAX_VALUE:
+            return None
         new = re.sub(r"var\(\s*--([a-z0-9_-]+)\s*(?:,\s*([^()]*(?:\([^()]*\))?[^()]*))?\)", sub, value, flags=re.I)
         if new == value:
             break
         value = new
-    return value
+    return None if "var(" in value.lower() else value
 
 
 def tokens_for(name):
@@ -363,11 +386,16 @@ def compile_css(css):
     """{"colors": {token: 0xRRGGBBAA}} of a CSS file. Variables that aren't a colour or a token are skipped."""
     decls = declarations(css)
     defined = dict(decls)
-    colors = {}
+    colors, known, found = {}, {}, {}
     for name, value in decls:
-        rgba = parse_color(resolve(value, defined))
+        rgba = parse_color(resolve(value, defined, known) or "")
         if rgba is not None:
+            found[name] = rgba
             colors.update(dict.fromkeys(tokens_for(name), rgba))
+    for token, names in FALLBACKS.items():
+        rgba = next((found[n] for n in names if n in found), None)
+        if token not in colors and rgba is not None:
+            colors[token] = rgba
     return {"colors": colors}
 
 

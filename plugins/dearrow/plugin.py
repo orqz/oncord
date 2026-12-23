@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import collections
 import json
 import re
 import threading
 import time
 
 from logs import log
-from oncord_api import Lookups, Recent, define_settings, download, send_event
+from oncord_api import OpenLookups, Recent, define_settings, download, send_event
 
 NAME = "Dearrow"
-DESCRIPTION = "Replaces clickbait YouTube titles and thumbnails with DeArrow's"
+DESCRIPTION = "Replaces YouTube titles and thumbnails, and sends the video IDs to DeArrow"
 LABEL = "DeArrow"
 CATEGORY = "Chat"
 
@@ -41,9 +40,8 @@ KEEP = 2000
 PAUSE = 120  # seconds without asking after DeArrow fails
 
 answers = Recent(KEEP)  # video id -> (title or None, thumbnail url or None)
-waiting = collections.defaultdict(dict)
 lock = threading.Lock()
-lookups = Lookups(lock)
+lookups = OpenLookups(NAME, lock)
 paused_until = [0.0]
 
 
@@ -93,15 +91,14 @@ def apply(msg):
 
 
 def see(msg):
+    """Change what we can now. DeArrow is asked about the rest while the channel is open."""
     if not isinstance(msg, dict) or not SETTINGS.store.dearrowByDefault:
         return False
     with lock:
         for e in msg.get("embeds") or []:
             vid = video_of(e)
             if vid and vid not in answers and msg.get("id") and msg.get("channel_id"):
-                if not waiting[vid]:
-                    lookups.add(vid)
-                waiting[vid][msg["id"]] = json.loads(json.dumps(msg))
+                lookups.add(vid, msg)
         changed = apply(msg)
     return changed
 
@@ -111,7 +108,7 @@ def worker():
         vid = lookups.next()
         if time.time() < paused_until[0]:
             with lock:
-                waiting.pop(vid, None)
+                lookups.done(vid)
             continue
         try:
             answer = lookup(vid)
@@ -119,12 +116,11 @@ def worker():
             log.exception("DeArrow: a lookup failed, asking again in %d seconds", PAUSE)
             paused_until[0] = time.time() + PAUSE
             with lock:
-                waiting.pop(vid, None)
+                lookups.done(vid)
             continue
         with lock:
             answers[vid] = answer
-            msgs = waiting.pop(vid, {})
-            redo = [m for m in msgs.values() if apply(m)]
+            redo = [m for m in lookups.done(vid) if apply(m)]
         for m in redo:
             send_event("MESSAGE_UPDATE", m)
         time.sleep(0.2)

@@ -106,6 +106,7 @@ struct build {
     uintptr_t token_names;    // QuickCSS: the colour tokens' names, &[&str] in palette order (see palette_names)
     uint32_t ntokens;         //   how many
     uint64_t tokens_fnv;      //   fnv1a of every name, each followed by '\n'
+    uintptr_t themes;         //   Phoenix's built-in themes, an array in its own data (see palette_builtin)
 };
 
 #ifdef __APPLE__

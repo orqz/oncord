@@ -15,6 +15,7 @@ import hidden_channels
 import host
 import local_only
 import oncord_api
+import open_channel
 import phoenix_access
 import plugin_loader
 from injector import running_loop
@@ -60,6 +61,7 @@ def request(flow):
     if res is not None:
         flow.response = res
         return
+    open_channel.on_request(req)
     request_plugins(flow, req, plugin_loader.active().with_hook("on_request"))
 
 

@@ -2,6 +2,7 @@
 
 #include "native.addr.h"
 #include "../../preload/native/redraw.h"
+#include "../../preload/native/text_colour.h"
 #include "../../preload/native/overlay.h"   // the overlay and sign-in hooks, shared with Oneko
 #define IAN_VIEW 1   // redraw.h's slot: the workspace whose overlays we draw on (panel.h has 0)
 
@@ -28,9 +29,7 @@
 #define IAN_S_RADII 0x130          // 4 x Option<AbsoluteLength>
 #define IAN_S_BACKGROUND 0x150     // Option<Fill>, 0x48 bytes
 #define IAN_S_BORDER_COLOR 0x250   // Option<Hsla>
-#define IAN_S_TEXT_COLOR 0x88
 #define IAN_STYLE_BYTES 0x280      // StyleRefinement's size (TEXT_NEW copies one)
-#define IAN_TEXT_STYLE 0x10
 // Option<Length> etc.: a u32 tag and an f32 (Sunbird's encodings)
 #define IAN_PX(v) ((uint64_t)ian_bits(v) << 32)
 #define IAN_FRACTION(v) (((uint64_t)ian_bits(v) << 32) | 2)
@@ -210,19 +209,17 @@ static void ian_find_tokens(void) {
                 ian_tokens[k] = i;
 }
 
+// The colours as 0xRRGGBBAA, from a theme state (what THEME returns) or the fixed ones.
 static void ian_rgba(const uint8_t *theme, uint32_t *out) {
-    const uint32_t *t = NULL;
-    if (theme && *(const uint64_t *)(theme + 0x10) == 2)
-        t = (const uint32_t *)(*(uint8_t *const *)(theme + 0x18) + 0x10);
+    const uint32_t *t = theme ? theme_colours(theme + THEME_COLOURS) : NULL;
     for (int k = 0; k < IAN_NCOLOURS; k++)
         out[k] = t && ian_tokens[k] >= 0 ? t[ian_tokens[k]] : ian_fallback[k];
 }
 
-static void ian_colours(void **cx, struct ian_hsla *out) {
+static void ian_colours(void **cx, uint32_t *rgba, struct ian_hsla *out) {
     uint8_t *theme = NULL;
     if (ian_b->fn[IAN_THEME].addr && cx && *cx)   // THEME takes the app (cx's first word)
         theme = ((uint8_t *(*)(void *))NATIVE_AT(ian_b, IAN_THEME))(*cx);
-    uint32_t rgba[IAN_NCOLOURS];
     ian_rgba(theme, rgba);
     for (int k = 0; k < IAN_NCOLOURS; k++) out[k] = ian_hsla(rgba[k]);
 }
@@ -272,7 +269,7 @@ static void ian_push_div(uint8_t *parent, uint8_t *child) {
 }
 
 // One of Mana's texts, in one of Discord's text styles and our colour.
-static void ian_push_text(uint8_t *parent, const char *s, uint32_t style, struct ian_hsla c) {
+static void ian_push_text(uint8_t *parent, const char *s, uint32_t style, uint32_t rgba) {
     static ian_buf t;
     uint8_t text[24] __attribute__((aligned(8)));   // SharedString: a &'static str (tag 24)
     size_t n = strlen(s);
@@ -282,7 +279,7 @@ static void ian_push_text(uint8_t *parent, const char *s, uint32_t style, struct
     memcpy(text + 16, &n, 8);
     memset(t, 0, sizeof t);
     CALL_OUT((ian_text_new_fn)NATIVE_AT(ian_b, IAN_TEXT_NEW), t, style, text, (void *)(base + B->div_location));
-    ian_colour(t + IAN_TEXT_STYLE, IAN_S_TEXT_COLOR, c);
+    text_colour(t, rgba);
     uint8_t any[32] __attribute__((aligned(16)));
     CALL_OUT((ian_into_any_fn)NATIVE_AT(ian_b, IAN_TEXT_INTO_ANY), any, t);
     ian_push(parent, any);
@@ -321,12 +318,12 @@ static void ian_style_bar(uint8_t *s, float left, const struct ian_hsla *c) {   
     ian_background(s, c[IAN_ACCENT]);
 }
 
-static int ian_card(uint8_t *out, const struct ian_notice *q, float left, const struct ian_hsla *c) {
+static int ian_card(uint8_t *out, const struct ian_notice *q, float left, const uint32_t *rgba, const struct ian_hsla *c) {
     uint8_t *s = ian_div(out);
     if (!s) return 0;
     ian_style_card(s, c);
-    ian_push_text(out, q->title, IAN_TITLE_STYLE, c[IAN_TITLE]);
-    if (*q->body) ian_push_text(out, q->body, IAN_BODY_STYLE, c[IAN_BODY]);
+    ian_push_text(out, q->title, IAN_TITLE_STYLE, rgba[IAN_TITLE]);
+    if (*q->body) ian_push_text(out, q->body, IAN_BODY_STYLE, rgba[IAN_BODY]);
     static ian_buf bar;
     uint8_t *b = ian_div(bar);
     if (b) {
@@ -379,14 +376,15 @@ static void ian_draw(struct ov_vec *v, void **cx) {
     long long now = oncord_now_ms();
     int first = ian_frame(now);
     if (first < 0) return;
+    uint32_t rgba[IAN_NCOLOURS];
     struct ian_hsla c[IAN_NCOLOURS];
-    ian_colours(cx, c);
+    ian_colours(cx, rgba, c);
     static ian_buf stack, card;
     uint8_t *s = ian_div(stack);
     if (!s) return;
     ian_style_stack(s);
     for (int i = first; i < ian_n; i++)   // the newest at the bottom, nearest the corner
-        if (ian_card(card, &ian_q[i], ian_left(&ian_q[i], now), c)) ian_push_div(stack, card);
+        if (ian_card(card, &ian_q[i], ian_left(&ian_q[i], now), rgba, c)) ian_push_div(stack, card);
     uint8_t any[32] __attribute__((aligned(16)));
     CALL_OUT((ian_into_any_fn)NATIVE_AT(ian_b, IAN_DIV_INTO_ANY), any, stack);
     if (!ian_vec_push(v, any)) {   // (leaks the element, never seen)

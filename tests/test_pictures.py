@@ -82,9 +82,9 @@ def test_slow_servers_hold_nothing_up():
 
     gif = P["GifProviderSwitcher"]
     turn_on("GifProviderSwitcher")
-    gif.SETTINGS.set("tenorKey", "k")
+    gif.SETTINGS.set("giphyKey", "k")
     res, _ = stays_free(
-        "/api/v9/gifs/suggest?q=a", "discord.com", {"results": ["cat"]}, lambda f: setattr(gif, "fetch", f)
+        "/api/v9/gifs/suggest?q=a", "discord.com", {"data": [{"name": "cat"}]}, lambda f: setattr(gif, "fetch", f)
     )
     assert json.loads(res.content) == ["cat"]
 
