@@ -5,6 +5,8 @@ Kept in settings.json: config -> QuickCSS -> "colours": {"chat": "2a1f3d"}. They
 wins over themes, which win over ClientTheme. A gradient (core/gradients.py) is drawn instead of the first four.
 """
 
+import functools
+
 import gradients
 from shades import contrast, fill_in
 
@@ -178,6 +180,11 @@ def _shade(rgb, light):
     return sum(min(255, round((rgb >> at & 0xFF) * light)) << at for at in (0, 8, 16))
 
 
+@functools.lru_cache(maxsize=1)
+def _gradient_tokens(angle, codes, own):  # QuickCSS asks twice a second
+    return gradients.layer(angle, gradients.spread([[int(code, 16), None] for code in codes]), dict(own))
+
+
 def tokens():
     """{Phoenix token: 0xRRGGBBAA} of the picked colours."""
     out, under = {}, gradient()
@@ -194,8 +201,7 @@ def tokens():
             for what in ("switch", "checkbox", "radio"):
                 out[f"{what}-background-selected-hover"] = _shade(rgb, 0.85) << 8 | _SOLID
     if under:
-        stops = gradients.spread([[int(code, 16), None] for code in under["colours"]])
-        return gradients.layer(under["angle"], stops, out)
+        return dict(_gradient_tokens(under["angle"], tuple(under["colours"]), tuple(out.items())))
     return fill_in(out)
 
 
