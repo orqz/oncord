@@ -101,6 +101,7 @@ def launcher_tests():
         done, out, told = oncord("--discord", "--url", "--", "discord://-/x", FAKE="hands over")
         assert done.returncode == 0 and told == "", (done, told)
         assert out == [f"phoenix native=0 port={port} discord://-/x"], out
+        assert (data / "update/opened").exists(), "the updater isn't told"
         # it doesn't answer: say so, with its process
         done, out, told = oncord("--discord", FAKE="frozen")
         assert done.returncode == 1 and f"(process {first.pid})" in told, (done, told)

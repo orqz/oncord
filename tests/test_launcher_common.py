@@ -2,7 +2,9 @@
 """launchers/common.sh and the mitmdump command line (core/proxy_args.py). The macOS branches run here with
 a fake `uname` and a BSD-style `stat`."""
 
+import contextlib
 import importlib.util
+import io
 import os
 import shutil
 import socket
@@ -262,6 +264,26 @@ for how in ("TERM", "INT", "HUP", "0"):  # 0 sends nothing: it exits with status
 # crashes from more than 5 minutes ago don't count
 runs, out = daemon_runs("SEGV", before="CRASHES=3; SECONDS=300;")
 assert runs == 4, out
+
+# windows/proxy_main.py does the same for oncord-proxy.exe
+spec = importlib.util.spec_from_file_location("oncord_proxy_main", REPO / "windows/proxy_main.py")
+proxy_main = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(proxy_main)
+CRASH = 0xC0000005
+assert proxy_main.crashed(CRASH) and proxy_main.crashed(CRASH - 2**32) and proxy_main.crashed(0xC0000409)
+assert not any(map(proxy_main.crashed, (0, 1, 0xC000013A)))  # quit, taskkill, sign out
+
+
+def windows_runs(codes, seconds_apart=1):
+    left, clock = list(codes), iter(range(0, 10**6, seconds_apart))
+    with contextlib.redirect_stdout(io.StringIO()):
+        proxy_main.watch(lambda: left.pop(0), lambda: next(clock))
+    return len(codes) - len(left)
+
+
+assert windows_runs([CRASH] * 9) == 4
+assert windows_runs([CRASH, 1, 0]) == 2 and windows_runs([1, 0]) == 1
+assert windows_runs([CRASH] * 8 + [0], seconds_apart=200) == 9
 
 # windows/oncord.py starts its proxy with the same options
 spec = importlib.util.spec_from_file_location("oncord_win_launcher_c", REPO / "windows/oncord.py")

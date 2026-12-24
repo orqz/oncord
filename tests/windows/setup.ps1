@@ -61,14 +61,50 @@ foreach ($f in "oncord.exe", "oncord.dll", "oncord-arm64.dll", "proxy\oncord-pro
 Start-Process -Wait (Resolve-Path $Setup) "/S"
 if ((Get-Content "$app\VERSION") -eq "old") { throw "the next try didn't update" }
 
-foreach ($file in $gone + $kept) {
-    New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
-    Set-Content $file "test"
+# an oncord.dll of another version. PowerShell stands for Discord
+$fake = "$env:TEMP\oncord-test-phoenix"
+New-Item -ItemType Directory -Force $fake | Out-Null
+Copy-Item "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" "$fake\Discord.exe"
+$env:ONCORD_PHOENIX = "$fake\Discord.exe"
+function Mix-Up { [IO.File]::WriteAllBytes($dll, [IO.File]::ReadAllBytes($dll) + [byte[]]@(3)) }
+function Wait-For($what, $check) {
+    for ($i = 0; $i -lt 90; $i++) { if (& $check) { return }; Start-Sleep 1 }
+    Get-Content "$local\launcher.log" -ErrorAction SilentlyContinue
+    throw "waited for: $what"
 }
+function With-Oncord { [bool]((& tasklist /m oncord.dll /fi "imagename eq Discord.exe" /fo csv /nh) -match "Discord.exe") }
+function Close-Discord {
+    Get-Process Discord -ErrorAction SilentlyContinue | Stop-Process -Force
+    Wait-For "Discord to close" { -not (Get-Process Discord -ErrorAction SilentlyContinue) }
+}
+$sleep = "-NoProfile", "-Command", "Start-Sleep", "600"
+Mix-Up
+Start-Process "$app\oncord.exe" $sleep
+Wait-For "Discord, without a setup for the repair" { With-Oncord }
+if (-not (Select-String -SimpleMatch "files are from another version" "$local\launcher.log")) { throw "nobody was told about the wrong oncord.dll" }
+Close-Discord
+# with the setup of this version there, it is repaired. The setup then opens oncord, without these arguments
+New-Item -ItemType Directory -Force "$local\update" | Out-Null
+Copy-Item (Resolve-Path $Setup) "$local\update\oncord-setup-$((Get-Content "$app\VERSION").Trim()).exe"
+Start-Process "$app\oncord.exe" $sleep
+Wait-For "the repair" { (Test-Path $dll) -and (Get-FileHash $dll -ErrorAction SilentlyContinue).Hash -eq $new }
+Wait-For "oncord after the repair" { Get-Process oncord-proxy -ErrorAction SilentlyContinue }
+Start-Sleep 5
+Close-Discord
+foreach ($file in $gone + $kept) {
+    if (Test-Path $file) { continue }   # the proxy's own
+    New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
+    Set-Content $file "{}"
+}
+Start-Process "$app\oncord.exe" $sleep   # Discord is open while oncord is uninstalled
+Wait-For "Discord after the repair" { With-Oncord }
 # _?= : run it in place, so that -Wait waits for the real one
 Start-Process -Wait "$app\uninstall.exe" "/S _?=$app"
-$wrong = @($gone | Where-Object { Test-Path $_ }) + @("$app\oncord.exe", "$app\proxy" | Where-Object { Test-Path $_ })
+if (Get-Process Discord -ErrorAction SilentlyContinue) { throw "Discord is still open after uninstalling" }
+$wrong = @($gone | Where-Object { Test-Path $_ }) + @(Get-ChildItem $app -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -ne "uninstall.exe" } | ForEach-Object { $_.FullName })
 if ($wrong) { throw "still there after uninstalling: $wrong" }
 $lost = @($kept | Where-Object { -not (Test-Path $_) })
 if ($lost) { throw "uninstalling deleted: $lost" }
+Remove-Item -Recurse -Force $fake
 Write-Host "setup and uninstall ok"

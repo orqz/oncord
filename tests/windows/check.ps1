@@ -7,6 +7,8 @@
 #   4. oncord's Settings pages, drawn in the sign-in form's place (ONCORD_NATIVE_SHOWCASE), since
 #      signed out Settings can't open: a screenshot of each, and a switch flipped with the
 #      keyboard must reach the proxy
+#   5. a message box of the launcher opens in front of a maximised Discord
+#   6. the proxy ends by itself once Discord is closed
 #
 # -Arch arm64: the ARM64 Phoenix, hooks and proxy. Instead of 4, the native part must say it is off.
 param([ValidateSet("x64", "arm64")][string]$Arch = "x64")
@@ -24,6 +26,14 @@ function Port-Open {
     try { $c.Connect("127.0.0.1", $port); return $true } catch { return $false } finally { $c.Close() }
 }
 function Fail($msg) { Write-Host "FAIL: $msg"; $script:fail = $true }
+function Proxy-Ends {
+    Get-Process Discord -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep 3
+    if (-not (Port-Open)) { Fail "the proxy ended at once, a restart of Discord would find none" }
+    for ($i = 0; $i -lt 40 -and (Get-Process oncord-proxy -ErrorAction SilentlyContinue); $i++) { Start-Sleep 3 }
+    if (Get-Process oncord-proxy -ErrorAction SilentlyContinue) { Fail "the proxy still runs 2 minutes after Discord was closed" }
+    else { Write-Host "the proxy ended about $($i * 3 + 3) s after Discord" }
+}
 
 Write-Host "== 1. the proxy on its own"
 $proxy = Start-Process -PassThru -WindowStyle Hidden (Join-Path $dist "proxy\oncord-proxy.exe") `
@@ -116,7 +126,7 @@ if ($Arch -eq "arm64") {
     if ($log -match "native: hooked") { Fail "native hooks went into the ARM64 Phoenix" }
     $cfg = Join-Path $env:USERPROFILE ".config\oncord"
     if (Test-Path "$cfg\native-active") { Fail "native-active was written: the proxy would think the page is in" }
-    Get-Process Discord -ErrorAction SilentlyContinue | Stop-Process -Force
+    Proxy-Ends
     Copy-Item "$data\*.log" $out -ErrorAction SilentlyContinue
     if ($fail) { exit 1 }
     Write-Host "ALL WINDOWS ARM64 CHECKS PASSED"
@@ -153,6 +163,10 @@ using System; using System.Runtime.InteropServices;
 public static class Win {
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string kind, string title);
+    [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint which);
+    [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint msg, IntPtr w, IntPtr l);
 }
 "@
 $cfg = Join-Path $env:USERPROFILE ".config\oncord"   # the proxy and the page trade files here
@@ -206,7 +220,42 @@ foreach ($tab in 0, 1, 2, 3, 4) {
         Write-Host "$plugin turned $(if (($flipped -split "`t")[1] -eq '1') { 'on' } else { 'off' }) through the proxy"
     }
 }
-Stop-Phoenix
+
+Write-Host "== 5. the box after an update, with a maximised Discord in front"
+$discord = Get-Process Discord -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+# what the setup leaves when Discord has the old oncord.dll loaded
+$old = Join-Path $dist "oncord.dll.1.old"
+Set-Content $old "old"
+$held = [IO.File]::Open($old, "Open", "Read", "None")
+if (-not $discord) { Fail "no Discord window for the box" }
+else {
+    $window = $discord.MainWindowHandle
+    [Win]::ShowWindow($window, 3) | Out-Null
+    [Win]::SetForegroundWindow($window) | Out-Null
+    Remove-Item Env:ONCORD_NO_DIALOG
+    $launcher = Start-Process -PassThru (Join-Path $dist "oncord.exe")
+    $env:ONCORD_NO_DIALOG = "1"
+    $box = [IntPtr]::Zero
+    for ($i = 0; $i -lt 60 -and $box -eq [IntPtr]::Zero; $i++) { Start-Sleep 1; $box = [Win]::FindWindowW("#32770", "oncord") }
+    if ($box -eq [IntPtr]::Zero) { Fail "the box didn't open" }
+    else {
+        Start-Sleep 2
+        Shot "oncord-box.png"
+        if ([Win]::GetWindow($box, 4) -ne $window) { Fail "the box doesn't belong to Discord's window" }   # GW_OWNER
+        $below = $box
+        while ($below -ne [IntPtr]::Zero -and $below -ne $window) { $below = [Win]::GetWindow($below, 2) }   # GW_HWNDNEXT
+        if ($below -ne $window) { Fail "the box is behind Discord" }
+        [Win]::PostMessageW($box, 0x111, [IntPtr]7, [IntPtr]::Zero) | Out-Null   # No
+        if (-not $launcher.WaitForExit(60000)) { Fail "the launcher hangs after No" }
+        if (-not [Win]::IsWindowEnabled($window)) { Fail "Discord's window stayed switched off" }
+        if ($discord.HasExited) { Fail "No closed Discord" }
+    }
+}
+$held.Close()
+Remove-Item $old
+
+Write-Host "== 6. the proxy without Discord"
+Proxy-Ends
 Copy-Item "$cfg\native-state.txt", "$cfg\settings.json" $out -ErrorAction SilentlyContinue
 
 Copy-Item "$data\*.log" $out -ErrorAction SilentlyContinue

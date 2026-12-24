@@ -60,6 +60,7 @@ Phoenix. They check its bytes first and stay off when those don't match.
 | `pictures.py` | pictures from elsewhere, for a plugin's `on_cdn` |
 | `desktop.py` | notifications, opening links, the clipboard |
 | `file_picker.py` | the system's open-file window |
+| `discord_window.py` | Phoenix's window on Windows, so that a window of oncord's can open in front of it |
 | oncord's own screens | |
 | `oncord_native.py` | the files shared with the page inside Phoenix ([native-ipc.md](native-ipc.md)) |
 | `settings_page.py` | oncord's own options and the page's buttons |
@@ -154,6 +155,11 @@ cards say so. A notice names what is off. To check beforehand:
   Python environment (`install.sh --prepare`). Then the two folders change places in one step. If anything fails, you have the
   version you had.
 - On Windows the new setup is downloaded, and runs at the next start before Discord opens.
+- oncord looks for a new version a few seconds after you open Discord, but at most every 10 minutes, and every 6 hours while
+  it stays open. The launchers touch `update/opened`, the updater keeps its last look in `update/last-check.json`.
+- The proxy ends 30 seconds after Discord was closed, except during a download on Windows.
+- `oncord.exe` has the SHA-256 of the `oncord.dll` and `oncord-inject.exe` it was released with (`hooks.sha256`). If a file
+  differs or is missing, it runs the setup of its version once more. Without one it tells you to run the installer.
 - Uninstalling removes the logs and the proxy's private key. Your settings stay (the Windows uninstaller asks), and so do petpet's
   GIFs.
 

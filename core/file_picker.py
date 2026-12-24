@@ -17,6 +17,8 @@ import time
 from pathlib import Path
 from urllib.parse import unquote_to_bytes, urlsplit
 
+import discord_window
+
 from logs import log, what
 
 PICK_TIMEOUT = 10 * 60  # seconds, then the window closes
@@ -117,56 +119,18 @@ Answer ($ask.ShowDialog($top))
 """
 
 
-def _user32():
-    import ctypes
-    from ctypes import wintypes
-
-    u = ctypes.WinDLL("user32")
-    u.GetForegroundWindow.restype = wintypes.HWND
-    for name in ("IsWindowVisible", "IsWindowEnabled"):
-        getattr(u, name).argtypes = [wintypes.HWND]
-    u.EnableWindow.argtypes = [wintypes.HWND, wintypes.BOOL]
-    u.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-    u.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
-    u.each_window = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-    u.EnumWindows.argtypes = [u.each_window, wintypes.LPARAM]
-    return u
-
-
-def _discord_window(u):
-    """Phoenix's window, the one in front if it has several. None if there is none to be seen."""
-    import ctypes
-
-    found = [u.GetForegroundWindow()]  # the click that asks for files was just made there
-    u.EnumWindows(u.each_window(lambda h, _: found.append(h) or True), 0)
-    name = ctypes.create_unicode_buffer(64)
-    for h in found:
-        if h and u.IsWindowVisible(h) and u.IsWindowEnabled(h) and u.GetClassNameW(h, name, 64):
-            if name.value == "Zed::Window":  # gpui's name for its windows; the old Discord's is another
-                return h
-    return None
-
-
-def _wake(u, window, done):
-    """While the dialog is open and Phoenix still has the keyboard: a message that does nothing, on which oncord.dll
-    hands the keyboard over (hold_typing in windows/oncord_win.c)."""
-    while not done.wait(0.1):
-        if not u.IsWindowEnabled(window) and u.GetForegroundWindow() == window:
-            u.PostMessageW(window, 0, 0, 0)
-
-
 def _ask_windows(title, many, ending, about, start):
     ps = shutil.which("powershell") or os.path.join(
         os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"
     )
     window, done = None, threading.Event()
     try:
-        u = _user32()
-        window = _discord_window(u)
+        u = discord_window.user32()
+        window = discord_window.find(u)
     except (AttributeError, OSError) as e:
         log.warning("open-file window: %s", what(e))
     if window:
-        threading.Thread(target=_wake, args=(u, window, done), daemon=True, name="oncord-picker").start()
+        threading.Thread(target=discord_window.wake, args=(u, window, done), daemon=True, name="oncord-picker").start()
     try:
         out = _run_script(ps, window, title, many, ending, about, start)
     finally:

@@ -101,6 +101,11 @@ class User32:
     def IsWindowEnabled(self, h):
         return h not in self.off
 
+    def IsIconic(self, h):
+        return False
+
+    IsHungAppWindow = IsIconic
+
     def GetClassNameW(self, h, name, size):
         name.value = self.names[h]
         return len(name.value)
@@ -121,7 +126,7 @@ class User32:
 
 def test_owner():
     """Windows: the dialog belongs to Phoenix's window, which is on again however the dialog ends."""
-    assert fp._discord_window(User32(7)) == fp._discord_window(User32(1)) == 7
+    assert fp.discord_window.find(User32(7)) == fp.discord_window.find(User32(1)) == 7
     u = User32(7)
     owners = []
 
@@ -132,8 +137,8 @@ def test_owner():
             assert u.woken.wait(10), "Phoenix has the keyboard: it's asked to hand it over"
         return b""
 
-    real = fp._user32, fp._run_script
-    fp._user32, fp._run_script = lambda: u, run
+    real = fp.discord_window.user32, fp._run_script
+    fp.discord_window.user32, fp._run_script = lambda: u, run
     try:
         assert fp._ask_windows("T", False, None, "", "") == [""] and owners == [7] and not u.off
         u.names = {1: "Notepad"}
@@ -141,7 +146,7 @@ def test_owner():
         fp._ask_windows("T", False, None, "", "")
         assert owners == [7, None]
     finally:
-        fp._user32, fp._run_script = real
+        fp.discord_window.user32, fp._run_script = real
 
 
 def test_values():

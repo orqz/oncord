@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""oncord's auto-updater: checks GitHub shortly after the proxy starts, then every 6 hours.
+"""oncord's auto-updater: checks GitHub soon after Discord is opened (at most every 10 minutes), else every 6 hours.
 
 Linux and macOS build a new copy beside the old one and swap the two; on Windows windows/oncord.py runs the setup at the
 next start. A git checkout is only told. With "Get beta versions" off, a beta goes back to the newest full release.
@@ -28,6 +28,7 @@ REPO = "orqz/oncord"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"  # never a pre-release
 API_ALL = f"https://api.github.com/repos/{REPO}/releases?per_page=30"
 CHECK_EVERY = 6 * 3600
+SOON = 600  # the shortest time between two checks nobody asked for
 
 FROZEN = getattr(sys, "frozen", False)
 # the install folder; on Windows the proxy runs from its proxy\ subfolder
@@ -39,6 +40,9 @@ DATA = paths.program_data_dir()
 UPDATE_DIR = DATA / "update"
 BLOCKED = UPDATE_DIR / "blocked.txt"  # Windows: the version whose setup Windows refused to start
 PENDING = UPDATE_DIR / "pending.json"  # Windows: {"version": "0.1.3", "installer": "..."}
+REPAIRED = UPDATE_DIR / "repaired.txt"  # Windows: the version whose setup ran again, see start_repair()
+OPENED = UPDATE_DIR / "opened"  # the launchers touch it each time someone opens Discord
+LAST_CHECK = UPDATE_DIR / "last-check.json"  # {"at": seconds, "latest": "0.1.3"}
 
 hooks = {
     "enabled": lambda: True,  # the "Update automatically" setting
@@ -427,6 +431,21 @@ def start_pending(options):
     return True
 
 
+def start_repair(options):
+    """Runs this version's own setup again, because its files don't belong together. False if it isn't here any more,
+    or did that before and it didn't help."""
+    version = current_version()
+    exe = UPDATE_DIR / f"oncord-setup-{version}.exe"
+    try:
+        if not exe.exists() or (REPAIRED.exists() and REPAIRED.read_text(encoding="utf-8") == version):
+            return False
+        REPAIRED.write_text(version, encoding="utf-8")
+        subprocess.Popen([str(exe), *options], creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+    except OSError:
+        return False
+    return True
+
+
 def blocked(version):
     """Did Windows refuse this version's setup within a day? After that it's worth another try."""
     try:
@@ -460,6 +479,8 @@ def check_once(force=False):
 
 
 def _check(force, again=False):
+    global _checked_at
+    _checked_at = time.time()
     kind = install_kind()
     if kind == "off":
         _set(state="off")
@@ -470,6 +491,9 @@ def _check(force, again=False):
         _log("couldn't check for updates: %s", e)
         _fail("Can't reach GitHub", "Check your internet connection", "GitHub couldn't be reached", install=False)
         return
+    with contextlib.suppress(OSError):
+        LAST_CHECK.parent.mkdir(parents=True, exist_ok=True)
+        LAST_CHECK.write_text(json.dumps({"at": int(_checked_at), "latest": latest}))
     if kind == "windows":
         drop_pending()
     current = current_version()
@@ -641,14 +665,52 @@ def coming(version):
     return [(version, release_notes[version])] if release_notes.get(version) else []
 
 
+_checked_at = 0.0
+
+
+def _opened():
+    try:
+        return OPENED.stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
+def _known():
+    """The proxy ends with Discord, so it may have looked a moment ago. If this version was the newest then, that still
+    counts and GitHub isn't asked again."""
+    global _checked_at
+    try:
+        last = json.loads(LAST_CHECK.read_text(encoding="utf-8"))
+        at, latest = last["at"], last["latest"]
+        if install_kind() == "off" or latest != current_version() or not 0 <= time.time() - at < SOON:
+            return False
+        checked = time.strftime("%H:%M", time.localtime(at))
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        return False
+    _checked_at = at
+    _set(state="current", latest=latest, error=None, checked=checked)
+    return True
+
+
+def _due(seen):
+    """Time to look again? seen: _opened() at the last look."""
+    passed = time.time() - _checked_at
+    offline = status["state"] == "error" and not status.get("install")
+    wait = SOON if offline or _opened() != seen else CHECK_EVERY
+    return passed >= wait or passed < 0  # (below 0: the clock was set back)
+
+
 def _loop():
-    time.sleep(5)  # let Discord connect first
+    seen = 0 if _known() else _opened()  # 0: this start still gets its look, once SOON is over
     while True:
+        time.sleep(5)  # at first: let Discord connect
+        if not _due(seen):
+            continue
+        seen = _opened()
         try:
             check_once()
         except Exception as e:
             _log("check failed: %s", e)
-        time.sleep(CHECK_EVERY)
 
 
 def start():

@@ -162,6 +162,7 @@ restart_stale_proxy() {
 # start_proxy SELF: start `SELF --proxy-daemon` detached unless a proxy already listens, and wait
 # until it does. macOS has no setsid, so nohup and disown.
 start_proxy() {
+    { mkdir -p "$DATA/update" && touch "$DATA/update/opened"; } || true   # core/updater.py looks for a new version
     if port_open; then
         echo "oncord: proxy already running on :$PORT"
         return 0

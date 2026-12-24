@@ -81,8 +81,9 @@ def test_run_on_their_own():
     assert _core_imports("launcher", set()) == {"launcher"}
     assert _core_imports("proxy_args", set()) == {"proxy_args"}
     assert _core_imports("updater", set()) == {"updater", "paths"}  # oncord.exe: no mitmproxy
+    assert _core_imports("discord_window", set()) == {"discord_window"}
     build = (ROOT / "windows" / "build.ps1").read_text(encoding="utf-8")
-    assert '"launcher", "updater", "proxy_args"' in build, "what windows/oncord.py loads by name"
+    assert '"launcher", "updater", "proxy_args", "discord_window"' in build, "what windows/oncord.py loads by name"
 
 
 def test_logo_comes_along():

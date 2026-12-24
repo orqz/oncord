@@ -172,7 +172,7 @@ def one_line(*args, **env):
 
 
 def leftovers():
-    return [p.name for p in app.parent.iterdir() if p.name not in ("app", "update.lock", "launcher-chosen")]
+    return [p.name for p in app.parent.iterdir() if p.name not in ("app", "update", "update.lock", "launcher-chosen")]
 
 
 # the updater

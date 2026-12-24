@@ -3,7 +3,10 @@
 an addon, not a program: bundled on its own, the .exe would exit at once."""
 
 import os
+import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 
@@ -17,6 +20,106 @@ def use_system_certificates():
         truststore.inject_into_ssl()
     except Exception:
         pass
+
+
+def crashed(code):
+    """Windows ends a crashed program with an error status like 0xC0000005. taskkill's is 1, and 0xC000013A
+    is Ctrl+C or signing out."""
+    return code & 0xFFFFFFFF >= 0xC0000000 and code & 0xFFFFFFFF != 0xC000013A
+
+
+def watch(run, clock=time.monotonic):
+    """Call run(), which runs the proxy and returns its exit status, again after a crash: at most 3 times in 5
+    minutes."""
+    count, since = 0, clock()
+    while crashed(code := run()):
+        if clock() - since >= 300:
+            count, since = 0, clock()
+        count += 1
+        again = count <= 3
+        what = "starting it again" if again else "not starting it again"
+        print(time.strftime("%Y-%m-%d %H:%M:%S"), f"oncord: the proxy crashed ({code & 0xFFFFFFFF:#x}), {what}")
+        if not again:
+            break
+    return code
+
+
+def run_child():
+    # PYINSTALLER_RESET_ENVIRONMENT: the same .exe again, as a program of its own
+    env = dict(os.environ, ONCORD_PROXY_CHILD="1", PYINSTALLER_RESET_ENVIRONMENT="1")
+    return subprocess.call([sys.executable, *sys.argv[1:]], env=env, creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+def discord_runs():
+    """Is any Discord.exe running? Also True if Windows doesn't say."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Process(ctypes.Structure):  # PROCESSENTRY32W
+        _fields_ = [
+            ("size", wintypes.DWORD),
+            ("usage", wintypes.DWORD),
+            ("pid", wintypes.DWORD),
+            ("heap", ctypes.c_size_t),
+            ("module", wintypes.DWORD),
+            ("threads", wintypes.DWORD),
+            ("parent", wintypes.DWORD),
+            ("priority", wintypes.LONG),
+            ("flags", wintypes.DWORD),
+            ("exe", wintypes.WCHAR * 260),
+        ]
+
+    try:
+        k = ctypes.WinDLL("kernel32")
+        k.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        k.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+        for name in ("Process32FirstW", "Process32NextW"):
+            getattr(k, name).argtypes = [wintypes.HANDLE, ctypes.POINTER(Process)]
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        found = k.CreateToolhelp32Snapshot(2, 0)  # TH32CS_SNAPPROCESS
+        if found in (None, ctypes.c_void_p(-1).value):
+            return True
+        try:
+            p = Process(size=ctypes.sizeof(Process))
+            more = k.Process32FirstW(found, ctypes.byref(p))
+            if not more:
+                return True
+            while more:
+                if p.exe.lower() == "discord.exe":
+                    return True
+                more = k.Process32NextW(found, ctypes.byref(p))
+            return False
+        finally:
+            k.CloseHandle(found)
+    except (AttributeError, OSError):
+        return True
+
+
+def in_use():
+    """Is Discord open or about to open, or a new version of oncord on its way?"""
+    updater = sys.modules.get("updater")
+    if updater and updater.status["state"] == "updating":
+        return True
+    try:  # windows/oncord.py touches it before it starts Discord
+        opened = (Path(os.environ.get("LOCALAPPDATA", Path.home())) / "oncord" / "update" / "opened").stat().st_mtime
+    except OSError:
+        opened = 0
+    return 0 <= time.time() - opened < 60 or discord_runs()
+
+
+def wait_until_unused(used=in_use, sleep=time.sleep):
+    """Until Discord has been closed for 30 seconds, as on Linux (launchers/common.sh), or never came in 90. Phoenix
+    restarts itself by starting the new one first, so that is no gap."""
+    idle = -60
+    while idle < 30:
+        sleep(5)
+        idle = 0 if used() else idle + 5
+
+
+def end_with_discord():
+    wait_until_unused()
+    print(time.strftime("%Y-%m-%d %H:%M:%S"), "oncord: Discord is closed, the proxy ends", flush=True)
+    os._exit(0)  # no crash, so watch() ends too
 
 
 def main():
@@ -34,6 +137,10 @@ def main():
             sys.stdout = log
         if sys.stderr is None:
             sys.stderr = log
+    if getattr(sys, "frozen", False):
+        if not os.environ.pop("ONCORD_PROXY_CHILD", None):
+            return watch(run_child)
+        threading.Thread(target=end_with_discord, daemon=True, name="oncord-end").start()
     use_system_certificates()  # the updater, badges and plugins download with urllib
     # SSLKEYLOGFILE (set system-wide by some apps): mitmproxy would write every TLS key there, a leak, and if
     # the file can't be opened every connection fails. It is read on import, so drop it first.

@@ -185,18 +185,36 @@ SectionEnd
 ; Settings go only if the user says so. What people made always stays: petpet's GIFs, and
 ; launcher-backup, the shortcuts that uninject couldn't put back.
 Section "Uninstall"
+  ; Discord has oncord.dll loaded and needs the proxy. oncord.exe asks, then closes it.
+  StrCpy $R8 ""
+  ${If} ${Silent}
+    StrCpy $R8 "quiet"
+  ${EndIf}
+  StrCpy $R9 0
+  ExecWait '"$INSTDIR\oncord.exe" uninstall $R8' $R9
+  ${If} $R9 = 2
+    Abort "oncord is still installed."
+  ${EndIf}
   ; put Discord's own shortcuts back first, while oncord.exe is still here
   nsExec::ExecToLog '"$INSTDIR\oncord.exe" uninject'
-  ExecWait '"$INSTDIR\oncord.exe" stop'
   Delete "$INSTDIR\VERSION"
   Delete "$INSTDIR\oncord.exe"
   Delete "$INSTDIR\oncord-proxy.exe"
   RMDir /r "$INSTDIR\proxy"
-  Delete "$INSTDIR\oncord-inject.exe"
-  Delete "$INSTDIR\oncord.dll"
-  Delete "$INSTDIR\oncord-inject-arm64.exe"
-  Delete "$INSTDIR\oncord-arm64.dll"
-  Delete "$INSTDIR\oncord*.old"
+  StrCpy $R9 0
+  ${Do}   ; a Discord that is just closing: at most 5 s
+    Delete "$INSTDIR\oncord-inject.exe"
+    Delete "$INSTDIR\oncord.dll"
+    Delete "$INSTDIR\oncord-inject-arm64.exe"
+    Delete "$INSTDIR\oncord-arm64.dll"
+    Delete "$INSTDIR\oncord*.old"
+    ${IfNot} ${FileExists} "$INSTDIR\oncord*.dll"
+    ${AndIfNot} ${FileExists} "$INSTDIR\oncord*.old"
+      ${ExitDo}
+    ${EndIf}
+    IntOp $R9 $R9 + 1
+    Sleep 100
+  ${LoopUntil} $R9 >= 50
   Delete "$INSTDIR\VERSION.*.old"
   Delete "$INSTDIR\app.ico"
   Delete "$INSTDIR\uninstall.exe"
