@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Desktop notifications, opening files and links, and the clipboard, on every OS."""
 
+import atexit
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -49,6 +51,30 @@ $t = $x.GetElementsByTagName('text')
 $app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show([Windows.UI.Notifications.ToastNotification]::new($x))
 """
+
+
+_BUS = "org.freedesktop.Notifications"
+_ASK = (
+    ("gdbus", "call", "--session", "--timeout=5", f"--dest={_BUS}", "--object-path=/org/freedesktop/Notifications")
+    + (f"--method={_BUS}.GetCapabilities",),
+    ("busctl", "--user", "--timeout=5", "call", _BUS, "/org/freedesktop/Notifications", _BUS, "GetCapabilities"),
+)
+
+
+def buttons_work():
+    """Would desktop_notify's action show as a button? Asks notify-send and the desktop."""
+    if not sys.platform.startswith("linux") or not shutil.which("notify-send"):
+        return False
+    asks = [("notify-send", "--help"), next((a for a in _ASK if shutil.which(a[0])), None)]
+    if not asks[1]:
+        return False
+    try:
+        help_, can = (
+            subprocess.run(a, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=8).stdout for a in asks
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return "--action" in help_ and re.search(r"['\"]actions['\"]", can) is not None
 
 
 def desktop_notify(text, title="oncord", action=None):
@@ -118,26 +144,41 @@ def desktop_notify(text, title="oncord", action=None):
         return False
 
 
+_open = []  # notify-send processes whose notification still has its button
+
+
+@atexit.register
+def _close_open():
+    """Nobody would answer their buttons any more. (On SIGINT notify-send takes its notification away.)"""
+    for p in list(_open):
+        p.send_signal(signal.SIGINT)
+
+
 def _notify_send_action(title, plain, action):
     """notify-send with a button. Blocks until the notification closes. libnotify before 0.7.10 has no
     --action: then a plain notification."""
     label, run = action
     try:
-        r = subprocess.run(
+        p = subprocess.Popen(
             ["notify-send", "-a", "oncord", "--wait", "--action", f"go={label}", title, plain],
             stdin=subprocess.DEVNULL,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             text=True,
-            timeout=600,
         )
-    except subprocess.TimeoutExpired:
-        return
+        _open.append(p)
+        try:
+            said = p.communicate()[0]
+        finally:
+            _open.remove(p)
+        if p.returncode == 0:
+            if said.strip() == "go":
+                run()
+            return
+        if p.returncode < 0:
+            return
     except OSError:
-        r = None
-    if r is not None and r.returncode == 0:
-        if r.stdout.strip() == "go":
-            run()
-        return
+        pass
     subprocess.Popen(
         ["notify-send", "-a", "oncord", title, plain],
         stdin=subprocess.DEVNULL,

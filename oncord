@@ -23,6 +23,25 @@ phoenix_pids() {
     done
 }
 
+# an update of a git checkout that was cut short: undo it (core/git_update.py), and go on with the oncord that is
+# there then
+UPDATE=$ONCORD_DIR.oncord-update
+if [[ -f $UPDATE/git-update.json && ${1:-} != --proxy-daemon ]]; then
+    said=$(/usr/bin/python3 "$UPDATE/oncord/core/git_update.py" "$ONCORD_DIR") || true
+    if [[ -n $said ]]; then tell "$said"; fi
+    if [[ ! -f $UPDATE/git-update.json ]]; then exec bash "$ONCORD_DIR/oncord" "$@"; fi
+fi
+
+if [[ "${1:-}" == "update" ]]; then
+    /usr/bin/python3 "$ONCORD_DIR/core/update_command.py" || exit 1
+    # also when the update had only waited for this
+    if phoenix_running && proxy_is_stale; then
+        echo "oncord: restarting Discord"
+        exec bash "$ONCORD_DIR/oncord" --restart
+    fi
+    exit 0
+fi
+
 if [[ "${1:-}" == "--restart" ]]; then
     close_for_restart "${2:-}"
     set --

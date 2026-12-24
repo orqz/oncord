@@ -28,7 +28,9 @@ def options():
         (
             "auto_update",
             "Update automatically",
-            "Downloads new versions and uses them the next time Discord starts",
+            "Tells you about new versions. A click on Update Now gets them"
+            if updater.git_click()
+            else "Downloads new versions and uses them the next time Discord starts",
             bool(data.get("auto_update", True)),
         ),
         (

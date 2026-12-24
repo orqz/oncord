@@ -190,12 +190,7 @@ def test_core_prompts():
     print("loaded notification ok")
 
     # desktop_notify on each OS (nothing is run)
-    popen, which, real_name, run = (
-        desktop.subprocess.Popen,
-        desktop.shutil.which,
-        desktop.os.name,
-        desktop.subprocess.run,
-    )
+    popen, which, real_name = desktop.subprocess.Popen, desktop.shutil.which, desktop.os.name
     launched = []
     desktop.subprocess.Popen = lambda args, **kw: launched.append((args, kw))
     # the Windows part runs on every OS; elsewhere the flag doesn't exist, so fake it
@@ -223,20 +218,25 @@ def test_core_prompts():
         assert launched[-1][0] == ["notify-send", "-a", "oncord", "oncord", "hi there"], launched[-1][0]
         # Linux with a button: notify-send --action --wait, in a thread
         clicked = []
-        desktop.subprocess.run = lambda args, **kw: types.SimpleNamespace(returncode=0, stdout="go\n")
+        plain_popen = desktop.subprocess.Popen
+
+        def answers(code, said):
+            asked = types.SimpleNamespace(returncode=code, communicate=lambda: (said, None))
+            desktop.subprocess.Popen = lambda args, **kw: asked if "--wait" in args else plain_popen(args, **kw)
+
+        answers(0, "go\n")
         desktop._notify_send_action(
             "oncord", "Restart Discord to apply X.", ("Restart Discord", lambda: clicked.append(1))
         )
         assert clicked == [1]
-        desktop.subprocess.run = lambda args, **kw: types.SimpleNamespace(
-            returncode=0, stdout=""
-        )  # closed, not clicked
+        answers(0, "")  # closed, not clicked
         desktop._notify_send_action("oncord", "x", ("Restart Discord", lambda: clicked.append(1)))
         assert clicked == [1]
         n_before = len(launched)
-        desktop.subprocess.run = lambda args, **kw: types.SimpleNamespace(returncode=1, stdout="")  # old notify-send
+        answers(1, "")  # an old notify-send
         desktop._notify_send_action("oncord", "x", ("Restart Discord", lambda: clicked.append(1)))
         assert len(launched) == n_before + 1 and launched[-1][0] == ["notify-send", "-a", "oncord", "oncord", "x"]
+        desktop.subprocess.Popen = plain_popen
         # macOS: osascript, the texts as arguments
         desktop.shutil.which = lambda c: "/usr/bin/osascript" if c == "osascript" else None
         assert real_desktop_notify('say "hi"', title="oncord", action=("Restart", lambda: None))
@@ -249,12 +249,7 @@ def test_core_prompts():
         notices.notify("plugin alert")
         assert shown[-1] == ("plugin alert", "oncord", None)
     finally:
-        desktop.subprocess.Popen, desktop.shutil.which, desktop.os.name, desktop.subprocess.run = (
-            popen,
-            which,
-            real_name,
-            run,
-        )
+        desktop.subprocess.Popen, desktop.shutil.which, desktop.os.name = popen, which, real_name
         if fake_flag:
             del desktop.subprocess.CREATE_NO_WINDOW
     print("desktop notifications ok")

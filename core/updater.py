@@ -2,7 +2,8 @@
 """oncord's auto-updater: checks GitHub soon after Discord is opened (at most every 10 minutes), else every 6 hours.
 
 Linux and macOS build a new copy beside the old one and swap the two; on Windows windows/oncord.py runs the setup at the
-next start. A git checkout is only told. With "Get beta versions" off, a beta goes back to the newest full release.
+next start. A git checkout on Linux waits for a click (git_update.py), on other systems it's only told. With "Get beta
+versions" off, a beta goes back to the newest full release.
 A download has to match SHA256SUMS. The check is an anonymous GET; nothing about the user is sent.
 """
 
@@ -47,11 +48,13 @@ LAST_CHECK = UPDATE_DIR / "last-check.json"  # {"at": seconds, "latest": "0.1.3"
 hooks = {
     "enabled": lambda: True,  # the "Update automatically" setting
     "test_versions": lambda: False,  # the "Get beta versions" setting
-    "notify": lambda text: None,  # tell the user
+    "notify": lambda text, *button: None,  # tell the user; button: ((label, function), what to do without it)
     "restart": lambda: None,  # restart Discord through oncord
     "changed": lambda: None,  # status changed: redraw the About tab
     "log": None,
 }
+
+RUNNING = None  # the version this process started with
 
 # shown on the About tab
 status = {"state": "checking", "latest": None, "error": None}
@@ -89,6 +92,11 @@ def newer(latest, current):
 
 def is_beta(v):
     return bool(BETA.fullmatch(str(v).strip()))
+
+
+def git_click():
+    """Is this a git checkout that can be updated from here?"""
+    return install_kind() == "git" and sys.platform.startswith("linux") and (ROOT / ".git").exists()
 
 
 def install_kind():
@@ -253,7 +261,7 @@ def _progress(got, size):
 
 def _fail(title, hint, error, install=True):
     """title and hint: for the page. install: Try Again also installs, whatever "Update automatically" says."""
-    _set(state="error", title=title, hint=hint, error=error, install=install)
+    _set(state="error", title=title, hint=hint, error=error, install=install, clicked=False)
 
 
 def check_now(force=False):
@@ -264,7 +272,10 @@ def check_now(force=False):
 
 
 def try_again():
-    check_now(force=bool(status.get("install")))
+    if status.get("clicked"):
+        _install_and_restart()
+    else:
+        check_now(force=bool(status.get("install")))
 
 
 def _set(**kw):
@@ -330,7 +341,8 @@ def clear_interrupted():
     """Deletes what an update that was cut short left behind."""
     if os.name != "nt" and _work_folder().exists():
         with _update_lock():
-            shutil.rmtree(_work_folder(), ignore_errors=True)
+            if not (_work_folder() / "git-update.json").exists():  # (the launcher undoes that one)
+                shutil.rmtree(_work_folder(), ignore_errors=True)
 
 
 def apply_linux(url, version, sha256=None):
@@ -458,13 +470,17 @@ BETA_WARNING = (
     "Beta versions are new and barely tested. Discord could break or not start. "
     "If it doesn't start, run the oncord installer: it brings the normal version back."
 )
+BETA_WARNING_GIT = (
+    "Beta versions are new and barely tested. Discord could break or not start. "
+    "To go back, switch this off and click Update Now."
+)
 
 
 def test_versions_changed(on):
     """The "Get beta versions" switch: gets the newest beta, or the newest full release again, for the next
     start."""
     if on:
-        hooks["notify"](BETA_WARNING)
+        hooks["notify"](BETA_WARNING_GIT if install_kind() == "git" else BETA_WARNING)
     drop_pending()  # now, as check_once() may have to wait for a download
     check_once()
 
@@ -498,12 +514,16 @@ def _check(force, again=False):
         drop_pending()
     current = current_version()
     back = is_beta(current) and not is_beta(latest) and not hooks["test_versions"]()
-    if not back and not newer(latest, current):
+    if not back and not newer(latest, current) and not (git_click() and _other_commit(latest, current)):
         clear_interrupted()
         _set(state="current", latest=latest, error=None, checked=time.strftime("%H:%M"))
         return
     if kind == "git":
-        _set(state="available", latest=latest)
+        if force and git_click():
+            _update_git(latest)
+        else:
+            _set(state="available", latest=latest)
+            _offer(latest)
         return
     if not hooks["enabled"]() and not force and not back:  # (back: switching betas off asked for it)
         _set(state="available", latest=latest)
@@ -540,20 +560,85 @@ def _check(force, again=False):
         _fail(title, f"v{latest} wasn't installed", error)
         return
     _set(state="ready", latest=latest)
-    hooks["notify"](f"oncord v{latest} is installed. Restart Discord to use it.")
+    hooks["notify"](
+        f"oncord v{latest} is installed. Restart Discord to use it.", ("Restart Discord", apply_from_notification)
+    )
+
+
+def _other_commit(latest, current):
+    """In a git checkout: does VERSION alone not tell that this is something else?"""
+    if hooks["test_versions"]() and parse(BETA.sub(r"\1", latest)) != parse(current):
+        return False
+    import git_update
+
+    try:
+        return git_update.is_new(ROOT, latest)
+    except (OSError, subprocess.SubprocessError) as e:
+        _log("couldn't compare with v%s: %s", latest, e)
+        return False
+
+
+def _update_git(latest):
+    import git_update
+
+    _set(state="updating", latest=latest, percent=None)
+    try:
+        git_update.apply(latest)
+    except git_update.Refused as e:
+        _log("v%s not installed: %s", latest, e)
+        _fail(f"v{latest} wasn't installed", str(e), f"oncord v{latest} wasn't installed. {e}")
+    except Exception as e:
+        _log("update failed: %s", git_update._why(e))
+        hint = "Setting it up failed, so nothing was changed. The reason is in oncord.log"
+        _fail(f"v{latest} wasn't installed", hint, f"oncord v{latest} wasn't installed. {hint}")
+    else:
+        _set(state="ready", latest=latest)
+
+
+def _offer(latest):
+    """A git checkout: one notification a day until it's updated."""
+    told = DATA / "update-told"
+    try:
+        if told.read_text(encoding="utf-8") == latest and time.time() - told.stat().st_mtime < 86400:
+            return
+    except OSError:
+        pass
+    if hooks["enabled"]() and git_click():
+        DATA.mkdir(parents=True, exist_ok=True)
+        told.write_text(latest, encoding="utf-8")
+        how = "Click Update Now on oncord's Updater page, or run oncord update in a terminal."
+        hooks["notify"](f"oncord v{latest} is out.", ("Update Now", apply_from_notification), how)
 
 
 def can_apply():
     """Can the page's button install the update, or restart Discord on it?"""
-    return install_kind() in ("linux", "windows") and status["state"] in ("available", "ready")
+    return (install_kind() in ("linux", "windows") or git_click()) and status["state"] in ("available", "ready")
 
 
 def apply_now():
     """Install the newest version if needed, then restart Discord through oncord."""
-    if not can_apply():
+    if can_apply():
+        _install_and_restart()
+
+
+def apply_from_notification():
+    """Its button: works whatever a later check found, and tells what went wrong without the page."""
+    if status["state"] in ("updating", "restarting"):
         return
-    if status["state"] == "available":
+    _install_and_restart()
+    if status["state"] == "error":
+        hooks["notify"](f"{status['error']}.")
+    elif status["state"] == "current":
+        hooks["notify"](f"You have the newest version, oncord v{current_version()}.")
+
+
+def _install_and_restart():
+    if status["state"] != "ready":
         check_now(force=True)
+    if status["state"] == "current" and RUNNING not in (None, current_version()):
+        _set(state="ready")  # it was installed in another way meanwhile
+    if status["state"] == "error":
+        _set(clicked=True)  # Try Again finishes this
     if status["state"] == "ready":
         _set(state="restarting")
         _log("restarting Discord on v%s", status.get("latest"))
@@ -572,7 +657,10 @@ def strip():
     if s == "current":
         return "party", "You're up to date", f"checked at {status['checked']}" if status.get("checked") else "", *CHECK
     if s == "available":
-        how = {"git": "Get it with git pull", "macos": "Switch on Update automatically to get it"}
+        how = {
+            "git": "" if git_click() else "Get it with git pull",
+            "macos": "Switch on Update automatically to get it",
+        }
         button = ("apply_update", "Update Now") if can_apply() else CHECK
         return "hype", f"{latest} is here", how.get(install_kind(), ""), *button
     if s == "updating":
@@ -602,7 +690,7 @@ def about_lines():
         lines.append(
             "You have the newest version" + (f", checked at {status['checked']}." if status.get("checked") else ".")
         )
-    elif s == "available" and kind == "git":
+    elif s == "available" and kind == "git" and not git_click():
         lines.append(f"v{latest} is out. Update this checkout with git pull.")
     elif s == "available":
         lines.append(f"v{latest} is out.")
@@ -714,4 +802,6 @@ def _loop():
 
 
 def start():
+    global RUNNING
+    RUNNING = current_version()
     threading.Thread(target=_loop, daemon=True, name="oncord-updater").start()

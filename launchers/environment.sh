@@ -20,13 +20,16 @@ setup_environment() {
     "$venv/bin/python" -m pip install -q -r requirements.txt
     [ -n "$dest" ] || return 0
     "$venv/bin/python" - "$venv" "$dest/.venv" <<'EOF'
+import os
 import sys
 from pathlib import Path
 
 here, dest = (path.encode() for path in sys.argv[1:])
+linked = os.path.realpath(dest)   # DEST's .venv can be a link to another one, whose programs were copied
 for program in Path(sys.argv[1], "bin").iterdir():
-    if program.is_file() and not program.is_symlink() and here in program.read_bytes():
-        program.write_bytes(program.read_bytes().replace(here, dest))
+    for old in {here, linked} - {dest}:
+        if program.is_file() and not program.is_symlink() and old in program.read_bytes():
+            program.write_bytes(program.read_bytes().replace(old, dest))
 EOF
 }
 

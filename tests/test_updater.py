@@ -109,9 +109,10 @@ def test_updater():
         updater.latest_release = lambda: (version, assets)
 
     notes = []
-    updater.hooks.update(notify=notes.append, enabled=lambda: True)
+    updater.hooks.update(notify=lambda text, *button: notes.append(text), enabled=lambda: True)
 
-    # a git checkout only says a new version is out
+    # a git checkout only says a new version is out (on Linux it can do more: test_git_update.py)
+    updater.git_click = lambda: False
     fake_release("99.0.0", {"oncord-linux.tar.gz": "x"})
     updater.check_once()
     assert updater.status["state"] == "available"

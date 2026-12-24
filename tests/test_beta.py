@@ -151,7 +151,10 @@ def set_up(kind, version):
     updater.clear_interrupted = lambda: None
     updater.status.update(state="checking", latest=None, error=None)
     updater.hooks.update(
-        test_versions=lambda: switch["beta"], enabled=lambda: switch["auto"], notify=notes.append, log=None
+        test_versions=lambda: switch["beta"],
+        enabled=lambda: switch["auto"],
+        notify=lambda text, *button: notes.append(text),
+        log=None,
     )
     files = {name: name for name in updater.asset_names(kind)} if kind in updater.ASSETS else {}
     updater.latest_release = lambda: ((newest if switch["beta"] else normal)[0], files)

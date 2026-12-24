@@ -14,6 +14,7 @@ updater.UPDATE_DIR = Path(tempfile.mkdtemp(prefix="oncord-opened-"))
 updater.OPENED = updater.UPDATE_DIR / "opened"
 updater.LAST_CHECK = updater.UPDATE_DIR / "last-check.json"
 CURRENT = updater.current_version()
+updater.git_click = lambda: False  # it would ask GitHub which commit that version is
 START = 1_800_000_000
 
 

@@ -145,14 +145,19 @@ close_for_restart() {
     fi
 }
 
+# Does a proxy run with older code? Sets old_pid to it. No stamp: not known to be ours.
+old_pid=""
+proxy_is_stale() {
+    local old_stamp=""
+    port_open || return 1
+    if [ -f "$DATA/proxy-stamp" ]; then read -r old_pid old_stamp < "$DATA/proxy-stamp" || true; fi
+    [ -n "$old_pid" ] && [ "$old_stamp" != "$(code_stamp)" ]
+}
+
 # After an update, a proxy left from before Discord's restart would keep its old code. With no
 # Phoenix open nothing uses it: stop it and start a new one.
 restart_stale_proxy() {
-    if ! port_open || phoenix_running; then return 0; fi
-    local old_pid="" old_stamp=""
-    if [ -f "$DATA/proxy-stamp" ]; then read -r old_pid old_stamp < "$DATA/proxy-stamp" || true; fi
-    # no stamp: not known to be ours, so it isn't stopped
-    if [ -z "$old_pid" ] || [ "$old_stamp" = "$(code_stamp)" ]; then return 0; fi
+    if phoenix_running || ! proxy_is_stale; then return 0; fi
     echo "oncord: the proxy runs older code, restarting it"
     pkill -P "$old_pid" 2>/dev/null || true
     kill "$old_pid" 2>/dev/null || true

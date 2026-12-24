@@ -14,7 +14,7 @@ import plugin_loader
 import role_info
 import settings_store
 import updater
-from desktop import desktop_notify
+from desktop import buttons_work, desktop_notify
 from logs import log
 
 DESKTOP_ALERTS = paths.background_work()
@@ -89,9 +89,13 @@ def listed(names, most=None):
     return ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else "".join(names)
 
 
-def notify(text):
-    """Show a message from oncord or a plugin (oncord_api.notify)."""
-    return show_notice("oncord", plain(text))
+def notify(text, button=None, otherwise=""):
+    """Show a message from oncord or a plugin (oncord_api.notify).
+    button: (label, function). Only a desktop notification can have one, so it is one even with InAppNotices.
+    otherwise: added to the text where buttons don't work."""
+    if button and DESKTOP_ALERTS and buttons_work():
+        return desktop_notify(plain(text), action=button)
+    return show_notice("oncord", plain(f"{text} {otherwise}"))
 
 
 _loaded = {"done": False}

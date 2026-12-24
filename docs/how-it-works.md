@@ -83,6 +83,7 @@ Phoenix. They check its bytes first and stay off when those don't match.
 | Run on their own | |
 | `launcher.py`, `proxy_args.py` | taking over Discord's shortcuts; mitmdump's command line. Standard library only, and no other module of `core/` |
 | `updater.py` | new versions of oncord (the Windows launcher uses it too) |
+| `git_update.py`, `update_command.py` | updating a git checkout on Linux; `oncord update` |
 
 The modules are loaded as top-level names (`import paths`), because mitmproxy, the plugins and the frozen Windows builds all find
 them through `core/` on `sys.path`. So a new one can't be called like a standard library module, an installed package or a file
@@ -156,6 +157,14 @@ cards say so. A notice names what is off. To check beforehand:
 - On Linux and macOS an update is all or nothing. It's unpacked and set up in `app.oncord-update` beside `app`, with a copy of its
   Python environment (`install.sh --prepare`). Then the two folders change places in one step. If anything fails, you have the
   version you had.
+- Once an update is in, a notification says so, on Linux with a **Restart Discord** button. `oncord update` in a terminal does
+  all of it too: it installs the newest version, and restarts Discord if it's open with an older oncord.
+- A git checkout on Linux is updated when you click **Update Now**, on the Updater page or in the notification (one a day), or run
+  `oncord update`. The branch you are on moves to the release's commit, which has to be the one GitHub lists for that tag. That
+  only happens if the branch's remote is this repository, no file is changed and no commit of yours would be left out.
+  Otherwise nothing changes, and it tells you why. The new version is set up in a folder beside the checkout first. If a later
+  step fails, everything goes back, also at the next start after a power cut. `git log -1 refs/oncord/before` is the commit you had.
+  On Windows and macOS a checkout still needs `git pull`.
 - On Windows the new setup is downloaded, and runs at the next start before Discord opens.
 - oncord looks for a new version a few seconds after you open Discord, but at most every 10 minutes, and every 6 hours while
   it stays open. The launchers touch `update/opened`, the updater keeps its last look in `update/last-check.json`.
@@ -171,6 +180,8 @@ cards say so. A notice names what is off. To check beforehand:
   the older betas are deleted (`tools/ci/beta.py`). Nothing is built if only docs changed. The Mac files are added when a Mac was
   free. Only an oncord with **Get beta versions** on looks at pre-releases, and an update whose beta was just deleted takes the
   next one.
+- In a git checkout a beta is that tag's commit. The next release may not have it in its history, so an unchanged checkout of a
+  published version may also move without a fast forward.
 - With that switch off, a beta installs the newest normal release, although it's older, and the next start uses it. If Discord
   doesn't start any more, run the installer (**Leave the beta**, Install and Reinstall all do it) or, on Linux and macOS,
   `curl -fsSL https://oncord.dev/install.sh | bash`. Both install the normal version and switch betas off. Older versions ignore
