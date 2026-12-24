@@ -75,6 +75,7 @@ def next_beta():
         return "", ""
     last = max((t for t in tags if not is_beta(t)), key=order)
     titles = git("log", "--no-merges", "--format=%s", f"{last}..HEAD").splitlines()
+    titles = [t for t in titles if not FULL.fullmatch(t)]  # "v0.2.5": VERSION and the changelog
     return tag[1:], text(titles, last)
 
 

@@ -4,6 +4,18 @@ What changed in each oncord release, newest first. This file is generated from
 `core/changelog.txt` (the list the Updater page shows) by `tools/gen_docs.py`:
 edit that file, then run the script.
 
+## [v0.2.5](https://github.com/orqz/oncord/releases/tag/v0.2.5)
+
+- oncord's tabs now show in every Discord language.
+- Added Gradients.
+- Fixed themes not applying on sticker menu.
+- VoiceMessages: send an mp3 as a voice message.
+- Load your own plugins from a folder.
+- 1 click update on Linux.
+- Works with Discord PTB (canary is in the works).
+- Fixed: messages could fail after a long pause, or in rare cases send twice.
+- a LOT of small fixes :3
+
 ## [v0.2.4](https://github.com/orqz/oncord/releases/tag/v0.2.4)
 
 - Works with Discord's newest update, and Restart Discord comes back with oncord
