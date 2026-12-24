@@ -45,6 +45,7 @@ Phoenix. They check its bytes first and stay off when those don't match.
 | `own_guard.py` | calls those: limits their time, and takes over only what is whole |
 | `data_shapes.py` | tells a plugin's bug from data that isn't what Discord always sends |
 | `event_filter.py` | which gateway events a plugin does something with |
+| `nested_people.py` | someone in a message inside another one: makes Phoenix take what the plugins changed about them |
 | `plugin_switch.py` | switching a plugin, and the restart prompt |
 | `plugin_commands.py` | how settings, menu clicks and native panels reach a plugin |
 | `plugin_info.py` | the readable name, group and description rules of plugins |

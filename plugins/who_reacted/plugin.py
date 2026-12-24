@@ -21,7 +21,7 @@ import open_channel
 import paths
 from files import write_atomic
 from logs import log
-from oncord_api import CDN, api, default_avatar, define_settings, hooks, known_user
+from oncord_api import CDN, api, default_avatar, define_settings, hooks, introduce, known_user, my_id
 
 NAME = "WhoReacted"
 DESCRIPTION = "Shows who reacted, and sends Discord requests for that while you scroll"
@@ -91,6 +91,7 @@ asking = {}  # channel id ("": not known) -> the message its context is asked ar
 around = collections.OrderedDict()  # message id -> when its context may be asked for again (inf: it was)
 pace = {"next": 0.0, "paused": 0.0}
 native = {"stamp": None, "started": time.time(), "rules": None}
+told = collections.OrderedDict()  # ids of the people Phoenix was told about since it connected
 logged = set()  # what failed before and is in the log
 
 
@@ -108,6 +109,18 @@ def avatar_url(user):
 def person(user, *which):
     """which: 0 for a reaction, 1 for a super reaction. Someone can have both, and counts twice then."""
     return avatar_url(user), clean(user.get("global_name") or user.get("username")), str(user["id"]), which
+
+
+def tell(people):
+    """Phoenix opens a card without a name for someone it doesn't know, so it hears of everyone before their
+    avatar shows."""
+    with lock:
+        new = [u for u in people if u.get("username") and u["id"] not in told and u["id"] != my_id()]
+        if not new or not hooks["connected"]():
+            return
+        told.update(dict.fromkeys(u["id"] for u in new))
+        _cap(told)
+    introduce(new)
 
 
 def rules():
@@ -226,10 +239,11 @@ def fetch(job):
         if status != 200 or not isinstance(data, list):
             return None
         everyone = everyone and len(data) < SHOWN
+        data = [u for u in data if isinstance(u, dict) and u.get("id")]
+        tell(data)
         for u in data:
-            if isinstance(u, dict) and u.get("id"):
-                which = found[u["id"]][3] if u["id"] in found else ()
-                found[u["id"]] = person(u, *which, kind)
+            which = found[u["id"]][3] if u["id"] in found else ()
+            found[u["id"]] = person(u, *which, kind)
     return list(found.values())[:SHOWN], everyone and len(found) <= SHOWN
 
 
@@ -536,6 +550,7 @@ def reacted(data, added):
         if added and len(people) < SHOWN and all(who != uid for _url, _name, who, _which in people):
             user = (data.get("member") or {}).get("user") or known_user(uid)
             if user and user.get("id"):
+                tell([user])
                 people.append(person(user, kind))
         store(mid, emoji, people)
 
@@ -550,7 +565,10 @@ def on_response(req, data):
 def on_dispatch(event, data):
     if not isinstance(data, dict):
         return False
-    if event == "MESSAGE_CREATE":
+    if event == "READY":
+        with lock:
+            told.clear()
+    elif event == "MESSAGE_CREATE":
         remember(data)  # nobody has reacted yet, so the events count from 0
     elif event == "MESSAGE_UPDATE":
         keep(data)

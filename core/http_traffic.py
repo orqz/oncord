@@ -16,6 +16,7 @@ import hidden_channels
 import host
 import local_only
 import menus
+import nested_people
 import oncord_api
 import open_channel
 import phoenix_access
@@ -291,7 +292,7 @@ def _response_plugins(flow):
         data = res.json()
     except (TypeError, ValueError):
         return
-    changed, works = False, []
+    changed, works, people = False, [], nested_people.find(data)
     for p in plugins:
         out = plugin_loader.call(p, "on_response", req, data)
         if isinstance(out, oncord_api.Later):
@@ -299,9 +300,11 @@ def _response_plugins(flow):
         elif out:
             changed = True
     if works:
-        _hold_answer(flow, data, changed, works)
-    elif changed:
-        _write_answer(res, data)
+        _hold_answer(flow, data, changed, works, people)
+    else:
+        if changed:
+            _write_answer(res, data)
+        nested_people.refresh(people)
 
 
 def _write_answer(res, data):
@@ -311,7 +314,7 @@ def _write_answer(res, data):
 HOLD_LIMIT = 5.0  # seconds at most
 
 
-def _hold_answer(flow, data, changed, works):
+def _hold_answer(flow, data, changed, works, people=()):
     """For on_response returning later(work): only this answer waits while the works run, each in its own
     thread."""
 
@@ -342,6 +345,7 @@ def _hold_answer(flow, data, changed, works):
                 _write_answer(flow.response, data)
             except Exception:
                 log.exception("could not write the held answer to %s", where(flow.request.path))
+        nested_people.refresh(people)
         flow.resume()
 
     loop = running_loop()

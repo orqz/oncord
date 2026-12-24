@@ -10,6 +10,7 @@ these; more in docs/writing-plugins.md.
     def on_command(args):         # a click on the plugin's own panel (panel_request in native/panel.h)
 """
 
+import copy
 import itertools
 import json
 import re
@@ -169,6 +170,25 @@ def send_event(event, data):
     hooks["send_event"](event, data)
 
 
+NO_SERVER = "1"  # the id of a server that can't exist
+
+
+def introduce(users):
+    """Make Phoenix know these users (as Discord's API gives them), for their name and avatar on a profile card."""
+    for event, data in member_events(users):
+        send_event(event, data)
+
+
+def member_events(users):
+    """[(event, data)] that bring Phoenix these users. Nothing shows: they come as members of a server that doesn't
+    exist and goes away again."""
+    members = [{"user": dict(u), "roles": [], "nick": None, "flags": 0} for u in users]
+    if not members:
+        return []
+    chunk = {"guild_id": NO_SERVER, "members": members, "chunk_index": 0, "chunk_count": 1, "not_found": []}
+    return [("GUILD_MEMBERS_CHUNK", chunk), ("GUILD_DELETE", {"id": NO_SERVER})]
+
+
 def presence_of(op, d):
     """The presence in a gateway message from Phoenix, or None: op 3 updates it, op 2 (identify) has the
     first one."""
@@ -299,9 +319,12 @@ def walk(node, fn):
     return changed
 
 
-def clear_keys(node, keys):
-    """Set every `keys` field inside node to None, which also clears what Phoenix cached (deleting
-    doesn't). Your own user is left alone, so profile settings still show the real values."""
+def clear_keys(node, keys, empty=None):
+    """Set every `keys` field inside node to None, or to a copy of `empty`. Your own user is left alone, so profile
+    settings still show the real values.
+
+    Phoenix keeps what it cached about a user when a field is None or missing, in some events. With `empty`, users
+    that come without the first of the keys get it too."""
     me = my_id()
 
     def fn(d):
@@ -309,9 +332,12 @@ def clear_keys(node, keys):
             return False
         hit = False
         for k in keys:
-            if d.get(k) is not None:
-                d[k] = None
+            if d.get(k) is not None and d[k] != empty:
+                d[k] = copy.deepcopy(empty)
                 hit = True
+        if empty and "username" in d and "id" in d and keys[0] not in d:
+            d[keys[0]] = copy.deepcopy(empty)
+            hit = True
         return hit
 
     return walk(node, fn)
@@ -369,10 +395,11 @@ def watch_messages(note):
     return ("MESSAGE_CREATE", "MESSAGE_UPDATE"), on_dispatch, on_response
 
 
-def hide_fields(*keys):
+def hide_fields(*keys, empty=None):
     """Hooks that empty these fields in everything Discord sends: on_dispatch, on_response =
-    hide_fields("clan")"""
-    return lambda event, data: clear_keys(data, keys), lambda req, data: clear_keys(data, keys)
+    hide_fields("clan"). empty: a value that shows nothing, for fields where None leaves Phoenix's
+    cached one (see clear_keys)."""
+    return lambda event, data: clear_keys(data, keys, empty), lambda req, data: clear_keys(data, keys, empty)
 
 
 def spotify_in(activities):

@@ -237,7 +237,10 @@ def test_parity_who_reacted():
         req.write_text("".join(f"{m}\t{e}\t{c}\t.\n" for m, e, c in rows), encoding="utf-8")
         t = time.time_ns()
         os.utime(req, ns=(t, t))
-        time.sleep(wr.POLL * 2.5)  # the watcher's next look
+        st, end = req.stat(), time.time() + 3
+        while wr.native["stamp"] != (st.st_mtime_ns, st.st_size) and time.time() < end:  # a busy machine
+            time.sleep(0.02)
+        time.sleep(wr.POLL * 2.5)
 
     def rows(timeout=3):
         end = time.time() + timeout
@@ -282,6 +285,12 @@ def test_parity_who_reacted():
 
     assert not [d for e, d in sent if e == "MESSAGE_UPDATE"]
 
+    # Phoenix hears of them, for the name on their card, and of each only once
+    def introduced():
+        return sorted(m["user"]["id"] for e, d in sent if e == "GUILD_MEMBERS_CHUNK" for m in d["members"])
+
+    assert introduced() == ["1", "2", "3"]
+
     # the same count again: not fetched again
     n = len(asked)
     answer("/api/v9/channels/9/messages?limit=50", [msg])
@@ -305,6 +314,7 @@ def test_parity_who_reacted():
     n = len(asked)
     react("MESSAGE_REACTION_ADD", "4", member={"user": {"id": "4", "username": "dee", "avatar": "ghi"}})
     assert rows()[("5", "❤️")][1::3] == ["ann", "bob by", "dee"]
+    assert introduced() == ["1", "2", "3", "4"]
     react("MESSAGE_REACTION_REMOVE", "1")
     assert rows()[("5", "❤️")][1::3] == ["bob by", "dee"]
     react("MESSAGE_REACTION_ADD", "999", message_id="123456", channel_id="99")  # elsewhere, never on screen

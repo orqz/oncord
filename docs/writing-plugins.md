@@ -177,6 +177,7 @@ All from `oncord_api`. Look here first:
 | `watch_messages(note)`, `hide_fields(*keys)` | ready-made hooks: show every message to a function, empty some fields everywhere |
 | `walk(data, fn)`, `users_in(data)` | every dict or user inside something |
 | `fetch_message(channel, message)` | one message, or what went wrong |
+| `introduce(users)` | makes Phoenix know people, so a card or mention of them has a name |
 | `created_ms(id)`, `new_id()`, `id_number(id)` | ids: when made, a new one, comparing |
 | `default_avatar(user_id)`, `CDN` | pictures |
 | `Recent(keep)`, `Lookups(lock)`, `OpenedChannel()` | a dict of the newest things, a queue of things to look up, the channel you're in |

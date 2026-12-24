@@ -172,7 +172,7 @@ def test_plugins():
     assert msgs[0]["content"] == "it was the butler" and msgs[0]["attachments"][0] == {"filename": "x.png", "flags": 0}
     assert a["avatar_decoration_data"] is None and a["collectibles"] is None
     assert a["display_name_styles"] == {"font_id": 11, "effect_id": 1, "colors": []}, "PlatformIndicators' plain style"
-    assert a["primary_guild"] is None and a["global_name"] == "bob1987 (Bob)", a
+    assert not a["primary_guild"]["tag"] and a["global_name"] == "bob1987 (Bob)", a
     assert msgs[1]["author"] == me, "no plugin touches your own user"
     prof = answer(
         "/api/v9/users/7/profile",

@@ -7,5 +7,8 @@ NAME = "NoServerTags"
 DESCRIPTION = "Hides the server tags next to other people's names"
 CATEGORY = "Appearance"
 
-on_dispatch, on_response = hide_fields("primary_guild", "clan")
+# What Discord sends for someone who switched their tag off. For None Phoenix keeps the tag it cached.
+NO_TAG = {"identity_guild_id": None, "identity_enabled": False, "tag": None, "badge": None}
+
+on_dispatch, on_response = hide_fields("primary_guild", "clan", empty=NO_TAG)
 on_resend = on_dispatch

@@ -15,6 +15,7 @@ import discord_users
 import hidden_channels
 import injector
 import local_only
+import nested_people
 import notices
 import oncord_api
 import oncord_guilds
@@ -69,7 +70,10 @@ def websocket_message(flow):
 def send_plugin_event(event, data):
     """oncord_api.send_event. A message sent this way never went past the plugins that change how people
     look: on_resend does that. Phoenix ignores a server message without guild_id, so it is added when
-    known."""
+    known. People from introduce() are new to every plugin: those get them as if Discord had sent them."""
+    if event == "GUILD_MEMBERS_CHUNK":
+        injector.on_loop(_send_people, event, data)
+        return
     if event in ("MESSAGE_CREATE", "MESSAGE_UPDATE") and not data.get("guild_id"):
         home = (oncord_guilds.channel(data.get("channel_id")) or {}).get("guild_id")
         if home:
@@ -77,8 +81,17 @@ def send_plugin_event(event, data):
     plugins = plugin_loader.active().with_hook("on_resend") if event in ("MESSAGE_CREATE", "MESSAGE_UPDATE") else ()
     if plugins:
         data = json.loads(json.dumps(data))  # don't change the caller's copy
+        people = nested_people.find(data)
         for p in plugins:
             plugin_loader.call(p, "on_resend", event, data)
+        injector.on_loop(nested_people.refresh, people)
+    injector.send_event(event, data)
+
+
+def _send_people(event, data):
+    data = json.loads(json.dumps(data))
+    for p in plugin_loader.active().for_event(event):
+        plugin_loader.call(p, "on_dispatch", event, data)
     injector.send_event(event, data)
 
 
@@ -146,6 +159,7 @@ def _dispatch(event, d, works=None):
         changed |= volumes.on_dispatch(event, d)
     except Exception:
         log.exception("could not read the volumes in %s", event)
+    people = nested_people.find(d) if event in nested_people.EVENTS else []
     for p in plugin_loader.active().for_event(event):
         result = plugin_loader.call(p, "on_dispatch", event, d)
         if result is oncord_api.DROP:
@@ -156,6 +170,7 @@ def _dispatch(event, d, works=None):
                 works.append(result.work)
         elif result:
             changed = True
+    nested_people.refresh(people)
     if debug():
         log.info("GW event %s%s", event, " (changed by plugin)" if changed else "")
     return changed
@@ -163,6 +178,7 @@ def _dispatch(event, d, works=None):
 
 def _on_ready(d):
     changed = False
+    nested_people.reset()
     try:
         before = account.my_id()
         account.on_ready(d)
