@@ -10,6 +10,7 @@ import re
 from urllib.parse import parse_qs, urlparse
 
 import account
+import clock
 import connections_page
 import discord_users
 import hidden_channels
@@ -155,6 +156,10 @@ def _dispatch(event, d, works=None):
         log.exception("could not bring the waiting messages up to date with %s", event)
     if event == "READY":
         changed = _on_ready(d)
+    try:
+        clock.on_dispatch(event, d)
+    except Exception:
+        log.exception("could not read the time format in %s", event)
     try:
         changed |= volumes.on_dispatch(event, d)
     except Exception:

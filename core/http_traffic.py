@@ -9,6 +9,7 @@ from pathlib import Path
 
 from mitmproxy import http
 
+import clock
 import connections_page
 import discord_users
 import gateway
@@ -254,15 +255,16 @@ def _add_connection_switches(flow):
 
 
 def _own_volumes(flow):
-    """Volumes above 200% in the synced settings (core/volumes.py)."""
+    """The synced settings: the time format, and volumes above 200% (core/clock.py, core/volumes.py)."""
     path = getattr(flow.request, "oncord_path", None)
     if path and volumes.PATH.fullmatch(path) and flow.response and flow.response.status_code < 300:
         try:
             data = flow.response.json()
+            clock.on_answer(path, data)
             if volumes.on_answer(path, data):
                 _write_answer(flow.response, data)
         except Exception:
-            log.exception("could not read the volumes in your settings")
+            log.exception("could not read your settings")
 
 
 def _open_phoenix(flow):

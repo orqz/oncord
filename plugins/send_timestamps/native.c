@@ -3,6 +3,7 @@
 // time, and how each way to write it looks. Insert types the timestamp into the chat bar; nothing is sent.
 
 #include "../../preload/native/dialog.h"
+#include "../../preload/native/chat_rows.h"
 #include "native.addr.h"
 #include "../../preload/native/composer.h"
 
@@ -131,14 +132,25 @@ static void st_from_now(char *out, size_t n, long long seconds) {
     snprintf(out, n, "now");
 }
 
-// How Phoenix writes such a timestamp
+static int st_24, st_american = 1;   // what native-clock.txt says of Discord's times and dates (core/clock.py)
+static int st_clock_says(const char *key, int without) {
+    char v[8];
+    const char *said = cr_read_opt("native-clock.txt", key, v, sizeof v);
+    return said ? *said == '1' : without;
+}
+
+// How Phoenix writes such a timestamp, in English
 static void st_look(char *out, size_t n, char letter, const struct st_time *t, long long in) {
     char clock[24], date[40];
     int h = t->hour % 12 ? t->hour % 12 : 12;
     const char *half = t->hour < 12 ? "AM" : "PM", *month = ST_MONTHS[t->month - 1];
-    snprintf(clock, sizeof clock, letter == 'T' || letter == 'S' ? "%d:%02d:00 %s" : "%d:%02d %s", h, t->minute, half);
-    if (letter == 'd' || letter == 's' || letter == 'S') snprintf(date, sizeof date, "%d/%d/%02d", t->month, t->day, t->year % 100);
-    else snprintf(date, sizeof date, "%s %d, %d", month, t->day, t->year);
+    const char *seconds = letter == 'T' || letter == 'S' ? ":00" : "";
+    if (st_24) snprintf(clock, sizeof clock, "%02d:%02d%s", t->hour, t->minute, seconds);
+    else snprintf(clock, sizeof clock, "%d:%02d%s %s", h, t->minute, seconds, half);
+    if (letter == 'd' || letter == 's' || letter == 'S')
+        snprintf(date, sizeof date, "%d/%d/%02d", st_american ? t->month : t->day, st_american ? t->day : t->month, t->year % 100);
+    else if (st_american) snprintf(date, sizeof date, "%s %d, %d", month, t->day, t->year);
+    else snprintf(date, sizeof date, "%d %s %d", t->day, month, t->year);
     if (letter == 't' || letter == 'T') snprintf(out, n, "%s", clock);
     else if (letter == 'd' || letter == 'D') snprintf(out, n, "%s", date);
     else if (letter == 's' || letter == 'S') snprintf(out, n, "%s, %s", date, clock);
@@ -257,6 +269,7 @@ static void st_click(void *app, const uint8_t *pane) {
     st_shown = st_at;
     memcpy(st_pane, pane, sizeof st_pane);
     st_window = NULL;           // the first draw notes the keyboard
+    st_24 = st_clock_says("hours24", 0), st_american = st_clock_says("american", 1);
     st_open = 1;
     dl_own_window(1);
 }

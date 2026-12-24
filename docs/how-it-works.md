@@ -70,6 +70,7 @@ Phoenix. They check its bytes first and stay off when those don't match.
 | `themes.py`, `colours.py`, `gradients.py`, `shades.py`, `readable.py`, `backup.py` | the Themes page, its colours and gradients, and Backup & Restore |
 | `local_only.py` | keeps requests about messages oncord made up away from Discord |
 | `hidden_channels.py` | answers what Phoenix asks about the channels ShowHiddenChannels lists, so Discord isn't asked |
+| `clock.py` | how Discord writes times and dates now (its language and time format), so that ours look the same |
 | `volumes.py` | tells Discord 200% at most for a volume VolumeBooster raised, and puts yours back when the settings return |
 | `settings_proto.py` | takes ids out of the synced settings Phoenix sends |
 | `connections_page.py` | plugin switches on Settings → Connections, when oncord's page isn't there |

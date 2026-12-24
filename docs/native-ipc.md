@@ -16,6 +16,7 @@ spaces. "Whole" files are replaced in one step, so a reader never sees half of o
 | `native-menu-when.txt` | proxy, whole | `preload/native/menu_entries.h` |
 | `native-message-notes.txt` | proxy, whole (`core/message_notes.py`) | `preload/native/message_bar.h`: texts under messages, `message id⇥notes`. `\x1e` between two plugins' notes; in one, `\v` is a line break and `\f` comes before the small last line |
 | `native-button-names.txt` | proxy, whole (`core/message_notes.py`) | `preload/native/message_bar.h`: `message id⇥tooltip` of the button whose entry says `names` |
+| `native-clock.txt` | `core/clock.py`, whole | `plugins/send_timestamps/native.c`: `@hours24⇥1` if Discord writes 13:12 and not 1:12 PM, `@american⇥1` if it writes the month before the day |
 | `native-notices.txt` | proxy, appended | `plugins/in_app_notices/native.c` |
 | `native-message-logger.txt` | proxy, whole | MessageLogger's drawing: a line per deleted or edited message, `message id⇥channel id⇥flags⇥number of old versions`. Flags: `d` deleted, `h` highlight switched off, `-` none |
 | `native-hide-stickers.txt` | proxy, whole | `plugins/hide_media/native.c`: `message id⇥1` per message whose stickers aren't drawn |

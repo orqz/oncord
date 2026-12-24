@@ -2,12 +2,14 @@
 """Shows on a reply's preview when the message it answers was sent.
 
 "[3:45 PM]" if both are from the same day, else "[Yesterday at 3:45 PM]", "[Last Monday at 3:45 PM]" or "[12/18/2026]".
+"15:45" and "18 Dec 2026" where Discord writes them so (core/clock.py).
 native-reply-timestamps.txt must have it before Phoenix draws the reply.
 """
 
 import datetime
 
 import chat_rows
+import clock
 
 NAME = "ReplyTimestamp"
 DESCRIPTION = "Shows when the message being replied to was sent"
@@ -24,6 +26,8 @@ def local(ms):
 
 
 def short_time(t):
+    if clock.hours_24():
+        return f"{t:%H:%M}"
     return f"{t.hour % 12 or 12}:{t.minute:02d} {'AM' if t.hour < 12 else 'PM'}"
 
 
@@ -37,7 +41,7 @@ def calendar(t, now=None):
         return f"Yesterday at {short_time(t)}"
     if -7 < days < 0:
         return f"Last {t:%A} at {short_time(t)}"
-    return f"{t.month:02d}/{t.day:02d}/{t.year}"
+    return f"{t.month:02d}/{t.day:02d}/{t.year}" if clock.american() else f"{t.day} {t:%b} {t.year}"
 
 
 def text_of(m, now=None):
@@ -49,8 +53,16 @@ def text_of(m, now=None):
     return f"[{inner}]"
 
 
+_drawn = {}
+
+
 def _store(msgs):
     changed = False
+    look = (clock.hours_24(), clock.american())
+    if _drawn.setdefault("look", look) != look:  # the language or the time format was changed: all of them again
+        _drawn["look"] = look
+        with chat_rows.lock:
+            msgs = [*chat_rows.MODEL.messages.values(), *msgs]
     for m in msgs:
         changed |= FILE.set(m.id, text_of(m))
     if changed:

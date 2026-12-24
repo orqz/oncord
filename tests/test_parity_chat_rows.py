@@ -2,6 +2,7 @@
 """IrcColors' and ReplyTimestamp's Python halves: the colours (xxh64 + hsl), the reply times, and the
 native-*.txt files."""
 
+import base64
 import datetime
 import os
 import pathlib
@@ -12,6 +13,8 @@ from helpers import temp_xdg
 
 temp_xdg("CONFIG")
 from parity_common import P, answer, dispatch, set_setting, turn_on
+
+import gateway
 
 
 def test_parity_chat_rows():
@@ -87,6 +90,28 @@ def test_parity_chat_rows():
     assert rt.calendar(t0, now=t0) == "Today at 3:45 PM"
     assert rt.calendar(t0, now=t0 + datetime.timedelta(days=3)) == "Last Sunday at 3:45 PM"
     assert rt.calendar(t0, now=t0 + datetime.timedelta(days=30)) == "12/20/2026"
+
+    # Discord's language changes, then its time format
+    def synced(**parts):
+        proto = base64.b64encode(b"".join(parts.values())).decode()
+        gateway._dispatch("USER_SETTINGS_PROTO_UPDATE", {"partial": True, "settings": {"type": 1, "proto": proto}})
+        assert answer("/api/v9/channels/100/messages?limit=1", []) == []
+
+    synced(language=b"\x62\x06\x0a\x04\x0a\x02de")
+    assert read("clock") == {"@hours24": "1", "@american": "0"}
+    r = read("reply-timestamps")
+    assert r[same_day] == "[15:45]" and r[next_day] == f"[{rt.calendar(t0)}]", r  # those on screen too
+    assert rt.calendar(t0, now=t0 + datetime.timedelta(days=1)) == "Yesterday at 15:45"
+    assert rt.calendar(t0, now=t0 + datetime.timedelta(days=30)) == "20 Dec 2026"
+    synced(look=b"\x6a\x02\x48\x01")  # 12 hours, chosen
+    assert read("clock")["@hours24"] == "0" and read("reply-timestamps")[same_day] == "[3:45 PM]"
+    synced(look=b"\x6a\x00")  # Auto again
+    assert read("clock")["@hours24"] == "1"
+    synced(language=b"\x62\x06\x0a\x04\x0a\x02el")  # Greek writes 12 hours by itself
+    assert read("clock") == {"@hours24": "0", "@american": "0"}
+    synced(language=b"\x62\x09\x0a\x07\x0a\x05en-US")
+    assert read("clock") == {"@hours24": "0", "@american": "1"}
+    assert read("reply-timestamps")[same_day] == "[3:45 PM]"
 
     # a new message in that channel, then the settings
     new = snowflake(t0 + datetime.timedelta(minutes=5))

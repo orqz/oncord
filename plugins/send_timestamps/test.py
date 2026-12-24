@@ -81,6 +81,7 @@ CODE = (
 #include <time.h>
 #define NATIVE_WINDOWS 0
 struct st_time { int year, month, day, hour, minute; };
+static int st_24, st_american = 1;
 """
     + "".join(
         C[C.index(a) : C.index(";", C.index(a)) + 1] + "\n"
@@ -99,6 +100,7 @@ int main(int argc, char **argv) {
         int no = st_read_time(argv[2], &t.hour, &t.minute);
         printf(no ? "no" : "%02d:%02d", t.hour, t.minute);
     } else {
+        if (argc > 8) st_24 = 1, st_american = 0;
         t.day = atoi(argv[4]), t.hour = atoi(argv[5]), t.minute = atoi(argv[6]);
         printf("%lld", st_unix(&t));
         for (const char *l = "tTdDfFsSR"; *l; l++) {
@@ -162,6 +164,20 @@ def test_window():
                 f"{d:%A}, {long} at 6:05 PM",
                 f"{short}, 6:05 PM",
                 f"{short}, 6:05:00 PM",
+                "in 2 hours",
+            ]
+            # with Discord in a language that writes 24 hours, and the day first
+            _, *looks = run(CODE, "l", str(d.year), str(d.month), str(d.day), "18", "5", "7300", "24").split("|")
+            short, long = f"{d.day}/{d.month}/{d:%y}", f"{d.day} {d:%B} {d.year}"
+            assert looks == [
+                "18:05",
+                "18:05:00",
+                short,
+                long,
+                f"{long} at 18:05",
+                f"{d:%A}, {long} at 18:05",
+                f"{short}, 18:05",
+                f"{short}, 18:05:00",
                 "in 2 hours",
             ]
     finally:
