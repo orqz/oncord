@@ -65,7 +65,18 @@ def test_parity_quick_css():
     assert c["text-default"] == 0xF0F0F0FF  # later wins: --text-default after --text-normal
     # skipped: --text-muted isn't a colour, --accent and --mystery-colour have nowhere to go
     applied = ("background-primary", "text-normal", "brand-experiment", "background-floating", "text-default")
-    assert set(c) == {t for name in applied for t in Q.tokens_for(name)}, c
+    given = {t for name in applied for t in Q.tokens_for(name)}
+    made = set(Q.shades.OVER_CHAT) | set(Q.shades.AS_CHAT) | set(Q.OVER_CHAT)
+    assert set(c) == given | made and made <= Q.TOKEN_SET, c
+    # what's drawn over the chat goes with it, or with the file's own popups: no grey emoji window
+    assert c["background-surface-higher"] == Q.shades.lighter(0x101010FF, 1.5), c
+    assert c["panel-bg"] == 0x1E1F22FF and c["background-base-low"] == Q.shades.lighter(0x1E1F22FF, 2)
+    c = Q.compile_css("--bg-base-primary: #14172b; --modal-background: #ff0000;")["colors"]
+    assert c["background-surface-high"] == Q.shades.lighter(0x14172BFF, 4) and c["modal-background"] == 0xFF0000FF
+    assert Q.shades.lighter(0x14172BFF, 0) == 0x14172BFF and Q.shades.lighter(0xFAFAFAFF, 7) == 0xFFFFFFFF
+    # only from a chat colour that covers
+    for css in ("--background-base-lower: transparent;", "--text-normal: red;", "--background-primary: #0001;"):
+        assert not made & Q.compile_css(css)["colors"].keys(), css
     assert Q.compile_css("")["colors"] == {}
 
     # the web's surfaces land where Phoenix draws them, in any order
@@ -75,7 +86,7 @@ def test_parity_quick_css():
         c = Q.compile_css(css)["colors"]
         assert (c[chat], c[lists], c[panel]) == (0x1FF, 0x2FF, 0x2FF), c
     c = Q.compile_css(lines[0] + lines[2])["colors"]  # no channel list colour: the server list's
-    assert c[lists] == 0x3FF and panel not in c, c
+    assert c[lists] == 0x3FF and c[panel] == Q.shades.lighter(0x1FF, 2), c
     c = Q.compile_css("--background-secondary-alt: #000004; --channeltextarea-background: #000005;" + lines[1])[
         "colors"
     ]
@@ -114,7 +125,8 @@ def test_parity_quick_css():
     t = time.time_ns() + 10**9
     os.utime(Q.CSS, ns=(t, t))
     Q.sync()
-    assert Q.PALETTE.read_text(encoding="utf-8") == "background-base-lower\t000000ff\nchat-background\t000000ff\n"
+    text = Q.PALETTE.read_text(encoding="utf-8")
+    assert "background-base-lower\t000000ff\n" in text and "background-surface-high\t0a0a0aff\n" in text, text
     before = Q.PALETTE.stat().st_mtime_ns
     Q.sync()  # unchanged: not rewritten (the native side redraws Discord when it changes)
     assert Q.PALETTE.stat().st_mtime_ns == before

@@ -147,8 +147,12 @@ the same order, starting with `activity-timebar-progress-background`. oncord che
 
 The big surfaces: `background-base-lower` is the chat and the member list, `background-base-lowest` the server and channel
 lists (one token, so they can't differ), `background-base-low` the account panel and Settings, and
-`chat-background-default` the chat bar. No code was found that reads `chat-background`, `channel-background-default` or
-`app-frame-background`.
+`chat-background-default` the chat bar. On top of them: `background-surface-high` is the emoji, sticker and GIF window,
+profiles, the inbox, threads, embeds and tooltips, `background-surface-higher` menus and the inbox's messages,
+`background-surface-highest` small things on those, and `modal-background` dialogs and the quick switcher. Most Vencord
+themes set none of these, so `fill_in()` in `core/shades.py` makes them from the chat's colour. Every search
+field is `input-background-default`. No code was found that reads `chat-background`, `channel-background-default` or `app-frame-background`.
+The texts a theme leaves out (mentions, code, warnings and so on) come from `core/readable.py`.
 
 Phoenix has a colour picker (`leyline/src/color_picker.rs`). It's a view with entities for its state, its sliders and its
 code field, so oncord's page draws its own from buttons instead (`preload/ui/colours.c`). A button paints its own
@@ -158,6 +162,26 @@ Phoenix keeps finished pieces, colours and all: rows of the channel and member l
 its theme changes, going by a number in its per-window copies of the theme (`+0x60`). `SYNC_THEMES(NULL, app)`, which
 Phoenix calls after every theme switch, raises that number, and `REFRESH(app)` draws all windows in full. oncord calls both
 once after each change. On Windows it also makes every window one pixel narrower and back.
+
+### Gradients
+
+`PAINT_QUAD(window, &PaintQuad)` is gpui's `Window::paint_quad`: every box goes through it, with its place in the window,
+before clipping. `struct quad` in `plugins/quick_css/native.gradient.c` is the whole argument. The window's size is two
+floats in the Window (`WINDOW_SIZE`), which the same function reads when nothing clips.
+
+A box's background is one colour or a gradient between two. The shader turns the angle by the box's shape (90° off: up is
+0, then the shorter side scales its part), and places can lie outside 0 to 1. So a box can show any piece of a bigger
+gradient, once angle and places are worked out for it. For more than two colours, boxes lie on top of each other, each from
+see-through to its colour. Phoenix does the same for its own themes.
+
+Phoenix's Nitro themes are elements of their own (`gradient_theme.rs`: one behind the window and see-through surfaces),
+which it only makes for such a theme. oncord doesn't touch them. It swaps the background of boxes that are filled with the
+colour of a surface (`core/gradients.py` gives each its own) for that surface's piece of the gradient.
+
+Phoenix has a short cut for solid boxes, not for gradients. With a graphics card nobody notices. Without one (llvmpipe on
+Linux, WARP on Windows) scrolling with a gradient took four times the processor time. `native.software.c` finds out, and
+then a big box is painted as small solid ones, about one colour step apart. `paint_quad` rounds boxes to whole pixels, so
+the pieces overlap by one, and it writes into the box it's given: each needs its own copy.
 
 ## The chat bar's draft and voice messages
 

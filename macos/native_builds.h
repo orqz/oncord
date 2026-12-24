@@ -63,6 +63,7 @@ static const struct build BUILDS[] = {
         [SYNC_THEMES]    = {0x109f20188, 0x40,  0x9ab434b2be8c1aa1},
         [REFRESH]        = {0x10a9e6d94, 0x40,  0x84420408e68a9ae5},
         [PAGE_SCROLL]    = {0x1001170e8, 0x40,  0xc87a845ab66de6bd},   // as on Linux
+        [PAINT_QUAD]     = {0x10a9fc780, 0x40,  0x00d52984cfceb940},
         // the page's look (all or none, see have_looks()): found from Linux's, see below
         [TEXT_STYLE]     = {0x105eabd60, 0x40,  0x6f86b6bad106c8f8},  // (these: their start only)
         [TEXT_COLOR]     = {0x105eabcb0, 0x40,  0x7790f9de78de29fc},
@@ -148,6 +149,7 @@ static const struct build BUILDS[] = {
         [SYNC_THEMES]    = {0x109f20188, 0x40,  0x077e00f13f3913f1},
         [REFRESH]        = {0x10a9e6d94, 0x40,  0x21bf2f190b3deee6},
         [PAGE_SCROLL]    = {0x1001170e8, 0x40,  0xc87aa45ab66e1d1d},   // as on Linux
+        [PAINT_QUAD]     = {0x10a9fc780, 0x40,  0x00d52984cfceb940},
         // the page's look (all or none, see have_looks()): found from Linux's, see below
         [TEXT_STYLE]     = {0x105eabd60, 0x40,  0x6f86b6bad106c8f8},  // (these: their start only)
         [TEXT_COLOR]     = {0x105eabcb0, 0x40,  0x7790f9de78de29fc},
@@ -265,6 +267,11 @@ static const uint8_t REACTION_SLOT_START[16] = { // stp x22, x21, [sp, #-0x30]!;
     W(0xa9bd57f6), W(0xa9014ff4), W(0xa9027bfd), W(0x910083fd)};
 static const uint8_t PILL_CONTENTS_START[16] = { // sub sp, #0x1b0; stp x28, x27; stp x22, x21; stp x20, x19
     W(0xd106c3ff), W(0xa9176ffc), W(0xa91857f6), W(0xa9194ff4)};
+// Gradients: PAINT_QUAD's first bytes, and where a Window has its size (what it clips to when there is no other mask)
+#define HAVE_PAINT_QUAD_START
+#define WINDOW_SIZE 0x3c20
+static const uint8_t PAINT_QUAD_START[16] = {  // stp d15, d14, [sp, #-0x90]!; stp d13, d12; stp d11, d10; stp d9, d8
+    W(0x6db73bef), W(0x6d0133ed), W(0x6d022beb), W(0x6d0323e9)};
 // THEME (cx: x0) -> theme (x0): its first 4 instructions move as they are
 #define HAVE_THEME_START
 static const uint8_t THEME_START[16] = {        // sub sp, #0x90; stp d9, d8; stp x26, x25; stp x24, x23

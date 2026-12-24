@@ -13,6 +13,7 @@ os.environ["XDG_CONFIG_HOME"] = os.environ["ONCORD_DATA_DIR"] = tmp.name
 os.environ["ONCORD_NO_NATIVE_BRIDGE"] = "1"
 sys.path.insert(0, str(ROOT / "core"))
 import colours
+import shades
 
 import backup
 import oncord  # noqa: F401
@@ -69,6 +70,8 @@ def test_picking():
     now = shown()
     assert now["chat"] == "2a1f3d" and now["on"] == "1" and now["text"] == "", now
 
+    assert palette()["background-surface-high"] == f"{shades.lighter(0x2A1F3DFF, 4):08x}"  # emoji, stickers, profiles
+
     click("text\tfff")
     for bad in ("chat\tred", "chat\t#12345", "chat\t-12345", "chat\t१२३", "nope\t#ffffff", "set\tnope", "nope\t"):
         click(bad)
@@ -92,7 +95,7 @@ def test_sets():
             ("faded", "lists", 4.5), ("faded", "panel", 4.5), ("faded", "bar", 4), ("links", "chat", 4.5),
             ("mentions", "chat", 4.5),
         ):  # fmt: skip
-            assert colours.contrast(c[text], c[behind]) >= least, (label, text, behind)
+            assert shades.contrast(c[text], c[behind]) >= least, (label, text, behind)
         assert palette()["control-primary-text-default"] == "ffffffff", label
         # grey buttons are see-through: their words show on what is behind them
         for token in ("text-default", "icon-default", "text-hover", "text-active"):

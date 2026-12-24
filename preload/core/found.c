@@ -127,7 +127,7 @@ static int trying(void) {
 // Without these some part of oncord does without. All others have to be there.
 static int may_miss(int i) {
     static const int some[] = {NAME_RENDER, NAME_VIEW, LOGIN_FORM, LOGIN_MSG, NODE_FULL, QR_COLUMN, INPUT_NEW, INPUT_RENDER,
-        INPUT_NODE, REACTION_SLOT, PILL_CONTENTS, SYNC_THEMES, REFRESH, PAGE_SCROLL};
+        INPUT_NODE, REACTION_SLOT, PILL_CONTENTS, SYNC_THEMES, REFRESH, PAGE_SCROLL, PAINT_QUAD};
     for (size_t k = 0; k < COUNT(some); k++)
         if (some[k] == i) return 1;
     return 0;

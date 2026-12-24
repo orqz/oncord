@@ -58,7 +58,7 @@ def test_parity_client_theme():
     assert C.SETTINGS.get("color") == "3a2550"
     Q.sync()
     text = Q.PALETTE.read_text(encoding="utf-8")
-    assert text == Q.palette_text(C.palette_for("3a2550")) and "chat-background\t" in text, text
+    assert text == Q.palette_text(Q.readable.fill_in(C.palette_for("3a2550"))) and "chat-background\t" in text, text
     assert not Q.CSS.exists()
 
     # both on: QuickCSS wins where both set a token, the rest of the layer stays
@@ -84,10 +84,8 @@ def test_parity_client_theme():
     turn_on("QuickCSS")
     fresh()
     Q.sync()
-    assert (
-        Q.PALETTE.read_text(encoding="utf-8")
-        == "background-base-lower\t010203ff\nchat-background\t010203ff\ntext-default\tfefefeff\n"
-    )
+    lines = dict(line.split("\t") for line in Q.PALETTE.read_text(encoding="utf-8").splitlines())
+    assert lines["background-base-lower"] == "010203ff" and "background-base-lowest" not in lines, lines
     # both off: empty, Phoenix's own colours
     turn_on()
     Q.sync()

@@ -174,7 +174,10 @@ def run(code, *args, stdin=None, sanitizer=None):
         c, exe = pathlib.Path(d) / "t.c", pathlib.Path(d) / "t"
         c.write_text(COMPAT + code, encoding="utf-8")
         flags = ["-O1", "-g", *SANITIZERS[sanitizer]] if sanitizer else []
-        subprocess.run([CC, "-std=gnu11", "-Wall", "-Wno-unused-function", *flags, "-o", str(exe), str(c)], check=True)
+        maths = [] if sys.platform == "win32" else ["-lm"]
+        subprocess.run(
+            [CC, "-std=gnu11", "-Wall", "-Wno-unused-function", *flags, "-o", str(exe), str(c), *maths], check=True
+        )
         # the programs print UTF-8 ("•••"); Windows would read their output in its ANSI code page
         done = subprocess.run(
             [str(exe), *map(str, args)],

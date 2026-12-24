@@ -80,6 +80,7 @@ static const struct build BUILDS[] = {
         [SYNC_THEMES]    = {0x155f90c0, 0x40, 0xe1c70a1220033c11},
         [REFRESH]        = {0x16696a10, 0x40, 0xc8c25008cb79baec},
         [PAGE_SCROLL]    = {0xafd921e, 0x40, 0x4b644382b836aa61},   // the code with "us-panel-room" and "us-panel-bottom" whose caller has "us-page"
+        [PAINT_QUAD]     = {0x166cc950, 0x40, 0xa8c6184e7b576e90},
     }, 0x1ab2c0e8, 0x1b567a68, 0x3e8, 0x38 - 0xcc0, 0x1aea0e38, 0x18 - 0xcc0, 0x1af01cb0,
        0x1adfcdc0, 752, 0x3c910ae453de414f,   // QuickCSS: the colour tokens' names (the same 752 as Windows)
        0x1b92d750},   // and the built-in themes: what the only `n * 0xc28` lookups index
@@ -160,6 +161,7 @@ static const struct build BUILDS[] = {
         [SYNC_THEMES]    = {0x155f9400, 0x40, 0x6348e89dc6d39569},
         [REFRESH]        = {0x16696d50, 0x40, 0xd462a3b9120a6926},
         [PAGE_SCROLL]    = {0xafd955e, 0x40, 0x52d68341579e6ba7},   // the code with "us-panel-room" and "us-panel-bottom" whose caller has "us-page"
+        [PAINT_QUAD]     = {0x166ccc90, 0x40, 0xa8c6184e7b576e90},
     }, 0x1ab2c5e8, 0x1b567f68, 0x3e8, 0x38 - 0xcc0, 0x1aea1338, 0x18 - 0xcc0, 0x1af021b0,
        0x1adfd2c0, 752, 0x3c910ae453de414f,   // QuickCSS: the colour tokens' names (the same 752 as Windows)
        0x1b92dc50},
@@ -174,6 +176,12 @@ static const uint8_t PILL_CONTENTS_START[15] = { // push rbp, r15, r14, r12, rbx
 };
 static const uint8_t PAGE_SCROLL_START[14] = {  // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x28
     0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x28,
+};
+// Gradients: PAINT_QUAD's first bytes, and where a Window has its size (what it clips to when there is no other mask)
+#define HAVE_PAINT_QUAD_START
+#define WINDOW_SIZE 0x3c40
+static const uint8_t PAINT_QUAD_START[17] = {  // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x2d8
+    0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0xd8, 0x02, 0x00, 0x00,
 };
 // THEME's first bytes, up to its first call: through a GOT slot (ff 15), made again by hook_call
 #define HAVE_THEME_START

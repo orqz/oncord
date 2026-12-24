@@ -93,6 +93,7 @@ enum {
     SYNC_THEMES,     // (NULL, app) -> bool: what Phoenix calls when you pick another theme
     REFRESH,         // (app): gpui App::refresh_windows, draws every window in full
     PAGE_SCROLL,     // (id, id_len, node, bool) -> node: the box a Settings page scrolls in (optional)
+    PAINT_QUAD,      // (window, &PaintQuad): gpui Window::paint_quad, every box Phoenix paints (optional: gradients)
     NALL
 };
 

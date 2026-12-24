@@ -58,6 +58,15 @@ The groups, in the order to show them: Chat, Appearance, Privacy, Voice, Servers
 Profiles, Utility, Developer (`core/plugin_info.py`). "Your plugins" comes before them. Requests always use the plugin's name,
 never the label.
 
+## `native-palette.txt`
+
+    token⇥rrggbbaa
+    @token⇥x y rrggbb@place rrggbb@place ...
+
+The colours QuickCSS, themes and ClientTheme give Phoenix's tokens. An `@` line, after all colours, is the gradient for
+everything in that token's colour: its direction in the window in 1/10000 (`0 10000` is down), then 2 to 6 colours and how
+far along they are, in 1/1000. A native side that doesn't know these lines, or can't draw gradients, shows the plain colour.
+
 ## `native-fit.txt`
 
     pid⇥version⇥1|0

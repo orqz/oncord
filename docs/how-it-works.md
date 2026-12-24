@@ -67,7 +67,7 @@ Phoenix. They check its bytes first and stay off when those don't match.
 | oncord's own screens | |
 | `oncord_native.py` | the files shared with the page inside Phoenix ([native-ipc.md](native-ipc.md)) |
 | `settings_page.py` | oncord's own options and the page's buttons |
-| `themes.py`, `colours.py`, `backup.py` | the Themes page, its colours, and Backup & Restore |
+| `themes.py`, `colours.py`, `gradients.py`, `shades.py`, `readable.py`, `backup.py` | the Themes page, its colours and gradients, and Backup & Restore |
 | `local_only.py` | keeps requests about messages oncord made up away from Discord |
 | `hidden_channels.py` | answers what Phoenix asks about the channels ShowHiddenChannels lists, so Discord isn't asked |
 | `volumes.py` | tells Discord 200% at most for a volume VolumeBooster raised, and puts yours back when the settings return |

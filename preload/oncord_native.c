@@ -109,6 +109,7 @@ __attribute__((constructor)) static void oncord_native_init(void) {
 // Native plugins: plugins/<plugin>/native.c, all in native/plugins.list (docs/native-plugins.md)
 #include "native/plugins.h"
 #include "ui/drift.c"   // after plugins.h: it uses redraw.h
+#include "../plugins/quick_css/native.gradient.c"
 #include "../plugins/quick_css/native.c"      // after plugins.h: it uses redraw.h
 #include "../plugins/who_reacted/native.c"    // after plugins.h: it uses redraw.h
 #include "../plugins/platform_indicators/native.chat.c"   // after plugins.h: it uses chat_rows.h

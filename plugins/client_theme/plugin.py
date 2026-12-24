@@ -8,6 +8,8 @@ oncord_api.palette_layers, which QuickCSS merges also while it is off.
 import colorsys
 import re
 
+import shades
+
 import oncord_api
 from oncord_api import define_settings
 
@@ -78,7 +80,7 @@ def palette_for(base):
     for token, step in STEPS.items():
         r, g, b = colorsys.hls_to_rgb(h, max(0.0, min(1.0, light + step / 100)), s)
         out[token] = round(r * 255) << 24 | round(g * 255) << 16 | round(b * 255) << 8 | 0xFF
-    return out
+    return shades.fill_in(out)
 
 
 def colors():

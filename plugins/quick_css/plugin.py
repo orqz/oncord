@@ -15,6 +15,9 @@ import time
 from pathlib import Path
 
 import colours
+import gradients
+import readable
+import shades
 
 import oncord_api
 import paths
@@ -104,6 +107,9 @@ FALLBACKS = {
     "background-base-low": ("background-secondary", "bg-base-secondary"),
 }
 
+# parts of their own in the picker (core/colours.py), so only a file's go with its chat colour
+OVER_CHAT = {"background-base-low": 2, "chat-background-default": 3.5}
+
 EXAMPLE = """\
 /* oncord QuickCSS: Discord's colours, live.
 
@@ -124,11 +130,13 @@ EXAMPLE = """\
   /* --background-secondary: #2b2d31; */      /* the server and channel lists */
   /* --background-secondary-alt: #232428; */  /* your account panel, Settings */
   /* --channeltextarea-background: #383a40; */  /* the chat bar */
+  /* --background-floating: #2b2d31; */       /* menus, profiles, emoji and stickers */
   /* --text-normal: hsl(220 13% 91%); */
   /* --header-primary: #ffffff; */
   /* --text-muted: #949ba4; */
   /* --interactive-normal: #b5bac1; */
   /* --brand-experiment: #5865f2; */
+  /* --oncord-gradient: linear-gradient(135deg, #0b3038, #1f2c63, #43206a); */
 }
 """
 
@@ -413,16 +421,25 @@ def compile_css(css):
         rgba = next((found[n] for n in names if n in found), None)
         if token not in colors and rgba is not None:
             colors[token] = rgba
-    return {"colors": colors}
+    drawn = gradients.parse(resolve(defined.get(gradients.VARIABLE, ""), defined, known), parse_color)
+    if drawn:
+        return {"colors": gradients.layer(*drawn, colors)}
+    shades.fill_in(colors, OVER_CHAT)
+    return {"colors": shades.fill_in(colors)}
 
 
 def palette_text(colors):
     """native-palette.txt's text, in palette order (as the C side reads it)."""
     order = {t: i for i, t in enumerate(TOKENS)}
-    return "".join(f"{t}\t{colors[t]:08x}\n" for t in sorted(colors, key=lambda t: order.get(t, len(order))))
+    plain = sorted((t for t in colors if t[0] != "@"), key=lambda t: order.get(t, len(order)))
+    return "".join(f"{t}\t{colors[t]:08x}\n" for t in plain) + gradients.lines(colors)
 
 
-state = {"mtime": None, "colors": {}, "written": None}
+def _known(colors):
+    return {t: value for t, value in colors.items() if t.removeprefix("@") in TOKEN_SET}
+
+
+state = {"mtime": None, "colors": {}, "merged": None, "written": None}
 _lock = threading.Lock()
 _logged = set()
 
@@ -468,7 +485,7 @@ def layer_colors():
         except Exception:  # one bad layer mustn't stop the others
             log_once(f"{name}'s colours failed")
             continue
-        colors.update({t: rgba for t, rgba in layer.items() if t in TOKEN_SET})
+        colors.update(_known(layer))
     return colors
 
 
@@ -489,8 +506,11 @@ def sync():
             except OSError:
                 log_once("quickcss.css could not be read")
             colors.update(state["colors"])
-            colors.update({t: rgba for t, rgba in colours.tokens().items() if t in TOKEN_SET})
-        write_palette(palette_text(colors))
+            colors.update(_known(colours.tokens()))
+        if colors != state["merged"] or not PALETTE.exists():  # twice a second, and filling in takes a while
+            merged = dict(colors)
+            write_palette(palette_text(_known(readable.fill_in(colors))))
+            state["merged"] = merged
 
 
 def watch(interval=0.5):

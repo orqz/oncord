@@ -49,15 +49,17 @@ static int palette_load(void) {
         palette_file_seen = 0;   // gone: Phoenix's own colours again
         palette_mtime.tv_sec = palette_mtime.tv_nsec = 0;
         npalette = 0;
+        ngradients = 0;
         palette_gen++;
         return 1;
     }
     if (palette_file_seen && st.st_mtim.tv_sec == palette_mtime.tv_sec && st.st_mtim.tv_nsec == palette_mtime.tv_nsec)
-        return 0;
+        return software_news(ngradients);
     FILE *f = fopen(palette_path, "r");
     if (!f) return 0;
     palette_file_seen = 1;
     palette_mtime = st.st_mtim;
+    ngradients = 0;
     struct palette_entry *list = NULL;
     size_t n = 0, cap = 0, unknown = 0;
     char *line = NULL;
@@ -66,6 +68,12 @@ static int palette_load(void) {
         line[strcspn(line, "\r\n")] = 0;
         char *tab = strchr(line, '\t');
         if (line[0] == '#' || !tab) continue;
+        if (line[0] == '@') {   // after the colours: this one's gradient
+            long token = palette_token(line + 1, tab - line - 1);
+            for (size_t k = 0; k < n; k++)
+                if ((long)list[k].token == token) gr_read(tab + 1, list[k].rgba);
+            continue;
+        }
         long token = palette_token(line, tab - line);
         char *end;
         unsigned long long rgba = strtoull(tab + 1, &end, 16);
@@ -88,7 +96,7 @@ static int palette_load(void) {
     palette = list;
     npalette = n;
     palette_gen++;
-    LOG("QuickCSS: %zu colours (%zu lines this Phoenix doesn't know)\n", n, unknown);
+    LOG("QuickCSS: %zu colours (%zu lines this Phoenix doesn't know), %d gradients\n", n, unknown, ngradients);
     return 1;
 }
 
@@ -224,7 +232,10 @@ static void install_palette(void) {
     orig_theme = hook_call(at(THEME), THEME_START, sizeof THEME_START, (void *)theme_hook);
 #endif
     if (!orig_theme) fprintf(stderr, "[oncord] QuickCSS: couldn't hook the theme, off\n");
-    else LOG("QuickCSS: %u colour tokens, reading %s\n", B->ntokens, palette_path);
+    else {
+        LOG("QuickCSS: %u colour tokens, reading %s\n", B->ntokens, palette_path);
+        install_gradients();
+    }
 #else
     fprintf(stderr, "[oncord] QuickCSS: not ported to Phoenix %s yet, off\n", B->version);
 #endif

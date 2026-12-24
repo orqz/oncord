@@ -287,8 +287,16 @@ static long colours_find(const char *key) {
     return -1;
 }
 
+// The first four aren't on the page while a gradient is: what Discord has then
 static uint32_t colour_of_part(const char *key, void *style) {
     long i = colours_find(key);
+#ifdef HAVE_THEME_START
+    static const char *const BEHIND[][2] = {{"chat", "background-base-lower"}, {"lists", "background-base-lowest"}, {"panel", "background-base-low"}, {"bar", "chat-background-default"}};
+    for (size_t k = 0; i < 0 && k < sizeof BEHIND / sizeof *BEHIND; k++) {
+        long token = strcmp(BEHIND[k][0], key) ? -1 : palette_token(BEHIND[k][1], strlen(BEHIND[k][1]));
+        if (token >= 0) return ((const uint32_t *)style)[token] | 0xff;
+    }
+#endif
     return i < 0 ? 0x808080ff : (uint32_t)colour_shown((size_t)i, style) << 8 | 0xff;
 }
 
@@ -316,22 +324,52 @@ static void *view_colours_sample(void *style) {
 #undef PART
 }
 
+// A setting of type "select" as a row of buttons, the current one in blue. head: a word before them, or NULL.
+static void *view_colour_choices(long set, const char *head, void *style) {
+    const struct setting *s = &state_ui()->set[set];
+    void *b[12];
+    size_t nb = 0;
+    const char *c = s->choices;
+    char value[64], label[64], id[96];
+    while (nb < 12 && next_choice(&c, value, sizeof value, label, sizeof label)) {
+        snprintf(id, sizeof id, "oncord-colours-%s-%s", s->key, value);
+        b[nb] = view_button_sized(MEDIUM, ui_str(id), ui_str(label), !strcmp(value, s->value) ? BLUE : GREY, NULL, ACT_CHOICE + (int)(set * 16 + (long)nb), style);
+        nb++;
+    }
+    void *row = view_buttons(b, nb);
+    if (!head) return row;
+    return ADD(ADD(GAP(COL(NEW()), 6), view_heading_as(head, SUBHEADING_STYLE, style)), row);
+}
+
+// The colours of the page whose keys do (or don't) start with "gradient"
+static size_t view_colour_rows(void **rows, size_t n, size_t most, int gradient, void *style) {
+    const struct state_table *t = state_ui();
+    for (size_t i = 0; i < t->nset && n < most; i++)
+        if (!strcmp(t->set[i].plugin, COLOURS_PART) && !strcmp(t->set[i].type, "color") && (strncmp(t->set[i].key, "gradient", 8) == 0) == gradient)
+            rows[n++] = view_colour_setting(i, style);
+    return n;
+}
+
+// The gradients: ready-made ones, and for the one that's on its direction and colours
+static void *view_gradient(void *page, void *style) {
+    long set = colours_find("gradient"), angle = colours_find("gradient_angle"), count = colours_find("gradient_count");
+    if (set < 0) return page;
+    void *sec = ADD(GAP(COL(NEW()), 16), view_colour_choices(set, NULL, style)), *rows[8];
+    if (angle >= 0) sec = ADD(sec, view_colour_choices(angle, state_ui()->set[angle].label, style));
+    if (count >= 0) sec = ADD(sec, view_colour_choices(count, state_ui()->set[count].label, style));
+    size_t n = view_colour_rows(rows, 0, 8, 1, style);
+    if (n) sec = ADD(sec, view_group(rows, n));
+    return view_next(page, view_section("Gradient", "Colours that blend into each other, behind all of Discord. Only you see it.", sec, style), style);
+}
+
 // Adds the sets and the single colours to the page. An older proxy doesn't send them.
 static void *view_colours(void *page, void *style) {
     long set = colours_find("set"), on = colours_find("on");
     if (set < 0) return page;
     const struct state_table *t = state_ui();
-    void *b[12];
-    size_t nb = 0;
-    const char *c = t->set[set].choices;
-    char value[64], label[64], id[96];
-    while (nb < 12 && next_choice(&c, value, sizeof value, label, sizeof label)) {
-        snprintf(id, sizeof id, "oncord-colours-%s", value);
-        b[nb] = view_button_sized(MEDIUM, ui_str(id), ui_str(label), !strcmp(value, t->set[set].value) ? BLUE : GREY, NULL, ACT_CHOICE + (int)(set * 16 + (long)nb), style);
-        nb++;
-    }
-    void *sets = GAP(COL(NEW()), 12);
-    page = ADD(page, view_section("Ready-made sets", NULL, ADD(ADD(sets, view_buttons(b, nb)), view_colours_sample(style)), style));
+    void *sets = ADD(GAP(COL(NEW()), 12), view_colour_choices(set, NULL, style));
+    page = ADD(page, view_section("Ready-made sets", NULL, ADD(sets, view_colours_sample(style)), style));
+    page = view_gradient(page, style);
     void *sec = GAP(COL(NEW()), 12);
     void *rows[20];
     size_t n = 0;
@@ -340,8 +378,7 @@ static void *view_colours(void *page, void *style) {
         struct plugin sw = {.name = s->key, .id = "oncord-colours-on", .desc = s->desc, .label = s->label, .category = "", .on = s->value[0] == '1'};
         rows[n++] = view_switch(&sw, SETTING + (size_t)on, style);
     }
-    for (size_t i = 0; i < t->nset && n < 20; i++)
-        if (!strcmp(t->set[i].plugin, COLOURS_PART) && !strcmp(t->set[i].type, "color")) rows[n++] = view_colour_setting(i, style);
+    n = view_colour_rows(rows, n, 20, 0, style);
     sec = ADD(sec, view_group(rows, n));
     if ((size_t)set < ACT_COLOUR - ACT_RESET) {
         void *all = view_button("oncord-colours-reset", "Reset All Colours", GREY, "Refresh", ACT_RESET + (int)set, style);
