@@ -67,12 +67,22 @@ int main(void) {
     assert(v.len == 4 && v.ptr[2 * row_size + 8] == 'b');
     free(v.ptr);
 
+    v = (struct me_vec){0, NULL, 0};   // one row goes right below another one
+    row_size = ME_ITEM;
+    for (const char *c = "abcdO"; *c; c++) put(&v, *c);
+    me_move(&v, 4, 2, ME_ITEM);
+    for (int i = 0; i < 5; i++) assert(v.ptr[i * ME_ITEM + 8] == (uint8_t)"abOcd"[i]);
+    me_move(&v, 4, 5, ME_ITEM);   // below the last one it stays where it is
+    assert(v.len == 5 && v.ptr[4 * ME_ITEM + 8] == 'd');
+    free(v.ptr);
+
     static uint8_t rows[2 * ME_ITEM] __attribute__((aligned(8)));   // a menu that has a row of Phoenix's
     v = (struct me_vec){2, rows, 2};
     *(uint64_t *)rows = ME_TAG_SEPARATOR;
     *(uint64_t *)(rows + ME_ITEM) = ME_TAG_ACTION;
     memcpy(rows + ME_ITEM + ME_ID_AT, "\x14record-voice-message", 21);
     assert(me_has(&v, "record-voice-message") && !me_has(&v, "record-voice") && !me_has(&v, "channel-attach"));
+    assert(me_has(&v, "record-voice-message") == 2);   // the place below it
     v.len = 1;
     assert(!me_has(&v, "record-voice-message"));
     return 0;

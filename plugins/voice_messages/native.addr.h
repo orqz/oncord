@@ -14,6 +14,9 @@
 //             48000 and the application with 0x800 to 0x805.
 // VM_ENCODE   opus_encode_float: calls the function that names "opus_encoder.c", with 24 bits and -2.
 // VM_DESTROY  opus_encoder_destroy, which only frees: called where VM_CREATE's caller got an error.
+// VM_DECODER  opus_decoder_create, VM_DECODE opus_decode_float: the callers of the functions that name
+//             "opus_decoder.c". The first compares the same rates, the second only adds three zeros for one of them.
+//             opus_decoder_destroy is VM_DESTROY: both only free.
 //             Phoenix has them in Discord itself for recording voice messages; calls use another copy.
 
 enum {
@@ -28,6 +31,8 @@ enum {
     VM_CREATE,
     VM_ENCODE,
     VM_DESTROY,
+    VM_DECODER,
+    VM_DECODE,
     VM_NFN
 };
 
@@ -60,6 +65,8 @@ static const struct native_build VM_BUILDS[] = {
         [VM_CREATE] = {0x13aceaf0, 0x40, 0xc9eb6687c27d43d1},
         [VM_ENCODE] = {0x13ad41a0, 0x40, 0xdefedd1a8e80621f},
         [VM_DESTROY] = {0x13aacd00, 0x40, 0x6a77d3e7138fc0c0},
+        [VM_DECODER] = {0x13aaa410, 0x40, 0x1844d91c3837812d},
+        [VM_DECODE] = {0x13aac750, 0x30, 0x3efd8ebb80dc4c91},
      },
      .start = {
         [CP_DISPATCH] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0xc8, 0x08, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x8c8
@@ -102,6 +109,8 @@ static const struct native_build VM_BUILDS[] = {
         [VM_CREATE] = {0x13acee30, 0x40, 0xc9eb6687c27d43d1},
         [VM_ENCODE] = {0x13ad44e0, 0x40, 0xdefedd1a8e80621f},
         [VM_DESTROY] = {0x13aad040, 0x40, 0x00ec0403454b2c66},
+        [VM_DECODER] = {0x13aaa750, 0x40, 0x1844d91c3837812d},
+        [VM_DECODE] = {0x13aaca90, 0x30, 0x3efd8ebb80dc4c91},
      },
      .start = {
         [CP_DISPATCH] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0xc8, 0x08, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x8c8
@@ -145,6 +154,8 @@ static const struct native_build VM_BUILDS[] = {
         [VM_CREATE] = {0x13872190, 0x40, 0x0a837fb3580d8675},
         [VM_ENCODE] = {0x138725d0, 0x40, 0xdf134f409e2b046d},
         [VM_DESTROY] = {0x13739150, 0x40, 0x3c075b545450f5e4},
+        [VM_DECODER] = {0x13878a20, 0x40, 0x32ccc2ba3f49de19},
+        [VM_DECODE] = {0x13878c40, 0x4d, 0xda7f5dd39ca3cb76},
      },
      .start = {
         [CP_DISPATCH] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0x38, 0x0a, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rsi, rdi, rbx; sub rsp, 0xa38
@@ -186,6 +197,8 @@ static const struct native_build VM_BUILDS[] = {
         [VM_CREATE] = {0x13877a10, 0x40, 0x0a837fb3580d8675},
         [VM_ENCODE] = {0x13877e50, 0x40, 0xdf134f409e2b046d},
         [VM_DESTROY] = {0x1373e9d0, 0x40, 0xb616e9539dd3d7a8},
+        [VM_DECODER] = {0x1387e2a0, 0x40, 0x32ccc2ba3f49de19},
+        [VM_DECODE] = {0x1387e4c0, 0x4d, 0xda7f5dd39ca3cb76},
      },
      .start = {
         [CP_DISPATCH] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0x38, 0x0a, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rsi, rdi, rbx; sub rsp, 0xa38
@@ -228,6 +241,8 @@ static const struct native_build VM_BUILDS[] = {
         [VM_CREATE] = {0x108c5f520, 0x40, 0x90c579380955028c},
         [VM_ENCODE] = {0x108c644bc, 0x40, 0xc85b0a08288a5999},
         [VM_DESTROY] = {0x108c5f0f8, 0x40, 0x45fafb590cd574d6},
+        [VM_DECODER] = {0x108c5ce64, 0x40, 0x6c0490422d614dd3},
+        [VM_DECODE] = {0x108c5ed34, 0x38, 0xbfbde71907a2e976},
      },
      .start = {
         [CP_DISPATCH] = START(A64(0x6db923e9), A64(0xa9016ffc), A64(0xa90267fa), A64(0xa9035ff8)),   // stp d9, d8, [sp, #-0x70]!; stp x28, x27 / x26, x25 / x24, x23
@@ -269,6 +284,8 @@ static const struct native_build VM_BUILDS[] = {
         [VM_CREATE] = {0x108c5f520, 0x40, 0x90c579380955028c},
         [VM_ENCODE] = {0x108c644bc, 0x40, 0xc85b0a08288a5999},
         [VM_DESTROY] = {0x108c5f0f8, 0x40, 0xe3d97ffaf7076460},
+        [VM_DECODER] = {0x108c5ce64, 0x40, 0x6c0490422d614dd3},
+        [VM_DECODE] = {0x108c5ed34, 0x38, 0xbfbde71907a2e976},
      },
      .start = {
         [CP_DISPATCH] = START(A64(0x6db923e9), A64(0xa9016ffc), A64(0xa90267fa), A64(0xa9035ff8)),   // stp d9, d8, [sp, #-0x70]!; stp x28, x27 / x26, x25 / x24, x23

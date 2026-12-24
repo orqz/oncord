@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// VoiceMessages: "Send Voice Message" in the menu of the chat bar's "+", and the window it opens: record,
-// listen, send. The microphone is open from a click on Record to a click on Stop, or until the window closes.
+// VoiceMessages: "Send Voice Message" in the menu of the chat bar's "+" ("Send Sound File" below Discord's own
+// recorder), and the window it opens: record or choose a sound file, listen, send. The microphone is open from a
+// click on Record to a click on Stop, or until the window closes.
 
 // The sound stays in memory (sound.h). It's encoded while it comes in, with the Opus encoder that Phoenix has in
 // it for its calls. A click on Send writes voice-message-<number>.tmp and hands its name to plugin.py, which
 // reads it, deletes it and sends it. Its answer comes in native-voice-message.txt:
 //     @sent<TAB>the number     or     @failed<TAB>the number and why
-// The .tmp file: "OVM1", then as u32 the frames recorded and the packets, a u16 loudness per frame, and each
-// packet after a u16 with its length. One packet more than frames, for what the encoder still holds.
+// For a file, a click on Choose File asks plugin.py for `pick <number>`, which opens the system's window. It says
+//     @picked<TAB>the number and the file's name     @cancelled<TAB>the number
+//     @file<TAB>the number and the name again: voice-file-<number>.tmp is there (native.file.h describes it)
+// or @failed as above. `drop <number>` tells it that the window is closed. An Ogg Opus file goes out as it is:
+// plugin.py keeps it, and Send asks for `send-file <channel> <number> <the file's number>`.
+// The .tmp file for sending: "OVM1", then as u32 the frames recorded and the packets, a u16 loudness per frame, and each
+// packet after a u16 with its length. One packet more than frames, for what the encoder still holds. No packets if
+// plugin.py has the file.
 
 #include "../../preload/native/dialog.h"
 #include "../../preload/native/menu_entries.h"
@@ -16,6 +23,7 @@
 
 #define VM "VoiceMessages"
 #define VM_LONGEST (10 * 60 * 50)   // frames: 10 minutes
+#define VM_FILE_LONGEST (2 * VM_LONGEST)   // of a file. Still below 10 MB, which everyone may upload
 #define VM_SHORTEST 10              // frames
 #define VM_PACKET 1500              // bytes an encoded frame may take
 #define VM_AUDIO 2049               // OPUS_APPLICATION_AUDIO
@@ -35,7 +43,8 @@
 struct vm_clip {
     int holders;
     int stop;                       // the window wants no more
-    int recording, playing;         // a thread is at it
+    unsigned long long file;        // the number of the file it's made from, or 0
+    int recording, playing;         // a thread is at it. For a file, `recording` is reading it
     int frames;                     // how many are done
     int played;                     // the frame that is heard now
     int loudest;
@@ -46,7 +55,9 @@ struct vm_clip {
     uint8_t *packets;
     size_t bytes, room;
     int npackets;
-    uint16_t level[VM_LONGEST];     // each frame's loudness (RMS)
+    int kept;                       // plugin.py has the file to send, there are no packets
+    char name[200];                 // the file's
+    uint16_t level[VM_FILE_LONGEST];   // each frame's loudness (RMS)
 };
 
 typedef void *(*vm_create_fn)(int32_t rate, int channels, int application, int *error);
@@ -97,7 +108,7 @@ static int vm_encode(struct vm_clip *c, void *encoder, const int16_t *pcm) {
     return 0;
 }
 
-// Adds a frame that came from the microphone. 0 when it's in.
+// Adds a frame from the microphone or a file. No encoder: plugin.py has its packets. 0 when it's in.
 static int vm_take(struct vm_clip *c, void *encoder, const int16_t *pcm) {
     size_t at_ = (size_t)c->frames;
     if (at_ == c->pcm_room) {
@@ -106,7 +117,7 @@ static int vm_take(struct vm_clip *c, void *encoder, const int16_t *pcm) {
         if (!more) return -1;
         c->pcm = more, c->pcm_room = room;
     }
-    if (vm_encode(c, encoder, pcm)) return -1;
+    if (encoder && vm_encode(c, encoder, pcm)) return -1;
     memcpy(c->pcm + at_ * SN_FRAME, pcm, SN_BYTES);
     c->level[at_] = vm_loudness(pcm);
     if (c->level[at_] > c->loudest) c->loudest = c->level[at_];
@@ -139,6 +150,45 @@ static void vm_record(void *arg) {
     vm_let_go(c);
 }
 
+#include "native.file.h"
+
+#define VM_TOO_LONG "That file is longer than 20 minutes, the most that fits in a voice message"
+
+// Reads a sound file into the clip, to its end or not at all.
+static void vm_read_file(void *arg) {
+    struct vm_clip *c = arg;
+    char name[80], path[600];
+    snprintf(name, sizeof name, "voice-file-%llu.tmp", c->file);
+    cr_path(path, sizeof path, name);
+    struct vf_file *v = malloc(sizeof *v);
+    void *encoder = NULL;
+    const char *why = v ? vf_open(v, path) : "There isn't enough memory";
+    if (!why && !v->head.kept) {
+        int error = 0;
+        encoder = ((vm_create_fn)NATIVE_AT(vm_b, VM_CREATE))(SN_RATE, 1, VM_AUDIO, &error);
+        if (!encoder) why = "There isn't enough memory";
+    }
+    if (!why) {
+        int16_t pcm[SN_FRAME];
+        c->kept = v->head.kept != 0;
+        while (!why && !VM_GET(c->stop) && vf_next(v, pcm))
+            if (c->frames == VM_FILE_LONGEST) why = VM_TOO_LONG;
+            else if (vm_take(c, encoder, pcm)) why = "There isn't enough memory";
+        if (!why) why = v->why;
+        memset(pcm, 0, sizeof pcm);
+        if (!why && encoder && vm_encode(c, encoder, pcm)) why = "There isn't enough memory";
+    }
+    if (encoder) ((vm_destroy_fn)NATIVE_AT(vm_b, VM_DESTROY))(encoder);
+    if (v) vf_close(v);
+    free(v);
+#if NATIVE_WINDOWS
+    remove(path);
+#endif
+    c->why = why;
+    VM_SET(c->recording, 0);
+    vm_let_go(c);
+}
+
 static void vm_play(void *arg) {
     struct vm_clip *c = arg;
     struct sn_device *d = calloc(1, sizeof *d);
@@ -162,6 +212,8 @@ static uint64_t vm_channel;
 static struct vm_clip *vm_clip;
 static const char *vm_why;                  // shown in red
 static unsigned long long vm_sending;       // the number of the file plugin.py has, or 0
+static unsigned long long vm_picking;       // the number of the file that is being chosen, or 0
+static char vm_picked[200];                 // its name, once plugin.py opens it
 static long long vm_drawn;                  // when the window was last drawn
 static long long vm_asked;                  // when it got it
 
@@ -176,20 +228,22 @@ static void vm_start_beat(void) {
 static void vm_beat(void) {
     if (!vm_open) return;
     // Discord is minimized or in the tray: nobody sees that it records
-    if (vm_clip && VM_GET(vm_clip->recording) && !VM_GET(vm_clip->stop) && oncord_now_ms() - vm_drawn > VM_UNSEEN_MS) {
+    if (vm_clip && !vm_clip->file && VM_GET(vm_clip->recording) && !VM_GET(vm_clip->stop) && oncord_now_ms() - vm_drawn > VM_UNSEEN_MS) {
         VM_SET(vm_clip->stop, 1);
         vm_why = "Stopped, because this window was out of sight";
     }
     if (vm_clip && !vm_clip->looked && !VM_GET(vm_clip->recording)) {
         vm_clip->looked = 1;
-        LOG(VM ": recorded %d frames\n", vm_clip->frames);
+        int file = vm_clip->file != 0;
+        LOG(VM ": %s %d frames\n", file ? "read" : "recorded", vm_clip->frames);
         if (vm_clip->why) vm_why = vm_clip->why;
-        else if (vm_clip->frames < VM_SHORTEST) vm_why = "That was too short";
-        else if (!vm_clip->loudest) vm_why = "Only silence came in. Is the right microphone chosen?";
-        if (vm_clip->frames < VM_SHORTEST) vm_let_go(vm_clip), vm_clip = NULL;
+        else if (vm_clip->frames < VM_SHORTEST) vm_why = file ? "That file is too short for a voice message" : "That was too short";
+        else if (!vm_clip->loudest) vm_why = file ? "There is only silence in that file" : "Only silence came in. Is the right microphone chosen?";
+        // half a file is never sent
+        if (vm_clip->frames < VM_SHORTEST || (file && vm_clip->why)) vm_let_go(vm_clip), vm_clip = NULL;
     }
     if (vm_clip && !vm_busy() && vm_clip->why) vm_why = vm_clip->why, vm_clip->why = NULL;
-    if (vm_busy() || vm_sending) rd_after(VM_BEAT_MS, vm_beat);
+    if (vm_busy() || vm_sending || vm_picking) rd_after(VM_BEAT_MS, vm_beat);
     rd_redraw(DL_VIEW);
 }
 
@@ -200,7 +254,20 @@ static void vm_drop_clip(void) {
     vm_clip = NULL;
 }
 
+// plugin.py forgets the file that is being chosen or kept. Not while it sends it.
+static void vm_drop_file(void) {
+    char line[60];
+    unsigned long long number = vm_picking ? vm_picking : vm_clip ? vm_clip->file
+                                                                  : 0;
+    if (number && !vm_sending) {
+        snprintf(line, sizeof line, "drop %llu", number);
+        panel_request(VM, line);
+    }
+    vm_picking = 0, vm_picked[0] = 0;
+}
+
 static void vm_close(void) {
+    vm_drop_file();
     vm_drop_clip();
     vm_open = 0, vm_sending = 0, vm_why = NULL;
     dl_own_window(0);
@@ -219,6 +286,7 @@ static int vm_run(struct vm_clip *c, int *flag, void (*fn)(void *)) {
 }
 
 static void vm_start(void) {
+    vm_drop_file();
     vm_drop_clip();
     struct vm_clip *c = calloc(1, sizeof *c);
     if (!c) return;
@@ -227,6 +295,26 @@ static void vm_start(void) {
     vm_drawn = oncord_now_ms();
     if (vm_run(c, &c->recording, vm_record)) vm_drop_clip();
     LOG(VM ": recording\n");
+}
+
+static void vm_pick(void) {
+    char line[60];
+    vm_picking = (unsigned long long)rd_wall_ms(), vm_picked[0] = 0;
+    snprintf(line, sizeof line, "pick %llu", vm_picking);
+    panel_request(VM, line);
+}
+
+// plugin.py has the file ready: it takes the place of the last recording or file.
+static void vm_start_file(void) {
+    vm_drop_clip();
+    struct vm_clip *c = calloc(1, sizeof *c);
+    if (c) {
+        c->holders = 1, c->file = vm_picking;
+        memcpy(c->name, vm_picked, sizeof c->name);
+        vm_clip = c;
+        if (vm_run(c, &c->recording, vm_read_file)) vm_drop_file(), vm_drop_clip();
+    } else vm_drop_file(), vm_why = "There isn't enough memory";
+    vm_picking = 0, vm_picked[0] = 0;
 }
 
 static void vm_u32(uint8_t *p, uint32_t v) {
@@ -256,7 +344,8 @@ static void vm_send(void) {
         vm_why = "The recording couldn't be saved for sending";
         return;
     }
-    snprintf(line, sizeof line, "send %llu %llu", (unsigned long long)vm_channel, number);
+    if (vm_clip->kept) snprintf(line, sizeof line, "send-file %llu %llu %llu", (unsigned long long)vm_channel, number, vm_clip->file);
+    else snprintf(line, sizeof line, "send %llu %llu", (unsigned long long)vm_channel, number);
     panel_request(VM, line);
     vm_sending = number, vm_asked = oncord_now_ms();
     LOG(VM ": handed over for sending\n");
@@ -269,10 +358,26 @@ static const char *vm_answer(const char *said, unsigned long long number) {
     return *end == ' ' ? end + 1 : "";
 }
 
+// What plugin.py says about the file that is being chosen
+static void vm_look_for_file(void) {
+    const char *why = vm_answer(cr_opt(vm_table, "failed"), vm_picking), *name = vm_answer(cr_opt(vm_table, "picked"), vm_picking);
+    const char *ready = vm_answer(cr_opt(vm_table, "file"), vm_picking);
+    if (ready) name = ready;   // a small file is there before "picked" was seen
+    if (name && !vm_picked[0]) snprintf(vm_picked, sizeof vm_picked, "%s", *name ? name : "the file");
+    if (ready) vm_start_file();
+    else if (why || vm_answer(cr_opt(vm_table, "cancelled"), vm_picking)) vm_picking = 0, vm_why = why;
+    else return;
+    vm_start_beat();
+}
+
 static void vm_tick(void) {
     if (vm_open && !native_on(VM)) vm_close();
-    if (!vm_open || !vm_sending) return;
+    if (!vm_open || (!vm_sending && !vm_picking)) return;
     cr_reload(vm_table);
+    if (vm_picking) {
+        vm_look_for_file();
+        return;
+    }
     const char *why = vm_answer(cr_opt(vm_table, "failed"), vm_sending);
     if (vm_answer(cr_opt(vm_table, "sent"), vm_sending)) vm_close();
     else if (why || oncord_now_ms() - vm_asked > VM_WAIT_MS) {
@@ -286,22 +391,24 @@ enum {
     VM_B_RECORD,
     VM_B_STOP,
     VM_B_PLAY,
-    VM_B_SEND
+    VM_B_SEND,
+    VM_B_FILE
 };
 
 static void vm_clicked(uint32_t button) {
     uint32_t i = button - DL_MSG;
     if (!vm_open || cp_not_real) return;
-    if (i == DL_CLOSE || (i == DL_BESIDE && !vm_clip)) {   // a recording isn't lost by a click beside it
+    if (i == DL_CLOSE || (i == DL_BESIDE && !vm_clip && !vm_picking)) {   // a recording isn't lost by a click beside it
         vm_close();
         return;
     }
-    if (vm_sending || i > VM_B_SEND) return;
+    if (vm_sending || vm_picking || i > VM_B_FILE) return;
     vm_why = NULL;
     if (i == VM_B_STOP) {
         if (vm_clip) VM_SET(vm_clip->stop, 1);
     } else if (!vm_busy()) {   // a click on a button that is gone by now does nothing
         if (i == VM_B_RECORD) vm_start();
+        else if (i == VM_B_FILE) vm_pick();
         else if (vm_clip && i == VM_B_PLAY) VM_SET(vm_clip->played, 0), vm_run(vm_clip, &vm_clip->playing, vm_play);
         else if (vm_clip && i == VM_B_SEND) vm_send();
     }
@@ -344,7 +451,7 @@ static float vm_bar(const struct vm_clip *c, int frames, int recording, int i) {
 
 static void *vm_wave(uint32_t faint) {
     const struct vm_clip *c = vm_clip;
-    int frames = c ? VM_GET(c->frames) : 0, recording = c && VM_GET(c->recording), playing = c && VM_GET(c->playing);
+    int frames = c ? VM_GET(c->frames) : 0, recording = c && !c->file && VM_GET(c->recording), playing = c && VM_GET(c->playing);
     int heard = playing ? (int)((long long)VM_GET(c->played) * VM_BARS / (frames ? frames : 1)) : VM_BARS;
     void *row = DO(ITEMS_CENTER, GAP(ROW(NEW()), ZOOMED(VM_BAR_GAP)));
     for (int i = 0; i < VM_BARS; i++) {
@@ -362,11 +469,18 @@ static void *vm_wave(uint32_t faint) {
 static void *vm_box(void *style) {
     uint32_t strong = *(uint32_t *)((uint8_t *)style + STYLE_TITLE), faint = (strong & ~0xffu) | 0xb0;
     const struct vm_clip *c = vm_clip;
-    int recording = c && VM_GET(c->recording), playing = c && VM_GET(c->playing), frames = c ? VM_GET(c->frames) : 0;
-    const char *says = vm_sending ? "Sending..." : recording ? (frames ? "Recording" : "Opening the microphone...")
-        : playing                                            ? "Playing"
-        : c                                                  ? "Not sent yet"
-                                                             : "Records with your system's microphone when you click Record";
+    int busy = c && VM_GET(c->recording), reading = busy && c->file, recording = busy && !reading;
+    int playing = c && VM_GET(c->playing), frames = c ? VM_GET(c->frames) : 0;
+    char opening[220];
+    snprintf(opening, sizeof opening, "Opening %s", reading ? c->name : vm_picked);
+    const char *says = vm_sending ? "Sending..."
+        : reading || vm_picked[0] ? opening
+        : vm_picking              ? "Choose a sound file in the window that opens"
+        : recording               ? (frames ? "Recording" : "Opening the microphone...")
+        : c && c->file            ? c->name
+        : playing                 ? "Playing"
+        : c                       ? "Not sent yet"
+                                  : "Records with your system's microphone, or sends a sound file";
     void *head = DO(ITEMS_CENTER, GAP(ROW(NEW()), ZOOMED(12)));
     head = ADD(head, F(MIN_W, DO(OVERFLOW_HIDDEN, DO(FLEX_1, dl_text("Voice Message", 60, 5, strong))), 0));
     head = ADD_FIXED(head, DO(FLEX_NONE, dl_button(DL_CLOSE, "oncord-voice-x", "", BARE, icon_named("XSmall", 0xffff), style)));
@@ -384,12 +498,13 @@ static void *vm_box(void *style) {
     void *row = GAP(DO(FLEX_WRAP, ROW(NEW())), ZOOMED(8));
 #define VM_PUT(item, id, label, look) row = ADD_FIXED(row, DO(FLEX_NONE, dl_button(item, id, label, look, 0xffff, style)))
     if (vm_sending) VM_PUT(DL_CLOSE, "oncord-voice-close", "Close", GREY);
+    else if (vm_picking || reading) VM_PUT(DL_CLOSE, "oncord-voice-cancel", "Cancel", GREY);
     else {
         if (recording || playing) VM_PUT(VM_B_STOP, "oncord-voice-stop", "Stop", recording ? RED : BLUE);
-        else if (!c) VM_PUT(VM_B_RECORD, "oncord-voice-record", "Record", BLUE);
         else {
-            VM_PUT(VM_B_PLAY, "oncord-voice-play", "Listen", GREY);
-            VM_PUT(VM_B_RECORD, "oncord-voice-again", "Record Again", GREY);
+            if (c) VM_PUT(VM_B_PLAY, "oncord-voice-play", "Listen", GREY);
+            VM_PUT(VM_B_RECORD, "oncord-voice-record", c && !c->file ? "Record Again" : "Record", c ? GREY : BLUE);
+            VM_PUT(VM_B_FILE, "oncord-voice-file", "Choose File", GREY);
         }
         VM_PUT(DL_CLOSE, "oncord-voice-cancel", "Cancel", GREY);
         // not where Stop was, so that a double click there sends nothing
@@ -430,9 +545,10 @@ static void vm_entry_clicked(struct me_click *d, void *menu, void *window, void 
     (void)cx;
     if (!native_on(VM) || vm_open) return;
     vm_channel = d->a;
-    vm_why = NULL, vm_sending = 0;
+    vm_why = NULL, vm_sending = 0, vm_picking = 0, vm_picked[0] = 0;
     vm_open = 1;
     LOG(VM ": its window opened\n");
+    if (d->b) vm_pick(), vm_start_beat();   // "Send Sound File"
     dl_own_window(1);
 }
 
@@ -454,14 +570,20 @@ static void *vm_rows(struct me_vec *rows) {
     vm_plus.pane = NULL;
     uint64_t channel = 0;
     if (pane && *(const uint32_t *)pane == 1) memcpy(&channel, pane + VM_PANE_CHANNEL, sizeof channel);
-    // where Discord has switched its own recorder on, one entry is enough
-    if (channel && rows->len && native_on(VM) && !me_has(rows, "record-voice-message") && dl_can_draw() && vm_may(channel, vm_plus.cx)) {
-        static struct me_entry e = {.plugin = VM, .action = "open", .label = "Send Voice Message", .id = "oncord-voice-message", .icon = 0xffff};
+    if (channel && rows->len && native_on(VM) && dl_can_draw() && vm_may(channel, vm_plus.cx)) {
+        // where Discord has switched its own recorder on, ours is below it and only for files
+        static struct me_entry both[2] = {
+            {.plugin = VM, .action = "open", .label = "Send Voice Message", .id = "oncord-voice-message", .icon_name = "Microphone", .icon = 0xffff},
+            {.plugin = VM, .action = "open", .label = "Send Sound File", .id = "oncord-sound-file", .icon_name = "Music", .icon = 0xffff},
+        };
+        size_t below = me_has(rows, "record-voice-message"), before = rows->len;
+        struct me_entry *e = &both[below != 0];
         buf item;
-        if (e.icon == 0xffff && icon_list() && icon_list()[0]) e.icon = icon_named("Microphone", 0xffff);
-        if (me_menu_item(item, &vm_fns, &e, VM, channel, 0)) {
+        if (e->icon == 0xffff && icon_list() && icon_list()[0]) e->icon = icon_named(e->icon_name, 0xffff);
+        if (me_menu_item(item, &vm_fns, e, VM, channel, below != 0)) {
             ((const void **)(item + ME_CLICK_AT))[1] = &VM_VTABLE;
             me_push(rows, item, ME_ITEM, vm_fns.grow);
+            if (below) me_move(rows, before, below, ME_ITEM);
         }
     }
     return vm_orig_rows(rows);

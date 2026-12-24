@@ -166,7 +166,8 @@ once after each change. On Windows it also makes every window one pixel narrower
   anything a chat bar button is handed.
 - The menu of the "+" is made by one function (`VM_PLUS`), which hands its rows to one that every menu uses (`VM_ROWS`).
 - Phoenix has a recorder of its own: a "Record Voice Message" row in that menu and a bar over the message box. It's behind
-  Discord's experiment `2026-09-desktop-voice-message-recording`. oncord leaves that switch alone.
+  Discord's experiment `2026-09-desktop-voice-message-recording`. oncord leaves that switch alone,
+  and puts "Send Sound File" below that row (`record-voice-message`). While that bar is there, the "+" isn't.
 - libopus is in the program on every system, as plain C functions. It takes floats (`VM_ENCODE`).
 
 ## Volumes

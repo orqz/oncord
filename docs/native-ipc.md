@@ -30,7 +30,8 @@ spaces. "Whole" files are replaced in one step, so a reader never sees half of o
 | `native-dialog-active` | `preload/native/dialog.h` | proxy: the pid of a Phoenix that draws dialogs |
 | `native-edit-users.txt` | EditUsers, whole | EditUsers: `message id⇥RRGGBB`, and `@open`, `@id`, `@who`, `@face`, `@name`, `@picture`, `@colour` for its window, which opens when `@open` changes. Save sends the plugin command `save <id>` with the three texts, each after a 0x1f |
 | `voice-message-<number>.tmp` | VoiceMessages, on a click on Send | `plugins/voice_messages/plugin.py`, which reads it and deletes it at once: the recording. `plugins/voice_messages/native.c` describes it |
-| `native-voice-message.txt` | `plugins/voice_messages/plugin.py`, whole | VoiceMessages' window: `@sent⇥number`, or `@failed⇥number why` |
+| `native-voice-message.txt` | `plugins/voice_messages/plugin.py`, whole | VoiceMessages' window: `@sent⇥number`, or `@failed⇥number why`. For a sound file `@picked⇥number name`, then `@file⇥number name` when the next one is there, or `@cancelled⇥number` |
+| `voice-file-<number>.tmp` | `plugins/voice_messages/plugin.py`, after Choose File | `plugins/voice_messages/native.file.h`, which deletes it when it opens it (Windows: when it has read it): the file's sound, on Windows its path |
 | `native-notices-active` | `plugins/in_app_notices/native.c` | proxy: the pid of a Phoenix that draws banners, 0 once it can't |
 
 Other native plugins have a data file of their own, `native-<name>.txt`, described at the top of their `plugin.py` or `native.c`.

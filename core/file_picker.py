@@ -28,16 +28,17 @@ _picking = threading.Lock()
 def pick(title, many=False, ending=None, about="", start=None):
     """The chosen files as a list of Paths: [] if it was cancelled or one is open already, None if this system has no
     such window. It blocks until the window closes: call it on its own thread.
-    ending: only files like ".json", which the window calls `about`. start: the folder to begin in."""
+    ending: only files like ".json", or a tuple of endings; the window calls them `about`. start: the folder to begin in."""
+    endings = (ending,) if isinstance(ending, str) else tuple(ending or ())
     if not _picking.acquire(blocking=False):
         return []
     try:
         ask = {"win32": _ask_windows, "darwin": _ask_mac}.get(sys.platform, _ask_linux)
-        names = ask(title, many, ending, about, str(start or ""))
+        names = ask(title, many, endings, about, str(start or ""))
         if names is None:
             return None
         paths = [Path(os.fsdecode(n)) for n in names if n]
-        return [p for p in paths if not ending or p.name.lower().endswith(ending)][: None if many else 1]
+        return [p for p in paths if not endings or p.name.lower().endswith(endings)][: None if many else 1]
     except ValueError as e:
         log.warning("open-file window: %s", what(e))
         return []
@@ -119,7 +120,7 @@ Answer ($ask.ShowDialog($top))
 """
 
 
-def _ask_windows(title, many, ending, about, start):
+def _ask_windows(title, many, endings, about, start):
     ps = shutil.which("powershell") or os.path.join(
         os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"
     )
@@ -132,7 +133,7 @@ def _ask_windows(title, many, ending, about, start):
     if window:
         threading.Thread(target=discord_window.wake, args=(u, window, done), daemon=True, name="oncord-picker").start()
     try:
-        out = _run_script(ps, window, title, many, ending, about, start)
+        out = _run_script(ps, window, title, many, endings, about, start)
     finally:
         done.set()
         if window:
@@ -140,13 +141,18 @@ def _ask_windows(title, many, ending, about, start):
     return None if out is None else base64.b64decode(out).decode("utf-8").split("\n")
 
 
-def _run_script(ps, window, title, many, ending, about, start):
+def _filter(about, endings):
+    names = [f"*{e}" for e in endings]
+    return f"{about} ({', '.join(names)})|{';'.join(names)}" if names else ""
+
+
+def _run_script(ps, window, title, many, endings, about, start):
     return _run(
         [ps, "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-Command", _PICK_PS],
         env=dict(
             os.environ,
             ONCORD_PICK_TITLE=title,
-            ONCORD_PICK_FILTER=f"{about} (*{ending})|*{ending}" if ending else "",
+            ONCORD_PICK_FILTER=_filter(about, endings),
             ONCORD_PICK_FOLDER=start,
             ONCORD_PICK_MANY="1" if many else "",
             ONCORD_PICK_OWNER=str(window or ""),
@@ -155,11 +161,16 @@ def _run_script(ps, window, title, many, ending, about, start):
     )
 
 
-def _ask_mac(title, many, ending, about, start):
+_MAC_TYPES = dict.fromkeys((".mp3", ".wav", ".flac", ".m4a", ".ogg", ".opus"), "public.audio")
+
+
+def _ask_mac(title, many, endings, about, start):
     # title and folder are arguments, never put into the script
     ask = "choose file with prompt heading"
-    if ending:
-        ask += ' of type {"%s", "public.%s"}' % ((ending[1:],) * 2)
+    if endings:
+        # an ending that macOS has no type for works as it is
+        types = [t for e in endings for t in (e[1:], _MAC_TYPES.get(e, "public." + e[1:]))]
+        ask += " of type {" + ", ".join(f'"{t}"' for t in dict.fromkeys(types)) + "}"
     if start:
         ask += " default location (POSIX file start)"
     script = ["on run {heading, start}", "try", "activate", "end try"]  # else it may open behind Discord
@@ -178,20 +189,25 @@ def _ask_mac(title, many, ending, about, start):
     return _lines(_run(["osascript", *(part for line in script for part in ("-e", line)), title, start]))
 
 
-def _ask_linux(title, many, ending, about, start):
+def _any_case(endings):
+    """Linux' windows look at the case."""
+    return [f"*{e}" for one in endings for e in dict.fromkeys((one, one.upper()))]
+
+
+def _ask_linux(title, many, endings, about, start):
     try:
-        return _ask_portal(title, many, ending, about, start)
+        return _ask_portal(title, many, endings, about, start)
     except (OSError, ValueError, struct.error) as e:
         log.info("open-file window: no portal (%s)", type(e).__name__)
     if shutil.which("zenity"):
         cmd = ["zenity", "--file-selection", f"--title={title}"]
         cmd += ["--multiple", "--separator=\n"] if many else []
         cmd += [f"--filename={start}/"] if start else []
-        cmd += [f"--file-filter={about} | *{ending}"] if ending else []
+        cmd += [f"--file-filter={about} | {' '.join(_any_case(endings))}"] if endings else []
         return _lines(_run(cmd))
     if shutil.which("kdialog"):
         cmd = ["kdialog", "--title", title, "--getopenfilename", start or os.path.expanduser("~")]
-        cmd += [f"*{ending}"] if ending else []
+        cmd += [" ".join(_any_case(endings))] if endings else []
         cmd += ["--multiple", "--separate-output"] if many else []
         return _lines(_run(cmd))
     log.warning("open-file window: it needs a desktop portal, zenity or kdialog")
@@ -380,7 +396,7 @@ class _Bus:
                 self.signals.append((fields, values))
 
 
-def _ask_portal(title, many, ending, about, start):
+def _ask_portal(title, many, endings, about, start):
     """The files' names as bytes. OSError if there is no portal, or it can't open one."""
     bus = _Bus()
     try:
@@ -388,8 +404,8 @@ def _ask_portal(title, many, ending, about, start):
         token = "oncord" + secrets.token_hex(8)
         path = f"{PORTAL[1]}/request/{bus.name[1:].replace('.', '_')}/{token}"
         options = {"handle_token": ("s", token), "multiple": ("b", many)}
-        if ending:
-            options["filters"] = ("a(sa(us))", [(about, [(0, "*" + ending)])])
+        if endings:
+            options["filters"] = ("a(sa(us))", [(about, [(0, name) for name in _any_case(endings)])])
         if start:
             options["current_folder"] = ("ay", os.fsencode(start) + b"\0")
         rule = "type='signal',interface='org.freedesktop.portal.Request',member='Response'"

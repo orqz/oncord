@@ -56,6 +56,8 @@ def test_programs():
         assert fp.pick("T", ending=".json", about="a backup", start="C:/d") == [Path(names[0])]
         env = runs[-1][1]["env"]
         assert env["ONCORD_PICK_FILTER"] == "a backup (*.json)|*.json" and env["ONCORD_PICK_FOLDER"] == "C:/d"
+        fp.pick("T", ending=(".mp3", ".wav"), about="Sounds")
+        assert runs[-1][1]["env"]["ONCORD_PICK_FILTER"] == "Sounds (*.mp3, *.wav)|*.mp3;*.wav"
         assert fp.pick("T") == [Path(names[0])], "one, unless many is asked for"
         answer["out"] = b""
         assert fp.pick("T") == []  # cancelled
@@ -66,6 +68,14 @@ def test_programs():
             assert runs[-1][0][0] == program and "/s" in " ".join(runs[-1][0])
             answer["code"] = 1
             assert fp.pick("T") == []
+        answer.update(code=0, out=b"/home/X.MP3\n")
+        sounds = {"ending": (".mp3", ".wav"), "about": "Sounds"}
+        assert fp.pick("T", **sounds) == [Path("/home/X.MP3")]
+        assert "--file-filter=Sounds | *.mp3 *.MP3 *.wav *.WAV" in runs[-1][0]
+        fake_sys.platform = "darwin"
+        assert fp.pick("T", **sounds) and 'of type {"mp3", "public.audio", "wav"}' in " ".join(runs[-1][0])
+        assert fp.pick("T", ending=".json") == [] and '{"json", "public.json"}' in " ".join(runs[-1][0])
+        fake_sys.platform = "linux"
         answer.update(code=0, out=b"/home/x.txt\n")
         assert fp.pick("T", ending=".json") == []
         del tools["zenity"]

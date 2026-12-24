@@ -19,7 +19,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 SRC = (HERE / "native.c").read_text(encoding="utf-8")
 FRAMES = 700
 
-# An encoder that makes a packet of a known length: frame n has 200 + n % 100 bytes
+# An encoder that makes a packet of a known length: frame n has 200 + n % 100 bytes, and 20 ms by its first byte
 HARNESS = r"""
 #include <stdint.h>
 #include <stdio.h>
@@ -33,6 +33,7 @@ static int made;
 static int32_t encode(void *e, const float *pcm, int n, uint8_t *out, int32_t room) {
     if (n != SN_FRAME || room != 1500 || pcm[0] > 1 || pcm[0] < -1) return -1;
     memset(out, made, 200 + made % 100);
+    out[0] = 0xfc;
     return 200 + made++ % 100;
 }
 #define NATIVE_AT(b, i) ((void *)encode)
@@ -43,10 +44,10 @@ int main(int argc, char **argv) {
     static int16_t pcm[SN_FRAME];
     for (int i = 0; i < FRAMES; i++) {
         for (int k = 0; k < SN_FRAME; k++) pcm[k] = (int16_t)((k % 2 ? 1 : -1) * i * 40);
-        if (vm_take(&c, NULL, pcm)) return 1;
+        if (vm_take(&c, &c, pcm)) return 1;
     }
     memset(pcm, 0, sizeof pcm);
-    if (vm_encode(&c, NULL, pcm) || vm_save(&c, argv[1])) return 2;
+    if (vm_encode(&c, &c, pcm) || vm_save(&c, argv[1])) return 2;
     printf("%d %d %d %d %d", c.frames, c.npackets, c.loudest, (int)vm_root(1ull << 40), (int)vm_root(24));
     printf(" %d", vm_save(&c, "/nowhere/at/all"));
     char t[16];
@@ -63,7 +64,7 @@ def recording(path):
     """The file native.c writes for FRAMES frames that get louder."""
     if not CC or sys.platform == "win32":
         levels = [i * 40 for i in range(FRAMES)]
-        packets = [bytes([i % 256]) * (200 + i % 100) for i in range(FRAMES + 1)]
+        packets = [b"\xfc" + bytes([i % 256]) * (199 + i % 100) for i in range(FRAMES + 1)]
         data = struct.pack("<4sII", b"OVM1", FRAMES, FRAMES + 1) + struct.pack(f"<{FRAMES}H", *levels)
         path.write_bytes(data + b"".join(struct.pack("<H", len(p)) + p for p in packets))
         return
@@ -94,6 +95,10 @@ static unsigned long long vm_sending;
 static struct vm_clip *vm_clip;
 static void dl_own_window(int open) { (void)open; }
 static void vm_start(void) {}
+static void vm_pick(void) {}
+static unsigned long long vm_picking;
+static int dropped;
+static void vm_drop_file(void) { dropped++, vm_picking = 0; }
 static void vm_send(void) {}
 static void vm_play(void *c) { (void)c; }
 static int vm_run(struct vm_clip *c, int *flag, void (*fn)(void *)) { return 0; }
@@ -113,6 +118,13 @@ int main(void) {
             if (c) assert(c->stop == !stays && c->holders == (stays ? 2 : 1));   // stop frees the microphone
             free(c);
         }
+    // a file is being chosen: only the X and Cancel close it
+    vm_open = 1, vm_clip = NULL, vm_sending = 0, vm_picking = 7, dropped = 0;
+    vm_clicked(DL_MSG + DL_BESIDE);
+    vm_clicked(DL_MSG + VM_B_RECORD);
+    assert(vm_open && vm_picking == 7 && !vm_clip);
+    vm_clicked(DL_MSG + DL_CLOSE);
+    assert(!vm_open && !vm_picking && dropped == 1);
     return 0;
 }
 """
@@ -123,7 +135,7 @@ def test_closing():
     if not CC:
         return
     dialog = (HERE.parents[1] / "preload" / "native" / "dialog.h").read_text(encoding="utf-8")
-    parts = "\n".join(re.findall(r"^#define VM_(?:LONGEST|GET|SET).*", SRC, re.M))
+    parts = "\n".join(re.findall(r"^#define VM_(?:LONGEST|FILE_LONGEST|GET|SET).*", SRC, re.M))
     parts += "\n" + "\n".join(re.findall(r"^#define DL_(?:CLOSE|BESIDE).*", dialog, re.M))
     parts += "\n" + c_struct(SRC, "vm_clip") + "\n" + re.search(r"^enum \{\s*VM_B_RECORD.*?\};", SRC, re.M | re.S)[0]
     names = ("let_go", "busy", "drop_clip", "close", "clicked")
@@ -145,10 +157,7 @@ def pages(sound):
         end = at + 27 + n + sum(lacing)
         page = bytearray(sound[at:end])
         page[22:26] = bytes(4)
-        r = 0
-        for byte in page:
-            r = (r << 8 & 0xFFFFFFFF) ^ plugin.CRC[r >> 24 ^ byte]
-        assert r == crc
+        assert plugin.crc(page) == crc
         packets, size, start = [], 0, at + 27 + n
         for value in lacing:
             size += value
@@ -163,16 +172,16 @@ def pages(sound):
 
 def test_ogg():
     p = P["VoiceMessages"]
-    assert p.CRC[1] == 0x04C11DB7 and p.CRC[255] == 0xB1F740B4, "the table everyone has"
-    packets = [bytes([i]) * size for i, size in enumerate((3, 255, 510, 1, 1275, *[4] * 120, 254, 256))]
-    got = pages(p.ogg(packets, len(packets) - 1))
+    assert p.crc(b"\1") == 0x04C11DB7 and p.crc(b"\xff") == 0xB1F740B4, "the numbers everyone has"
+    packets = [b"\xfc" + bytes([i]) * (size - 1) for i, size in enumerate((3, 255, 510, 1, 1275, *[4] * 120, 254, 256))]
+    got = pages(p.ogg(packets, 312 + (len(packets) - 1) * 960))
     assert [g[2] for g in got] == list(range(len(got)))
     assert got[0][0] == 2 and got[0][3][0][:8] == b"OpusHead" and got[1][3][0][:8] == b"OpusTags"
     assert [x for g in got[2:] for x in g[3]] == packets
     assert [g[0] for g in got[1:]] == [0] * (len(got) - 2) + [4], "only the last page ends it"
     assert got[-1][1] == 312 + (len(packets) - 1) * 960
     assert all(a[1] < b[1] for a, b in zip(got[2:], got[3:], strict=False))
-    assert len(pages(p.ogg([bytes(1275)] * 100, 99))) > 4, "a page holds 255 lacing values"
+    assert len(pages(p.ogg([bytes(1275)] * 100, 312))) > 4, "a page holds 255 lacing values"
 
 
 def test_waveform():
@@ -208,7 +217,7 @@ class Discord:
         return 200
 
 
-def send(discord, make=recording):
+def send(discord, make=recording, *kept):
     """A click on Send, up to the answer the window gets."""
     import chat_rows
 
@@ -220,7 +229,7 @@ def send(discord, make=recording):
     before = p.api, p.put, p.my_id
     p.api, p.put, p.my_id = discord.api, discord.store, lambda: "1"
     try:
-        p.send("30", "77")
+        p.send("30", "77", *kept)
     finally:
         p.api, p.put, p.my_id = before
     assert not file.exists() and not old.exists(), "a recording never stays on the disk"
@@ -246,6 +255,24 @@ def test_send():
     assert [len(x) for x in heard] == [200 + i % 100 for i in range(FRAMES + 1)]
 
 
+def test_send_file():
+    """An Ogg Opus file goes out as it is, and can be sent again if that failed."""
+    turn_on("VoiceMessages")
+    p = P["VoiceMessages"]
+
+    def levels(path):
+        path.write_bytes(struct.pack("<4sII4H", b"OVM1", 4, 0, 1, 2, 3, 4))
+
+    p.kept = "5", b"OggS and the rest"
+    d = Discord(broken=True)
+    assert "The upload failed" in send(d, levels, "5") and p.kept
+    d = Discord()
+    assert send(d, levels, "5") == "@sent\t77\n" and p.kept is None
+    assert d.put[0][1] == b"OggS and the rest" and d.asked[1][2]["attachments"][0]["duration_secs"] == 0.08
+    d = Discord()
+    assert "is gone" in send(d, levels, "5") and not d.asked
+
+
 def test_failures():
     no = (403, {"message": "Missing\tPermissions", "code": 50013})
     d = Discord(upload=no)
@@ -266,13 +293,29 @@ def test_only_send():
     p, started = P["VoiceMessages"], []
     before, p.threading.Thread = p.threading.Thread, lambda **k: started.append(k["args"]) or _Idle()
     try:
-        for bad in ("", None, "send", "send 30", "send 30 ../x", "send 30 77 1", "record 30 77", "send x 77"):
+        for bad in (
+            "",
+            None,
+            "send",
+            "send 30",
+            "send 30 ../x",
+            "send 30 77 1",
+            "record 30 77",
+            "send x 77",
+            "send-file 30 77",
+        ):
             p.on_command(bad)
         assert not started
         p.on_command("send 30 77")
     finally:
         p.threading.Thread = before
     assert started == [("30", "77")]
+    before, p.threading.Thread = p.threading.Thread, lambda **k: started.append(k["args"]) or _Idle()
+    try:
+        p.on_command("send-file 30 77 5")
+    finally:
+        p.threading.Thread = before
+    assert started[1:] == [("30", "77", "5")]
 
 
 class _Idle:
@@ -284,6 +327,7 @@ if __name__ == "__main__":
     test_ogg()
     test_waveform()
     test_send()
+    test_send_file()
     test_failures()
     test_only_send()
     test_closing()

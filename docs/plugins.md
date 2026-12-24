@@ -127,7 +127,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **VcNarrator** | Reads out who joins, leaves or moves in your voice channel. On Linux it needs spd-say or the free program espeak-ng | [vcNarrator](https://github.com/Vendicated/Vencord/tree/main/src/plugins/vcNarrator) |  |
 | **VoiceChatDoubleClick** | Waits for a double click before joining a voice channel | [vcDoubleClick](https://github.com/Vendicated/Vencord/tree/main/src/plugins/vcDoubleClick) | native |
 | **VoiceDownload** | Downloads voice messages as audio files | [voiceDownload](https://github.com/Vendicated/Vencord/tree/main/src/plugins/voiceDownload) |  |
-| **VoiceMessages** | Records a voice message and sends it. Click the "+" in the chat bar, then Send Voice Message | [voiceMessages](https://github.com/Vendicated/Vencord/tree/main/src/plugins/voiceMessages) | native |
+| **VoiceMessages** | Records a voice message, or sends a sound file like an mp3 as one. In the chat bar's "+": Send Voice Message or Send Sound File | [voiceMessages](https://github.com/Vendicated/Vencord/tree/main/src/plugins/voiceMessages) | native |
 | **VolumeBooster** | Raises the volume of people and streams past 200% | [volumeBooster](https://github.com/Vendicated/Vencord/tree/main/src/plugins/volumeBooster) | native, restart |
 <!-- /gen -->
 

@@ -389,8 +389,8 @@ static void me_push(struct me_vec *v, const uint8_t *item, size_t size, void (*g
     v->len++;
 }
 
-// Has Phoenix put the row with this id (up to 23 letters) in the menu?
-__attribute__((unused)) static int me_has(const struct me_vec *v, const char *id) {
+// The place below the row with this id (up to 23 letters), 0 if Phoenix has put none in the menu
+__attribute__((unused)) static size_t me_has(const struct me_vec *v, const char *id) {
     uint8_t want[24];
     size_t n = strlen(id);
     if (n >= sizeof want) return 0;
@@ -398,7 +398,7 @@ __attribute__((unused)) static int me_has(const struct me_vec *v, const char *id
     memcpy(want + 1, id, n);
     for (size_t i = 0; i < v->len; i++) {
         const uint8_t *row = v->ptr + i * ME_ITEM;
-        if (*(const uint64_t *)row == ME_TAG_ACTION && !memcmp(row + ME_ID_AT, want, n + 1)) return 1;
+        if (*(const uint64_t *)row == ME_TAG_ACTION && !memcmp(row + ME_ID_AT, want, n + 1)) return i + 1;
     }
     return 0;
 }
