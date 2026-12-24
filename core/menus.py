@@ -73,6 +73,10 @@ def _add_entry(
     if not label or not callable(handler) or (when is not None and not callable(when)):
         raise ValueError(f"{menu}_menu: an entry needs a label and a handler (and when, if given, a function)")
     key = (menu, str(plugin), str(action))
+    handler = api_hooks["guarded"](key[1], "a menu entry", handler)
+    when = api_hooks["guarded"](key[1], "when()", when)
+    if callable(label):
+        label = api_hooks["guarded"](key[1], "a menu entry's label", label)
     with _menu_lock:
         _menu[key] = {
             "label": label,
@@ -297,6 +301,16 @@ def remove_entries(menu, plugin):
     api_hooks["menu_changed"]()
 
 
+def remove_plugin(plugin):
+    """Take all entries of a plugin out."""
+    with _menu_lock:
+        for key in [k for k in _menu if k[1] == plugin]:
+            del _menu[key]
+            _answers.pop(key, None)
+            _asked.pop(key, None)
+    api_hooks["menu_changed"]()
+
+
 def role_guild(role_id):
     """The id of the server a role belongs to, or None if not seen. Never asks Discord."""
     import oncord_guilds  # it imports oncord_api, which imports this module
@@ -313,7 +327,7 @@ def menu_entries():
         entries = sorted(_menu.items(), key=lambda entry: entry[1]["last"])
     out = []
     for (m, p, a), e in entries:
-        label = _clean_label(e["label"]()) if callable(e["label"]) else e["label"]
+        label = _clean_label(e["label"]() or "") if callable(e["label"]) else e["label"]
         if not label:
             continue
         out.append(

@@ -5,6 +5,7 @@ import threading
 
 import notices
 import oncord_native
+import own_plugins
 import plugin_loader
 import settings_page
 import settings_store
@@ -15,6 +16,9 @@ from presence import resend_presence
 
 
 def set_plugin(name, on):
+    with user_context():
+        if own_plugins.switch(name, on):
+            return
     plugin_loader.resume(name)
     settings_store.edit_settings(lambda data: data.setdefault("plugins", {}).update({name: on}))
     log.info("%s turned %s", name, "on" if on else "off")
@@ -38,6 +42,9 @@ def restart_needed(name):
     RESTART_NEEDED in the plugin decides. Without it: yes for anything beyond LIVE_HOOKS, since Phoenix may have loaded
     the events, answers or images already, and yes for a plugin without hooks (a native one).
     """
+    mine = own_plugins.entry(name)
+    if mine:
+        return mine.restart
     p = plugin_loader.find(name)
     if p is None:
         return False
@@ -53,12 +60,17 @@ _restart_prompt = {"before": {}, "timer": None}
 _restart_lock = threading.Lock()
 
 
+def _is_on(name, data):
+    mine, plugin = own_plugins.entry(name), plugin_loader.find(name)
+    return own_plugins.is_on(mine) if mine else plugin is not None and is_enabled(plugin, data)
+
+
 def page_flipped(name, now=None):
     """Schedule the restart prompt if this plugin needs one."""
     if not notices.DESKTOP_ALERTS or not restart_needed(name):
         return
     if now is None:
-        now = is_enabled(plugin_loader.find(name), settings_store.load_settings())
+        now = _is_on(name, settings_store.load_settings())
     with _restart_lock:
         _restart_prompt["before"].setdefault(name, not now)
         if _restart_prompt["timer"] is not None:
@@ -75,11 +87,7 @@ def send_restart_prompt():
         _restart_prompt.update(before={}, timer=None)
     data = settings_store.load_settings()
     # skip the ones that were switched back in the meantime
-    names = sorted(
-        plugin_loader.label(p.NAME)
-        for p in plugin_loader.PLUGINS
-        if p.NAME in before and is_enabled(p, data) != before[p.NAME]
-    )
+    names = sorted(own_plugins.label(name) for name in before if _is_on(name, data) != before[name])
     if not names:
         return None
     text = f"Restart Discord to apply {notices.listed(names)}."
@@ -106,11 +114,19 @@ def plugin_stopped(name):
 
 def send_stop_notice():
     with _restart_lock:
-        names = sorted(plugin_loader.label(n) for n in _stop_notice["names"] if plugin_loader.is_stopped(n))
+        stopped = [n for n in _stop_notice["names"] if plugin_loader.is_stopped(n)]
         _stop_notice.update(names=set(), timer=None)
-    if not names:
+    if not stopped:
         return None
     oncord_native.write_state()  # the page shows them as off
+    own = sorted(own_plugins.label(n) for n in stopped if own_plugins.entry(n))
+    names = sorted(own_plugins.label(n) for n in stopped if not own_plugins.entry(n))
+    if own:
+        off = "is" if len(own) == 1 else "are"
+        mine = f"{notices.listed(own, 5)} {off} off after an error. Settings > oncord > Plugins says what went wrong."
+        notices.show_notice("Your plugins", mine)
+        if not names:
+            return mine
     keep = "keeps failing and is" if len(names) == 1 else "keep failing and are"
     text = f"{notices.listed(names, 5)} {keep} off until you restart Discord. The rest works."
     notices.show_notice("oncord", text)

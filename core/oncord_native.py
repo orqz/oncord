@@ -19,12 +19,12 @@ from logs import log, what
 OPTION, SETTING, ABOUT = "@", "%", "#"  # oncord's option, a plugin's setting, About text
 BUTTON, MENU_CLICK, PLUGIN_ACTION = "*", "?", "!"  # requests only
 # How a plugin is shown is sent as a made-up setting: older native sides skip settings they don't know.
-INFO_KEY, INFO_TYPE = "*", "plugin"
+INFO_KEY, INFO_TYPE = "*", "plugin"  # or "own", "locked": core/own_plugins.py shown()
 
 # set by wire() in core/oncord.py
 hooks = {
     "plugins": list,  # -> [(name, description, on)]
-    "plugin_info": list,  # -> [(name, label, category, restart[, partly])]
+    "plugin_info": list,  # -> [(name, label, category, restart[, partly[, kind, note]])]
     "set_plugin": lambda name, on: None,
     "options": list,  # -> [(key, label, description, on)]: oncord's own settings
     "set_option": lambda key, on: None,
@@ -175,6 +175,11 @@ def _line(prefix, *fields):
     return prefix + "\t".join(clean(f) for f in fields) + "\n"
 
 
+def _info_line(name, label, category, restart, partly=False, kind=INFO_TYPE, note=""):
+    more = [1 if partly else 0, note] if note else [1] if partly else []
+    return _line(SETTING, name, INFO_KEY, kind, label, category, 1 if restart else 0, *more)
+
+
 _state_lock = threading.Lock()
 _state_turn = {"started": 0, "written": 0}
 
@@ -187,10 +192,7 @@ def write_state():
         turn = _state_turn["started"]
     lines = [_line("", name, 1 if on else 0, desc) for name, desc, on in hooks["plugins"]()]
     lines += [_line(OPTION, key, 1 if on else 0, label, desc) for key, label, desc, on in hooks["options"]()]
-    lines += [
-        _line(SETTING, name, INFO_KEY, INFO_TYPE, label, category, 1 if restart else 0, *([1] if any(partly) else []))
-        for name, label, category, restart, *partly in hooks["plugin_info"]()
-    ]
+    lines += [_info_line(*shown) for shown in hooks["plugin_info"]()]
     for plugin, key, typ, value, label, desc, choices in hooks["plugin_settings"]():
         shown = (1 if value else 0) if typ == "bool" else value
         lines.append(

@@ -5,11 +5,12 @@
 // Plugins and options
 
 // A plugin's lines: name, on, description; then "%Name<TAB>*" with label, category, needs a
-// restart, and partly (still does its main job without its native part).
+// restart, partly (still does its main job without its native part), and note (what is wrong with
+// one of the user's own). locked: that one can't be switched on.
 // hash: of name. was_on: its state when this Phoenix started.
 struct plugin {
-    const char *name, *desc, *id, *label, *category;
-    int on, restart, was_on, partly;
+    const char *name, *desc, *id, *label, *category, *note;
+    int on, restart, was_on, partly, locked;
     uint32_t hash;
 };
 // A plugin setting: "%Plugin<TAB>key<TAB>type<TAB>value<TAB>label<TAB>description<TAB>choices"
@@ -139,10 +140,10 @@ static struct nf_data *state_parse(FILE *f, const struct nf_data *was_) {
         if (line[0] == '%') {   // a plugin setting: plugin, key, type, value, label, description, choices
             int k = split_tabs(line + 1, field, 8);
             if (k < 4) continue;
-            // "%Name * label category 1|0 1|0": how to show a plugin (needs a restart; partly)
+            // "%Name * plugin|own|locked label category 1|0 1|0 note": how to show a plugin (needs a restart; partly)
             if (!strcmp(field[1], "*")) {
                 if (!ROOM(info, icap, ni)) goto out;
-                info[ni++] = (struct plugin){.name = keep(field[0]), .label = keep(field[3]), .category = field_or(field, k, 4, ""), .restart = k > 5 && field[5][0] == '1', .partly = k > 6 && field[6][0] == '1'};
+                info[ni++] = (struct plugin){.name = keep(field[0]), .label = keep(field[3]), .category = field_or(field, k, 4, ""), .restart = k > 5 && field[5][0] == '1', .partly = k > 6 && field[6][0] == '1', .note = field_or(field, k, 7, ""), .locked = !strcmp(field[2], "locked")};
                 continue;
             }
             if (!ROOM(set, scap, ns)) goto out;
@@ -156,7 +157,7 @@ static struct nf_data *state_parse(FILE *f, const struct nf_data *was_) {
         int k = split_tabs(line + option, field, option ? 4 : 3);
         if (k < 2 || !field[0][0]) continue;
         const char *name = field[0];
-        struct plugin p = {.name = keep(name), .desc = field_or(field, k, option ? 3 : 2, ""), .label = field_or(field, k, option ? 2 : 0, name), .category = "", .on = field[1][0] == '1', .hash = name_hash(name)};
+        struct plugin p = {.name = keep(name), .desc = field_or(field, k, option ? 3 : 2, ""), .label = field_or(field, k, option ? 2 : 0, name), .category = "", .note = "", .on = field[1][0] == '1', .hash = name_hash(name)};
         p.was_on = p.on;
         const struct plugin *was = option ? old->op : old->pl;   // keeps was_on across reloads
         for (size_t i = 0, nw = option ? old->nop : old->npl; i < nw; i++)
@@ -179,6 +180,8 @@ static struct nf_data *state_parse(FILE *f, const struct nf_data *was_) {
                 list[j].partly = info[i].partly;
                 if (info[i].label[0]) list[j].label = info[i].label;
                 list[j].category = info[i].category;
+                list[j].note = info[i].note;
+                list[j].locked = info[i].locked;
             }
     }
     t = malloc(sizeof *t + (n + no) * sizeof *list + ns * sizeof *set + na * sizeof *ab);

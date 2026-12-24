@@ -8,6 +8,7 @@ import time
 from collections import deque
 
 import data_shapes
+import own_guard
 import plugin_files
 import plugin_info
 import settings_store
@@ -17,6 +18,7 @@ from paths import ROOT
 
 _READS_DATA = ("on_dispatch", "on_response", "on_resend")  # their last argument is Discord's data
 _filters = {}  # plugin -> its EventFilter
+_ours = set()  # the names of oncord's own plugins, lower case, also of those not for this system
 
 
 def load_plugins():
@@ -32,9 +34,11 @@ def load_plugins():
             spec.loader.exec_module(mod)
         except Exception:
             log.exception("could not load the plugin %s", name)
+            _ours.add(name.casefold())
             continue
         if not hasattr(mod, "NAME"):
             mod.NAME = name
+        _ours.add(mod.NAME.casefold())
         if not plugin_info.works_here(mod):
             log.info("plugin not loaded: %s (not on %s)", mod.NAME, plugin_info.THIS_SYSTEM)
             continue
@@ -46,6 +50,27 @@ def load_plugins():
 
 
 PLUGINS = load_plugins()
+
+
+def is_ours(name):
+    """Is this the name of a plugin that comes with oncord, however it's written?"""
+    return name.casefold() in _ours
+
+
+def add(plugin, source):
+    """Put a plugin of the user's own behind the others (core/own_plugins.py)."""
+    _filters[plugin] = EventFilter(plugin, source)
+    PLUGINS.append(plugin)
+    _changes["count"] += 1
+
+
+def remove(plugin):
+    PLUGINS[:] = [p for p in PLUGINS if p is not plugin]
+    _filters.pop(plugin, None)
+    _changes["count"] += 1
+
+
+_changes = {"count": 0}  # add() and remove() calls
 
 
 def find(name):
@@ -63,6 +88,8 @@ def call(plugin, fn, *args):
     f = getattr(plugin, fn, None)
     if f is None:
         return None
+    if own_guard.is_own(plugin):
+        return own_guard.run(fn, f, args, lambda hook, error: own_crashed(plugin, hook, error))
     try:
         return f(*args)
     except Exception as error:
@@ -85,18 +112,46 @@ _stopped = frozenset()
 hooks = {"stopped": lambda name: None}  # set by wire() in core/oncord.py
 
 
-def failed(plugin):
-    """Count an error of this plugin, and stop it if there are too many."""
+def failed(plugin, at_once=False):
+    """Count an error of this plugin, and stop it if there are too many. at_once: this one is enough."""
     global _stopped
     name, now = getattr(plugin, "NAME", None), time.monotonic()
     if name is None or name in _stopped:
         return
     times = _errors.setdefault(name, deque(maxlen=MOST_ERRORS))
     times.append(now)
-    if len(times) == MOST_ERRORS and now - times[0] < ERROR_TIME:
+    if at_once or (len(times) == MOST_ERRORS and now - times[0] < ERROR_TIME):
         _stopped |= {name}
-        log.warning("plugin %s failed %d times, off until Discord restarts", name, MOST_ERRORS)
+        log.warning("plugin %s failed %d times, off until Discord restarts", name, len(times))
         hooks["stopped"](name)
+
+
+own_errors = {}  # NAME of a plugin of the user's own -> its last error in one line, for the Plugins tab
+
+
+def own_crashed(plugin, hook, error):
+    log.error("your plugin %s crashed in %s", plugin.NAME, hook, exc_info=error)
+    own_errors[plugin.NAME] = own_guard.describe(error, plugin.__file__, hook)
+    failed(plugin, at_once=isinstance(error, own_guard.TooSlow))
+
+
+def guarded(name, what, fn):
+    """fn as it is for oncord's plugins. For the user's own, one whose errors count and that returns None then."""
+    if fn is None or is_ours(name):
+        return fn
+
+    def run(*args):
+        plugin = find(name)
+        if plugin is None or not own_guard.is_own(plugin):
+            return fn(*args)
+        try:
+            # a click's handler runs in a thread and may take its time
+            return own_guard.timed(120 if what == "a menu entry" else own_guard.HOOK_SECONDS, fn, *args)
+        except BaseException as error:
+            own_crashed(plugin, what, error)
+            return None
+
+    return run
 
 
 def is_stopped(name):
@@ -117,6 +172,8 @@ def _source(source):
 
 
 def is_enabled(plugin, data):
+    if own_guard.is_own(plugin):  # loaded only while it's on
+        return plugin.NAME not in _stopped
     return plugin.NAME not in _stopped and bool(
         data.get("plugins", {}).get(plugin.NAME, getattr(plugin, "ENABLED_BY_DEFAULT", False))
     )
@@ -140,7 +197,7 @@ class ActivePlugins:
 
     @staticmethod
     def _version(data):
-        return id(data), len(PLUGINS), _stopped
+        return id(data), len(PLUGINS), _changes["count"], _stopped
 
     def fits(self, data):
         return self.made_for == self._version(data)

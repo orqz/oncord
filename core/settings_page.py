@@ -12,6 +12,7 @@ import backup
 import launcher
 import notices
 import oncord_native
+import own_plugins
 import plugin_loader
 import settings_store
 import themes
@@ -127,6 +128,7 @@ def page_rows():
     """[(part, key, type, value, label, description, choices)], in the form of plugin settings."""
     rows = [(THEMES, name, "bool", on, title, text, ()) for name, title, text, on in themes.listing()]
     rows += colours.rows(COLOURS)
+    rows += own_plugins.page_rows()
     rows.append((BACKUP, "status", "text", _backup_status["text"], "", "", ()))
     rows.append((BACKUP, "left_out", "text", backup.LEFT_OUT_TEXT, "", "", ()))
     return rows
@@ -141,7 +143,7 @@ def set_page_value(part, key, value):
             colours.change(key, value)
         except ValueError as e:
             log.warning("colours: %s: not %s, nothing changed", key, e)
-    return part in (THEMES, COLOURS, BACKUP)
+    return part in (THEMES, COLOURS, BACKUP, own_plugins.PART)
 
 
 def _say(text):
@@ -186,6 +188,9 @@ PAGE_ACTIONS = {
     "restart": lambda: restart_discord(),
     "open_css": lambda: open_css(),
     "open_themes": lambda: open_path(themes.folder()),
+    "open_plugins": lambda: open_path(own_plugins.open_folder()),
+    "open_guide": lambda: open_path("https://github.com/orqz/oncord/blob/main/docs/writing-plugins.md"),
+    "allow_plugins": own_plugins.allow,
     "export_settings": lambda: _in_background(save_backup),
     "import_settings": lambda: _in_background(restore_backup),
 }

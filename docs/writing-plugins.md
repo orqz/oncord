@@ -1,6 +1,73 @@
 # Writing a plugin
 
-Make a folder `plugins/my_plugin/` with a `plugin.py`:
+## Your first plugin
+
+A plugin is a folder with a file `plugin.py`. Your own go in the `plugins` folder beside oncord's settings, which no update,
+reinstall or version switch touches:
+
+| | |
+|---|---|
+| Linux, macOS | `~/.config/oncord/plugins/` (Linux: in `$XDG_CONFIG_HOME/oncord/`, if you set that) |
+| Windows | `%USERPROFILE%\.config\oncord\plugins\` |
+
+1. In Discord, open **Settings → oncord → Plugins** and press **Open Plugins Folder**. It makes the folder if there is none.
+2. Make a folder `my_first` in it, and in that a text file `plugin.py`:
+
+```python
+from oncord_api import message_menu, outgoing_message, set_json_body
+
+NAME = "MyFirst"
+DESCRIPTION = "Turns (shrug) into a shrug and shows message IDs"
+
+
+def on_request(req):
+    message = outgoing_message(req)
+    if message and "(shrug)" in (message.get("content") or ""):
+        message["content"] = message["content"].replace("(shrug)", "¯\\_(ツ)_/¯")
+        set_json_body(req, message)
+
+
+def show_id(channel_id, message_id):
+    return f"This message has the ID {message_id}"  # a text that is returned shows as a notice
+
+
+message_menu(NAME, "id", "Show ID", show_id)
+```
+
+3. It shows up under **Your plugins** after a second or two, switched off. The first time, read what is written there and
+   press **I Understand**. Then switch it on.
+4. Send a message with `(shrug)` to a friend or a server of your own, and right-click any message: **oncord ▸ Show ID**.
+
+A plugin is a program with full access to your PC and your Discord account, and oncord doesn't check it. Never switch on one
+that you haven't written or understood. Nothing in the folder runs before you switch it on; oncord only reads its name and texts.
+It never downloads plugins either.
+
+### Testing it
+
+- Save `plugin.py` while it's on and it loads again, without a restart. A notice in Discord says so, or what is wrong.
+- What Discord has already loaded stays as it was. If you change `on_dispatch`, `on_response` or `on_cdn`, restart Discord to
+  see the change in messages and lists that are already open.
+- A thread you started runs on in the old copy after a reload. The plugin's card then says that Discord needs a restart.
+- Mistakes show on the card, with the line. The full error is in `oncord.log` (**Logs Folder**). To write something there
+  yourself: `from logs import log`, then `log.info("got here")`.
+- A hook that takes longer than 3 seconds is stopped and the plugin switched off, because Discord waits for it. So is a plugin
+  with 20 errors in 5 minutes. Switch it on again to give it another try.
+- If oncord itself stops twice within a minute of its start, all your own plugins are switched off.
+
+### What is different from oncord's own plugins
+
+- Only Python. A `native.c` has to be built into oncord, so it's left out there. The rest of the plugin works.
+- Only Python's own modules and what oncord brings, such as `mitmproxy`. There is no `pip install`.
+- One file. Put data files beside it and find them with `Path(__file__).parent`.
+- `NAME` can have letters, digits, `-` and `_`. A name that one of oncord's plugins has is taken.
+- Its hooks change a copy of Discord's data, which counts only if you return `True`.
+- A backup has its settings, but not the plugin, nor whether it's on.
+- If you take its folder away and put it back, it's off again.
+
+To work on oncord itself, or to share a plugin with everyone, use a git checkout ([CONTRIBUTING.md](../CONTRIBUTING.md)) and put the
+folder in its `plugins/`. It needs a few more things there, such as a `CATEGORY`.
+
+## The hooks
 
 ```python
 from oncord_api import DROP, block
@@ -33,9 +100,8 @@ All of them are optional. The other hooks:
 | `on_switch(on)` | the plugin was switched. When off, send back the real values of anything Phoenix keeps |
 | `on_command(args)` | a click on the plugin's own panel ([native-plugins.md](native-plugins.md#user-panel-rows)) |
 
-In the folder you can also have a `test.py` ([CONTRIBUTING.md](../CONTRIBUTING.md#tests)), a `native.c` ([native-plugins.md](native-plugins.md))
-and data files. Add a `README.md` only for what the description and settings can't say. A single file `plugins/my_plugin.py`
-works too. Keep your own plugins in a git checkout: an update replaces the whole `plugins` folder of an installed oncord.
+In oncord's own `plugins/`, the folder can also have a `test.py` ([CONTRIBUTING.md](../CONTRIBUTING.md#tests)), a `native.c` ([native-plugins.md](native-plugins.md))
+and data files. Add a `README.md` only for what the description and settings can't say.
 
 ## Names and descriptions
 

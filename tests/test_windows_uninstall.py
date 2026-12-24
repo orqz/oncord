@@ -38,6 +38,11 @@ folders = dict(re.findall(r"UserFolder (\$R\d) XDG_(\w+)_HOME", section))
 assert folders == {"$R1": "CONFIG", "$R2": "DATA", "$R3": "CACHE"}
 assert "$R1" in asked and "$R2\\*.json" in asked
 assert not [p for p in always if p.startswith(("$R1", "$R2"))]
+# the plugins they wrote aren't in it then, and come back
+aside, back = section.index(r'Rename "$R1\plugins" "$R1-plugins"'), section.index(r'Rename "$R1-plugins" "$R1\plugins"')
+assert (
+    aside < section.index(r'${IfNot} ${FileExists} "$R1\plugins\*.*"') < section.index('RMDir /r "$R1"') < back < kept
+)
 # never a whole folder that can hold petpet's GIFs or a kept shortcut
 for path in always + asked:
     assert path not in (LOCAL[:-1], HOME[:-1], "$R2") and "petpet" not in path and "launcher-backup" not in path, path

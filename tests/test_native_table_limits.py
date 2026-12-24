@@ -8,7 +8,9 @@ from pathlib import Path
 NATIVE = Path(__file__).resolve().parent.parent / "preload" / "native"
 SOURCES = "\n".join(
     p.read_text(encoding="utf-8")
-    for p in sorted([*NATIVE.glob("*.h"), *(NATIVE.parent.parent / "plugins").glob("*/native.*")])
+    for p in sorted(
+        [NATIVE.parent / "ui" / "drift.c", *NATIVE.glob("*.h"), *(NATIVE.parent.parent / "plugins").glob("*/native.*")]
+    )
 )
 
 # limit: the calls that take one place each

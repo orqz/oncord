@@ -39,8 +39,10 @@ Phoenix. They check its bytes first and stay off when those don't match.
 | `presence.py` | your presence: what Phoenix sent, what plugins make of it, resending it |
 | `oncord_guilds.py` | one shared picture of your servers, channels, roles and voice states |
 | Plugins | |
-| `plugin_files.py` | where the plugins are: a folder each, or a single file of your own |
+| `plugin_files.py` | where the plugins are: a folder each, or a single file |
 | `plugin_loader.py` | loads the plugins, knows which are on, calls them |
+| `own_plugins.py` | the user's own plugins, in a folder no update touches: reads, loads and reloads them, and says what is wrong |
+| `own_guard.py` | calls those: limits their time, and takes over only what is whole |
 | `data_shapes.py` | tells a plugin's bug from data that isn't what Discord always sends |
 | `event_filter.py` | which gateway events a plugin does something with |
 | `plugin_switch.py` | switching a plugin, and the restart prompt |
@@ -160,8 +162,8 @@ cards say so. A notice names what is off. To check beforehand:
 - The proxy ends 30 seconds after Discord was closed, except during a download on Windows.
 - `oncord.exe` has the SHA-256 of the `oncord.dll` and `oncord-inject.exe` it was released with (`hooks.sha256`). If a file
   differs or is missing, it runs the setup of its version once more. Without one it tells you to run the installer.
-- Uninstalling removes the logs and the proxy's private key. Your settings stay (the Windows uninstaller asks), and so do petpet's
-  GIFs.
+- Uninstalling removes the logs and the proxy's private key. Your settings stay (the Windows uninstaller asks), and so do your own
+  plugins and petpet's GIFs.
 
 ### Betas and releases
 

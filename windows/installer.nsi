@@ -182,8 +182,8 @@ SectionEnd
   StrCpy ${OUT} "${OUT}\oncord"
 !macroend
 
-; Settings go only if the user says so. What people made always stays: petpet's GIFs, and
-; launcher-backup, the shortcuts that uninject couldn't put back.
+; Settings go only if the user says so. What people made always stays: petpet's GIFs, the plugins they
+; wrote, and launcher-backup, the shortcuts that uninject couldn't put back.
 Section "Uninstall"
   ; Discord has oncord.dll loaded and needs the proxy. oncord.exe asks, then closes it.
   StrCpy $R8 ""
@@ -245,7 +245,15 @@ Section "Uninstall"
   Delete "$LOCALAPPDATA\oncord\launcher-chosen"
   RMDir /r "$R3"
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your oncord settings, themes and Quick CSS?$\r$\n$\r$\nChoose No if you may install oncord again." /SD IDNO IDNO settings_kept
-    RMDir /r "$R1"
+    ; their own plugins step aside meanwhile. If they can't (one is open somewhere), all of it stays.
+    Rename "$R1\plugins" "$R1-plugins"
+    ${IfNot} ${FileExists} "$R1\plugins\*.*"
+      RMDir /r "$R1"
+    ${EndIf}
+    ${If} ${FileExists} "$R1-plugins\*.*"
+      CreateDirectory "$R1"
+      Rename "$R1-plugins" "$R1\plugins"
+    ${EndIf}
     RMDir /r "$R2\badges"
     Delete "$R2\*.json"
   settings_kept:

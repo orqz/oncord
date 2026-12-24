@@ -157,7 +157,11 @@ int main(int argc, char **argv) {
         assert lines[5] == "2.0.5;2.0.101989;none;none;", lines
         assert lines[6] == "build-1000- 19", lines
     card = function(PAGE, "view_plugin_card")
-    assert "is_off(p) ? NULL : view_bare_switch" in card and "ADD(card, view_coloured(DESC_TEXT, note" in card, card
+    assert (
+        "off = p->locked || is_off(p)" in card
+        and "off ? NULL : view_bare_switch" in card
+        and "ADD(card, view_coloured(DESC_TEXT, note" in card
+    ), card
 
 
 def test_page_is_all_or_nothing():

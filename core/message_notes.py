@@ -51,6 +51,13 @@ def message_note(plugin, message_ids, text, foot=""):
     return True
 
 
+def remove_plugin(plugin):
+    """Take all notes of a plugin away."""
+    with _lock:
+        ids = [mid for mid, notes in _notes.items() if plugin in notes]
+    message_note(plugin, ids, None)
+
+
 def button_name(message_id, text):
     """The tooltip of a message's button that was added with own_label; None or "" for no button."""
     if _names.set(message_id, str(text)[:LONGEST_NAME] if text else None):

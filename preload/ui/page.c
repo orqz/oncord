@@ -51,7 +51,7 @@ static uint64_t *our_msg(void **msg) {
 
 static const char *const ACTIONS[] = {"open_settings", "open_logs", "open_source", "check_updates", "apply_update",
     "restart", "open_css", "open_themes", "export_settings",
-    "import_settings", "try_again", "open_releases", "open_chat"};
+    "import_settings", "try_again", "open_releases", "open_chat", "open_plugins", "open_guide", "allow_plugins"};
 enum {
     ACT_SETTINGS,
     ACT_LOGS,
@@ -66,6 +66,9 @@ enum {
     ACT_AGAIN,
     ACT_RELEASES,
     ACT_CHAT,
+    ACT_PLUGINS,
+    ACT_GUIDE,
+    ACT_ALLOW,
     NACTIONS
 };
 #define NO_PROXY "oncord's proxy isn't running. Start Discord through oncord."
@@ -76,6 +79,7 @@ static size_t shown_plugins = SHOW_ALL;
 static const char *types[MAX_TYPES];
 static size_t ntypes;
 static const char *shown_type = "";   // "": all
+#define OWN_TYPE "Your plugins"       // the type of the user's own (core/own_plugins.py)
 static long editing = -1;       // the setting whose field is being typed in, or -1
 static const char *edit_text = "";
 // What those two numbers stand for: the proxy may write a table with other plugins or settings
@@ -298,6 +302,11 @@ static void *view_whats_new(void *style) {
     return box;
 }
 
+// What is wrong with a plugin, or NULL
+static const char *card_note(const struct plugin *p) {
+    return p->note[0] ? p->note : fit_note(p);
+}
+
 // The plain page, a list, for a Phoenix without the card and button parts.
 static void *view_page_plain(void *style) {
     page_load();
@@ -350,7 +359,7 @@ static void *view_page_plain(void *style) {
     if (oncord_tab == TAB_PLUGINS)
         for (size_t i = 0; i < cap && n < max_rows; i++) {
             struct plugin p = plugins[i];
-            if (fit_note(&p)) p.desc = fit_note(&p);
+            if (card_note(&p)) p.desc = card_note(&p);
             rows[n++] = view_switch(&p, i, style);
         }
     else
@@ -513,13 +522,15 @@ static void *view_input_raw(const char *id, const char *value, const char *place
     return ((void *(*)(void *))at(INPUT_NODE))(c);
 }
 
-// Fills types: the proxy's order (core/plugin_info.py), then any other. Only those with a plugin. A
-// chosen one that is gone shows all again.
+// Fills types: the user's own plugins, the proxy's order (core/plugin_info.py), then any other. Only
+// those with a plugin. A chosen one that is gone shows all again.
 static void find_types(void) {
     static const char *const ORDER[] = {"Chat", "Appearance", "Privacy", "Voice", "Servers & Members",
         "Profiles", "Utility", "Developer"};
     size_t known = sizeof ORDER / sizeof *ORDER;
     ntypes = 0;
+    for (size_t i = 0; i < nplugins && !ntypes; i++)
+        if (!strcmp(plugins[i].category, OWN_TYPE)) types[ntypes++] = OWN_TYPE;
     for (size_t k = 0; k < known + nplugins && ntypes < MAX_TYPES; k++) {
         const char *type = k < known ? ORDER[k] : plugins[k - known].category;
         int there = 0, seen = !type[0];
@@ -580,13 +591,14 @@ static void *view_plugin_card(size_t i, void *style) {
     struct plugin *p = &plugins[i];
     void *cog = NULL;
     char id[96];
-    const char *note = fit_note(p);
-    if (has_settings(p) && !is_off(p)) {
+    const char *note = card_note(p);
+    int off = p->locked || is_off(p);
+    if (has_settings(p) && !off) {
         snprintf(id, sizeof id, "oncord-settings-%s", p->name);
         cog = view_button_sized(SMALL, ui_str(id), "", BARE, "Settings", ACT_OPEN + (int)i, style);
     }
     snprintf(id, sizeof id, "oncord-switch-%s", p->name);
-    void *sw = is_off(p) ? NULL : view_bare_switch(*p, id, i, style);
+    void *sw = off ? NULL : view_bare_switch(*p, id, i, style);
     void *card = view_switch_card(p->label, p->desc, cog, sw, style);
     return note ? ADD(card, view_coloured(DESC_TEXT, note, WARN_EDGE | 0xff, style)) : card;
 }
@@ -681,6 +693,29 @@ static void *view_types(void *style) {
     return view_buttons(b, ntypes + 1);
 }
 
+static const char *page_value(const char *part, const char *key);
+
+// Over the user's own plugins: what to know before the first one runs, then the way to the log and the guide.
+static void *view_own_plugins(void *cards, void *style) {
+    void *b[] = {
+        view_button_sized(MEDIUM, "oncord-own-logs", "Logs Folder", GREY, "File", ACT_LOGS, style),
+        view_button_sized(MEDIUM, "oncord-own-guide", "How to Write One", GREY, "LinkExternalMedium", ACT_GUIDE, style),
+    };
+    void *in = GAP(COL(NEW()), 12);
+    int allowed = page_value("~own", "agreed")[0] == '1';
+    if (!allowed) {
+        void *card = view_card(WARN_BG, WARN_EDGE, style);
+        card = ADD(card, view_heading_as("Read this before you switch one on", CARD_LABEL_STYLE, style));
+        card = ADD(card, DESC("A plugin is a program. It can do everything you can do on this PC and with your Discord account: "
+                              "read your files and messages, write in your name, or send your login to someone."));
+        card = ADD(card, DESC("oncord doesn't check the plugins in your folder. Only switch on what you wrote yourself or have read and understood. "
+                              "If someone you don't know sent it to you, delete it."));
+        in = ADD(in, ADD(card, ADD(DO(ITEMS_START, COL(NEW())), view_button_sized(MEDIUM, "oncord-own-allow", "I Understand", BLUE, NULL, ACT_ALLOW, style))));
+    }
+    in = ADD(ADD(in, view_buttons(b, 2)), cards);
+    return view_section(OWN_TYPE, allowed ? "When you save a plugin that is on, it loads again by itself. The log has the full errors." : NULL, in, style);
+}
+
 // Plugins: how many are on, the search and filters, then the cards, two to a row
 static void *view_tab_plugins(void *style, size_t on) {
     if (open_plugin >= 0 && (size_t)open_plugin < nplugins) return view_plugin_settings((size_t)open_plugin, style);
@@ -700,6 +735,7 @@ static void *view_tab_plugins(void *style, size_t on) {
     for (size_t k = 0; k < NSHOWN; k++)
         pick = ADD(pick, view_button(SHOWN_ID[k], SHOWN[k], k == shown_plugins ? BLUE : GREY, NULL, ACT_SHOW + (int)k, style));
     head = ADD(head, pick);
+    head = ADD(head, DO(FLEX_NONE, view_button("oncord-open-plugins", "Open Plugins Folder", GREY, "Folder", ACT_PLUGINS, style)));
     find_types();
     if (ntypes) head = ADD(ADD(GAP(COL(NEW()), 12), head), view_types(style));
     page = ADD(page, head);
@@ -715,7 +751,9 @@ static void *view_tab_plugins(void *style, size_t on) {
             if (!strcmp(plugins[i].category, type) && plugin_matches(&plugins[i])) rows[m++] = view_plugin_card(i, style);
         if (!m) continue;
         void *group = view_grid(rows, m, 2, 12);
-        page = ADD(page, ntypes ? view_section(type[0] ? type : "Other", NULL, group, style) : group);
+        if (!strcmp(type, OWN_TYPE)) group = view_own_plugins(group, style);
+        else if (ntypes) group = view_section(type[0] ? type : "Other", NULL, group, style);
+        page = ADD(page, group);
     }
     free(rows);
     return page;
@@ -872,6 +910,7 @@ static void *view_page(void *cx) {
 }
 
 static void keep_drifting(void **cx);   // ui/drift.c
+static void watch_news(void **cx);
 
 static int oncord_is_open(void) {
     return page_is_ours && oncord_page_byte && *(volatile uint8_t *)oncord_page_byte == our_page;
@@ -889,7 +928,9 @@ static int news_due(void) {
 static void *phx_render_hook(void *page, void **cx) {
     if (oncord_is_open()) {
         if ((has_sky() && sky_left()) || colours_settling() || ((sky_still() || !has_sky()) && news_due())) keep_drifting(cx);
-        return view_page(*cx);
+        void *drawn = view_page(*cx);
+        watch_news(cx);
+        return drawn;
     }
     return orig_phx_render(page, cx);
 }

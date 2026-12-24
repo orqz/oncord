@@ -238,3 +238,15 @@ animated one and a sticker. From step 4 on, everything **sends**.
 9. In a channel where you may not embed links: a notice says that nothing was replaced.
 10. In a server without external emojis they stay locked. In a DM and in a new forum post they work.
 11. Off again: locked after opening the picker again. With a Nitro account a real emoji arrives.
+
+## Your own plugins
+
+Take the example in [writing-plugins.md](../docs/writing-plugins.md#your-first-plugin). Step 4 **sends**.
+
+1. Settings ▸ oncord ▸ Plugins: "Open Plugins Folder" opens the folder, also if there was none.
+2. Put the example in it. After about two seconds it's under "Your plugins", without a switch, below a yellow card.
+3. "I Understand": the card goes, the plugin has a switch and is off.
+4. On: `(shrug)` arrives as a shrug, and "Show ID" is in a message's oncord menu, without a restart.
+5. Take a colon out of the file and save: a notice and the plugin's card name the line. Discord and the other plugins work on.
+   Put it back: "Loaded again".
+6. Update or reinstall oncord: the plugin is still there and still on.

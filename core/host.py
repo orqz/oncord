@@ -28,6 +28,7 @@ api_hooks = {
     "plugin_enabled": lambda name: True,  # api() refuses automatic requests if not
     "menu_changed": lambda: None,  # rewrite native-message-menu.txt
     "menu_when_changed": lambda: None,  # rewrite native-menu-when.txt soon
+    "guarded": lambda name, what, fn: fn,  # fn, with the errors of the user's own plugins counted
     "open_link": lambda url: False,  # in the browser
 }
 

@@ -44,16 +44,17 @@ The first character says what a line is about.
 | `Name⇥1\|0⇥description` | a plugin, on or off |
 | `@key⇥1\|0⇥label⇥description` | one of oncord's own options |
 | `%Plugin⇥key⇥type⇥value⇥label⇥description⇥choices` | a plugin setting. `type`: `bool` (value `1` or `0`), `select`, `string`, `number`, `info` (only the texts), `add` (a field with an Add button), `color` (`2a1f3d`, or empty for none). `choices`, for `select`: `value=Label\|value=Label`, up to 12; for `string` up to 4 buttons beside Edit; for `color`, what it is without a value: `default=2a1f3d`, or `token=text-link` for the colour Discord draws that token with |
-| `%Plugin⇥*⇥plugin⇥label⇥category⇥1\|0[⇥1]` | how to show a plugin: its readable name, its group, and whether switching it needs a restart. A last `1`: it still does its main job when its native part doesn't fit (`PARTLY_NATIVE`) |
+| `%Plugin⇥*⇥plugin⇥label⇥category⇥1\|0[⇥1\|0[⇥note]]` | how to show a plugin: its readable name, its group, and whether switching it needs a restart. Then a `1` if it still does its main job when its native part doesn't fit (`PARTLY_NATIVE`), and what is wrong with it. The third field is `own` for one of the user's own plugins, and `locked` if that can't be switched on: it gets no switch |
 | `#line` | a line of the About tab. `#*text` is a heading, `#-text` a list item, `#!apply` says that an update waits. `#!bunny`, `#!title`, `#!line`, `#!do` and `#!button`, each with a text, make the strip on the Updater page: the picture, the headline, the small line, and the button's action and label. `#!beta`: this is a beta. Line 1 is the version, line 2 the update's state in one sentence |
 
 The plugin's label comes as a line of its own because older native sides show whatever
 follows a plugin's switch as its description, but pass over `%` lines they don't know. No
-setting is called `*`. A page that finds no such line for a plugin shows its name. `~themes`, `~colours` and `~backup` in a
-plugin's place are parts of the page (`core/settings_page.py`).
+setting is called `*`. A page that finds no such line for a plugin shows its name. `~themes`, `~colours`, `~backup` and
+`~own` in a plugin's place are parts of the page (`core/settings_page.py`). One of the user's own plugins without a usable name is
+called `~own/folder`.
 
 The groups, in the order to show them: Chat, Appearance, Privacy, Voice, Servers & Members,
-Profiles, Utility, Developer (`core/plugin_info.py`). Requests always use the plugin's name,
+Profiles, Utility, Developer (`core/plugin_info.py`). "Your plugins" comes before them. Requests always use the plugin's name,
 never the label.
 
 ## `native-fit.txt`
@@ -81,7 +82,7 @@ A native side that isn't there (ARM64, an Intel Mac, `ONCORD_NATIVE=0`) writes n
 | `@key⇥1\|0` | switch an option |
 | `%Plugin⇥key⇥value` | change a plugin setting. An empty `color` is a reset |
 | `!Plugin⇥command` | a click on a plugin's panel: its `on_command` gets this text (`!SpotifyControls⇥panel next`) |
-| `*action` | a button of the page: `open_settings`, `open_logs`, `open_source`, `check_updates`, `apply_update`, `restart`, `open_css`, `open_themes`, `export_settings`, `import_settings` |
+| `*action` | a button of the page: `open_settings`, `open_logs`, `open_source`, `check_updates`, `apply_update`, `restart`, `open_css`, `open_themes`, `export_settings`, `import_settings`, `open_plugins`, `open_guide`, `allow_plugins` (the user has read what their own plugins can do) |
 | `?Plugin⇥action⇥channel id⇥message id` | a click on an entry in a message's menu |
 | `?Plugin⇥action⇥user id⇥server id or 0⇥user` | the same in a person's menu |
 | `?Plugin⇥action⇥server id⇥0⇥server` | the same in a server's menu |

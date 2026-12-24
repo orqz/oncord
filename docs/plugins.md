@@ -3,6 +3,8 @@
 Switch a plugin in **Settings → oncord → Plugins**. Its own settings are behind the cog next to its switch. Some plugins also add
 entries to Discord's right-click menus, under **oncord ▸**. Plugins start off, except the few marked "on by default".
 
+You can write plugins yourself and test them on a normal install: [writing-plugins.md](writing-plugins.md#your-first-plugin).
+
 A plugin that is only about looks never changes your name, avatar or profile for other people.
 
 Most are ports of [Vencord](https://github.com/Vendicated/Vencord) plugins, rewritten for Phoenix. The third column links to the

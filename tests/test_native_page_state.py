@@ -12,6 +12,7 @@ sys.path[:0] = [str(ROOT / "tests"), str(ROOT)]
 from native_c import FILES, function, run
 
 STATE = (ROOT / "preload" / "core" / "state.c").read_text(encoding="utf-8")
+DRIFT = (ROOT / "preload" / "ui" / "drift.c").read_text(encoding="utf-8")
 SEARCH = (ROOT / "preload" / "ui" / "search.c").read_text(encoding="utf-8")
 PAGE = (ROOT / "preload" / "ui" / "page.c").read_text(encoding="utf-8")
 UI = (ROOT / "preload" / "ui" / "ui.h").read_text(encoding="utf-8")
@@ -35,8 +36,8 @@ int main(int argc, char **argv) {
     load_state();
     const struct state_table *st = state_ui();
     for (size_t i = 0; i < nplugins; i++)
-        printf("P %s|%s|%s|%s|%d|%d\n", plugins[i].name, plugins[i].label, plugins[i].category, plugins[i].desc,
-               plugins[i].on, plugins[i].restart);
+        printf("P %s|%s|%s|%s|%d|%d|%d|%s\n", plugins[i].name, plugins[i].label, plugins[i].category, plugins[i].desc,
+               plugins[i].on, plugins[i].restart, plugins[i].locked, plugins[i].note);
     for (size_t i = 0; i < st->nop; i++) printf("O %s|%s|%s|%d\n", st->op[i].name, st->op[i].label, st->op[i].desc, st->op[i].on);
     for (size_t i = 0; i < st->nset; i++)
         printf("S %s|%s|%s|%s|%s|%s|%s\n", st->set[i].plugin, st->set[i].key, st->set[i].type, st->set[i].value,
@@ -80,7 +81,7 @@ def test_page_state():
             "Later\t0\tx\n"
             "%New\t*\tplugin\tNew One\tChat\t1\n"
             "%Plain\t*\tplugin\tPlain\t\t0\n"
-            "%Later\t*\tplugin\tLater\tChat\t1\n"
+            "%Later\t*\tlocked\tLater\tChat\t1\t0\tLine 3: invalid syntax\n"
             "%Gone\t*\tplugin\tNo such plugin\tChat\t1\n"
             "@show_dm\t0\tThe oncord DM\tA DM with switches\n"
             "%More\tcount\tnumber\t5\tHow many\tReactions shown\t\n"
@@ -93,10 +94,10 @@ def test_page_state():
         req = (pathlib.Path(d) / "native-state.txt.req").read_text(encoding="utf-8")
     lines = out.splitlines()
     assert lines[:4] == [
-        "P Old|Old||A plugin|1|0",
-        "P New|New One|Chat|Flips|1|1",
-        "P Plain|Plain||No restart|1|0",
-        "P Later|Later|Chat|x|0|1",
+        "P Old|Old||A plugin|1|0|0|",
+        "P New|New One|Chat|Flips|1|1|0|",
+        "P Plain|Plain||No restart|1|0|0|",
+        "P Later|Later|Chat|x|0|1|1|Line 3: invalid syntax",
     ], lines
     assert lines[4] == "O show_dm|The oncord DM|A DM with switches|0", lines
     assert lines[5:8] == [
@@ -204,6 +205,10 @@ def test_types():
 
     order = between(PAGE, "static const char *const ORDER[]", "};")
     assert tuple(re.findall(r'"([^"]+)"', order)) == CATEGORIES, "page.c has other types than core/plugin_info.py"
+    own = re.search(r'#define OWN_TYPE "([^"]+)"', PAGE)[1]
+    assert (
+        own == re.search(r'^TYPE = "([^"]+)"', (ROOT / "core" / "own_plugins.py").read_text(encoding="utf-8"), re.M)[1]
+    )
     plugins = {
         "A": (1, "red dots", "Appearance"),
         "B": (0, "blue", "Appearance"),
@@ -211,6 +216,7 @@ def test_types():
         "S": (0, "x", "Servers & Members"),
         "Z": (1, "x", "Zoo"),
         "N": (1, "x", ""),
+        "M": (0, "x", own),
     }
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         st = pathlib.Path(d) / "native-state.txt"
@@ -221,26 +227,131 @@ def test_types():
         out = run(TYPES, st)
     if out is None:
         return
+    assert (
+        out.splitlines()
+        == [
+            "all: A B C S Z N M",
+            "Your plugins|Chat|Appearance|Servers & Members|Zoo",  # the user's own, our order, one that isn't in it last, none without a plugin
+            "Appearance: A B",
+            "Appearance: A",
+            "Appearance: B",
+            "Servers & Members: S",
+            "Servers & Members:",
+            "Appearance: A",
+            "Appearance: A",
+            "all: A C",
+            "Zoo: Z",
+            "Zoo: Z",  # by its name, not its place
+            "all: V",  # no such plugin any more
+            "Voice: V",
+            "all: V",  # Settings was closed
+        ]
+    ), out
+
+
+# The open page, with a pretend frame per redraw and a tick that a test runs itself
+NEWS = (
+    TYPES[: TYPES.index("int main(")]
+    + """
+enum { APP_NOTIFY, PAGE_VIEW };
+#define fits(b, i) 1
+#define at(i) NULL
+static int redraws, asked;
+static void (*tick)(void);
+static void rd_set_notify(void *fn) { (void)fn; }
+static void rd_start(void) {}
+static int rd_on_tick(void (*fn)(void)) { return tick = fn, 0; }
+static void rd_view(int slot, void **cx) { (void)slot, (void)cx; }
+static void rd_redraw(int slot) { (void)slot, redraws++, asked = 1; }
+"""
+    + between(DRIFT, "static int page_drawn;", "#if !defined")
+    + function(PAGE, "page_load")
+    + r"""
+static void frame(void) {   // as phx_render_hook draws the Plugins page
+    asked = 0;
+    page_load();
+    if (open_plugin >= 0) printf("settings of %s\n", plugins[open_plugin].name);
+    else show();
+    watch_news(NULL);
+}
+static void news(const char *path, const char *lines) {   // the proxy writes, then half a second passes, twice
+    FILE *f = fopen(path, "w");
+    fputs(lines, f);
+    fclose(f);
+    if (state_file.cur) state_file.cur->mtime.tv_sec = 0;
+    for (int i = 0; i < 2; i++) {
+        tick();
+        if (asked) frame();
+    }
+}
+#define A "A\t1\tx\n%A\t*\tplugin\tA\tChat\t0\n"
+#define MINE "Mine\t0\tx\n%Mine\t*\town\tMine\tYour plugins\t0\n%Mine\tword\tstring\tx\n"
+int main(int argc, char **argv) {
+    const char *path = argv[1];
+    snprintf(state_path, sizeof state_path, "%s", path);
+    snprintf(requests_path, sizeof requests_path, "%s.req", path);
+    frame();
+    tick(), tick();
+    printf("%d\n", redraws);   // nothing new
+    news(path, A MINE);
+    printf("%d\n", redraws);
+    click(type("Your plugins")), frame();
+    news(path, A);              // the last one goes with its filter on
+    news(path, A MINE);
+    search = "min", frame();
+    news(path, A);
+    news(path, A MINE);
+    click(ACT_OPEN + 1), click(ACT_EDIT), frame();
+    printf("typing %d\n", editing >= 0);
+    news(path, A);              // with its settings open
+    printf("typing %d\n", editing >= 0);
+    news(path, MINE A);         // and back: the list stays
+    redraws = 0;                // Settings was closed: nothing draws the page any more
+    news(path, A), asked = 0;
+    redraws = 0;
+    page_drawn = 1;
+    FILE *f = fopen(path, "w");
+    fputs(MINE, f), fclose(f);
+    state_file.cur->mtime.tv_sec = 0;
+    for (int i = 0; i < 9; i++) tick();
+    printf("%d\n", redraws);
+    return 0;
+}
+"""
+)
+
+
+def test_news_on_the_open_page():
+    """A plugin's folder that comes or goes shows without a click."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        st = pathlib.Path(d) / "native-state.txt"
+        st.write_text("A\t1\tx\n%A\t*\tplugin\tA\tChat\t0\n")
+        out = run(NEWS, st)
+    if out is None:
+        return
     assert out.splitlines() == [
-        "all: A B C S Z N",
-        "Chat|Appearance|Servers & Members|Zoo",  # our order, one that isn't in it last, none without a plugin
-        "Appearance: A B",
-        "Appearance: A",
-        "Appearance: B",
-        "Servers & Members: S",
-        "Servers & Members:",
-        "Appearance: A",
-        "Appearance: A",
-        "all: A C",
-        "Zoo: Z",
-        "Zoo: Z",  # by its name, not its place
-        "all: V",  # no such plugin any more
-        "Voice: V",
-        "all: V",  # Settings was closed
+        "all: A",
+        "0",
+        "all: A Mine",
+        "1",
+        "Your plugins: Mine",
+        "all: A",
+        "all: A Mine",
+        "all: Mine",  # searched
+        "all:",
+        "all: Mine",
+        "settings of Mine",
+        "typing 1",
+        "all:",
+        "typing 0",
+        "all: Mine",
+        "all:",
+        "1",
     ], out
 
 
 if __name__ == "__main__":
     test_page_state()
     test_types()
+    test_news_on_the_open_page()
     print("page state ok")

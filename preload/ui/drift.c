@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Moves the clouds on oncord's page and shows a picked colour in all of Settings. Every draw of the
-// page asks for the next one, so it stops when the page closes or the sky rests (ui/strip.c). Goes after native/plugins.h.
+// page asks for the next one, so it stops when the page closes or the sky rests (ui/strip.c). Also draws the page
+// again when there is news. Goes after native/plugins.h.
 #include "../native/redraw.h"
 
 #define PAGE_VIEW 4        // redraw.h's slot: the settings page
@@ -22,6 +23,26 @@ static void keep_drifting(void **cx) {
     int sky = has_sky() ? (int)sky_left() : 0, wait = sky ? sky : NEWS_STEP_MS;
     if ((clouds_move() && sky) || colours_settling()) wait = DRIFT_STEP_MS;
     rd_after(wait, draw_page_again);
+}
+
+// The proxy wrote something new, such as a plugin put in the user's folder: the open page shows it.
+static int page_drawn;        // since the last redraw from here; so a closed page is asked only once
+static unsigned drawn_gen;    // the state table's then
+static void news_tick(void) {
+    if (!page_drawn || state_gen() == drawn_gen) return;
+    page_drawn = 0;
+    rd_redraw(PAGE_VIEW);
+}
+
+// After each draw of the page
+static void watch_news(void **cx) {
+    if (!fits(B, APP_NOTIFY)) return;
+    rd_set_notify(at(APP_NOTIFY));
+    rd_start();
+    rd_on_tick(news_tick);
+    rd_view(PAGE_VIEW, cx);
+    page_drawn = 1;
+    drawn_gen = state_ui()->gen;
 }
 
 #if !defined(__APPLE__) && !defined(_WIN32)   // macOS, Windows: in their native_builds.h

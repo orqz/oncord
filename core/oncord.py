@@ -27,7 +27,12 @@ def _forget_older_modules():
     ours = {path.stem for path in CORE.glob("*.py")}
     old = {name: m for name, m in list(sys.modules.items()) if name in ours or name.startswith("oncord_")}
     # makes their threads exit on their next round
-    for name, step in (("oncord_native", "apply_requests"), ("updater", "check_once"), ("themes", "check")):
+    for name, step in (
+        ("oncord_native", "apply_requests"),
+        ("updater", "check_once"),
+        ("themes", "check"),
+        ("own_plugins", "check"),
+    ):
         if name in old:
             setattr(old[name], step, sys.exit)
     for name in old:
@@ -61,6 +66,8 @@ import notices  # noqa: E402
 import oncord_api  # noqa: E402
 import oncord_guilds  # noqa: E402,F401
 import oncord_native  # noqa: E402
+import own_guard  # noqa: E402
+import own_plugins  # noqa: E402
 import paths  # noqa: E402
 import phoenix_fit  # noqa: E402
 import plugin_commands  # noqa: E402
@@ -100,11 +107,11 @@ def wire():
     log = logs.log
     settings = settings_store.settings
 
+    def ours():
+        return [p for p in plugin_loader.PLUGINS if not own_guard.is_own(p)]
+
     def plugin_rows():
-        return [
-            (p.NAME, getattr(p, "DESCRIPTION", ""), plugin_loader.is_enabled(p, settings()))
-            for p in plugin_loader.PLUGINS
-        ]
+        return [(p.NAME, getattr(p, "DESCRIPTION", ""), plugin_loader.is_enabled(p, settings())) for p in ours()]
 
     def plugin_shown():
         return [
@@ -115,11 +122,12 @@ def wire():
                 plugin_switch.restart_needed(p.NAME),
                 getattr(p, "PARTLY_NATIVE", False),
             )
-            for p in plugin_loader.PLUGINS
-        ]
+            for p in ours()
+        ] + own_plugins.shown()
 
     def page_rows():
-        return [(name, plugin_info.page_description(plugin_loader.find(name)), on) for name, _desc, on in plugin_rows()]
+        rows = [(p.NAME, plugin_info.page_description(p), plugin_loader.is_enabled(p, settings())) for p in ours()]
+        return rows + own_plugins.rows()
 
     def set_setting(name, key, value):
         if not settings_page.set_page_value(name, key, value):
@@ -128,8 +136,8 @@ def wire():
     plugin_loader.hooks.update(stopped=plugin_switch.plugin_stopped)
     # Settings -> Connections, without the native page
     connections_page.hooks.update(
-        plugins=plugin_rows,
-        label=plugin_loader.label,
+        plugins=lambda: plugin_rows() + own_plugins.switchable(),
+        label=own_plugins.label,
         off=phoenix_fit.is_off,
         native_page=oncord_native.active,
         set_plugin=plugin_switch.set_plugin,
@@ -161,6 +169,7 @@ def wire():
         my_id=account.my_id,
         resend_presence=presence.resend_presence,
         log=lambda text: log.info("%s", text),
+        guarded=plugin_loader.guarded,
         plugin_enabled=lambda name: name == themes.LAYER or plugin_loader.is_on(name),
         open_link=settings_page.open_link,
     )
@@ -179,6 +188,7 @@ def start():
     paths.keep_private()
     oncord_api.hooks.update(menu_changed=oncord_native.write_menu, menu_when_changed=oncord_native.write_when)
     message_notes.start()
+    own_plugins.start()
     oncord_native.start(settings_store.settings_mtime)
     themes.start()
     updater.start()
