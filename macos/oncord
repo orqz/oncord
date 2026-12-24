@@ -66,6 +66,8 @@ find_phoenix() {
 
 PHX=$(find_phoenix)
 if [ -z "$PHX" ] || ! is_phoenix "$PHX"; then
+    leave_canary
+    if [ -z "$PHX" ] && [ -n "$(ONCORD_CANARY=1 find_phoenix)" ]; then tell "$NO_CANARY"; exit 1; fi
     tell "Discord Phoenix isn't installed. Get it from Discord first."
     echo "        It downloads into ~/Library/Application Support/discord/phoenix-<version>. Or point ONCORD_PHOENIX at its Discord.app." >&2
     exit 1

@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Which Discord oncord uses. The normal one comes first; Discord PTB and Discord Canary, its test versions, only
-when that one has no Phoenix. Each has its own folder, program, shortcuts and Phoenix.
+"""Which Discord oncord uses. The normal one comes first; Discord PTB, its test version, only when that one has no
+Phoenix. Discord Canary is known too, so that nothing of it is touched, but not used yet (CANARY_WORKS). Each has its
+own folder, program, shortcuts and Phoenix.
 
 Standard library only, and no other module of core/: the launchers and the installer use it. The `oncord` scripts
-for Linux and macOS have the same rules in bash (use_discord).
+for Linux and macOS have the same rules in bash (launchers/common.sh).
 """
 
 import collections
@@ -24,6 +25,14 @@ STABLE = Discord("stable", "Discord", "Discord", "discord", "discord")
 PTB = Discord("ptb", "Discord PTB", "DiscordPTB", "discordptb", "discord-ptb")
 CANARY = Discord("canary", "Discord Canary", "DiscordCanary", "discordcanary", "discord-canary")
 ALL = (STABLE, PTB, CANARY)
+
+CANARY_WORKS = False  # the switch, also in launchers/common.sh. ONCORD_CANARY=1 turns it on for a test
+NO_CANARY = "oncord doesn't work with Discord Canary yet: it needs Phoenix in the normal Discord or Discord PTB."
+
+
+def allowed():
+    """Those oncord may use."""
+    return ALL if CANARY_WORKS or os.environ.get("ONCORD_CANARY") == "1" else (STABLE, PTB)
 
 
 def folder(discord):
@@ -109,10 +118,17 @@ def recorded(manifest):
     return next((d for d in ALL if d.key == key), STABLE)
 
 
+def _choice(before):
+    return ALL[: ALL.index(before) + 1] if before and folder(before).is_dir() else ALL
+
+
 def used(before=None):
     """The Discord to use, or None without a Phoenix. before: the recorded one. While that is still there, one
     further down the list isn't used, so a normal Discord that just lost its Phoenix never becomes a Canary."""
-    choice = ALL
-    if before and folder(before).is_dir():
-        choice = ALL[: ALL.index(before) + 1]
-    return next((d for d in choice if phoenixes(d)), None)
+    return next((d for d in _choice(before) if d in allowed() and phoenixes(d)), None)
+
+
+def only_canary(before=None):
+    """Is there nothing to use, but a Canary with Phoenix? Then NO_CANARY says why oncord doesn't start."""
+    left_out = CANARY not in allowed() and CANARY in _choice(before)
+    return left_out and not used(before) and bool(phoenixes(CANARY))

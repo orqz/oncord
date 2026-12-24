@@ -26,7 +26,11 @@ trim_logs() {
 }
 trim_logs
 
-# Which Discord to use, as in core/discord_installs.py: the normal one first, then PTB and Canary. The key of the one
+CANARY_WORKS=0   # the switch for Discord Canary. ONCORD_CANARY=1 turns it on for a test
+NO_CANARY="oncord doesn't work with Discord Canary yet: it needs Phoenix in the normal Discord or Discord PTB."
+canary_works() { [ "$CANARY_WORKS" = 1 ] || [ "${ONCORD_CANARY:-}" = 1 ]; }
+
+# Which Discord to use, as in core/discord_installs.py: the normal one first, then PTB. The key of the one
 # whose shortcuts open oncord is in launcher.json; empty without that file.
 recorded_discord() {
     [ -f "$DATA/launcher.json" ] || return 0
@@ -41,6 +45,7 @@ discords_to_try() {
     local before key
     before=$(recorded_discord)
     for key in stable ptb canary; do
+        if [ "$key" = canary ] && ! canary_works; then break; fi
         echo "$key"
         if [ "$key" = "$before" ] && [ -d "$1/$(discord_data "$key")" ]; then break; fi
     done
@@ -57,12 +62,15 @@ move_shortcuts() {
     "$python" "$ONCORD_DIR/core/launcher.py" follow >/dev/null 2>&1 || true
 }
 
+# without a Phoenix we can use: an oncord that used Canary was here, so its shortcuts are its own again
+leave_canary() { if [ "$(recorded_discord)" = canary ] && ! canary_works; then move_shortcuts ""; fi; }
+
 phoenix_running() { [ -n "$(phoenix_pids)" ]; }
 
 # tell TEXT: what the user has to know. Started from an icon or by the proxy nobody sees our output,
 # so it is also a desktop notification.
 tell() {
-    echo "oncord: $1" >&2
+    echo "oncord: ${1#oncord }" >&2
     if [ -t 2 ] || [ -n "${ONCORD_NO_DIALOG:-}" ]; then return 0; fi
     echo "$(date '+%F %T') $1" >>"$DATA/launcher.log" || true
     if command -v notify-send >/dev/null; then

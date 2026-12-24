@@ -32,10 +32,8 @@ CLOSING = 15  # seconds Discord gets to close
 
 OFFER = "You have Discord, but not Discord Phoenix. Discord's own launcher can download it (about 300 MB)."
 NO_DISCORD = "No Discord found. Install Discord, open it once, then press Refresh."
-ONLY_TEST = (
-    "oncord needs a Discord with Phoenix, and {} doesn't have it yet. "
-    "Install the normal Discord from discord.com, open it once, then press Refresh."
-)
+INSTALL_NORMAL = "Install the normal Discord from discord.com, open it once, then press Refresh."
+ONLY_TEST = "oncord needs a Discord with Phoenix, and {} doesn't have it yet. " + INSTALL_NORMAL
 OLD_DISCORD = (
     "This Discord can't download Phoenix yet. Open it once so it updates itself, then press Refresh. "
     "If that doesn't help, install Discord again from discord.com."
@@ -99,11 +97,28 @@ def _packaged_discord():
 def _no_discord():
     """No normal Discord: is one of its test versions here?"""
     test = next((d for d in discord_installs.ALL[1:] if discord_installs.folder(d).is_dir()), None)
+    if test and test not in discord_installs.allowed():
+        return f"{discord_installs.NO_CANARY} {INSTALL_NORMAL}"
     return ONLY_TEST.format(test.label) if test else NO_DISCORD
+
+
+def _about_canary(text):
+    """With only Canary's Phoenix here, first says why that one won't do."""
+    no = discord_installs.NO_CANARY
+    return f"{no} {text}" if discord_installs.only_canary() and no not in text else text
+
+
+def offer():
+    return _about_canary(OFFER)
 
 
 def why_not():
     """Why Phoenix can't be downloaded here, in words for the window; None if it can."""
+    why = _why_not()
+    return why and _about_canary(why)
+
+
+def _why_not():
     if tool():
         return None
     if WINDOWS:

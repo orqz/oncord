@@ -233,6 +233,7 @@ def test_canary():
     real = discord_installs.folder, discord_installs.WINDOWS, updater.subprocess, sys.argv, updater.ROOT
     discord_installs.folder, discord_installs.WINDOWS = lambda d: home / d.program, True
     os.environ.pop("ONCORD_PHOENIX", None)
+    os.environ["ONCORD_CANARY"] = "1"
 
     def run(windows, *args):
         win.subprocess, sys.argv = windows, ["oncord.exe", *args]
@@ -306,7 +307,29 @@ def test_canary():
         w = Windows()
         w.exit = 1
         assert run(w) is None and w.started == [start, normal] and not asked
+
+        # as people have it: Canary isn't used
+        del os.environ["ONCORD_CANARY"]
+        no, refreshed = discord_installs.NO_CANARY, []
+        win.launcher_module = lambda: SimpleNamespace(refresh=lambda: refreshed.append(1))
+        w = Windows(DiscordCanary=False)  # its shortcuts opened oncord: it opens without, and they are given back
+        update.write_text("")
+        assert run(w) == 1 and asked == [no] and w.started == [normal] and refreshed == [1] and not w.killed
+        w = Windows(DiscordCanary=True)
+        assert run(w, "restart") == 1 and asked == [no] and w.started == [normal] and refreshed == [1, 1]
+        (win.DATA / "launcher.json").unlink()
+        w = Windows(DiscordCanary=False)
+        assert run(w) == 1 and asked == [no] and not w.started and not w.killed and len(refreshed) == 2
+        (home / "Discord/Update.exe").write_text("")  # the normal Discord, without Phoenix
+        w = Windows(DiscordCanary=False)
+        assert run(w) is None and not asked and w.started[0][-1] == "Discord.exe" and not w.killed
+        stable = home / "Discord/phoenix-2.0.1/Discord.exe"
+        stable.parent.mkdir()
+        stable.write_text("")
+        w = Windows(DiscordCanary=False)
+        assert run(w) is None and w.started == [[*start[:2], str(stable)]] and not asked and not w.killed
     finally:
+        os.environ.pop("ONCORD_CANARY", None)
         discord_installs.folder, discord_installs.WINDOWS, updater.subprocess, sys.argv, updater.ROOT = real
 
 

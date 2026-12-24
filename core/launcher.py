@@ -509,6 +509,9 @@ def inject(again=False):
     _chosen()
     before = discord_installs.recorded(manifest_path())
     discord = discord_installs.used(None if again else before) or before or STABLE
+    if discord not in discord_installs.allowed():  # an oncord that used Canary was here
+        _put_back(discord)
+        return []
     if before and discord != before:
         _put_back(before)
     return (_inject_windows if WINDOWS else _inject_mac if MAC else _inject_linux)(discord=discord)
@@ -552,8 +555,11 @@ def main(argv):
     if cmd in ("inject", "repair"):
         for line in inject(again=True):
             print("oncord: now opens oncord:", line)
-        print("oncord: starting Discord now opens it with oncord. Undo with 'oncord uninject'.")
-    elif cmd == "follow":  # the launchers, when another Discord has Phoenix now
+        if discord_installs.only_canary():
+            print(discord_installs.NO_CANARY)
+        else:
+            print("oncord: starting Discord now opens it with oncord. Undo with 'oncord uninject'.")
+    elif cmd == "follow":  # the launchers, when another Discord has Phoenix now or Canary was used
         inject()
     elif cmd == "uninject":
         for line in uninject():

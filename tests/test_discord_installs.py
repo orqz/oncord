@@ -26,7 +26,9 @@ SYSTEMS = {"linux": (False, False), "windows": (True, False), "mac": (False, Tru
 PROGRAMS = {"linux": "bin/discord-phoenix", "windows": "{0.program}.exe", "mac": "{0.label}.app"}
 
 
-def on(system):
+def on(system, canary="1"):
+    """canary: the switch that lets oncord use Discord Canary; people have it off."""
+    os.environ["ONCORD_CANARY"] = canary
     home = temp_home("oncord-di-")
     os.environ.update(LOCALAPPDATA=str(home / "Local"), APPDATA=str(home / "Roaming"), USERPROFILE=str(home))
     for module in (di, launcher, oi, phoenix_download):
@@ -117,6 +119,48 @@ def test_windows_shortcuts():
     assert odd.read_text(encoding="utf-8") == before[CANARY]
     launcher.uninject()
     assert not taken() and not starts_oncord() and launcher.RUN["Discord"] == "Discord starts"
+    # an oncord that used Canary, then one that doesn't
+    shutil.rmtree(di.phoenixes(STABLE)[0][0])
+    launcher.inject()
+    assert taken() == starts_oncord() == {CANARY}
+    os.environ["ONCORD_CANARY"] = ""
+    launcher.refresh()
+    assert not taken() and not starts_oncord() and not launcher.enabled()
+    launcher.inject(again=True)
+    assert taken() == starts_oncord() == {STABLE}, "ready for when the normal Discord has Phoenix"
+
+
+def test_no_canary():
+    """What people have: Canary is never used, and one that a test version of oncord used gets its shortcuts back."""
+    for system in SYSTEMS:
+        on(system, canary="")
+        assert di.used() is None and not di.only_canary()
+        add(system, CANARY, "2.0.9")
+        assert di.used() is None is di.used(CANARY) and di.only_canary() and di.only_canary(CANARY)
+        di.folder(STABLE).mkdir(parents=True)
+        assert di.only_canary() and not di.only_canary(STABLE), "the normal Discord lost its Phoenix for a moment"
+        add(system, PTB, "2.0.5")
+        assert di.used() == PTB == di.used(CANARY) and not di.only_canary()
+        add(system, STABLE, "2.0.1")
+        assert di.used() == STABLE == di.used(CANARY) and not di.only_canary()
+
+    for again in (False, True):
+        for beside in (None, PTB, STABLE):
+            home = on("linux")
+            add("linux", CANARY, "2.0.9")
+            own = home / ".local/share/applications/discord-canary.desktop"
+            own.parent.mkdir(parents=True)
+            own.write_text("[Desktop Entry]\nName=mine\n")
+            launcher.inject()
+            assert di.recorded(launcher.manifest_path()) == CANARY and "mine" not in own.read_text(encoding="utf-8")
+            os.environ["ONCORD_CANARY"] = ""
+            if beside:
+                add("linux", beside, "2.0.1")
+            launcher.inject(again)
+            assert own.read_text(encoding="utf-8") == "[Desktop Entry]\nName=mine\n"
+            assert not (home / ".local/bin/discord-canary").exists()
+            assert di.recorded(launcher.manifest_path()) == beside
+            assert len(list(own.parent.iterdir())) == (2 if beside else 1)
 
 
 def test_damaged_note():
@@ -154,6 +198,9 @@ def test_mac_dock():
     assert first == tile("Discord") and "oncord.app" in str(second)
     launcher.uninject()
     assert dock.data == before
+    launcher.inject()
+    os.environ["ONCORD_CANARY"] = ""
+    assert launcher.inject() == [] and dock.data == before and not launcher.enabled()
 
 
 def test_windows_launcher():
@@ -191,6 +238,24 @@ def test_installer():
     add("linux", STABLE, "2.0.9")
     s = b.state()
     assert s["phoenix"][0] == "2.0.9" and s["discord"] == "Discord" and s["note"] is None
+
+    on("linux", canary="")
+    kept = phoenix_download._why_not
+    try:
+        for why in (None, phoenix_download.OLD_DISCORD):
+            phoenix_download._why_not = lambda why=why: why
+            assert phoenix_download.why_not() == why and phoenix_download.offer() == phoenix_download.OFFER
+        di.folder(CANARY).mkdir(parents=True)
+        no = phoenix_download._no_discord()
+        assert no == f"{di.NO_CANARY} {phoenix_download.INSTALL_NORMAL}"
+        add("linux", CANARY, "2.0.102200")
+        assert b.state()["phoenix"] is None and b.state()["note"] is None
+        assert phoenix_download.offer() == f"{di.NO_CANARY} {phoenix_download.OFFER}"
+        assert phoenix_download.why_not() == f"{di.NO_CANARY} {phoenix_download.OLD_DISCORD}"
+        phoenix_download._why_not = phoenix_download._no_discord
+        assert phoenix_download.why_not() == no
+    finally:
+        phoenix_download._why_not = kept
 
     # only the Discord oncord uses closes, and the one it used before
     ran = []
@@ -286,6 +351,54 @@ def test_linux_script():
         for p in running:
             p.kill()
             p.wait()
+
+
+def test_scripts_without_canary():
+    """The whole `oncord` scripts, up to where they stop: only Canary has Phoenix."""
+    if not sys.platform.startswith("linux"):
+        return
+    assert f'NO_CANARY="{di.NO_CANARY}"' in (ROOT / "launchers/common.sh").read_text(encoding="utf-8")
+    said = di.NO_CANARY.removeprefix("oncord ")
+
+    def run(system, *args, **more):
+        path = ROOT / ("macos/oncord" if system == "mac" else "oncord")
+        text = path.read_text(encoding="utf-8").replace("/usr/libexec/PlistBuddy", "echo 2.0.9; :")
+        env = dict(os.environ, HOME=str(home), ONCORD_NO_DIALOG="1", ONCORD_PORT="1", **more)
+        for name in ("XDG_DATA_HOME", "XDG_BIN_HOME", "ONCORD_PHOENIX"):
+            env.pop(name, None)
+        env["PATH"] = f"{home}/.local/bin:{home}/real:/usr/bin:/bin"
+        r = subprocess.run(["bash", "-c", text, str(path), *args], env=env, capture_output=True, text=True, timeout=60)
+        return r.returncode, r.stdout + r.stderr
+
+    for system in ("linux", "mac"):
+        home = on(system, canary="")
+        code, out = run(system)
+        assert code == 1 and "Canary" not in out and "Phoenix" in out, out
+        if system == "mac":
+            app = di.folder(CANARY) / "phoenix-2.0.9/Discord Canary.app/Contents"
+            (app / "Helpers/Discord Canary Helper (Media Engine).app").mkdir(parents=True)
+            program = app / "MacOS/Discord Canary"
+            program.parent.mkdir()
+            program.write_text("")
+            program.chmod(0o755)
+        else:
+            add("linux", CANARY, "2.0.9")
+        assert run(system) == (1, f"oncord: {said}\n")
+
+    home = on("linux")
+    add("linux", CANARY, "2.0.9")
+    real = home / "real/discord-canary"
+    real.parent.mkdir()
+    real.write_text('#!/bin/sh\necho "the real one: $1"\n')
+    real.chmod(0o755)
+    for args, answer in (((), (1, f"oncord: {said}\n")), (("--discord", "x"), (0, "the real one: x\n"))):
+        os.environ.pop("XDG_DATA_HOME", None)
+        os.environ["ONCORD_CANARY"] = "1"
+        launcher.inject()
+        assert (home / ".local/bin/discord-canary").exists()
+        os.environ["ONCORD_CANARY"] = ""
+        assert run("linux", *args) == answer
+        assert not launcher.enabled() and not (home / ".local/bin/discord-canary").exists()
 
 
 if __name__ == "__main__":

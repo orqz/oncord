@@ -408,9 +408,16 @@ def main():
     run_pending_update()
     phoenix = newest_phoenix()
     if not phoenix:
-        if not restarting and open_normally():
+        installs = core_module("discord_installs")
+        before = installs.recorded(DATA / "launcher.json")
+        was_canary = before is not None and before not in installs.allowed()
+        opened = (was_canary or not restarting) and open_normally()
+        if was_canary:
+            launcher_module().refresh()  # its shortcuts are its own again
+        elif opened:
             return
-        fail("oncord: " + NO_PHOENIX + (" Discord was closed to restart it." if restarting else ""))
+        why = installs.NO_CANARY if installs.only_canary(before) else "oncord: " + NO_PHOENIX
+        fail(why + (" Discord was closed to restart it." if restarting and not opened else ""))
     name = image(phoenix)
     if discord_without_oncord(name):
         fail(

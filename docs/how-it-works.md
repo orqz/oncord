@@ -84,7 +84,7 @@ Phoenix. They check its bytes first and stay off when those don't match.
 | `facade.py` | lets `oncord` and `oncord_api` answer for names in other modules |
 | Run on their own | |
 | `launcher.py`, `proxy_args.py` | taking over Discord's shortcuts; mitmdump's command line. Standard library only, and no other module of `core/` but the next |
-| `discord_installs.py` | which Discord to use: the normal one, PTB or Canary (the installer uses it too) |
+| `discord_installs.py` | which Discord to use: the normal one or PTB (the installer uses it too) |
 | `updater.py` | new versions of oncord (the Windows launcher uses it too) |
 | `git_update.py`, `update_command.py` | updating a git checkout on Linux; `oncord update` |
 
@@ -126,24 +126,24 @@ oncord never unpacks or writes Discord's files. The tool works in a hidden folde
 complete and notes the version in Discord's `installer.db`, so Discord keeps updating it. It starts nothing and leaves
 `launcher_settings.toml` alone: without oncord, Discord's launcher still opens the app it opened before.
 
-## Discord PTB and Canary
+## Discord PTB
 
-oncord uses the normal Discord. If that one has no Phoenix, it takes Discord PTB, then Discord Canary, Discord's two test versions.
-Each has its own Phoenix, from its own update channel, in its own folder:
+oncord uses the normal Discord. If that one has no Phoenix, it takes Discord PTB, one of Discord's test versions. Each has
+its own Phoenix, from its own update channel, in its own folder:
 
 | | Windows (`%LOCALAPPDATA%`) | Linux (`~/.config`) | macOS (`~/Library/Application Support`) |
 |---|---|---|---|
 | Discord | `Discord\phoenix-*\Discord.exe` | `discord/phoenix-*/bin/discord-phoenix` | `discord/phoenix-*/Discord.app` |
 | Discord PTB | `DiscordPTB\phoenix-*\DiscordPTB.exe` | `discordptb/phoenix-*/bin/discord-phoenix` | `discordptb/phoenix-*/Discord PTB.app` |
-| Discord Canary | `DiscordCanary\phoenix-*\DiscordCanary.exe` | `discordcanary/phoenix-*/bin/discord-phoenix` | `discordcanary/phoenix-*/Discord Canary.app` |
 
 Only the shortcuts, the start with the system and the processes of the Discord it uses are touched. `launcher.json` notes which one
 that is. While that Discord is installed, oncord never moves on to one further down the list by itself, only up, when the normal
 Discord gets Phoenix.
 
-Canary's Phoenix is a new build almost every day. oncord looks for its places in it (`preload/core/find.c`), but too much is
-different most of the time: then the native parts stay off, and only plugins that change data work, with their switches in
-Settings → Connected Apps. A PTB build is close to the normal one, and mostly everything is found.
+A PTB build is close to the normal one, and oncord finds mostly everything in it (`preload/core/find.c`).
+
+oncord doesn't work with Discord Canary yet: its Phoenix is a new build almost every day, and too much in it is different. oncord
+doesn't use it and leaves it as it is.
 
 ## oncord in Settings
 

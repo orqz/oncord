@@ -120,8 +120,8 @@ class Backend:
         self.cancelled = threading.Event()  # ends get_phoenix()'s download
 
     def discord(self):
-        """The Discord that oncord uses or would use: the normal one if it has Phoenix, else Discord PTB or
-        Canary, else None."""
+        """The Discord that oncord uses or would use: the normal one if it has Phoenix, else Discord PTB,
+        else None."""
         return discord_installs.used()
 
     def latest_release(self):
@@ -648,7 +648,7 @@ class Api:
                 "latest": self._latest,
                 "offline": self._offline,
                 "phoenix": s["phoenix"][0] if s["phoenix"] else None,
-                "offer": phoenix_download.OFFER,
+                "offer": phoenix_download.offer(),
                 "why_not": None if s["phoenix"] else phoenix_download.why_not(),
                 "installed": s["root"] is not None,
                 "version": s["version"],
@@ -890,7 +890,7 @@ class TkWindow:
             lines = [f"{name}Phoenix {version}", str(path).replace(str(Path.home()), "~", 1)]
             rows["Discord"]["text"] = "\n".join(lines + ([s["note"]] if s["note"] else []))
         else:
-            rows["Discord"]["text"] = why_not or phoenix_download.OFFER
+            rows["Discord"]["text"] = why_not or phoenix_download.offer()
         if s["root"]:
             where = " (source folder)" if s["source"] else ""
             rows["oncord"]["text"] = f"installed, v{s['version']}{where}"

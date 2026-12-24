@@ -31,6 +31,13 @@ fi)
 [[ -n $KEY ]] || KEY=$(recorded_discord)   # no Phoenix there now, but one can still be open
 KEY=${KEY:-stable}
 
+# nothing to use, but a Canary with Phoenix?
+only_canary() {
+    [[ -z $PHX_BIN && -z ${ONCORD_PHOENIX:-} ]] && ! canary_works || return 1
+    [[ $(ONCORD_CANARY=1 discords_to_try "$CONFIG") == *canary ]] || return 1
+    compgen -G "$CONFIG/discordcanary/phoenix-*/bin/discord-phoenix" >/dev/null
+}
+
 # yours, and not in a container or sandbox: another one would keep Discord from ever opening.
 # Another Discord's Phoenix has the same process name but isn't ours, unless we started it. The
 # proxy counts every one.
@@ -92,11 +99,14 @@ esac
 if [[ "${1:-}" == "--discord" ]]; then
     shift
     if [[ -z "$PHX_BIN" ]]; then
+        before=$(recorded_discord)
+        leave_canary
         while read -r real; do
             grep -q '^# oncord-launcher:' "$real" 2>/dev/null && continue   # our own wrapper
             exec "$real" "$@"
-        done < <(case $(recorded_discord) in ptb) type -ap discord-ptb ;; canary) type -ap discord-canary ;; esac
+        done < <(case $before in ptb) type -ap discord-ptb ;; canary) type -ap discord-canary ;; esac
             type -ap discord)
+        if only_canary; then tell "$NO_CANARY"; exit 1; fi
         echo "oncord: neither Phoenix nor the normal Discord is installed" >&2
         exit 1
     fi
@@ -106,7 +116,8 @@ if [[ "${1:-}" == "--discord" ]]; then
 fi
 
 if [[ -z "$PHX_BIN" ]]; then
-    tell "no Discord Phoenix found in ~/.config/discord/phoenix-*"
+    leave_canary
+    if only_canary; then tell "$NO_CANARY"; else tell "no Discord Phoenix found in ~/.config/discord/phoenix-*"; fi
     exit 1
 fi
 
