@@ -109,6 +109,36 @@ def test_unknown_phoenix():
     assert ready() == LATER + " oncord's own page is off."
 
 
+def test_rows_missing():
+    """Settings is open and has no rows of oncord's, though everything fitted at the start."""
+    import settings_page
+
+    def requested(line):
+        shown.clear()
+        oncord_native.REQUESTS.write_text(line, encoding="utf-8")
+        before = logs.LOG_FILE.stat().st_size
+        oncord_native.apply_requests()
+        return logs.LOG_FILE.read_bytes()[before:].decode("utf-8")
+
+    assert {"no_page_rows", "no_last_row"} < set(settings_page.PAGE_ACTIONS)
+    phoenix("2.0.71", "PinDMs")
+    switched_on("PinDMs")
+    assert ready(), "the notice about the plugin came first"
+    phoenix("2.0.71", "PinDMs", page=False)  # what the native side writes then
+    log = requested("*no_page_rows\n")
+    assert "Phoenix 2.0.71: Settings was opened, but oncord's rows couldn't be added: no row there" in log, log
+    assert wait_for(lambda: shown), "told about the plugin isn't told about the rows"
+    assert shown == [("oncord", LATER + " Off until then: oncord's own page, Pin DMs.")], shown
+    assert wait_for(lambda: len(phoenix_fit._told().splitlines()) == 2), phoenix_fit._told()
+    log = requested("*no_last_row\n")
+    assert "couldn't be added: the Log Out row never came" in log, "the log has it each time"
+    assert not wait_for(lambda: shown, 0.3) and ready() is None, "the notice comes once"
+    phoenix("2.0.72", page=False)
+    requested("*no_page_rows\n")
+    assert wait_for(lambda: shown and phoenix_fit._told() == "2.0.72 without rows")
+    assert ready() is None, "a reconnect doesn't say it again"
+
+
 def test_themes():
     import themes
 
@@ -209,6 +239,7 @@ if __name__ == "__main__":
     test_some_plugins()
     test_not_shown_is_not_told()
     test_unknown_phoenix()
+    test_rows_missing()
     test_themes()
     test_switches_on_connections()
     test_only_a_running_phoenix_counts()

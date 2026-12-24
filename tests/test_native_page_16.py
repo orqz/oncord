@@ -27,6 +27,7 @@ static int our_page = PAGE_PHOENIX, oncord_tab, page_is_ours;
 static const char *search = "", *shown_type = "";
 static char name[8] = "Phoenix", *page_name = name;
 static uint8_t page_click[0x100], byte = 1;
+static int page_click_opens = PAGE_CONNECTED_APPS;
 static uintptr_t oncord_page_byte = (uintptr_t)&byte;
 static int changes;   // Discord's clicks change the page only to another one
 static void go(void *self, void *event, void *window, void *app) {

@@ -16,6 +16,7 @@ from logs import log
 
 MOST_NAMES = 5  # all a desktop notification has room for; oncord.log has the rest
 TITLE = "Discord updated"
+ROWS = " without rows"  # after a version in phoenix-told.txt: told that Settings has no way to oncord's page
 
 _lock = threading.Lock()
 _seen = {"pid": None}
@@ -68,15 +69,18 @@ def _told():
         return ""
 
 
-def _tell(version, text):
+def _tell(version, text, title=TITLE, about=""):
+    """about: ROWS, for the notice about those."""
     with _lock:  # a reconnect can come while the first one still waits for its banner
-        if _told() == version:
+        told = _told().splitlines()
+        if version + about in told:
             return
         # Phoenix may still be starting and can't draw banners yet
-        if not notices.show_notice(TITLE, text, wait=5.0):
+        if not notices.show_notice(title, text, wait=5.0):
             return  # nothing could show it: the next connection tries again
         try:
-            write_atomic(_told_file(), version + "\n")
+            same = [line for line in told if line in (version, version + ROWS)]
+            write_atomic(_told_file(), "\n".join([*same, version + about]) + "\n")
         except OSError:
             log.warning("couldn't note that the user knows about Phoenix %s", version)
 
@@ -96,7 +100,24 @@ def on_ready():
         page = "in" if fit.page else "off"
         log.info("Phoenix %s: oncord's page is %s, off: %s", fit.version, page, ", ".join(names) or "nothing you use")
     text = text_for(names, fit.page)
-    if text is None or _told() == fit.version or not notices.DESKTOP_ALERTS:
+    told = _told().splitlines()
+    if text is None or fit.version in told or not notices.DESKTOP_ALERTS:
+        return None
+    if not fit.page and fit.version + ROWS in told:  # rows_missing() said so
         return None
     threading.Thread(target=_tell, args=(fit.version, text), daemon=True, name="oncord-fit").start()
+    return text
+
+
+def rows_missing(why):
+    """Settings was opened and oncord's rows couldn't be added, though everything fitted at the start. Returns the
+    notice it shows, or None."""
+    fit = oncord_native.fit()
+    if fit is None:
+        return None
+    log.warning("Phoenix %s: Settings was opened, but oncord's rows couldn't be added: %s", fit.version, why)
+    if fit.version + ROWS in _told().splitlines() or not notices.DESKTOP_ALERTS:
+        return None
+    text = text_for(names_off(fit), False)
+    threading.Thread(target=_tell, args=(fit.version, text, "oncord", ROWS), daemon=True, name="oncord-fit").start()
     return text

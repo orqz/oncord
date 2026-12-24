@@ -13,6 +13,7 @@ import launcher
 import notices
 import oncord_native
 import own_plugins
+import phoenix_fit
 import plugin_loader
 import settings_store
 import themes
@@ -184,6 +185,9 @@ PAGE_ACTIONS = {
     "open_source": lambda: open_path("https://github.com/orqz/oncord"),
     "open_releases": lambda: open_path("https://github.com/orqz/oncord/releases"),
     "open_chat": lambda: open_path("https://oncord.dev/discord"),
+    # from the native side, not a button (check_rows in preload/ui/sidebar.c)
+    "no_page_rows": lambda: phoenix_fit.rows_missing("no row there opens a page the way oncord knows"),
+    "no_last_row": lambda: phoenix_fit.rows_missing("the Log Out row never came"),
     "check_updates": lambda: threading.Thread(target=updater.check_now, daemon=True).start(),
     "try_again": lambda: threading.Thread(target=updater.try_again, daemon=True).start(),
     "apply_update": lambda: threading.Thread(target=updater.apply_now, daemon=True).start(),

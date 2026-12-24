@@ -72,6 +72,8 @@ The version comes from Phoenix's folder, else from the build that fits. Without 
 `build-` and a number made from its code. It's only compared, never shown. The file counts while that pid runs. A second
 Discord that hands over to the first and quits also writes one; the proxy then goes on with the first one's.
 
+It is written again with 0 when Settings was drawn twice and oncord's rows never got in, and with 1 if they do later.
+
 A native side that isn't there (ARM64, an Intel Mac, `ONCORD_NATIVE=0`) writes no file, and nothing is said.
 `phoenix-told.txt`, beside it, is the proxy's own: the last version the user got the notice about.
 
@@ -92,6 +94,9 @@ A native side that isn't there (ARM64, an Intel Mac, `ONCORD_NATIVE=0`) writes n
 | `?Plugin⇥action⇥channel id⇥message id⇥picture\|emoji\|text⇥what` | the same for a picture's address, an emoji (id or character) or marked text. `%`, tabs and line ends in it are written `%25`, `%09`, `%0a` |
 
 Lines that fit none of these, or name a plugin that doesn't exist, are ignored.
+
+`*no_page_rows` and `*no_last_row` come from no button: Settings is open without oncord's rows, because no row there
+opens a page the known way, or because Log Out's row never came by. The proxy logs it and shows the notice once.
 
 ## The menu files
 

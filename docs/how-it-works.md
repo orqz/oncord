@@ -131,7 +131,7 @@ drawn inside Phoenix by `preload/oncord_native.c` and `preload/ui/`, with Discor
 1. Rows. A hook on the function that makes sidebar rows waits for Log Out's row. By then the other entries are in place (a Vec
    of 0xa8-byte entries). oncord puts in a separator, the heading and its five rows, made with that same function.
 2. Clicks. A row's click runs the Connected Apps row's own click (copied each frame), so Phoenix changes the page with its real
-   state. The hook on the page setter sees that it's ours, opens page 16 instead (a page with no row) and remembers which row it
+   state. That row is found by the page number in its click: names and ids change with Discord's language. The hook on the page setter sees that it's ours, opens page 16 instead (a page with no row) and remembers which row it
    was. Connected Apps stays Phoenix's own page.
 3. The page. A hook on page 16's render function builds oncord's page with Discord's own rows, cards, switches and buttons, whose
    clicks come to oncord first.

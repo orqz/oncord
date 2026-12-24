@@ -76,7 +76,9 @@ static sidebar_fn orig_sidebar;
 
 static any_element sidebar_hook(void *self, void *a, void *b, void **cx) {
     rd_view(SIDEBAR_VIEW, cx);
-    return orig_sidebar(self, a, b, cx);
+    any_element drawn = orig_sidebar(self, a, b, cx);
+    check_rows();
+    return drawn;
 }
 
 static void watch_sidebar(void) {

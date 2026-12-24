@@ -21,15 +21,17 @@ static void call_row(void *out, const char *id, size_t id_len, void *label, uint
 #endif
 }
 
-// The sidebar is a Vec of 0xa8-byte entries, top to bottom. The first dword is the kind: 0 a row, 2
-// a category heading, 3 a heading with no title, 7 a separator. A row has its id inline at +0x08 (a
-// length byte, then the text), its name at +0x20 and its click, a Box<dyn Fn>, at +0x50 (data) and +0x58 (vtable).
+// The sidebar is a Vec of 0xa8-byte entries, top to bottom. The first dword is the kind: 0 a row, 1 a row with
+// a "New" badge, 2 a category heading, 3 a heading with no title, 7 a separator. A row has its id at +0x08 and its
+// name at +0x20 (small strings, in Discord's language: never look for one) and its click, a Box<dyn Fn>, at +0x50
+// (data) and +0x58 (vtable).
 #define ENTRY_SIZE 0xa8
 #define ENTRY_ID 0x08
 #define ENTRY_NAME 0x20
 #define ENTRY_CLICK 0x50
 enum {
     ROW = 0,
+    BADGE_ROW = 1,
     HEADING = 2,
     UNTITLED = 3,
     SEPARATOR = 7
@@ -62,6 +64,7 @@ static struct {
 // row's click, and ours runs that: Phoenix changes to page 19, then we turn the open page into
 // oncord's. The copy is only used while the frame it came from is on screen.
 static uint8_t page_click[0x100];
+static int page_click_opens = PAGE_CONNECTED_APPS;   // or another page's, where Discord doesn't list that one
 static click_fn page_click_call;
 static struct dyn_vtable menu_vtable;   // Log Out's closure layout, our call, no drop
 // The settings state's page byte, found from the sidebar's render (oncord_row_seen)
@@ -80,7 +83,7 @@ static void on_menu_click(uint64_t *tab, void *event, void *window, void *app) {
     page_click_call(page_click, event, window, app);
     volatile uint8_t *page = (volatile uint8_t *)oncord_page_byte;
     LOG("menu: tab %d, page %d\n", (int)*tab, *page);
-    if (*page != PAGE_CONNECTED_APPS) return;   // that click did something else: leave it
+    if (*page != page_click_opens) return;   // that click did something else: leave it
     oncord_tab = (int)*tab;
     page_reset();
     name_page(1);
@@ -98,7 +101,7 @@ static void on_own_click(void *self, void *event, void *window, void *app) {
     own_click(self, event, window, app);
 }
 
-// That row keeps its name and id while oncord's page is open.
+// That row keeps its name and id while oncord's page is open. Phoenix makes both from page_name.
 static void own_row(uint8_t *e) {
     struct dyn_vtable **vt = (struct dyn_vtable **)(e + ENTRY_CLICK + 8);
     if (!*vt) return;
@@ -108,39 +111,100 @@ static void own_row(uint8_t *e) {
         own_vtable.call = RAW(on_own_click);
         *vt = &own_vtable;
     }
-    static const char id[] = "\x0aus-Phoenix", name[] = "\x07Phoenix";   // small strings: the length, then the text
-    memcpy(e + ENTRY_ID, id, sizeof id - 1);
+    // small strings: the length, then the text
+    static const char ours[] = "\x09us-oncord", theirs[] = "\x0aus-Phoenix", name[] = "\x07Phoenix";
+    if (!memcmp(e + ENTRY_ID, ours, sizeof ours - 1)) memcpy(e + ENTRY_ID, theirs, sizeof theirs - 1);
     if (!memcmp(e + ENTRY_NAME, "\x06oncord", 7)) memcpy(e + ENTRY_NAME, name, sizeof name - 1);
 }
 
-static int entry_id_is(const uint8_t *e, const char *id) {
-    size_t n = strlen(id);
-    return *(const uint32_t *)e == ROW && e[ENTRY_ID] == n && !memcmp(e + ENTRY_ID + 1, id, n);
+// Which page a row opens. Texts and ids change with Discord's language, so it's read from the row's click: the
+// rows of all pages share one closure type, and in it only the page's number differs from row to row.
+#define MIN_PAGE_ROWS 6
+static const struct dyn_vtable *pages_click;   // those clicks' vtable, once found
+static size_t page_at;                         // and the number's place in their data
+
+static const struct dyn_vtable *row_click(const uint8_t *e, const uint8_t **data) {
+    if (*(const uint32_t *)e != ROW && *(const uint32_t *)e != BADGE_ROW) return NULL;
+    *data = *(const uint8_t *const *)(e + ENTRY_CLICK);
+    const struct dyn_vtable *vt = *(const struct dyn_vtable *const *)(e + ENTRY_CLICK + 8);
+    return *data && vt && vt->size && vt->size <= sizeof page_click ? vt : NULL;
 }
 
+// Is there a number at this place of every such click, each time another one? How many rows have it, or 0.
+static size_t pages_at(const struct entries *v, const struct dyn_vtable *click, size_t place) {
+    uint64_t seen = 0;
+    size_t rows = 0;
+    const uint8_t *data;
+    for (size_t i = 0; i < v->len; i++) {
+        if (row_click(v->ptr + i * ENTRY_SIZE, &data) != click) continue;
+        if (data[place] >= 64 || seen >> data[place] & 1) return 0;
+        seen |= 1ull << data[place];
+        rows++;
+    }
+    return rows;
+}
+
+static void find_pages(const struct entries *v) {
+    const uint8_t *data;
+    for (size_t i = 0; i < v->len; i++) {
+        const struct dyn_vtable *click = row_click(v->ptr + i * ENTRY_SIZE, &data);
+        size_t places = 0, place = 0;
+        for (size_t k = 0; click && k < click->size; k++)
+            if (pages_at(v, click, k) >= MIN_PAGE_ROWS) places++, place = k;
+        if (places != 1) continue;   // another row's click, or not what we know
+        pages_click = click;
+        page_at = place;
+        LOG("menu: a row's page is at %zu of %zu\n", place, click->size);
+        return;
+    }
+}
+
+static int row_page(const uint8_t *e) {
+    const uint8_t *data;
+    return pages_click && row_click(e, &data) == pages_click ? data[page_at] : -1;
+}
+
+// The row whose click oncord's rows borrow: Connected Apps, or if Discord doesn't list it any more, the last of
+// the others. A search leaves rows out too, and oncord's go with Connected Apps then. NULL: none.
+static const uint8_t *row_to_borrow(const struct entries *v) {
+    static size_t most;   // rows in the whole list (the open page's may be another kind: it unfolds)
+    size_t rows = 0;
+    const uint8_t *other = NULL;
+    for (size_t i = 0; i < v->len; i++) {
+        const uint8_t *e = v->ptr + i * ENTRY_SIZE;
+        int page = row_page(e);
+        if (page == PAGE_CONNECTED_APPS) return e;
+        if (page < 0) continue;
+        rows++;
+        if (page != our_page) other = e;
+    }
+    if (rows > most) most = rows;
+    return rows + 1 >= most ? other : NULL;
+}
+
+static unsigned rows_added, sidebars_ended;   // times oncord's rows went in, and times Log Out's row came by
+
 static void add_entries(struct entries *v) {
+    sidebars_ended++;
+    if (!pages_click) find_pages(v);
     static int dumped;
     if (log_on && !dumped++)
         for (size_t i = 0; i < v->len; i++) {
             const uint8_t *e = v->ptr + i * ENTRY_SIZE;
-            LOG("sidebar %zu: kind %u id %.*s\n", i, *(const uint32_t *)e, e[ENTRY_ID] < 24 ? e[ENTRY_ID] : 0, e + ENTRY_ID + 1);
+            const char *id = "";
+            size_t n = *(const uint32_t *)e <= BADGE_ROW ? smol_get(e + ENTRY_ID, &id) : 0;
+            LOG("sidebar %zu: kind %u page %d id %.*s\n", i, *(const uint32_t *)e, row_page(e), (int)n, id);
         }
-    for (size_t i = 0; i < v->len; i++) {
-        uint8_t *e = v->ptr + i * ENTRY_SIZE;
-        if (entry_id_is(e, "us-Phoenix") || entry_id_is(e, "us-oncord")) own_row(e);
-    }
-    // the Connected Apps row's click, to borrow
+    const uint8_t *from = row_to_borrow(v), *data;
     page_click_call = NULL;
-    for (size_t i = 0; i < v->len; i++) {
-        uint8_t *e = v->ptr + i * ENTRY_SIZE;
-        if (!entry_id_is(e, "us-Connected Apps")) continue;
-        struct dyn_vtable *vt = *(struct dyn_vtable **)(e + ENTRY_CLICK + 8);
-        void *data = *(void **)(e + ENTRY_CLICK);
-        if (vt && data && vt->size <= sizeof page_click) {
-            memcpy(page_click, data, vt->size);
-            page_click_call = (click_fn)CODE(vt->call);
-        }
+    if (from) {
+        const struct dyn_vtable *vt = row_click(from, &data);
+        memcpy(page_click, data, vt->size);
+        page_click_opens = row_page(from);
+        page_click_call = (click_fn)CODE(vt->call);
     }
+    for (size_t i = 0; i < v->len; i++)
+        if (row_page(v->ptr + i * ENTRY_SIZE) == our_page) own_row(v->ptr + i * ENTRY_SIZE);
     if (!page_click_call) return;   // no way to open our page: add no rows
 
     // above Billing: before the first titled heading, after the separator that ends the account
@@ -182,6 +246,30 @@ static void add_entries(struct entries *v) {
     memmove(v->ptr + (at + n) * ENTRY_SIZE, v->ptr + at * ENTRY_SIZE, (v->len - at) * ENTRY_SIZE);
     memcpy(v->ptr + at * ENTRY_SIZE, add, sizeof add);
     v->len += n;
+    rows_added++;
+}
+
+// After each draw of the sidebar: if oncord's rows never went in, Settings has no way to its page. Then the proxy
+// hears it (core/phoenix_fit.py), and its switches on Connections come back. A search has no rows of ours either,
+// but the first draws are never one.
+#define DRAWS_WITHOUT_ROWS 2
+static void check_rows(void) {
+    static unsigned draws;
+    static int missing;
+    if (rows_added) {
+        if (missing) fit_write(1);
+        missing = 0;
+        return;
+    }
+    if (missing || ++draws < DRAWS_WITHOUT_ROWS) return;
+    missing = 1;
+    const char *why = sidebars_ended ? "no_page_rows" : "no_last_row";
+    fprintf(stderr, "[oncord] menu: Settings is open without oncord's rows (%s)\n", why);
+    fit_write(0);
+    FILE *f = fopen(requests_path, "a");
+    if (!f) return;
+    fprintf(f, "*%s\n", why);
+    fclose(f);
 }
 
 // Log Out is the sidebar's last row: when it's built, the rest is in the Vec. Runs before Phoenix's
