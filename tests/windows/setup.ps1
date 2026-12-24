@@ -6,6 +6,7 @@
 param([Parameter(Mandatory)][string]$Setup)
 $ErrorActionPreference = "Stop"
 $env:ONCORD_NO_DIALOG = "1"
+$env:ONCORD_NO_UPDATE = "1"  # a beta would go back to the last full release in the middle of this
 $local = "$env:LOCALAPPDATA\oncord"
 $app = "$local\app"
 $shared = "$env:USERPROFILE\.local\share\oncord"
