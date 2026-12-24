@@ -140,6 +140,7 @@ def test_closing_discord():
         returncode = 1
 
     oi.subprocess.run, kept = lambda cmd, **kw: ran.append(cmd) or Nothing, oi.subprocess.run
+    oi.phoenix_download.phoenix_pids = lambda others: [7]
     try:
         for oi.WINDOWS, oi.MAC, names in (
             (
@@ -148,12 +149,12 @@ def test_closing_discord():
                 ["Discord.exe", "oncord.exe", "oncord-proxy.exe", "oncord-inject.exe", "oncord-inject-arm64.exe"],
             ),
             (False, True, ["Discord", "oncord.app/Contents/MacOS/"]),
-            (False, False, ["discord-phoenix", "Discord"]),
+            (False, False, ["7", "Discord"]),
         ):
             ran.clear()
             assert not oi.Backend(log=print).close_discord()
             assert [cmd[-1] for cmd in ran] == names
-            assert all("/IM" in cmd or "-x" in cmd or "oncord" in cmd[-1] for cmd in ran), ran
+            assert all("/IM" in cmd or "-x" in cmd or "oncord" in cmd[-1] or cmd[0] == "kill" for cmd in ran), ran
     finally:
         oi.subprocess.run = kept
         oi.WINDOWS, oi.MAC = sys.platform == "win32", sys.platform == "darwin"

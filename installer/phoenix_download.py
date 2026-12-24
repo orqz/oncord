@@ -19,9 +19,12 @@ import threading
 import time
 from pathlib import Path
 
+import discord_installs
+
 WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+PHOENIX = "discord-phoenix"  # its process on Linux
 TOOL = "updater_bootstrap.exe" if WINDOWS else "updater_bootstrap"
 NEEDS_MB = 2000  # the download and what comes out of it are there together for a moment
 SILENCE = 300  # seconds without a word from the tool before we give up
@@ -29,6 +32,10 @@ CLOSING = 15  # seconds Discord gets to close
 
 OFFER = "You have Discord, but not Discord Phoenix. Discord's own launcher can download it (about 300 MB)."
 NO_DISCORD = "No Discord found. Install Discord, open it once, then press Refresh."
+ONLY_TEST = (
+    "oncord needs a Discord with Phoenix, and {} doesn't have it yet. "
+    "Install the normal Discord from discord.com, open it once, then press Refresh."
+)
 OLD_DISCORD = (
     "This Discord can't download Phoenix yet. Open it once so it updates itself, then press Refresh. "
     "If that doesn't help, install Discord again from discord.com."
@@ -52,12 +59,8 @@ class StillOpen(Exception):
 
 
 def discord_folder():
-    """Where Discord keeps its versions."""
-    if WINDOWS:
-        return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Discord"
-    if MAC:
-        return Path.home() / "Library/Application Support/discord"
-    return Path.home() / ".config/discord"
+    """Where the normal Discord keeps its versions: the only one we get Phoenix for."""
+    return discord_installs.folder(discord_installs.STABLE)
 
 
 def _version(path):
@@ -93,20 +96,26 @@ def _packaged_discord():
         return True
 
 
+def _no_discord():
+    """No normal Discord: is one of its test versions here?"""
+    test = next((d for d in discord_installs.ALL[1:] if discord_installs.folder(d).is_dir()), None)
+    return ONLY_TEST.format(test.label) if test else NO_DISCORD
+
+
 def why_not():
     """Why Phoenix can't be downloaded here, in words for the window; None if it can."""
     if tool():
         return None
     if WINDOWS:
-        return OLD_DISCORD if _program_folders() else NO_DISCORD
+        return OLD_DISCORD if _program_folders() else _no_discord()
     if MAC:
-        return OLD_DISCORD if any(f.parents[1].exists() for f in _program_folders()) else NO_DISCORD
+        return OLD_DISCORD if any(f.parents[1].exists() for f in _program_folders()) else _no_discord()
     flatpaks = (Path("/var/lib/flatpak"), Path.home() / ".local/share/flatpak")
     if any((f / "app/com.discordapp.Discord").exists() for f in flatpaks):
         return SANDBOXED.format("Flatpak")
     if Path("/snap/discord").exists():
         return SANDBOXED.format("Snap")
-    return LINUX_PACKAGE if _packaged_discord() else NO_DISCORD
+    return LINUX_PACKAGE if _packaged_discord() else _no_discord()
 
 
 # closing Discord, so its updater and the tool don't both write its list of versions
@@ -138,6 +147,20 @@ def _linux_pids(root):
                 yield int(proc.name)
         except OSError:  # it ended, or it's someone else's
             pass
+
+
+def phoenix_pids(others):
+    """On Linux: every Phoenix of this user, except those of these other Discords. They all have one name."""
+    skip = tuple(f"{discord_installs.folder(d).resolve()}/" for d in others)
+    found = []
+    for proc in Path("/proc").glob("[0-9]*"):
+        try:
+            exe = os.readlink(proc / "exe")
+        except OSError:  # it ended, or it's someone else's
+            continue
+        if Path(exe).name.split(" ")[0] == PHOENIX and not exe.startswith(skip):  # or "... (deleted)"
+            found.append(int(proc.name))
+    return found
 
 
 def running():

@@ -176,10 +176,11 @@ function Stop-Phoenix {
 }
 # only the plugins' lines (name, on, description)
 function Plugin-State { @(Get-Content "$cfg\native-state.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -match "^[^@%#]" }) }
-foreach ($tab in 0, 1, 2, 3, 4) {
-    $name = @("about", "plugins", "themes", "updater", "backup")[$tab]
+foreach ($name in "about", "plugins", "switch", "themes", "updater", "backup") {
+    $tab = @{ about = 0; plugins = 1; "switch" = 1; themes = 2; updater = 3; backup = 4 }[$name]
     Stop-Phoenix
     $env:ONCORD_NATIVE_SHOWCASE = "$tab"
+    $env:ONCORD_NATIVE_SHOWCASE_OPEN = if ($name -eq "switch") { "AddAttachments" } else { $null }   # its settings
     $env:ONCORD_LOG = "$data\dll-$name.log"
     Start-Process -WindowStyle Hidden (Join-Path $dist "oncord.exe") | Out-Null
     $shown = $false
@@ -197,12 +198,12 @@ foreach ($tab in 0, 1, 2, 3, 4) {
     if ((Get-Content -Raw $env:ONCORD_LOG) -notmatch "platforms: icons( 0x[0-9a-f]+){4}") {
         Fail "the device icons weren't found in Phoenix's icon list (see dll-$name.log)"
     }
-    if ($name -ne "plugins") { continue }
-    # Tab gives a switch the focus, Space flips it. The filter buttons come first, and a press can
-    # put the focus back in the search field: one Tab further each time.
+    if ($name -ne "switch") { continue }
+    # Tab gives a switch the focus, Space flips it. Only Back comes before it, and a press can take
+    # the focus away: one Tab further each time.
     $before = Plugin-State
     $flipped = $null
-    for ($k = 1; $k -le 8 -and -not $flipped; $k++) {
+    for ($k = 1; $k -le 6 -and -not $flipped; $k++) {
         [Windows.Forms.SendKeys]::SendWait("{TAB $k}"); Start-Sleep 1
         [Windows.Forms.SendKeys]::SendWait(" ")
         for ($i = 0; $i -lt 5 -and -not $flipped; $i++) {

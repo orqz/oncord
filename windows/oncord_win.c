@@ -234,7 +234,9 @@ typedef BOOL(WINAPI *create_fn)(LPCWSTR, LPWSTR, LPSECURITY_ATTRIBUTES, LPSECURI
 static create_fn real_create;
 static wchar_t self_path[MAX_PATH];
 
+// Does this start Discord, or Discord PTB or Canary, which oncord can use too?
 static int is_discord(LPCWSTR app, LPCWSTR cmd) {
+    static const wchar_t *const names[] = {L"Discord.exe", L"DiscordPTB.exe", L"DiscordCanary.exe"};
     wchar_t exe[MAX_PATH];
     int n = 0;
     if (app && *app) lstrcpynW(exe, app, MAX_PATH), n = lstrlenW(exe);
@@ -248,9 +250,11 @@ static int is_discord(LPCWSTR app, LPCWSTR cmd) {
         while (*c && *c != end && n < MAX_PATH - 1) exe[n++] = *c++;
         exe[n] = 0;
     }
-    if (n < 11) return 0;
-    const wchar_t *base = exe + n - 11;   // "Discord.exe"
-    return (base == exe || base[-1] == L'\\' || base[-1] == L'/') && lstrcmpiW(base, L"Discord.exe") == 0;
+    const wchar_t *base = exe + n;
+    while (base > exe && base[-1] != L'\\' && base[-1] != L'/') base--;
+    for (int i = 0; i < 3; i++)
+        if (lstrcmpiW(base, names[i]) == 0) return 1;
+    return 0;
 }
 
 static int load_into(HANDLE proc) {

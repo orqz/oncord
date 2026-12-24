@@ -5,6 +5,7 @@
 
 Discord's program files are never changed; the originals of what is changed are kept in <oncord data>/launcher-backup
 and launcher.json. Standard library only: the `oncord` script runs this with the system Python.
+Only the entries of the Discord that oncord uses are changed (discord_installs.py).
 """
 
 import base64
@@ -16,7 +17,11 @@ import shlex
 import shutil
 import subprocess
 import sys
+import urllib.parse
 from pathlib import Path
+
+import discord_installs
+from discord_installs import STABLE
 
 MARK = "oncord-launcher"  # marks the files we write
 ROOT = Path(__file__).resolve().parent.parent
@@ -50,11 +55,13 @@ def load_manifest():
         return {"files": []}
 
 
-def save_manifest(entries, autostart=None):
+def save_manifest(entries, autostart=None, discord=STABLE):
     path = manifest_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
     data = {"version": 1, "files": entries}
+    if discord != STABLE:
+        data["discord"] = discord.key
     if autostart:
         data["autostart"] = autostart  # Discord's own "open on startup" command
     tmp.write_text(json.dumps(data, indent=2) + "\n")
@@ -95,13 +102,13 @@ def _desktop_quote(arg):
     return f'"{out}"'.replace("\\", "\\\\")  # the string-value level escapes \ once more
 
 
-def _original_icon(apps):
+def _original_icon(apps, name):
     dirs = [apps] + [
         Path(d) / "applications" for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
     ]
     for d in dirs:
         try:
-            for line in (d / "discord.desktop").read_text(encoding="utf-8").splitlines():
+            for line in (d / name).read_text(encoding="utf-8").splitlines():
                 icon = line[5:].strip() if line.startswith("Icon=") else ""
                 # the logo an older oncord's entry named may be gone
                 if icon and (not icon.startswith("/") or Path(icon).exists()):
@@ -111,23 +118,24 @@ def _original_icon(apps):
     return str(ROOT / "assets" / "icon-256.png")
 
 
-def linux_files():
+def linux_files(discord=STABLE):
     """{path: (content, mode)} that inject writes on Linux."""
     apps = _xdg_data() / "applications"
+    entry = f"{discord.command}.desktop"
     script = str(ROOT / "oncord")
     desktop = "\n".join(
         [
             "[Desktop Entry]",
             "Type=Application",
-            "Name=Discord",
+            f"Name={discord.label}",
             "GenericName=Internet Messenger",
             "Comment=Discord with oncord. Run 'oncord uninject' to get the normal Discord back",
             f"Exec={_desktop_quote(script)} --discord %u",
-            f"Icon={_original_icon(apps)}",
+            f"Icon={_original_icon(apps, entry)}",
             "Terminal=false",
             "Categories=Network;InstantMessaging;",
             "MimeType=x-scheme-handler/discord;",
-            "StartupWMClass=discord",
+            f"StartupWMClass={discord.command}",
             f"X-{MARK}=true",
             "",
         ]
@@ -140,7 +148,7 @@ def linux_files():
             "",
         ]
     )
-    return {apps / "discord.desktop": (desktop, 0o644), _bin_dir() / "discord": (wrapper, 0o755)}
+    return {apps / entry: (desktop, 0o644), _bin_dir() / discord.command: (wrapper, 0o755)}
 
 
 def _is_ours_file(path):
@@ -151,10 +159,10 @@ def _is_ours_file(path):
     return f"X-{MARK}=true" in head or any(line.startswith(f"# {MARK}:") for line in head)
 
 
-def _inject_linux():
+def _inject_linux(discord=STABLE):
     entries = {e["path"]: e for e in load_manifest()["files"]}
     done = []
-    for path, (content, mode) in linux_files().items():
+    for path, (content, mode) in linux_files(discord).items():
         entry = entries.get(str(path), {"path": str(path), "backup": None})
         if path.exists() or path.is_symlink():
             if not _is_ours_file(path):
@@ -171,7 +179,7 @@ def _inject_linux():
         tmp.chmod(mode)
         tmp.replace(path)
         done.append(entry)
-    save_manifest(done)
+    save_manifest(done, discord=discord)
     return [f"{e['path']}" + (" (the old one is kept in launcher-backup)" if e["backup"] else "") for e in done]
 
 
@@ -259,22 +267,21 @@ class RunKey:
     HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run."""
 
     KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-    NAME = "Discord"
 
-    def read(self):
+    def read(self, name="Discord"):
         import winreg
 
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, self.KEY) as k:
-                return winreg.QueryValueEx(k, self.NAME)[0]
+                return winreg.QueryValueEx(k, name)[0]
         except OSError:
             return None
 
-    def write(self, value):
+    def write(self, value, name="Discord"):
         import winreg
 
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, self.KEY) as k:
-            winreg.SetValueEx(k, self.NAME, 0, winreg.REG_SZ, value)
+            winreg.SetValueEx(k, name, 0, winreg.REG_SZ, value)
 
 
 RUN = RunKey()
@@ -303,28 +310,26 @@ def shortcut_dirs():
     ]
 
 
-def _discord_root():
-    return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Discord"
-
-
 def _is_ours_link(info):
     return Path(info.get("target") or "").name.lower() == "oncord.exe"
 
 
-def _is_discord_link(info):
-    target = (info.get("target") or "").lower()
-    return target.startswith(str(_discord_root()).lower())
+def _is_discord_link(info, discord=STABLE):
+    target = (info.get("target") or "").lower().replace("/", "\\")
+    root = str(discord_installs.folder(discord)).lower().replace("/", "\\")
+    return target.startswith(root + "\\")  # with the \: DiscordCanary is another Discord
 
 
-def find_shortcuts(links=None):
-    """Discord.lnk files in the Start menu (any subfolder), desktop and taskbar."""
+def find_shortcuts(links=None, discord=STABLE):
+    """Discord.lnk files (Discord Canary.lnk ...) in the Start menu (any subfolder), desktop and taskbar."""
     links = links or LINKS
+    name = f"{discord.label}.lnk"
     found = []
     seen = set()
     for d in shortcut_dirs():
         if not d.is_dir():
             continue
-        pattern = "**/Discord.lnk" if d.name == "Programs" else "Discord.lnk"
+        pattern = f"**/{name}" if d.name == "Programs" else name
         for p in d.glob(pattern):
             if str(p).lower() in seen:
                 continue
@@ -333,17 +338,17 @@ def find_shortcuts(links=None):
                 info = links.read(p)
             except Exception:
                 continue
-            if _is_ours_link(info) or _is_discord_link(info):
+            if _is_ours_link(info) or _is_discord_link(info, discord):
                 found.append((p, info))
     return found
 
 
-def _inject_windows(links=None):
+def _inject_windows(links=None, discord=STABLE):
     links = links or LINKS
     exe = oncord_exe()
     entries = {e["path"].lower(): e for e in load_manifest()["files"]}
     done, notes = [], []
-    for path, info in find_shortcuts(links):
+    for path, info in find_shortcuts(links, discord):
         entry = entries.pop(str(path).lower(), {"path": str(path), "backup": None})
         if not _is_ours_link(info):
             backup = backup_dir() / _backup_name(path)
@@ -354,7 +359,7 @@ def _inject_windows(links=None):
             notes.append(str(path))
         icon = entry.get("icon") or ""
         if not icon or icon.startswith(","):
-            ico = _discord_root() / "app.ico"  # the icon of Discord's own shortcuts
+            ico = discord_installs.folder(discord) / "app.ico"  # the icon of Discord's own shortcuts
             icon = f"{ico},0" if ico.exists() else f"{exe},0"
         links.write(path, str(exe), "", icon, str(exe.parent))
         done.append(entry)
@@ -365,16 +370,20 @@ def _inject_windows(links=None):
     # Turning it off in Discord deletes the value. Turned on again, Discord writes its own, which the next
     # start takes over.
     autostart = load_manifest().get("autostart")
-    run = RUN.read()
+    run = RUN.read(discord.program)
     if run and not _is_ours_run(run):
         autostart = run
-        RUN.write(f'"{exe}" --start-inactive')
+        RUN.write(f'"{exe}" --start-inactive', discord.program)
         notes.append("Open Discord on startup")
-    save_manifest(done, autostart)
-    return notes or [e["path"] for e in done] or ["no Discord shortcuts found; oncord.exe will look again each start"]
+    save_manifest(done, autostart, discord)
+    return (
+        notes
+        or [e["path"] for e in done]
+        or [f"no {discord.label} shortcuts found; oncord.exe will look again each start"]
+    )
 
 
-def _uninject_windows(links=None):
+def _uninject_windows(links=None, discord=STABLE):
     links = links or LINKS
     notes = []
     for e in load_manifest()["files"]:
@@ -395,8 +404,8 @@ def _uninject_windows(links=None):
             path.unlink()
             notes.append(f"{path}: removed")
     original = load_manifest().get("autostart")
-    if _is_ours_run(RUN.read()) and original:
-        RUN.write(original)
+    if _is_ours_run(RUN.read(discord.program)) and original:
+        RUN.write(original, discord.program)
         notes.append("Open Discord on startup: put back")
     return notes
 
@@ -427,16 +436,16 @@ def _tile_url(tile):
     return ((tile.get("tile-data") or {}).get("file-data") or {}).get("_CFURLString", "")
 
 
-def _is_discord_tile(tile):
-    url = _tile_url(tile).rstrip("/")
-    return url.endswith("/Discord.app") and "/oncord/" not in url
+def _is_discord_tile(tile, discord=STABLE):
+    url = urllib.parse.unquote(_tile_url(tile)).rstrip("/")
+    return url.endswith(f"/{discord.label}.app") and "/oncord/" not in url
 
 
 def _is_ours_tile(tile):
     return _tile_url(tile).rstrip("/").endswith("/oncord.app")
 
 
-def _inject_mac(dock=None):
+def _inject_mac(dock=None, discord=STABLE):
     dock = dock or DOCK
     if not oncord_app().exists():
         raise RuntimeError(f"{oncord_app()} is missing: run install.sh first")
@@ -446,7 +455,7 @@ def _inject_mac(dock=None):
     entries = [e for e in old if any(_is_ours_tile(t) for t in apps)]
     changed = False
     for i, tile in enumerate(apps):
-        if not _is_discord_tile(tile):
+        if not _is_discord_tile(tile, discord):
             continue
         original = base64.b64encode(plistlib.dumps(tile)).decode()
         ours = dict(tile)
@@ -460,11 +469,11 @@ def _inject_mac(dock=None):
         changed = True
     if changed:
         dock.write(data)
-    save_manifest(entries)
+    save_manifest(entries, discord=discord)
     if entries:
-        return ["Dock: the Discord icon now opens oncord"]
+        return [f"Dock: the {discord.label} icon now opens oncord"]
     return [
-        "Discord isn't in your Dock: open oncord from Launchpad or Spotlight "
+        f"{discord.label} isn't in your Dock: open oncord from Launchpad or Spotlight "
         "(or drag ~/Applications/oncord.app to the Dock)"
     ]
 
@@ -495,16 +504,24 @@ def _chosen():
     (data_dir() / "launcher-chosen").touch()
 
 
-def inject():
+def inject(again=False):
+    """again: the user asks for it, so look at every Discord, not only those discord_installs.used() allows."""
     _chosen()
-    return _inject_windows() if WINDOWS else _inject_mac() if MAC else _inject_linux()
+    before = discord_installs.recorded(manifest_path())
+    discord = discord_installs.used(None if again else before) or before or STABLE
+    if before and discord != before:
+        _put_back(before)
+    return (_inject_windows if WINDOWS else _inject_mac if MAC else _inject_linux)(discord=discord)
 
 
 def uninject():
     _chosen()
-    if not enabled():
-        return ["not injected, nothing to undo"]
-    notes = _uninject_windows() if WINDOWS else _uninject_mac() if MAC else _uninject_linux()
+    before = discord_installs.recorded(manifest_path())
+    return _put_back(before) if before else ["not injected, nothing to undo"]
+
+
+def _put_back(discord):
+    notes = _uninject_windows(discord=discord) if WINDOWS else _uninject_mac() if MAC else _uninject_linux()
     manifest_path().unlink(missing_ok=True)
     try:
         backup_dir().rmdir()
@@ -533,9 +550,11 @@ def refresh():
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else "status"
     if cmd in ("inject", "repair"):
-        for line in inject():
+        for line in inject(again=True):
             print("oncord: now opens oncord:", line)
         print("oncord: starting Discord now opens it with oncord. Undo with 'oncord uninject'.")
+    elif cmd == "follow":  # the launchers, when another Discord has Phoenix now
+        inject()
     elif cmd == "uninject":
         for line in uninject():
             print("oncord:", line)

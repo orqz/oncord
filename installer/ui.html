@@ -118,9 +118,9 @@ function home() { busy = false; api("refresh"); }
 function openDiscord() { api("open_discord").then(() => api("close")); }
 
 function start(s) {
-  const here = s.installs[0];
-  const where = here ? [el("p", "where", `Discord Phoenix ${here.version}`)] : [];
-  if (here) where[0].title = here.path;
+  const here = s.phoenix;
+  const where = here ? [...(s.note ? [s.note] : []), el("p", "where", `${s.discord} Phoenix ${here}`)] : [];
+  if (here) where[where.length - 1].title = s.path;
   const remove = s.installed || s.injected ? [["Uninstall", askUninstall]] : [];
   if (!here && s.why_not)
     return screen("Phoenix isn't here yet", [s.why_not],

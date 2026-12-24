@@ -22,6 +22,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+if not getattr(sys, "frozen", False):  # in the program it is built in
+    sys.path.append(str(Path(__file__).resolve().parent.parent / "core"))
+import discord_installs
 import phoenix_download
 
 REPO = "orqz/oncord"
@@ -31,6 +34,13 @@ HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SUMS = "SHA256SUMS"  # in each release: "<sha256>  <file name>" per line
 LAST_WITHOUT_SUMS = "0.2.1"
+# what someone should know before they use oncord with one of Discord's test versions
+NOTES = {
+    discord_installs.CANARY: "This is Discord Canary, Discord's test version. It changes almost every day, so oncord's "
+    "own pages, buttons and menus can be missing there. Everything works in the normal Discord.",
+    discord_installs.PTB: "This is Discord PTB, which gets updates before the normal Discord. After an update, parts of "
+    "oncord can be missing there for a while.",
+}
 
 
 def use_system_certificates():
@@ -103,21 +113,16 @@ class Backend:
         if WINDOWS:
             local = Path(os.environ.get("LOCALAPPDATA", home))
             self.data = local / "oncord"
-            self.discord = local / "Discord"
         else:
             self.data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share") / "oncord"
         self.dest = self.data / "app"  # where a release is installed
         self.bin = Path(os.environ.get("XDG_BIN_HOME") or home / ".local/bin")
         self.cancelled = threading.Event()  # ends get_phoenix()'s download
 
-    def phoenix_all(self):
-        """Every Discord Phoenix on this machine, newest first: [(version, folder)]."""
-        best = self.phoenix()
-        if not best:
-            return []
-        root = best[1].parent
-        builds = [(p.name.removeprefix("phoenix-"), p) for p in root.glob("phoenix-*") if p.is_dir()]
-        return sorted(builds, key=lambda b: version_key(b[1]), reverse=True) or [best]
+    def discord(self):
+        """The Discord that oncord uses or would use: the normal one if it has Phoenix, else Discord PTB or
+        Canary, else None."""
+        return discord_installs.used()
 
     def latest_release(self):
         """The newest release's version, e.g. "0.1.1".
@@ -135,21 +140,12 @@ class Backend:
         return found[1]
 
     def phoenix(self):
-        """(version, path) of the newest Discord Phoenix, or None."""
-        home = Path.home()
-        if WINDOWS:
-            found = [p / "Discord.exe" for p in self.discord.glob("phoenix-*")]
-        elif MAC:
-            base = home / "Library/Application Support/discord"
-            found = list(base.glob("phoenix-*/Discord.app")) + list(base.glob("phoenix-*/*/Discord.app"))
-        else:
-            found = list((home / ".config/discord").glob("phoenix-*/bin/discord-phoenix"))
-        found = [p for p in found if p.exists()]
-        if not found:
+        """(version, path) of the newest Phoenix of that Discord, or None."""
+        discord = self.discord()
+        if not discord:
             return None
-        folder = lambda p: next(q for q in p.parents if q.name.startswith("phoenix-"))  # noqa: E731
-        best = max(found, key=lambda p: version_key(folder(p)))
-        return folder(best).name.removeprefix("phoenix-"), folder(best)
+        folder = discord_installs.phoenixes(discord)[0][0]
+        return discord_installs.version(folder), folder
 
     def root(self):
         """The installed oncord folder, or None."""
@@ -215,9 +211,11 @@ class Backend:
         self.log("switched beta versions off")
 
     def state(self):
-        root = self.root()
+        root, discord = self.root(), self.discord()
         return {
             "phoenix": self.phoenix(),
+            "discord": discord.label if discord else None,
+            "note": NOTES.get(discord),
             "root": root,
             "version": self.version(root) if root else None,
             "injected": self.injected(),
@@ -231,10 +229,12 @@ class Backend:
             cmd = [root / "oncord.exe"]
         elif MAC:
             app = Path.home() / "Applications/oncord.app"
-            cmd = ["open", app if app.exists() else "-a", *([] if app.exists() else ["Discord"])]
+            name = (self.discord() or discord_installs.STABLE).label
+            cmd = ["open", app if app.exists() else "-a", *([] if app.exists() else [name])]
         else:
-            wrapper = self.bin / "discord"
-            cmd = [wrapper] if wrapper.exists() else ([root / "oncord", "--discord"] if root else ["discord"])
+            command = (self.discord() or discord_installs.STABLE).command
+            wrapper = self.bin / command
+            cmd = [wrapper] if wrapper.exists() else ([root / "oncord", "--discord"] if root else [command])
         subprocess.Popen(
             [str(c) for c in cmd],
             stdin=subprocess.DEVNULL,
@@ -246,15 +246,21 @@ class Backend:
 
     def close_discord(self):
         """Force-closes Discord and oncord's background programs, so their files can be replaced. By their
-        exact names: Discord PTB and Canary stay open."""
+        exact names: of Discord, Discord PTB and Discord Canary only those oncord uses or used close."""
+        before = discord_installs.recorded(self.data / "launcher.json")
+        ours = dict.fromkeys(d for d in (self.discord() or discord_installs.STABLE, before) if d)
         if WINDOWS:
-            names = ["Discord.exe", "oncord.exe", "oncord-proxy.exe", "oncord-inject.exe", "oncord-inject-arm64.exe"]
+            names = [f"{d.program}.exe" for d in ours]
+            names += ["oncord.exe", "oncord-proxy.exe", "oncord-inject.exe", "oncord-inject-arm64.exe"]
             cmds = [["taskkill", "/F", "/T", "/IM", n] for n in names]
         elif MAC:
-            cmds = [["pkill", "-9", "-x", "Discord"], ["pkill", "-9", "-f", "oncord.app/Contents/MacOS/"]]
+            cmds = [["pkill", "-9", "-x", d.label] for d in ours]
+            cmds.append(["pkill", "-9", "-f", "oncord.app/Contents/MacOS/"])
         else:
-            # Phoenix's process is discord-phoenix (the classic client is Discord)
-            cmds = [["pkill", "-9", "-x", n] for n in ("discord-phoenix", "Discord")]
+            cmds = [["pkill", "-9", "-x", d.program] for d in ours]  # the classic clients
+            pids = phoenix_download.phoenix_pids([d for d in discord_installs.ALL if d not in ours])
+            if pids:
+                cmds.insert(0, ["kill", "-9", *map(str, pids)])
         closed = False
         for c in cmds:
             try:
@@ -636,9 +642,9 @@ class Api:
         self._js(
             "state",
             {
-                "installs": [
-                    {"version": v, "path": str(f).replace(home, "~", 1)} for v, f in self._backend.phoenix_all()
-                ],
+                "path": str(s["phoenix"][1]).replace(home, "~", 1) if s["phoenix"] else None,
+                "discord": s["discord"],
+                "note": s["note"],
                 "latest": self._latest,
                 "offline": self._offline,
                 "phoenix": s["phoenix"][0] if s["phoenix"] else None,
@@ -880,7 +886,9 @@ class TkWindow:
         why_not = None if s["phoenix"] else phoenix_download.why_not()
         if s["phoenix"]:
             version, path = s["phoenix"]
-            rows["Discord"]["text"] = f"Phoenix {version}\n{str(path).replace(str(Path.home()), '~', 1)}"
+            name = "" if s["discord"] == "Discord" else s["discord"] + ", "
+            lines = [f"{name}Phoenix {version}", str(path).replace(str(Path.home()), "~", 1)]
+            rows["Discord"]["text"] = "\n".join(lines + ([s["note"]] if s["note"] else []))
         else:
             rows["Discord"]["text"] = why_not or phoenix_download.OFFER
         if s["root"]:

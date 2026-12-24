@@ -73,7 +73,7 @@ function Wait-For($what, $check) {
     Get-Content "$local\launcher.log" -ErrorAction SilentlyContinue
     throw "waited for: $what"
 }
-function With-Oncord { [bool]((& tasklist /m oncord.dll /fi "imagename eq Discord.exe" /fo csv /nh) -match "Discord.exe") }
+function With-Oncord($name = "Discord.exe") { [bool]((& tasklist /m oncord.dll /fi "imagename eq $name" /fo csv /nh) -match $name) }
 function Close-Discord {
     Get-Process Discord -ErrorAction SilentlyContinue | Stop-Process -Force
     Wait-For "Discord to close" { -not (Get-Process Discord -ErrorAction SilentlyContinue) }
@@ -97,11 +97,17 @@ foreach ($file in $gone + $kept) {
     New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
     Set-Content $file "{}"
 }
-Start-Process "$app\oncord.exe" $sleep   # Discord is open while oncord is uninstalled
-Wait-For "Discord after the repair" { With-Oncord }
+# Discord Canary is open with oncord while oncord is uninstalled, and the normal Discord without it
+Copy-Item "$fake\Discord.exe" "$fake\DiscordCanary.exe"
+Start-Process "$fake\Discord.exe" $sleep
+$env:ONCORD_PHOENIX = "$fake\DiscordCanary.exe"
+Start-Process "$app\oncord.exe" $sleep
+Wait-For "Discord Canary after the repair" { With-Oncord "DiscordCanary.exe" }
 # _?= : run it in place, so that -Wait waits for the real one
 Start-Process -Wait "$app\uninstall.exe" "/S _?=$app"
-if (Get-Process Discord -ErrorAction SilentlyContinue) { throw "Discord is still open after uninstalling" }
+if (Get-Process DiscordCanary -ErrorAction SilentlyContinue) { throw "Discord Canary is still open after uninstalling" }
+if (-not (Get-Process Discord -ErrorAction SilentlyContinue)) { throw "uninstalling closed the Discord without oncord" }
+Close-Discord
 $wrong = @($gone | Where-Object { Test-Path $_ }) + @(Get-ChildItem $app -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -ne "uninstall.exe" } | ForEach-Object { $_.FullName })
 if ($wrong) { throw "still there after uninstalling: $wrong" }

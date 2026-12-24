@@ -26,6 +26,37 @@ trim_logs() {
 }
 trim_logs
 
+# Which Discord to use, as in core/discord_installs.py: the normal one first, then PTB and Canary. The key of the one
+# whose shortcuts open oncord is in launcher.json; empty without that file.
+recorded_discord() {
+    [ -f "$DATA/launcher.json" ] || return 0
+    local key
+    key=$(sed -n 's/^ *"discord": "\([a-z]*\)".*/\1/p' "$DATA/launcher.json" | head -1)
+    echo "${key:-stable}"
+}
+
+# discords_to_try FOLDER: the keys to look for a Phoenix with, best first. FOLDER holds Discord's folders. While the
+# recorded Discord is still there, none after it: a normal Discord that just lost its Phoenix never becomes a Canary.
+discords_to_try() {
+    local before key
+    before=$(recorded_discord)
+    for key in stable ptb canary; do
+        echo "$key"
+        if [ "$key" = "$before" ] && [ -d "$1/$(discord_data "$key")" ]; then break; fi
+    done
+}
+discord_data() { case $1 in stable) echo discord ;; *) echo "discord$1" ;; esac }
+
+# move_shortcuts KEY: a Discord before the recorded one has Phoenix now: its shortcuts open oncord from here on, and the
+# other's are as they were.
+move_shortcuts() {
+    local before python=$ONCORD_DIR/.venv/bin/python
+    before=$(recorded_discord)
+    if [ -z "$before" ] || [ "$before" = "$1" ]; then return 0; fi
+    [ -x "$python" ] || python=python3
+    "$python" "$ONCORD_DIR/core/launcher.py" follow >/dev/null 2>&1 || true
+}
+
 phoenix_running() { [ -n "$(phoenix_pids)" ]; }
 
 # tell TEXT: what the user has to know. Started from an icon or by the proxy nobody sees our output,

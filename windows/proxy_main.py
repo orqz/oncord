@@ -50,8 +50,12 @@ def run_child():
     return subprocess.call([sys.executable, *sys.argv[1:]], env=env, creationflags=subprocess.CREATE_NO_WINDOW)
 
 
+# the normal one, PTB and Canary (core/discord_installs.py, which this program can't load)
+DISCORDS = ("discord.exe", "discordptb.exe", "discordcanary.exe")
+
+
 def discord_runs():
-    """Is any Discord.exe running? Also True if Windows doesn't say."""
+    """Is any Discord running? Also True if Windows doesn't say."""
     import ctypes
     from ctypes import wintypes
 
@@ -85,7 +89,7 @@ def discord_runs():
             if not more:
                 return True
             while more:
-                if p.exe.lower() == "discord.exe":
+                if p.exe.lower() in DISCORDS:
                     return True
                 more = k.Process32NextW(found, ctypes.byref(p))
             return False

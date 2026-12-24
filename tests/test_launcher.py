@@ -80,7 +80,9 @@ MimeType=x-scheme-handler/discord;
         assert "Icon=discord" in (apps / "discord.desktop").read_text(encoding="utf-8")
         gone = desktop.replace("Icon=discord", "Icon=/gone/plug-256.png")  # an older oncord's logo
         (apps / "discord.desktop").write_text(gone, encoding="utf-8")
-        assert launcher._original_icon(apps) == "discord", "an icon file that no longer exists isn't kept"
+        assert launcher._original_icon(apps, "discord.desktop") == "discord", (
+            "an icon file that no longer exists isn't kept"
+        )
         (apps / "discord.desktop").write_text(desktop, encoding="utf-8")
         launcher.uninject()
         assert not (apps / "discord.desktop").exists() and not (home / ".local/bin/discord").exists()
@@ -153,13 +155,15 @@ MimeType=x-scheme-handler/discord;
     class FakeRun:
         value = None
 
-        def read(self):
+        def read(self, name):
+            assert name == "Discord"
             return self.value
 
-        def write(self, value):
+        def write(self, value, name):
+            assert name == "Discord"
             self.value = value
 
-    launcher.WINDOWS = True
+    launcher.WINDOWS = launcher.discord_installs.WINDOWS = True
     launcher.LINKS = FakeLinks()
     launcher.RUN = FakeRun()
     discord_run = '"C:\\Discord\\Discord.exe" --processStart Discord.exe --process-start-args "--start-inactive"'
@@ -255,6 +259,7 @@ MimeType=x-scheme-handler/discord;
             self.writes += 1
 
     launcher.WINDOWS, launcher.MAC = False, True
+    launcher.discord_installs.WINDOWS, launcher.discord_installs.MAC = False, True
     home = fresh_home()
     (home / "Applications/oncord.app").mkdir(parents=True)
     discord_tile = {
@@ -284,7 +289,7 @@ MimeType=x-scheme-handler/discord;
     launcher.DOCK = FakeDock({"persistent-apps": [safari]})
     assert "Launchpad" in launcher.inject()[0]
     launcher.uninject()
-    launcher.MAC = False
+    launcher.MAC = launcher.discord_installs.MAC = False
 
     print("launcher tests passed")
 

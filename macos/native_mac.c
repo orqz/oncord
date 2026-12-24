@@ -356,9 +356,15 @@ static int is_phoenix(void) {
     char exe[PATH_MAX], real[PATH_MAX], parent[PROC_PIDPATHINFO_MAXSIZE];
     uint32_t n = sizeof exe;
     if (_NSGetExecutablePath(exe, &n) || !realpath(exe, real)) return 0;
+    static const char *const tails[] = {"/Discord.app/Contents/MacOS/Discord",
+        "/Discord PTB.app/Contents/MacOS/Discord PTB", "/Discord Canary.app/Contents/MacOS/Discord Canary"};
     size_t len = strlen(real);
-    static const char tail[] = ".app/Contents/MacOS/Discord";
-    if (len < sizeof tail || strcmp(real + len - (sizeof tail - 1), tail)) return 0;
+    int app = 0;
+    for (int i = 0; i < 3; i++) {
+        size_t t = strlen(tails[i]);
+        app |= len > t && !strcmp(real + len - t, tails[i]);
+    }
+    if (!app) return 0;
     // Phoenix starts helpers (crash reports) from its own program; they draw no settings
     if (proc_pidpath(getppid(), parent, sizeof parent) > 0 && !strcmp(parent, real)) return 0;
     return 1;

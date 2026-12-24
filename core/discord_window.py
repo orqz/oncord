@@ -19,11 +19,41 @@ def user32():
     u.MessageBoxW.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.UINT]
     u.each_window = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     u.EnumWindows.argtypes = [u.each_window, wintypes.LPARAM]
+    u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    u.program = lambda window: _program(u, window)
     return u
 
 
-def find(u):
-    """Phoenix's window, the one in front if it has several. None if there is none to be seen, or it hangs."""
+def _program(u, window):
+    """The file name of the program this window belongs to, or "" if Windows doesn't say."""
+    import ctypes
+    from ctypes import wintypes
+
+    k = ctypes.WinDLL("kernel32")
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    pid = wintypes.DWORD()
+    u.GetWindowThreadProcessId(window, ctypes.byref(pid))
+    process = k.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not process:
+        return ""
+    try:
+        path, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+        return path.value.rpartition("\\")[2] if k.QueryFullProcessImageNameW(process, 0, path, size) else ""
+    finally:
+        k.CloseHandle(process)
+
+
+def find(u, program=None):
+    """Phoenix's window, the one in front if it has several. None if there is none to be seen, or it hangs.
+    program: only this one's, such as DiscordCanary.exe, as the normal Discord can be open beside it."""
     import ctypes
 
     found = [u.GetForegroundWindow()]  # a click that asks for files was just made there
@@ -34,7 +64,8 @@ def find(u):
             continue
         # gpui's name for its windows; the old Discord's is another
         if u.GetClassNameW(h, name, 64) and name.value == "Zed::Window":
-            return h
+            if program is None or u.program(h).lower() in ("", program.lower()):
+                return h
     return None
 
 

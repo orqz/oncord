@@ -139,6 +139,7 @@ def test_which_discord():
 def _open_discord(root, stubborn=False):
     """A process running from Discord's folder, as the normal Discord does."""
     program = root / "app-1.0.174/Discord"
+    program.unlink(missing_ok=True)  # one that is just ending can still have it open
     shutil.copy(sys.executable, program)
     code = (
         "import signal,time;"

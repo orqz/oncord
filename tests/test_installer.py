@@ -34,7 +34,8 @@ def test_installer():
     release = home / "release"
     src = release / "oncord"
     (src / "core").mkdir(parents=True)
-    shutil.copy(REPO / "core/launcher.py", src / "core/launcher.py")
+    for module in ("launcher.py", "discord_installs.py"):
+        shutil.copy(REPO / "core" / module, src / "core" / module)
     shutil.copy(REPO / "oncord", src / "oncord")
     (src / "VERSION").write_text("9.9.9\n")
     (src / "install.sh").write_text("""#!/usr/bin/env bash

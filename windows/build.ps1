@@ -20,7 +20,7 @@ foreach ($name in $needed) { $hidden += "--hidden-import"; $hidden += $name }
 # windows\oncord.py loads these by name (core_module). The rest of core\ is the addon's and would
 # pull in mitmproxy.
 $launcherHidden = @()
-foreach ($name in "launcher", "updater", "proxy_args", "discord_window") {
+foreach ($name in "launcher", "discord_installs", "updater", "proxy_args", "discord_window") {
     $launcherHidden += "--hidden-import"; $launcherHidden += $name
 }
 $data = @("--add-data", "core;core", "--add-data", "plugins;plugins", "--add-data", "VERSION;.")

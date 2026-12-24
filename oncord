@@ -11,14 +11,42 @@ ONCORD_DIR=$(dirname "$(readlink -f "$0")")
 # discord-phoenix (stable) or DiscordDevelopm(ent), the only one Discord builds for ARM64 Linux;
 # process names are cut at 15 characters
 PHX_NAMES=(discord-phoenix DiscordDevelopm)
-# yours, and not in a container or sandbox: another one would keep Discord from ever opening
+
+# newest Phoenix of the Discord to use (KEY), else the development channel's. One without its
+# program is still being downloaded: skip it.
+CONFIG=$HOME/.config
+PHX= PHX_BIN= KEY=
+builds() { printf '%s\n' "$CONFIG/$1"/phoenix-* | sort -rV | sed "s|^|$2 |"; }
+while read -r key dir; do
+    for b in discord-phoenix DiscordDevelopment; do
+        if [[ -n $dir && -x $dir/bin/$b ]]; then KEY=$key PHX=$dir PHX_BIN=$dir/bin/$b; break 2; fi
+    done
+done < <(if [[ -n ${ONCORD_PHOENIX:-} ]]; then
+    case $ONCORD_PHOENIX in */discordptb/*) key=ptb ;; */discordcanary/*) key=canary ;; *) key=stable ;; esac
+    echo "$key ${ONCORD_PHOENIX%/}"
+else
+    for key in $(discords_to_try "$CONFIG"); do builds "$(discord_data "$key")" "$key"; done
+    builds discorddevelopment development
+fi)
+[[ -n $KEY ]] || KEY=$(recorded_discord)   # no Phoenix there now, but one can still be open
+KEY=${KEY:-stable}
+
+# yours, and not in a container or sandbox: another one would keep Discord from ever opening.
+# Another Discord's Phoenix has the same process name but isn't ours, unless we started it. The
+# proxy counts every one.
 phoenix_pids() {
-    local n p ns
+    local n p ns key exe config
     ns=$(readlink /proc/self/ns/pid)
+    config=$(readlink -f "$CONFIG" || true)
     for n in "${PHX_NAMES[@]}"; do
         for p in $(pgrep -u "$UID" -x "$n"); do
             [[ $(readlink "/proc/$p/ns/pid" 2>/dev/null) == "$ns" ]] || continue
-            if readlink "/proc/$p/exe" >/dev/null 2>&1; then echo "$p"; fi   # not one that has ended
+            exe=$(readlink "/proc/$p/exe" 2>/dev/null) || continue   # one that has ended
+            for key in stable ptb canary; do
+                [[ -n $KEY && $key != "$KEY" && $exe == "$config/$(discord_data "$key")"/* ]] || continue
+                grep -qz '^ONCORD_PORT=' "/proc/$p/environ" 2>/dev/null || continue 2
+            done
+            echo "$p"
         done
     done
 }
@@ -58,19 +86,6 @@ case "${1:-}" in
     inject|uninject|repair|status) exec /usr/bin/python3 "$ONCORD_DIR/core/launcher.py" "$1" ;;
 esac
 
-# newest Phoenix that Discord has downloaded, else the development channel's. One without its
-# program is still being downloaded: skip it.
-PHX= PHX_BIN=
-while read -r dir; do
-    for b in discord-phoenix DiscordDevelopment; do
-        if [[ -n $dir && -x $dir/bin/$b ]]; then PHX=$dir PHX_BIN=$dir/bin/$b; break 2; fi
-    done
-done < <(if [[ -n ${ONCORD_PHOENIX:-} ]]; then echo "${ONCORD_PHOENIX%/}"; else
-    for channel in discord discorddevelopment; do
-        printf '%s\n' "$HOME/.config/$channel"/phoenix-* | sort -rV
-    done
-fi)
-
 # `oncord --discord ARGS`: from the Discord entry or the `discord` command after `oncord inject`.
 # ARGS are what the normal Discord gets (`--url -- discord://...`): Phoenix only needs the link.
 # Without Phoenix, open the normal Discord so the entry never just does nothing.
@@ -80,7 +95,8 @@ if [[ "${1:-}" == "--discord" ]]; then
         while read -r real; do
             grep -q '^# oncord-launcher:' "$real" 2>/dev/null && continue   # our own wrapper
             exec "$real" "$@"
-        done < <(type -ap discord)
+        done < <(case $(recorded_discord) in ptb) type -ap discord-ptb ;; canary) type -ap discord-canary ;; esac
+            type -ap discord)
         echo "oncord: neither Phoenix nor the normal Discord is installed" >&2
         exit 1
     fi
@@ -108,9 +124,11 @@ if [[ ! -f $PRELOAD ]]; then
 fi
 
 if [[ "${1:-}" == "--proxy-daemon" ]]; then
+    KEY=
     run_proxy_daemon
 fi
 
+[[ -n ${ONCORD_PHOENIX:-} || $KEY == development ]] || move_shortcuts "$KEY"
 restart_stale_proxy
 start_proxy "$0"
 
@@ -124,7 +142,7 @@ electron_pids() {
     local exe
     for p in /proc/[0-9]*; do
         exe=$(readlink "$p/exe" 2>/dev/null) || continue
-        [[ $exe == "$HOME"/.config/discord/app-*/Discord ]] || continue
+        [[ $exe == "$CONFIG/$(discord_data "$KEY")"/app-*/Discord* ]] || continue
         tr '\0' ' ' <"$p/cmdline" 2>/dev/null | grep -q -- '--type=' && continue   # its helpers
         echo "${p#/proc/}"
     done

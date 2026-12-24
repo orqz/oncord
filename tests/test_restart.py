@@ -184,9 +184,10 @@ def windows_tests():
     win.subprocess = type("S", (), fake)
     win.time = type("T", (), {"sleep": staticmethod(lambda s: None)})
     win.fail, win.port_open = fail, lambda: False
-    win.LOCAL = tmp / "Discord"
-    win.LOCAL.mkdir()
-    (win.LOCAL / "Update.exe").write_text("")
+    installs = win.core_module("discord_installs")
+    installs.folder, win.DATA = lambda discord: tmp / discord.program, tmp / "no-data"
+    (tmp / "Discord").mkdir()
+    (tmp / "Discord/Update.exe").write_text("")
     win.newest_phoenix = lambda: None
 
     def main(*args, open_=()):
@@ -205,7 +206,7 @@ def windows_tests():
         assert "didn't close" in main("restart", open_=["1"]) and ran == []
         assert "isn't installed" in main("restart") and ran == []
         # opened from Discord's own shortcut without Phoenix: the normal one, as before
-        assert main() is None and ran == [[str(win.LOCAL / "Update.exe"), "--processStart", "Discord.exe"]]
+        assert main() is None and ran == [[str(tmp / "Discord/Update.exe"), "--processStart", "Discord.exe"]]
         # updated while Discord was open: its oncord.dll, renamed by the setup, can't be deleted yet
         win.ROOT, win.newest_phoenix = tmp / "app", lambda: tmp / "Discord.exe"
         (win.ROOT / "proxy.1.old").mkdir(parents=True)
@@ -219,10 +220,10 @@ def windows_tests():
                 raise PermissionError(path)
             real_unlink(path, **kw)
 
-        win.discord_without_oncord, win.start_proxy = lambda: False, lambda: None
+        win.discord_without_oncord, win.start_proxy = lambda name: False, lambda: None
         win.ca_bundle, win.launcher_module = lambda: "", lambda: None
         win.show = lambda text, kind: asked.append(text) or answer[0]
-        win.close_discord = lambda: closed.append(1)
+        win.close_discord = lambda name: closed.append(1)
         started = [[str(win.ROOT / "oncord-inject.exe"), str(win.ROOT / "oncord.dll"), str(tmp / "Discord.exe")]]
         with mock.patch.object(Path, "unlink", unlink):
             assert main(open_=["1"]) is None and ran == started and len(asked) == 1 and not closed

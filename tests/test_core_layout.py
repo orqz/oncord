@@ -78,13 +78,15 @@ def _core_imports(name, seen):
 
 def test_run_on_their_own():
     """The launchers run these without a virtual environment, or without the rest of core/."""
-    assert _core_imports("launcher", set()) == {"launcher"}
+    assert _core_imports("launcher", set()) == {"launcher", "discord_installs"}
     assert _core_imports("proxy_args", set()) == {"proxy_args"}
     assert _core_imports("updater", set()) == {"updater", "paths", "git_update"}  # oncord.exe: no mitmproxy
     assert _core_imports("update_command", set()) == {"update_command", "updater", "paths", "git_update"}
     assert _core_imports("discord_window", set()) == {"discord_window"}
     build = (ROOT / "windows" / "build.ps1").read_text(encoding="utf-8")
-    assert '"launcher", "updater", "proxy_args", "discord_window"' in build, "what windows/oncord.py loads by name"
+    assert '"launcher", "discord_installs", "updater", "proxy_args", "discord_window"' in build, (
+        "what windows/oncord.py loads by name"
+    )
 
 
 def test_logo_comes_along():

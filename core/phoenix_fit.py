@@ -5,6 +5,8 @@ The native side checks at each start what still fits and writes native-fit.txt (
 
 import threading
 
+import discord_installs
+import launcher
 import notices
 import oncord_native
 import plugin_info
@@ -17,6 +19,7 @@ from logs import log
 MOST_NAMES = 5  # all a desktop notification has room for; oncord.log has the rest
 TITLE = "Discord updated"
 ROWS = " without rows"  # after a version in phoenix-told.txt: told that Settings has no way to oncord's page
+CANARY = "canary"  # in phoenix-told.txt: told about Discord Canary, whatever its version
 
 _lock = threading.Lock()
 _seen = {"pid": None}
@@ -58,6 +61,21 @@ def text_for(names, page):
     return f"{how} Off until then: oncord's own page, {shown}."
 
 
+def in_canary():
+    """Discord Canary changes almost every day, and oncord is made for the normal Discord: the notice about it
+    comes once, not after each of its updates."""
+    before = discord_installs.recorded(launcher.manifest_path())
+    return discord_installs.used(before) == discord_installs.CANARY
+
+
+def text_in_canary(names, page):
+    how = "Not everything of oncord works in Discord Canary."
+    if not page:
+        how += " Switch plugins in Settings > Connected Apps."
+    off = ([] if page else ["oncord's own page"]) + names
+    return f"{how} Off here: {notices.listed(off, MOST_NAMES)}." if off else None
+
+
 def _told_file():
     return oncord_native.DIR / "phoenix-told.txt"
 
@@ -79,7 +97,7 @@ def _tell(version, text, title=TITLE, about=""):
         if not notices.show_notice(title, text, wait=5.0):
             return  # nothing could show it: the next connection tries again
         try:
-            same = [line for line in told if line in (version, version + ROWS)]
+            same = [line for line in told if line in (version, version + ROWS, CANARY)]
             write_atomic(_told_file(), "\n".join([*same, version + about]) + "\n")
         except OSError:
             log.warning("couldn't note that the user knows about Phoenix %s", version)
@@ -99,13 +117,16 @@ def on_ready():
     if new:
         page = "in" if fit.page else "off"
         log.info("Phoenix %s: oncord's page is %s, off: %s", fit.version, page, ", ".join(names) or "nothing you use")
-    text = text_for(names, fit.page)
-    told = _told().splitlines()
-    if text is None or fit.version in told or not notices.DESKTOP_ALERTS:
+    if in_canary():
+        what = (CANARY, text_in_canary(names, fit.page), "Discord Canary")
+    else:
+        what = (fit.version, text_for(names, fit.page), TITLE)
+    text, told = what[1], _told().splitlines()
+    if text is None or what[0] in told or not notices.DESKTOP_ALERTS:
         return None
     if not fit.page and fit.version + ROWS in told:  # rows_missing() said so
         return None
-    threading.Thread(target=_tell, args=(fit.version, text), daemon=True, name="oncord-fit").start()
+    threading.Thread(target=_tell, args=what, daemon=True, name="oncord-fit").start()
     return text
 
 
@@ -116,8 +137,12 @@ def rows_missing(why):
     if fit is None:
         return None
     log.warning("Phoenix %s: Settings was opened, but oncord's rows couldn't be added: %s", fit.version, why)
-    if fit.version + ROWS in _told().splitlines() or not notices.DESKTOP_ALERTS:
+    if in_canary():  # one notice in all, this or on_ready()'s
+        what = (CANARY, text_in_canary(names_off(fit), False), "Discord Canary")
+    else:
+        what = (fit.version, text_for(names_off(fit), False), "oncord", ROWS)
+    if "".join((what[0], *what[3:])) in _told().splitlines() or not notices.DESKTOP_ALERTS:
         return None
-    text = text_for(names_off(fit), False)
-    threading.Thread(target=_tell, args=(fit.version, text, "oncord", ROWS), daemon=True, name="oncord-fit").start()
+    text = what[1]
+    threading.Thread(target=_tell, args=what, daemon=True, name="oncord-fit").start()
     return text

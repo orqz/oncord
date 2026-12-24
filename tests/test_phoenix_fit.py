@@ -27,6 +27,7 @@ DIR = oncord_native.DIR
 DIR.mkdir(parents=True, exist_ok=True)
 shown = []
 notices.show_notice = lambda title, body="", in_app_only=False, wait=0.0: shown.append((title, body)) or True
+phoenix_fit.in_canary = lambda: False  # not what this machine has
 LATER = "oncord still runs. Until its next update, switch plugins in Settings > Connected Apps."
 
 
@@ -47,7 +48,7 @@ def ready():
     text = phoenix_fit.on_ready()
     if text:
         assert wait_for(lambda: shown and phoenix_fit._told()), text
-        assert shown == [("Discord updated", text)], shown
+        assert shown == [("Discord Canary" if phoenix_fit.in_canary() else "Discord updated", text)], shown
     return text
 
 
@@ -81,6 +82,33 @@ def test_some_plugins():
     assert ready() is None, "not at the next start of the same version either"
     phoenix("2.0.3", "PinDMs", "Oneko")
     assert ready() == "This oncord plugin is off until oncord's next update: Pin DMs. The rest works."
+
+
+def test_discord_canary():
+    """New almost every day: one notice for all of its versions."""
+    phoenix_fit.in_canary = lambda: True
+    try:
+        switched_on("PinDMs")
+        phoenix("2.0.9", "PinDMs", page=False)
+        text = "Not everything of oncord works in Discord Canary. Switch plugins in Settings > Connected Apps. "
+        said = ready()
+        assert said == text + "Off here: oncord's own page and Pin DMs.", said
+        phoenix("2.0.10", "PinDMs", page=False)
+        assert ready() is None
+        shown.clear()
+        assert phoenix_fit.rows_missing("no row there") is None and not wait_for(lambda: shown, 0.3)
+        # the other way round: Settings first
+        phoenix_fit._told_file().unlink()
+        said = phoenix_fit.rows_missing("no row there")
+        assert said == text + "Off here: oncord's own page and Pin DMs." and wait_for(lambda: shown)
+        assert shown == [("Discord Canary", said)] and wait_for(lambda: phoenix_fit._told() == "canary")
+        phoenix("2.0.11", "PinDMs", page=False)
+        assert ready() is None and phoenix_fit.rows_missing("no row there") is None
+    finally:
+        phoenix_fit.in_canary = lambda: False
+    assert ready() == LATER + " Off until then: oncord's own page, Pin DMs.", "back in the normal Discord"
+    assert wait_for(lambda: phoenix_fit._told() == "canary\n2.0.11"), "Canary's notice doesn't come again"
+    phoenix_fit._told_file().unlink()
 
 
 def test_not_shown_is_not_told():
@@ -237,6 +265,7 @@ if __name__ == "__main__":
     assert oncord.PLUGINS
     test_nothing_to_say()
     test_some_plugins()
+    test_discord_canary()
     test_not_shown_is_not_told()
     test_unknown_phoenix()
     test_rows_missing()
