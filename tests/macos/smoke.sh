@@ -128,12 +128,14 @@ front() {   # Phoenix in front (it opens the browser to sign in), as big as the 
     end tell' 2>&1 || true
 }
 failed=0
-tab=0
-for name in about plugins themes updater backup; do
+tab=-1
+for name in about plugins switch themes updater backup; do
+    open=
+    if [ $name = switch ]; then open=AddAttachments; else tab=$((tab + 1)); fi   # its settings, on the same tab
     stop_phoenix
     from=$(wc -l <"$DATA/phoenix.log")
-    ONCORD_PHOENIX="$WORK/x/files/Discord.app" ONCORD_DEBUG=1 ONCORD_NATIVE_SHOWCASE=$tab bash macos/oncord >/dev/null
-    tab=$((tab + 1))
+    ONCORD_PHOENIX="$WORK/x/files/Discord.app" ONCORD_DEBUG=1 ONCORD_NATIVE_SHOWCASE=$tab \
+        ONCORD_NATIVE_SHOWCASE_OPEN=$open bash macos/oncord >/dev/null
     shown=0
     for _ in $(seq 60); do
         tail -n +"$((from + 1))" "$DATA/phoenix.log" | grep -q "showcase: oncord's page" && { shown=1; break; }
@@ -149,9 +151,8 @@ for name in about plugins themes updater backup; do
     front "$PID"
     sleep 3
     screencapture -x "$ROOT/oncord-$name.png" || true
-    [ $name = plugins ] || continue
-    # the filter buttons come first, and a press can put the focus back in the search field: one Tab
-    # further each time
+    [ $name = switch ] || continue
+    # only Back comes before the switch, and a press can take the focus away: one Tab further each time
     grep '^[^@%#]' "$CFG/native-state.txt" >"$WORK/plugins-before"
     after=
     for tabs in $(seq 8); do

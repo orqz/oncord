@@ -159,52 +159,54 @@ def settings(wr, react, rows, on_screen, asked, USERS):
         }
 
     def shown():
-        time.sleep(wr.POLL * 3)  # the watcher sees the setting
         return {k for k in rows() if k[0] in ("40", "41")}
+
+    def until(true):
+        time.sleep(wr.POLL * 3)  # the watcher sees the setting
+        end = time.time() + 8
+        while not true() and time.time() < end:  # a busy machine
+            time.sleep(0.05)
+        return true()
+
+    def shows(want):
+        return until(lambda: shown() == want)
 
     answer(path, [msg("40", "c", "d"), msg("41", *"cdef")])
     everything = {("40", "c"), ("40", "d"), ("41", "c"), ("41", "d")}
     on_screen(*[(m, e, "9") for m, e in sorted(everything)])
-    assert shown() == everything
+    assert shows(everything)
     set_setting(NAME, "reactorLimit", 5)
-    assert shown() == {("40", "d"), ("41", "d")}
+    assert shows({("40", "d"), ("41", "d")})
     set_setting(NAME, "reactionLimit", 3)
-    assert shown() == {("40", "d")}
+    assert shows({("40", "d")})
     n = len(asked)
     on_screen(("41", "e", "9"), ("41", "c", "9"), ("40", "c", "9"))
     time.sleep(0.2)
     assert len(asked) == n, asked[n:]
     # someone takes it back: few enough now
     react("MESSAGE_REACTION_REMOVE", "15", message_id="40", emoji={"id": None, "name": "c"})
-    assert shown() == {("40", "c"), ("40", "d")}
+    assert shows({("40", "c"), ("40", "d")})
     set_setting(NAME, "reactorLimit", 0)
     set_setting(NAME, "reactionLimit", 99)  # 10 at most
-    assert shown() == everything and wr.rules()[:2] == (10, 0)
+    assert shows(everything) and wr.rules()[:2] == (10, 0)
     set_setting(NAME, "reactionLimit", 0)
-    assert wr.rules()[0] == 1 and not shown()
+    assert wr.rules()[0] == 1 and shows(set())
     set_setting(NAME, "reactionLimit", 8)
-    assert shown() == everything
+    assert shows(everything)
     assert len(asked) == n, asked[n:]
 
     # blocked people, with NoBlockedMessages
     turn_on(NAME, "NoBlockedMessages")
-    assert shown() == everything
+    assert shows(everything)
     dispatch("RELATIONSHIP_ADD", {"id": "11", "type": 2})
-    time.sleep(wr.POLL * 3)
-    assert rows()[("41", "d")][2::3] == ["12"] and rows()[("41", "c")][2::3] + rows()[("41", "c")][-1:] == [
-        "12",
-        "13",
-        "14",
-        "15",
-        "+1",
-    ]
+    assert until(lambda: rows()[("41", "d")][2::3] == ["12"])
+    assert until(lambda: rows()[("41", "c")][2::3] + rows()[("41", "c")][-1:] == ["12", "13", "14", "15", "+1"])
     dispatch("RELATIONSHIP_ADD", {"id": "12", "type": 2})
-    time.sleep(wr.POLL * 3)
-    assert ("41", "d") not in rows()  # nobody left to show
+    assert until(lambda: ("41", "d") not in rows())  # nobody left to show
     on_screen(("41", "d", "9"))
     assert len(asked) == n, asked[n:]
     turn_on(NAME)
-    assert shown() == everything
+    assert shows(everything)
 
 
 def test_parity_who_reacted():
