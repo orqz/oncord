@@ -323,8 +323,8 @@ def clear_keys(node, keys, empty=None):
     """Set every `keys` field inside node to None, or to a copy of `empty`. Your own user is left alone, so profile
     settings still show the real values.
 
-    Phoenix keeps what it cached about a user when a field is None or missing, in some events. With `empty`, users
-    that come without the first of the keys get it too."""
+    Phoenix keeps what it cached about a user, also from before a restart, when a field is None or missing. With
+    `empty`, users that come without a value for the first of the keys get it too."""
     me = my_id()
 
     def fn(d):
@@ -335,7 +335,7 @@ def clear_keys(node, keys, empty=None):
             if d.get(k) is not None and d[k] != empty:
                 d[k] = copy.deepcopy(empty)
                 hit = True
-        if empty and "username" in d and "id" in d and keys[0] not in d:
+        if empty and "username" in d and "id" in d and d.get(keys[0]) is None:
             d[keys[0]] = copy.deepcopy(empty)
             hit = True
         return hit

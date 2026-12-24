@@ -82,7 +82,7 @@ def send_plugin_event(event, data):
     plugins = plugin_loader.active().with_hook("on_resend") if event in ("MESSAGE_CREATE", "MESSAGE_UPDATE") else ()
     if plugins:
         data = json.loads(json.dumps(data))  # don't change the caller's copy
-        people = nested_people.find(data)
+        people = nested_people.find(data, event)
         for p in plugins:
             plugin_loader.call(p, "on_resend", event, data)
         injector.on_loop(nested_people.refresh, people)
@@ -164,7 +164,7 @@ def _dispatch(event, d, works=None):
         changed |= volumes.on_dispatch(event, d)
     except Exception:
         log.exception("could not read the volumes in %s", event)
-    people = nested_people.find(d) if event in nested_people.EVENTS else []
+    people = nested_people.find(d, event) if event in nested_people.EVENTS else []
     for p in plugin_loader.active().for_event(event):
         result = plugin_loader.call(p, "on_dispatch", event, d)
         if result is oncord_api.DROP:

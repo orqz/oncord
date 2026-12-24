@@ -294,7 +294,7 @@ def _response_plugins(flow):
         data = res.json()
     except (TypeError, ValueError):
         return
-    changed, works, people = False, [], nested_people.find(data)
+    changed, works, people = False, [], nested_people.find(data, where(req.path))
     for p in plugins:
         out = plugin_loader.call(p, "on_response", req, data)
         if isinstance(out, oncord_api.Later):

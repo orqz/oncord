@@ -6,11 +6,14 @@ import copy
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from parity_common import ME, P, answer, dispatch, turn_on
 
 import gateway
 import injector
+import logs
+import nested_people
 import oncord
 import oncord_api
 import oncord_guilds
@@ -191,6 +194,7 @@ def test_people_inside_other_messages():
 
     search = "/api/v9/guilds/3/messages/search"
     results = {"total_results": 1, "messages": [[reply("20", "21")]]}
+    before = len(logs.LOG_FILE.read_bytes()) if logs.LOG_FILE.exists() else 0
     try:
         gateway._dispatch("READY", {"user": {"id": ME}})
         turn_on("NoServerTags", "NoDisplayNameStyles")
@@ -221,6 +225,20 @@ def test_people_inside_other_messages():
         turn_on("NoServerTags", "NoDisplayNameStyles")
         answer(search, results)
         assert plain(told())
+        # null: Phoenix may still have a tag from its cache on disk
+        bare = reply("29", "20")
+        bare["referenced_message"]["author"].update(primary_guild=None, clan=None, display_name_styles=None)
+        out = answer(search, {"messages": [[bare]]})
+        assert plain(told()) and plain({"29": out["messages"][0][0]["referenced_message"]["author"]})
+        assert b"person(s)" not in logs.LOG_FILE.read_bytes()[before:], "only with Debug logging"
+        with mock.patch.object(nested_people, "debug", lambda: True):
+            answer(search, {"messages": [[bare]]})
+            answer("/api/v9/channels/500000000000000001/messages", [reply(ME, "30")])
+        written = logs.LOG_FILE.read_bytes()[before:].decode("utf-8")
+        assert "referenced_message in /api/v9/guilds/3/messages/search: sent before. primary_guild null ->" in written
+        assert "/channels/#/messages: sent again. primary_guild with a tag -> without a tag, clan" in written, written
+        assert "yourself, left alone" in written and "SCUG" not in written and "bob" not in written, written
+        told()
         gateway._dispatch("READY", {"user": {"id": ME}})
         answer(search, results)
         assert set(told()) == {"20", "21"}, "a new Phoenix"
