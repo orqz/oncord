@@ -12,6 +12,8 @@ import contextlib
 import http.client as _httpclient
 import json
 import re
+import selectors
+import ssl
 import sys
 import threading
 import time
@@ -58,6 +60,8 @@ AUTO_PER_MINUTE = 20  # automatic requests (all plugins together)
 AUTO_CACHE = 60.0  # seconds
 MAX_WAIT = {True: 10.0, False: 30.0}  # seconds, by "automatic"; a longer wait is refused
 ERROR_PAUSE = 60.0  # longest pause after errors, in seconds
+# seconds the connection may have been quiet to be used again, by "only reads"
+IDLE = {True: 60.0, False: 5.0}
 # POSTs that only look something up (image ids for an activity), so presence plugins may send them
 # automatically
 READ_ONLY_POSTS = (re.compile(r"^/applications/\d+/external-assets$"),)
@@ -231,7 +235,7 @@ class Limiter:
 
 _limiter = Limiter()
 _log_once = set()
-_conn = {"c": None, "host": None}
+_conn = {"c": None, "host": None, "used": (0.0, 0.0)}
 _conn_lock = threading.Lock()
 
 
@@ -245,19 +249,56 @@ def _refused(why, retry_after=None):
     return 429, {"message": "oncord: " + why, "retry_after": round(retry_after, 2), "global": False, "oncord": True}
 
 
+def _connection(host, timeout, idle):
+    """The kept-alive connection, or a new one if it wasn't used for `idle` seconds: (connection, is it new).
+    Discord closes a quiet one, and what is sent into it then is lost without a word."""
+    c = _conn["c"]
+    # both clocks: the steady one stands still while the computer sleeps
+    quiet = max(abs(now - used) for now, used in zip(_clocks(), _conn["used"], strict=True))
+    if c is not None and c.sock is not None and _conn["host"] == host and quiet < idle and not _closed(c.sock):
+        c.timeout = timeout
+        c.sock.settimeout(timeout)
+        return c, False
+    _hang_up()
+    c = _httpclient.HTTPSConnection(host, timeout=timeout)
+    _conn.update(c=c, host=host)
+    return c, True
+
+
+def _closed(sock):
+    """Between two requests nothing comes in but the end of the connection."""
+    try:
+        with selectors.DefaultSelector() as s:
+            s.register(sock, selectors.EVENT_READ)
+            return bool(s.select(0))
+    except (OSError, ValueError):
+        return True
+
+
+def _clocks():
+    return time.monotonic(), time.time()
+
+
+def _hang_up():
+    c, _conn["c"] = _conn["c"], None
+    if c is not None:
+        with contextlib.suppress(OSError):
+            c.close()
+
+
 def _send(method, url_path, data, headers, timeout):
-    """One request over the kept-alive connection: (status, lower-case headers, body)."""
+    """One request over the kept-alive connection: (status, lower-case headers, body).
+
+    If the kept connection turns out to be closed, it's sent once more over a new one, but only a request that
+    changes nothing, or one that didn't leave whole: Discord never gets a message twice.
+    """
     host = API_BASE["host"]
+    reads = method in ("GET", "HEAD")
     with _conn_lock:
-        for attempt in (0, 1):  # Discord may have closed the connection: reopen it once
-            c = _conn["c"]
-            if c is None or _conn["host"] != host:
-                c = _httpclient.HTTPSConnection(host, timeout=timeout)
-                _conn.update(c=c, host=host)
-            c.timeout = timeout
+        while True:
+            c, new = _connection(host, timeout, IDLE[reads])
+            whole = False
             try:
-                if c.sock is not None:
-                    c.sock.settimeout(timeout)
                 c.putrequest(method, url_path, skip_host=True, skip_accept_encoding=True)
                 c.putheader("host", host)
                 for k, v in headers.items():
@@ -265,28 +306,25 @@ def _send(method, url_path, data, headers, timeout):
                 if data is not None:
                     c.putheader("content-length", str(len(data)))
                 c.endheaders(data)
+                whole = True
                 res = c.getresponse()
                 raw = res.read()
                 hdrs = {k.lower(): v for k, v in res.getheaders()}
+                _conn["used"] = _clocks()
                 if res.will_close:
-                    c.close()
-                    _conn["c"] = None
+                    _hang_up()
                 return res.status, hdrs, raw
-            except (
-                _httpclient.RemoteDisconnected,
-                BrokenPipeError,
-                ConnectionResetError,
-                _httpclient.CannotSendRequest,
-                _httpclient.ResponseNotReady,
-            ):
-                c.close()
-                _conn["c"] = None
-                if attempt:
+            except Exception as error:
+                _hang_up()
+                closed = isinstance(error, (ConnectionError, ssl.SSLError, _httpclient.HTTPException))
+                again = closed and not new and (reads or not whole)
+                # no path or text of the error: they can hold ids
+                log_line(
+                    f"api: {method}: {type(error).__name__} {'after' if whole else 'before'} it was sent, on "
+                    f"{'a new' if new else 'the kept'} connection{', sent again' if again else ''}"
+                )
+                if not again:
                     raise
-            except Exception:
-                c.close()
-                _conn["c"] = None
-                raise
 
 
 def _decode(hdrs, raw):

@@ -281,6 +281,8 @@ def test_failures():
     d = Discord(broken=True)
     assert "The upload failed" in send(d) and len(d.asked) == 1, "no message without its file"
     assert "didn't take the message: 500" in send(Discord(message=(500, None)))
+    d = Discord(upload=(0, None))
+    assert "The upload failed. Try again" in send(d) and len(d.asked) == 1, "nothing can be in the channel"
     assert "No answer" in send(Discord(message=(0, None))), "it may have arrived"
     assert "wait a little" in send(Discord(upload=(429, {"oncord": True, "retry_after": 40})))
     d = Discord()

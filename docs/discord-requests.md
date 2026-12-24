@@ -13,6 +13,7 @@ CDN are fetched without your login.
 | Rule | How |
 | --- | --- |
 | Like Phoenix's own | Headers copied from Phoenix's last signed-in request, without the per-request ones (content type and length, context, captcha, audit-log reason). Same host and API version, one kept-alive connection. |
+| Never twice | A new connection is opened if Discord closed the kept one, or after `IDLE` = 60 s without a request, 5 s for one that changes something. If it breaks off, a GET is sent once more, anything else only if it didn't leave whole. |
 | Overall limit | `BURST` = 3 back to back, then `RATE` = 1 per second, and `ROUTE_GAP` = 1 s between two requests to the same route (as Discord's buckets count them). |
 | Obey Discord | 429: wait `retry_after`, on that route or everywhere. `X-RateLimit-Remaining: 0`: wait for the reset. Network errors and 5xx: pause 2, 4, 8 … up to 60 s on that route. 401: nothing more until Phoenix logs in again with a new token. |
 | No retry loops | Sent once. If the wait would be longer than 10 s (automatic) or 30 s (yours) it isn't sent, and `api()` returns `429, {"oncord": true, "retry_after": s}`. |

@@ -528,6 +528,8 @@ def deliver(channel_id, sound, seconds, bars):
         slot = data["attachments"][0]
         url, uploaded = slot["upload_url"], slot["upload_filename"]
     except (KeyError, IndexError, TypeError):
+        if not status:  # nothing is in the channel yet
+            raise Failed("The upload failed. Try again") from None
         raise refused(status, data, "the upload") from None
     try:
         put(url, sound)
