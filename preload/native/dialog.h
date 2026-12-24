@@ -425,6 +425,12 @@ static void dl_own_window(int open) {
     rd_redraw(DL_VIEW);
 }
 
+static int dl_which(void) {
+    return dl_own ? 1 : !dl_open ? 0
+        : dl_now.once            ? 3   // a question that takes a dialog's place
+                                 : 2;
+}
+
 static void dl_draw(struct ov_vec *v, void *window, void **cx) {
     void *style = theme_style(cx[0]);
     buf box;
@@ -483,6 +489,7 @@ static int dl_add(const struct native_build *b, const char *name) {
 #endif
         if (nh_install(b, DL_TO_ANY, DL_CALL) || cp_install(b, dl_event) || ov_on_list(b, DL_OVERLAYS, dl_list)) return -1;
         rd_on_tick(dl_tick);
+        cp_window = dl_which;
         dl_state = 1;
     }
     if (dl_state < 0 || dl_n == DL_MAX_PLUGINS) return -1;

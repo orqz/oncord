@@ -82,6 +82,8 @@ static uint64_t counts[6] = {1, 3, 0, 0, 0x1000, 40};   // strong, weak, lock, -
 static void put(uint8_t *h, uint64_t id, uint64_t weak) { memcpy(h, &id, 8); memcpy(h + 8, &weak, 8); memcpy(h + 16, TYPE_PANE, 16); }
 __attribute__((noinline)) static int nested(int depth) { return depth ? nested(depth - 1) + 0 : cp_find_pane(); }
 static void type_of(uint8_t out[16], const void *self) { memcpy(out, ((const uint8_t *)self)[-1] ? TYPE_ROW : TYPE_PANE, 16); }
+static int open_now;
+static int window_now(void) { return open_now; }
 int main(int argc, char **argv) {
     const char *what = argv[1];
     if (!strcmp(what, "ok")) {
@@ -131,6 +133,22 @@ int main(int argc, char **argv) {
         printf("%%d %%d\n", none, cp_second_half(ev, 9000 + atoi(argv[4])));
         return 0;
     }
+    if (!strcmp(what, "window")) {
+        // for each press: how often it was clicked, which window of ours is open
+        uint8_t ev[0x20] = {0};
+        uint32_t tag = CP_TAG_MOUSE_DOWN;
+        memcpy(ev, &tag, 4);
+        ev[CP_MOUSE_BUTTON] = CP_LEFT;
+        cp_window = window_now;
+        for (int i = 2; i + 1 < argc; i += 2) {
+            uint64_t clicks = strtoull(argv[i], 0, 0);
+            memcpy(ev + CP_MOUSE_CLICKS, &clicks, 8);
+            open_now = atoi(argv[i + 1]);
+            printf("%%d", cp_second_half(ev, 100000));
+        }
+        puts("");
+        return 0;
+    }
     if (!strcmp(what, "decide")) {
         mca_edit = atoi(argv[2]); mca_reply = atoi(argv[3]); mca_modifier = atoi(argv[4]);
         printf("%%d\n", mca_decide(atoi(argv[5]), atoi(argv[6]), atoi(argv[7])));
@@ -155,7 +173,11 @@ code = HARNESS % {
     )
     + "\nenum { CP_PANE_TYPE, CP_ROW_TYPE };\nenum { CP_CMD_REPLY, CP_CMD_EDIT };",
     "fns": "\n".join(
-        ["static long long cp_clicked_ours = -CP_DOUBLE_MS;", function(pane, "cp_second_half")]
+        [
+            "static long long cp_clicked_ours = -CP_DOUBLE_MS;",
+            "static int (*cp_window)(void);",
+            function(pane, "cp_second_half"),
+        ]
         + [function(pane, f) for f in ("cp_row_props", "cp_handle_ok")]
         + [function(pane, "cp_find_pane"), function(src, "mca_decide")]
     ),
@@ -190,4 +212,9 @@ assert r("decide", 1, 1, 1, 1, 1, 0) == "-1" and r("decide", 1, 1, 1, 1, 1, 1) =
 # the second half of a double click on our button does nothing; any other click is Discord's
 assert r("second", 2, 2, 200) == "0 1"
 assert r("second", 2, 1, 200) == "0 0" and r("second", 2, 2, 600) == "0 0" and r("second", 3, 2, 200) == "0 0"
+# nor does the rest of one that opened or closed a window of ours, but a new click does
+assert r("window", 1, 1, 2, 0, 3, 0, 1, 0, 2, 0) == "01100", "closed by the first half: Send"
+assert r("window", 1, 0, 2, 1, 1, 1, 2, 1) == "0100", "opened by it: a click beside it would close it"
+assert r("window", 1, 2, 2, 3) == "01", "a question took the dialog's place"
+assert r("window", 1, 1, 1, 0) == "00", "a click elsewhere is Discord's at once"
 print("MessageClickActions native ok")

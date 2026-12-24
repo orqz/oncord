@@ -267,9 +267,11 @@ static void cp_popovers(void *window, const uint8_t *event, void *app) {
 // Hooks
 
 // After a click on one of our buttons in the chat. Messages can move because of it (HideMedia), so the
-// second half of a double click would hit whatever is there then, like a reaction.
+// second half of a double click would hit whatever is there then, like a reaction. The same when a window of
+// ours has closed since the first half, or opened: a click beside it closes it.
 #define CP_DOUBLE_MS 500
 static long long cp_clicked_ours = -CP_DOUBLE_MS;
+static int (*cp_window)(void);   // dialog.h's: which window of ours is open, 0 for none
 
 static int cp_second_half(const uint8_t *event, long long now) {
     uint32_t tag;
@@ -277,6 +279,10 @@ static int cp_second_half(const uint8_t *event, long long now) {
     memcpy(&tag, event, 4);
     if (tag != CP_TAG_MOUSE_DOWN || event[CP_MOUSE_BUTTON] != CP_LEFT) return 0;
     memcpy(&clicks, event + CP_MOUSE_CLICKS, 8);   // Phoenix counts: 1 if it's elsewhere or later
+    static int first;                              // the window at the first of these clicks
+    int open = cp_window ? cp_window() : 0;
+    if (clicks <= 1) first = open;
+    else if (open != first) return 1;
     return clicks > 1 && now - cp_clicked_ours < CP_DOUBLE_MS;
 }
 
@@ -284,7 +290,7 @@ static int cp_second_half(const uint8_t *event, long long now) {
 CP_HIDDEN __attribute__((used, noinline)) int oncord_cp_event(void *window, uint8_t *event, void *app) {
     if (!event) return 0;
     if (cp_second_half(event, oncord_now_ms())) {   // (a mouse event owns no memory)
-        LOG("chat pane: a second click after our button, ignored\n");
+        LOG("chat pane: the second half of a double click, ignored\n");
         return CP_TAKE;
     }
     cp_popovers(window, event, app);
