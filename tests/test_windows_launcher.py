@@ -2,7 +2,9 @@
 """windows/oncord.py and windows/proxy_main.py with a pretend Windows: message boxes in front of Discord, files of
 another version, uninstalling while Discord is open, and the proxy that ends with Discord."""
 
+import contextlib
 import hashlib
+import importlib
 import importlib.util
 import os
 import sys
@@ -47,7 +49,8 @@ def test_box():
         EnableWindow=lambda *a: switched.append(a),
         IsWindowEnabled=lambda h: True,
     )
-    real = discord_window.user32, discord_window.find
+    real = discord_window.user32, discord_window.find, discord_window.no_typing
+    discord_window.no_typing = lambda _u: contextlib.nullcontext()
     try:
         discord_window.user32 = lambda: u
         for window in (5, None):
@@ -55,7 +58,32 @@ def test_box():
             assert win.box("text", 4) == 7 and asked.pop() == (window, "text", "oncord", 4)
         assert switched == [(5, True)]
     finally:
-        discord_window.user32, discord_window.find = real
+        discord_window.user32, discord_window.find, discord_window.no_typing = real
+
+
+def test_typing():
+    """While a box is open, letters and Space never reach it: Y would press &Yes. The rest does."""
+    hooks = []
+    u = SimpleNamespace(
+        hook=lambda fn: fn,
+        this_thread=lambda: 3,
+        message=lambda m: SimpleNamespace(message=m[0], wParam=m[1]),
+        SetWindowsHookExW=lambda *a: hooks.append(a) or 9,
+        UnhookWindowsHookEx=lambda h: hooks.remove(hooks[0]) if h == 9 else None,
+        CallNextHookEx=lambda *a: 0,
+    )
+    down, up, char, alt, alt_char, ime, click, command = 0x100, 0x101, 0x102, 0x104, 0x106, 0x109, 0x201, 0x111
+    with discord_window.no_typing(u):
+        ((kind, check, _, thread),) = hooks
+        assert (kind, thread) == (-1, 3)
+        for key in (*b"YNOC 09", 0xBC, 0xE5):  # 0xE5: an input method has it
+            assert check(0, 0, (down, key)) == check(0, 0, (alt, key)) == 1, key
+        for message in (char, alt_char, ime):
+            assert check(0, 0, (message, ord("y"))) == 1, message
+        for message in ((down, 0x0D), (down, 0x09), (down, 0x25), (down, 0x1B), (alt, 0x73), (up, 89), (click, 1)):
+            assert check(0, 0, message) == 0, message
+        assert check(0, 0, (command, 6)) == 0 and check(2, 0, (down, ord("Y"))) == 0  # 2: a menu's
+    assert not hooks
 
 
 def test_window():
@@ -155,7 +183,9 @@ def ends_after(*used):
 class Windows:
     """Pretends to be tasklist, taskkill and Popen. programs: {program: does it have oncord.dll?}"""
 
-    CREATE_NO_WINDOW = DETACHED_PROCESS = 0
+    CREATE_NO_WINDOW = DETACHED_PROCESS = DEVNULL = 0
+
+    exit, blocked = 0, ()  # of oncord-inject.exe; the programs that can't start
 
     def __init__(self, **programs):
         self.open = {f"{name}.exe": ours for name, ours in programs.items()}
@@ -173,7 +203,10 @@ class Windows:
         return SimpleNamespace(stdout=f'"{name}","{len(name)}","Console","1","9 K"\n' if there else "INFO: none\n")
 
     def Popen(self, cmd, **_kw):
+        if Path(cmd[0]).name in self.blocked:
+            raise FileNotFoundError(cmd[0])
         self.started.append(cmd)
+        return SimpleNamespace(wait=lambda: self.exit)
 
 
 def test_canary():
@@ -193,8 +226,9 @@ def test_canary():
         f.write_text("new")
     asked, answer = [], [6]
     win.show = lambda text, kind: asked.append(text) or answer[0]
+    start_proxy = win.start_proxy
     win.start_proxy, win.ca_bundle, win.port_open = lambda: None, lambda: "", lambda: False
-    win.launcher_module, win.core_module = lambda: None, lambda name: sys.modules[name]
+    win.launcher_module, win.core_module = lambda: None, importlib.import_module
     win.time = SimpleNamespace(sleep=lambda s: None, strftime=time.strftime)
     real = discord_installs.folder, discord_installs.WINDOWS, updater.subprocess, sys.argv, updater.ROOT
     discord_installs.folder, discord_installs.WINDOWS = lambda d: home / d.program, True
@@ -246,6 +280,32 @@ def test_canary():
         assert run(w) == 0 and w.started == [[str(setup), "/S", "/RELAUNCH", f"/D={win.ROOT}"]] and not w.killed
         dll.write_text("new")
         assert run(w) is None and w.started[1:] == [start] and not asked and not w.killed
+
+        # broken, and no setup to repair it: a box, then the Discord of the shortcut opens without oncord
+        setup.unlink()
+        without = "\n\nDiscord opens without oncord for now."
+        update = exe.parent.parent / "Update.exe"
+        normal, plain = [str(update), "--processStart", "DiscordCanary.exe"], [str(exe), "discord://-/x"]
+        for f in (dll, inject):
+            f.unlink()
+            for blocked, opened in (((), normal), (("Update.exe",), plain)):
+                w = Windows(Discord=False)
+                w.blocked = blocked
+                assert run(w, "discord://-/x") == 1 and w.started == [opened] and not w.killed, w.started
+                assert asked == [win.MISSING.format(f) + without], asked
+            f.write_text("new")
+        # the proxy is missing. A Discord that is still open with oncord is cut off, so it closes first
+        win.start_proxy, win.proxy_cmd = start_proxy, lambda: ["oncord-proxy.exe"]
+        for programs, killed in (({"Discord": False}, []), ({"DiscordCanary": True}, ["DiscordCanary.exe"])):
+            w = Windows(**programs)
+            w.blocked = ("oncord-proxy.exe",)
+            assert run(w) == 1 and w.started == [normal] and w.killed == killed, (w.started, w.killed)
+            assert asked == [win.MISSING.format("oncord-proxy.exe") + without], asked
+        win.start_proxy = lambda: None
+        # oncord-inject.exe couldn't load oncord.dll, and said so itself
+        w = Windows()
+        w.exit = 1
+        assert run(w) is None and w.started == [start, normal] and not asked
     finally:
         discord_installs.folder, discord_installs.WINDOWS, updater.subprocess, sys.argv, updater.ROOT = real
 

@@ -44,10 +44,11 @@ def show(msg, kind):
 def box(msg, kind):
     """A message box that belongs to Phoenix's window if that is open, so it can't end up behind it. Windows switches
     the window off until the box is answered."""
-    window, done = None, threading.Event()
+    window, done, no_typing = None, threading.Event(), contextlib.nullcontext()
     try:
         discord_window = core_module("discord_window")
         u = discord_window.user32()
+        no_typing = discord_window.no_typing(u)
         window = discord_window.find(u, image(newest_phoenix()))
     except Exception:
         import ctypes
@@ -56,7 +57,8 @@ def box(msg, kind):
     if window:
         threading.Thread(target=discord_window.wake, args=(u, window, done), daemon=True).start()
     try:
-        return u.MessageBoxW(window, msg, "oncord", kind)
+        with no_typing:
+            return u.MessageBoxW(window, msg, "oncord", kind)
     finally:
         done.set()
         if window:
@@ -83,6 +85,24 @@ def image(phoenix):
     installs = core_module("discord_installs")
     before = installs.recorded(DATA / "launcher.json") or installs.STABLE
     return (installs.of_program(phoenix) if phoenix else before).program + ".exe"
+
+
+class Broken(Exception):
+    """oncord can't start. The text is for the user."""
+
+
+def open_without_oncord(phoenix, name):
+    """Something of ours is broken, and this may be the only Discord shortcut there is: open the Discord it was made
+    for, else its Phoenix as it is."""
+    if not port_open() and discord_with_oncord(name):  # open, but cut off without the proxy
+        discord_closes(name)
+    installs = core_module("discord_installs")
+    discord = installs.of_program(phoenix)
+    update = installs.folder(discord) / "Update.exe"
+    for cmd in ([str(update), "--processStart", f"{discord.program}.exe"], [str(phoenix), *sys.argv[1:]]):
+        with contextlib.suppress(OSError):
+            subprocess.Popen(cmd)
+            return
 
 
 def open_normally():
@@ -176,9 +196,14 @@ def proxy_cmd():
     for exe in (ROOT / "proxy" / "oncord-proxy.exe", ROOT / "oncord-proxy.exe"):
         if exe.exists():
             return [str(exe)]
+    if getattr(sys, "frozen", False):
+        return [str(ROOT / "proxy" / "oncord-proxy.exe")]  # missing
     venv = ROOT / ".venv" / "Scripts" / "mitmdump.exe"
     mitm = str(venv) if venv.exists() else "mitmdump"
     return [mitm, "-s", str(ROOT / "core" / "oncord.py")]
+
+
+MISSING = "oncord: {} is missing. Reinstall oncord (your antivirus may have removed it)."
 
 
 def someone_opened_discord():
@@ -202,13 +227,16 @@ def start_proxy():
     cmd = proxy_cmd() + core_module("proxy_args").mitmdump_args(CONFDIR, PORT)
     flags = subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS
     with open(DATA / "proxy.log", "ab") as log:
-        subprocess.Popen(cmd, stdout=log, stderr=log, stdin=subprocess.DEVNULL, creationflags=flags)
+        try:
+            subprocess.Popen(cmd, stdout=log, stderr=log, stdin=subprocess.DEVNULL, creationflags=flags)
+        except FileNotFoundError as e:
+            raise Broken(MISSING.format(cmd[0])) from e
     for _ in range(100):  # at most 10 s, then Discord starts anyway with the previous state
         if port_open() and ready.exists():
             return
         time.sleep(0.1)
     if not port_open():
-        fail("oncord: the proxy didn't start. See " + str(DATA / "proxy.log"))
+        raise Broken("oncord: the proxy didn't start. See " + str(DATA / "proxy.log"))
 
 
 def ca_bundle():
@@ -272,7 +300,7 @@ def ready_to_uninstall(quiet):
     user would rather not."""
     names = open_with_oncord()
     if names:
-        if not quiet and show(UNINSTALL, 0x21) == 2:  # OK/Cancel, question mark; 2: Cancel
+        if not quiet and show(UNINSTALL, 0x121) == 2:  # OK/Cancel, question mark; 2: Cancel, the default
             return False
         if not all([discord_closes(name) for name in names]) and not quiet:
             show("Discord didn't close. End Discord in Task Manager, then uninstall oncord again.", 0x10)
@@ -316,7 +344,7 @@ def repair(files):
         return
     if updater.start_repair(["/S", "/RELAUNCH", f"/D={ROOT}"]):
         sys.exit(0)
-    if all(f.exists() for f in files):  # main() has its own words for a missing one
+    if all(f.exists() for f in files):  # open_phoenix() has its own words for a missing one
         show(MIXED, 0x30)  # MB_ICONWARNING
 
 
@@ -389,20 +417,30 @@ def main():
             "oncord: Discord is already running without oncord. Quit it first "
             "(right-click its tray icon, Quit Discord), then open oncord again."
         )
+    try:
+        open_phoenix(phoenix, name)
+    except Exception as e:
+        problem = str(e) if isinstance(e, Broken) else f"oncord couldn't start: {type(e).__name__}: {e}"
+        show(problem + "\n\nDiscord opens without oncord for now.", 0x10)  # MB_ICONERROR
+        open_without_oncord(phoenix, name)
+        sys.exit(1)
+
+
+def open_phoenix(phoenix, name):
+    if pe_machine(phoenix) not in (*HOOKS, None):  # None: unreadable, try x64 as before
+        raise Broken(f"oncord: {phoenix} is for a CPU oncord doesn't support (x64 and ARM64 only).")
     inject, dll = hooks_for(phoenix, ROOT)
     repair((inject, dll))
+    for f in (inject, dll):
+        if not f.exists():
+            raise Broken(MISSING.format(f))
     start_proxy()
     if drop_replaced(name):
         if show(UPDATED, 0x124) == 6:  # yes/no, question mark; No is the default, for someone who is typing
             close_discord(name)
         start_proxy()  # the proxy ends without Discord, maybe while the box was open
     env = dict(os.environ, ONCORD_PORT=str(PORT), ONCORD_CA=str(ca_bundle()))
-    if pe_machine(phoenix) not in (*HOOKS, None):  # None: unreadable, try x64 as before
-        fail(f"oncord: {phoenix} is for a CPU oncord doesn't support (x64 and ARM64 only).")
-    for f in (inject, dll):
-        if not f.exists():
-            fail(f"oncord: {f} is missing. Reinstall oncord (your antivirus may have removed it).")
-    subprocess.Popen(
+    started = subprocess.Popen(
         [str(inject), str(dll), str(phoenix)] + sys.argv[1:], env=env, creationflags=subprocess.CREATE_NO_WINDOW
     )
     # Discord's updater can put its own shortcuts back. After Discord is starting, so this never slows it
@@ -411,6 +449,8 @@ def main():
         launcher_module().refresh()
     except Exception:
         pass
+    if started.wait() == 1:  # it said why (windows/inject.c), and that this comes next
+        open_without_oncord(phoenix, name)
 
 
 if __name__ == "__main__":

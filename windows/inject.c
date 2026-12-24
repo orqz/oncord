@@ -9,9 +9,9 @@
 
 static void fail(const wchar_t *what) {
     wchar_t msg[512];
-    wsprintfW(msg, L"oncord: %s (error %lu)", what, GetLastError());
+    wsprintfW(msg, L"oncord: %s (error %lu)\n\nDiscord opens without oncord for now.", what, GetLastError());
     MessageBoxW(NULL, msg, L"oncord", MB_ICONERROR);
-    ExitProcess(1);
+    ExitProcess(1);   // oncord.exe waits for this
 }
 
 #define CMD_MAX 32768   // the longest command line Windows takes, with its NUL

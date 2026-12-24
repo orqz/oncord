@@ -4,6 +4,11 @@
 Windows lets only the program you're using put a window in front; another one's just blinks in the taskbar, topmost or
 not. But a window that belongs to Phoenix's always is in front of it."""
 
+import contextlib
+
+# the keys that answer a message box: Tab, Enter, Escape, the arrows, F4 (with Alt it closes)
+ANSWERS = {0x09, 0x0D, 0x1B, 0x25, 0x26, 0x27, 0x28, 0x73}
+
 
 def user32():
     import ctypes
@@ -17,6 +22,14 @@ def user32():
     u.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     u.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
     u.MessageBoxW.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.UINT]
+    u.hook = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+    u.SetWindowsHookExW.restype = wintypes.HHOOK
+    u.SetWindowsHookExW.argtypes = [ctypes.c_int, u.hook, wintypes.HINSTANCE, wintypes.DWORD]
+    u.CallNextHookEx.restype = ctypes.c_ssize_t
+    u.CallNextHookEx.argtypes = [wintypes.HHOOK, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
+    u.UnhookWindowsHookEx.argtypes = [wintypes.HHOOK]
+    u.message = lambda at: wintypes.MSG.from_address(at)
+    u.this_thread = lambda: ctypes.WinDLL("kernel32").GetCurrentThreadId()
     u.each_window = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     u.EnumWindows.argtypes = [u.each_window, wintypes.LPARAM]
     u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
@@ -67,6 +80,33 @@ def find(u, program=None):
             if program is None or u.program(h).lower() in ("", program.lower()):
                 return h
     return None
+
+
+def is_typing(message, key):
+    if message in (0x100, 0x104):  # WM_KEYDOWN, WM_SYSKEYDOWN
+        return key not in ANSWERS
+    return 0x100 < message <= 0x109 and message not in (0x101, 0x105)  # the characters; not a key that goes up
+
+
+@contextlib.contextmanager
+def no_typing(u):
+    """Message boxes of this thread ignore letters and Space meanwhile. A button like &Yes takes a plain Y, and someone
+    may be writing a message when the box opens."""
+
+    def check(code, wparam, lparam):
+        if code == 0:  # MSGF_DIALOGBOX: before the box sees the message
+            m = u.message(lparam)
+            if is_typing(m.message, m.wParam):
+                return 1
+        return u.CallNextHookEx(None, code, wparam, lparam)
+
+    check = u.hook(check)  # kept until the hook is gone
+    hook = u.SetWindowsHookExW(-1, check, None, u.this_thread())  # WH_MSGFILTER
+    try:
+        yield
+    finally:
+        if hook:
+            u.UnhookWindowsHookEx(hook)
 
 
 def wake(u, window, done):

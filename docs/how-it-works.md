@@ -191,7 +191,8 @@ cards say so. A notice names what is off. To check beforehand:
   it stays open. The launchers touch `update/opened`, the updater keeps its last look in `update/last-check.json`.
 - The proxy ends 30 seconds after Discord was closed, except during a download on Windows.
 - `oncord.exe` has the SHA-256 of the `oncord.dll` and `oncord-inject.exe` it was released with (`hooks.sha256`). If a file
-  differs or is missing, it runs the setup of its version once more. Without one it tells you to run the installer.
+  differs or is missing, it runs the setup of its version once more. Without one it tells you to run the installer. If
+  oncord can't start at all, it says why and opens Discord without oncord.
 - Uninstalling removes the logs and the proxy's private key. Your settings stay (the Windows uninstaller asks), and so do your own
   plugins and petpet's GIFs.
 

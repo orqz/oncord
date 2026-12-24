@@ -179,6 +179,7 @@ def windows_tests():
 
     def popen(cmd, **kw):
         ran.append(cmd)
+        return type("P", (), {"wait": staticmethod(lambda: 0)})
 
     fake = {"CREATE_NO_WINDOW": 0, "run": staticmethod(lambda *a, **kw: None), "Popen": staticmethod(popen)}
     win.subprocess = type("S", (), fake)

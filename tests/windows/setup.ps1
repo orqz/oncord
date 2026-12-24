@@ -79,6 +79,18 @@ function Close-Discord {
     Wait-For "Discord to close" { -not (Get-Process Discord -ErrorAction SilentlyContinue) }
 }
 $sleep = "-NoProfile", "-Command", "Start-Sleep", "600"
+# an antivirus took a file: it says so, and Discord opens without oncord
+foreach ($file in $dll, "$app\oncord-inject.exe", "$app\proxy\oncord-proxy.exe") {
+    Get-Process oncord-proxy -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep 1
+    Move-Item $file "$file.away"
+    Start-Process "$app\oncord.exe" $sleep
+    Wait-For "Discord without $file" { Get-Process Discord -ErrorAction SilentlyContinue }
+    if (With-Oncord) { throw "oncord is in Discord without $file" }
+    if (-not (Select-String -SimpleMatch "$(Split-Path -Leaf $file) is missing" "$local\launcher.log")) { throw "nobody was told that $file is missing" }
+    Close-Discord
+    Move-Item "$file.away" $file
+}
 Mix-Up
 Start-Process "$app\oncord.exe" $sleep
 Wait-For "Discord, without a setup for the repair" { With-Oncord }

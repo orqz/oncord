@@ -246,7 +246,12 @@ else {
         $below = $box
         while ($below -ne [IntPtr]::Zero -and $below -ne $window) { $below = [Win]::GetWindow($below, 2) }   # GW_HWNDNEXT
         if ($below -ne $window) { Fail "the box is behind Discord" }
-        [Win]::PostMessageW($box, 0x111, [IntPtr]7, [IntPtr]::Zero) | Out-Null   # No
+        # someone is typing: Y, Space and the like don't answer it. Enter is No
+        foreach ($key in 0x59, 0x4E, 0x20, 0x59) { [Win]::PostMessageW($box, 0x100, [IntPtr]$key, [IntPtr]1) | Out-Null }
+        [Win]::PostMessageW($box, 0x102, [IntPtr]0x79, [IntPtr]1) | Out-Null
+        Start-Sleep 2
+        if ([Win]::FindWindowW("#32770", "oncord") -ne $box) { Fail "typing answered the box" }
+        [Win]::PostMessageW($box, 0x100, [IntPtr]13, [IntPtr]1) | Out-Null
         if (-not $launcher.WaitForExit(60000)) { Fail "the launcher hangs after No" }
         if (-not [Win]::IsWindowEnabled($window)) { Fail "Discord's window stayed switched off" }
         if ($discord.HasExited) { Fail "No closed Discord" }
