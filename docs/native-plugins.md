@@ -189,6 +189,7 @@ def on_response(req, data):                # a channel's history
     FILE.write()
 ```
 
+A changed line is added at the end of the file and the last line of an id wins, so a reader of your own has to allow for that.
 `on_dispatch` does the same with `MODEL.on_dispatch(event, data)`. In C, `cr_table()` opens the file and `cr_get(t, message_id)`
 reads it. `cr_hook_names` colours the author (a colour chosen in EditUsers goes first: `cr_chosen_name`, and
 `cr_chosen_colour(user)` outside chat), `cr_hook_labels` adds a text after the name, `cr_hook_icons` goes before the labels and `cr_hook_replies` adds to a reply's preview. `cr_icon(path, colour)` is one of Phoenix's icons for a label or name.

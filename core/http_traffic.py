@@ -295,12 +295,13 @@ def _response_plugins(flow):
     except (TypeError, ValueError):
         return
     changed, works, people = False, [], nested_people.find(data, where(req.path))
-    for p in plugins:
-        out = plugin_loader.call(p, "on_response", req, data)
-        if isinstance(out, oncord_api.Later):
-            works.append((p, out.work))
-        elif out:
-            changed = True
+    with menus.updates_together():
+        for p in plugins:
+            out = plugin_loader.call(p, "on_response", req, data)
+            if isinstance(out, oncord_api.Later):
+                works.append((p, out.work))
+            elif out:
+                changed = True
     if works:
         _hold_answer(flow, data, changed, works, people)
     else:

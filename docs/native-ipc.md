@@ -14,12 +14,12 @@ spaces. "Whole" files are replaced in one step, so a reader never sees half of o
 | `native-ready` | proxy, once `native-state.txt` is its own | launchers: they delete it, start a proxy and wait for it (at most 10 s) before opening Discord, as mitmproxy opens its port before the addon has loaded |
 | `native-message-menu.txt` | proxy, whole | `preload/native/menu_entries.h` |
 | `native-menu-when.txt` | proxy, whole | `preload/native/menu_entries.h` |
-| `native-message-notes.txt` | proxy, whole (`core/message_notes.py`) | `preload/native/message_bar.h`: texts under messages, `message id⇥notes`. `\x1e` between two plugins' notes; in one, `\v` is a line break and `\f` comes before the small last line |
-| `native-button-names.txt` | proxy, whole (`core/message_notes.py`) | `preload/native/message_bar.h`: `message id⇥tooltip` of the button whose entry says `names` |
+| `native-message-notes.txt` | proxy (`core/message_notes.py`) | `preload/native/message_bar.h`: texts under messages, `message id⇥notes`. `\x1e` between two plugins' notes; in one, `\v` is a line break and `\f` comes before the small last line |
+| `native-button-names.txt` | proxy (`core/message_notes.py`) | `preload/native/message_bar.h`: `message id⇥tooltip` of the button whose entry says `names` |
 | `native-clock.txt` | `core/clock.py`, whole | `plugins/send_timestamps/native.c`: `@hours24⇥1` if Discord writes 13:12 and not 1:12 PM, `@american⇥1` if it writes the month before the day |
 | `native-notices.txt` | proxy, appended | `plugins/in_app_notices/native.c` |
 | `native-message-logger.txt` | proxy, whole | MessageLogger's drawing: a line per deleted or edited message, `message id⇥channel id⇥flags⇥number of old versions`. Flags: `d` deleted, `h` highlight switched off, `-` none |
-| `native-hide-stickers.txt` | proxy, whole | `plugins/hide_media/native.c`: `message id⇥1` per message whose stickers aren't drawn |
+| `native-hide-stickers.txt` | proxy | `plugins/hide_media/native.c`: `message id⇥1` per message whose stickers aren't drawn |
 | `native-hide-media-active` | `plugins/hide_media/native.c` | proxy: Phoenix's pid while stickers can be hidden; 0 if the function couldn't be hooked |
 | `native-no-reply-mention-active` | `plugins/no_reply_mention/native.c` | proxy: Phoenix's pid while the reply bar starts as set, so replies are sent as the bar says; 0 if it couldn't be hooked |
 | `native-message-logger-active` | MessageLogger's drawing | proxy: Phoenix's pid while it marks deleted messages itself, so they need no "deleted" line; 0 once it can't |
@@ -35,7 +35,8 @@ spaces. "Whole" files are replaced in one step, so a reader never sees half of o
 | `voice-file-<number>.tmp` | `plugins/voice_messages/plugin.py`, after Choose File | `plugins/voice_messages/native.file.h`, which deletes it when it opens it (Windows: when it has read it): the file's sound, on Windows its path |
 | `native-notices-active` | `plugins/in_app_notices/native.c` | proxy: the pid of a Phoenix that draws banners, 0 once it can't |
 
-Other native plugins have a data file of their own, `native-<name>.txt`, described at the top of their `plugin.py` or `native.c`.
+Files of `ChatFile` (`core/chat_rows.py`) and `native-platforms.txt` are written whole now and then. In between, changed lines
+are added at the end: the last line of a key wins. Other native plugins have a data file of their own, `native-<name>.txt`, described at the top of their `plugin.py` or `native.c`.
 
 ## `native-state.txt`
 

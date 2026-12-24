@@ -13,7 +13,7 @@ import time
 import host
 import paths
 from discord_data import created_ms  # noqa: F401
-from files import write_atomic
+from files import LineFile
 
 DIR = paths.config_dir()
 KEEP = 5000  # messages remembered, and lines per file
@@ -108,6 +108,9 @@ class ChatFile:
         self.path = DIR / f"native-{name}.txt"
         self.lines = collections.OrderedDict()
         self.options = {}
+        self._file = LineFile()
+        self._new = set()  # the lines set since the last write
+        self._whole = True  # a line or option changed that can't just be added at the end
 
     def set(self, mid, text):
         """Set a message's text (None removes it). True if it changed."""
@@ -118,26 +121,37 @@ class ChatFile:
                 self.lines[mid] = str(text).replace("\t", " ").replace("\n", " ")
                 while len(self.lines) > KEEP:
                     self.lines.popitem(last=False)
-            return old != self.lines.get(mid)
+            changed = old != self.lines.get(mid)
+            if changed:
+                self._new.add(mid)
+                self._whole |= text is None
+            return changed
 
     def option(self, key, value):
         with lock:
             changed = self.options.get(key) != str(value)
             self.options[key] = str(value)
+            self._whole |= changed
             return changed
 
     def clear(self):
         with lock:
             self.lines.clear()
+            self._whole = True
 
     def write(self):
         with lock:
-            body = "".join(f"@{k}\t{v}\n" for k, v in self.options.items())
-            body += "".join(f"{k}\t{v}\n" for k, v in self.lines.items())
-            try:
-                write_atomic(self.path, body)
-            except OSError:
-                pass
+            new = [f"{k}\t{self.lines[k]}\n" for k in self._new if k in self.lines]
+            if self._whole or not new or not self._file.add(self.path, new):
+                every = [f"@{k}\t{v}\n" for k, v in self.options.items()]
+                every += [f"{k}\t{v}\n" for k, v in self.lines.items()]
+                try:
+                    self._file.write(self.path, every)
+                except OSError:
+                    self._whole = True
+                    return
+            self._whole = False
+            self._new.clear()
 
     def write_when_ready(self, write):
         """Call write() now, and again once the settings are wired up: plugins are imported before that."""

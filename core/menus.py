@@ -11,6 +11,7 @@ Entries go under "oncord". top=True puts one in Discord's menu itself: only wher
 emoji_menu() and text_menu() are for what was right-clicked in a message, and always stand there.
 """
 
+import contextlib
 import re
 import threading
 import time
@@ -345,12 +346,38 @@ def menu_entries():
     return out
 
 
+_together = threading.local()  # .menus: menu -> its ids, while this thread is in updates_together()
+
+
+@contextlib.contextmanager
+def updates_together():
+    """What this thread's menu_update() calls are about is asked once, at the end: a message passes many plugins, and
+    each call asks the when() of all of them."""
+    if getattr(_together, "menus", None) is not None:
+        yield
+        return
+    menus = _together.menus = {}
+    try:
+        yield
+    finally:
+        _together.menus = None
+        for menu, ids in menus.items():
+            menu_update(menu, *ids)
+
+
 def menu_update(menu, *ids):
     """Ask when() again about these ids. Cheap: nothing is written if no answer changed."""
     if menu not in MENUS:
         return
     ids = [str(i) for i in ids if i is not None and str(i).isdigit() and str(i) != "0"]
     if not ids:
+        return
+    waiting = getattr(_together, "menus", None)
+    if waiting is not None:
+        waiting = waiting.setdefault(menu, {})
+        for i in ids:  # the newest last, as _answers keeps them
+            waiting.pop(i, None)
+            waiting[i] = True
         return
     with _menu_lock:
         asks = [(k, e["when"]) for k, e in _menu.items() if k[0] == menu and e["when"] is not None]

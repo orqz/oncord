@@ -309,13 +309,14 @@ def walk(node, fn):
     """Call fn(d) on every dict inside node; fn returns True if it changed d. True if any did."""
     changed = False
     stack = [node]
-    while stack:
+    while stack:  # READY has 50,000 dicts, so no function call for each value
         n = stack.pop()
         if isinstance(n, dict):
-            changed |= bool(fn(n))
-            stack.extend(v for v in n.values() if isinstance(v, (dict, list)))
+            if fn(n):
+                changed = True
+            stack += [v for v in n.values() if v and isinstance(v, (dict, list))]
         elif isinstance(n, list):
-            stack.extend(v for v in n if isinstance(v, (dict, list)))
+            stack += [v for v in n if v and isinstance(v, (dict, list))]
     return changed
 
 

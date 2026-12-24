@@ -12,7 +12,7 @@ import time
 
 import chat_rows
 import paths
-from files import write_atomic
+from files import LineFile
 from oncord_api import MESSAGE_LISTS, define_settings, my_id, top_messages
 
 NAME = "PlatformIndicators"
@@ -21,7 +21,7 @@ CATEGORY = "Profiles"
 
 
 def _changed(_value):
-    _dirty[0] = True
+    _all[0] = True
     _flush()
 
 
@@ -59,7 +59,9 @@ devices = {}  # user id -> {"desktop": "online", ...}, only the devices they're 
 dm_users = {}  # DM channel id -> the other person's user id
 bots = set()  # user ids of bots: no icons
 me = [None]  # your own user id (from READY)
-_dirty = [False]  # devices or DMs changed since the last write
+_new = set()  # whose devices changed since the last write
+_all = [False]  # more than that did: write everything
+_file = LineFile()
 
 
 def _id_of(node):
@@ -78,9 +80,9 @@ def remember(presence, uid):
     if not isinstance(cs, dict) or not uid or uid == _me():
         return
     on = {d: s for d, s in cs.items() if d in DEVICES and s and s != "offline"}
-    if devices.get(uid) != on:
+    if (devices.get(uid) or {}) != on:
         devices[uid] = on
-        _dirty[0] = True
+        _new.add(uid)
 
 
 # font 11 is gg sans (Discord's own), effect 1 a solid colour; without colours the text keeps its own
@@ -95,7 +97,7 @@ def walk(node, uid=None):
         uid = _id_of(node) or uid
         if node.get("bot") and node.get("id") and "username" in node and str(node["id"]) not in bots:
             bots.add(str(node["id"]))
-            _dirty[0] = True
+            _all[0] = True
         if "client_status" in node:
             remember(node, uid)
         if "username" in node and "display_name_styles" in node and not node["display_name_styles"]:
@@ -118,7 +120,7 @@ def remember_dms(channels):
         ids = ch.get("recipient_ids") or [r.get("id") for r in ch.get("recipients") or [] if isinstance(r, dict)]
         if ids and ids[0]:
             dm_users[str(ch["id"])] = str(ids[0])
-            _dirty[0] = True
+            _all[0] = True
 
 
 BEST_FIRST = ("online", "idle", "dnd")
@@ -140,23 +142,37 @@ def remember_sessions(sessions):
     }
     if devices.get(uid) != on:
         devices[uid] = on
-        _dirty[0] = True
+        _new.add(uid)
+
+
+def _line(key, on):
+    return f"{key}\t" + " ".join(f"{d}:{on[d]}" for d in DEVICES if d in on)
 
 
 def lines():
     if not (SETTINGS.store.list or SETTINGS.store.badges or SETTINGS.store.messages):
         return []
-
-    def fmt(key, on):
-        return f"{key}\t" + " ".join(f"{d}:{on[d]}" for d in DEVICES if d in on)
-
-    out = [fmt(uid, on) for uid, on in devices.items() if on and uid not in bots]
-    out += [fmt(cid, devices[uid]) for cid, uid in dm_users.items() if devices.get(uid) and uid not in bots]
+    out = [_line(uid, on) for uid, on in devices.items() if on and uid not in bots]
+    out += [_line(cid, devices[uid]) for cid, uid in dm_users.items() if devices.get(uid) and uid not in bots]
     return out
 
 
+def new_lines():
+    """The lines of those in _new, empty for someone who went offline."""
+    if not (SETTINGS.store.list or SETTINGS.store.badges or SETTINGS.store.messages):
+        return []
+    who = {uid: uid for uid in _new if uid not in bots}
+    who.update((cid, uid) for cid, uid in dm_users.items() if uid in who)
+    return [_line(key, devices[uid]) for key, uid in who.items()]
+
+
 def write():
-    write_atomic(FILE, "".join(line + "\n" for line in lines()))
+    """The native side reads the last line of an id."""
+    new = [] if _all[0] else [line + "\n" for line in new_lines()]
+    if _all[0] or (new and not _file.add(FILE, new)):
+        _file.write(FILE, [line + "\n" for line in lines()])
+    _all[0] = False
+    _new.clear()
 
 
 # The file isn't rewritten between READY and READY_SUPPLEMENTAL, which brings most presences: the icons would
@@ -168,12 +184,11 @@ _hold_until = [0.0]
 def _flush():
     if _hold_until[0] and time.monotonic() < _hold_until[0]:
         return
-    if _dirty[0]:
-        _dirty[0] = False
+    if _new or _all[0]:
         try:
             write()
         except OSError:
-            pass
+            _all[0] = True
 
 
 AUTHORS = chat_rows.ChatFile("platform-authors")  # message id -> author id, for chat names

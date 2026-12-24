@@ -16,6 +16,7 @@ import discord_users
 import hidden_channels
 import injector
 import local_only
+import menus
 import nested_people
 import notices
 import oncord_api
@@ -50,6 +51,7 @@ def connect(flow):
 def websocket_message(flow):
     """mitmproxy hook, for both directions."""
     injector.remember_loop()
+    del flow.websocket.messages[:-1]  # mitmproxy would keep every one until the connection ends
     stream = flow.metadata.get("oncord_gw")
     if stream is None:
         return
@@ -122,7 +124,8 @@ def _on_server_message(flow, stream, msg):
         if payload.get("s") is not None:
             flow.metadata["oncord_seq"] = payload["s"]
         works = []
-        result = _dispatch(payload.get("t"), payload.get("d"), works)
+        with menus.updates_together():
+            result = _dispatch(payload.get("t"), payload.get("d"), works)
         if result is oncord_api.DROP:
             msg.drop()  # not encoded, so our stream stays in sync
             return

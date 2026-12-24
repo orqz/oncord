@@ -50,3 +50,42 @@ def write_atomic(path, text):
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
+
+
+class LineFile:
+    """A file of "key<TAB>text" lines in which a later line for a key wins. A change goes to its end, as writing all of it
+    for every message or status change is slow. Once as many lines were added as it had, it is written whole."""
+
+    LEAST = 200  # lines added at least before that
+
+    def __init__(self):
+        self._path = self._size = None  # as this process left it
+        self._had = self._added = 0
+
+    def write(self, path, lines):
+        """The whole file. lines: a list, each with its line end."""
+        text = "".join(lines)
+        self._size = None
+        write_atomic(path, text)
+        self._path, self._size = path, len(text.encode())
+        self._had, self._added = len(lines), 0
+
+    def add(self, path, lines):
+        """False if write() is needed instead: too much was added, or the file isn't as this process left it."""
+        if self._size is None or path != self._path or self._added + len(lines) > max(self.LEAST, self._had):
+            return False
+        data = "".join(lines).encode()
+        try:
+            if os.stat(path).st_size != self._size:
+                return False
+            with open(path, "ab", buffering=0) as f:
+                f.write(data)
+            # Phoenix reads the file again when its time changes, and may have looked in the middle of the write
+            now = time.time_ns()
+            os.utime(path, ns=(now, now))
+        except OSError:
+            self._size = None
+            return False
+        self._size += len(data)
+        self._added += len(lines)
+        return True
