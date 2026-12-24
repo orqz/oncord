@@ -132,10 +132,11 @@ static const struct {
 static void rename_page(void) {
     extern int __attribute__((ms_abi)) VirtualProtect(void *, size_t, uint32_t, uint32_t *);
     for (size_t i = 0; i < sizeof PAGE_NAMES / sizeof *PAGE_NAMES; i++) {
-        if (strcmp(PAGE_NAMES[i].version, B->version)) continue;
-        const struct fn *s = &PAGE_NAMES[i].site;
+        if (strcmp(PAGE_NAMES[i].version, table_version())) continue;
+        struct fn site = PAGE_NAMES[i].site, text = {PAGE_NAMES[i].text, 14, 0}, *s = &site;
+        if (!here(s) || !here(&text)) break;
         uint8_t *p = (uint8_t *)(base + s->addr);
-        char *name = (char *)(base + PAGE_NAMES[i].text);
+        char *name = (char *)(base + text.addr);
         if (s->addr < code_start || s->addr + s->len > code_end || fnv1a(p, s->len) != s->fnv ||
             memcmp(name, "PhoenixPHOENIX", 14)) break;
         uint32_t old;

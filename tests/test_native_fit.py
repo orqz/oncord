@@ -12,7 +12,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
-from native_c import CC, FILES, function, run
+from native_c import CC, FILES, KNOWN, function, run
 from own_processes import only_ours
 
 if CC is None or sys.platform != "linux" or platform.machine() != "x86_64":
@@ -112,6 +112,7 @@ static void *hook(uint8_t *fn, const uint8_t *s, size_t n, void *to) { (void)fn;
 static int make_writable(void *p, size_t n, int on) { (void)p; (void)n; (void)on; writes++; return 0; }
 """
             + FIT
+            + KNOWN
             + f'\n#include "{d / "plugins.h"}"\n'
             + r"""
 int main(int argc, char **argv) {

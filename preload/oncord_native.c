@@ -61,6 +61,7 @@ __attribute__((constructor)) static void oncord_native_off(void) {
 #include "core/files.c"
 #include "core/state.c"
 #include "core/fit.c"
+#include "core/found.c"
 #include "core/theme.h"
 #include "ui/ui.h"
 #include "ui/gpui.h"
@@ -126,6 +127,7 @@ static int oncord_native_start(void) {
 
     for (size_t k = 0; k < NBUILDS && !B; k++)
         if (misfit(&BUILDS[k]) < 0) B = &BUILDS[k];
+    if (!B) B = build_found();
     if (!B) {
         fprintf(stderr, "[oncord] native: no Phoenix build oncord knows (");
         for (size_t k = 0; k < NBUILDS; k++)   // where each known build differs

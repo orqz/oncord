@@ -41,6 +41,16 @@ KEEP = (
 FILES = KEEP + (CORE / "files.c").read_text(encoding="utf-8")
 
 
+# core/found.c on a Phoenix whose tables are compiled in
+KNOWN = r"""
+#define found_in_use 0
+static const char *table_version(void) { return B->version; }
+struct fn { uintptr_t addr; size_t len; uint64_t fnv; };
+static int here(struct fn *f) { return f->addr != 0; }
+static int patch_here(uintptr_t *addr, uint8_t *from, uint8_t *to, size_t n) { return *addr && from && to && n; }
+"""
+
+
 def struct(src, name):
     """The text of `struct name {...};` in src."""
     i = src.index(f"struct {name} {{")

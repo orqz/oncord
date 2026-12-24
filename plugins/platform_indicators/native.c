@@ -262,9 +262,15 @@ static int friend_patched;   // 1: in, 0: Phoenix's bytes, -1: left alone (not t
 
 // Patch or unpatch to match the switches; only where the bytes are what we expect.
 static void friend_rows_sync(int want) {
-    const struct friend_patch *p = FRIEND_PATCHES;
+    static struct friend_patch here_;   // the running build's
+    const struct friend_patch *p = &here_;
     if (friend_patched < 0 || want == friend_patched) return;
-    while (p->version && strcmp(B->version, p->version)) p++;
+    if (!p->version) {
+        const struct friend_patch *f = FRIEND_PATCHES;
+        while (f->version && strcmp(table_version(), f->version)) f++;
+        here_ = *f;
+        if (p->version && !patch_here(&here_.addr, here_.from, here_.to, p->n)) here_.version = NULL;
+    }
     if (!p->version || p->addr < code_start || p->addr + p->n > code_end) {
         friend_patched = -1;
         return;

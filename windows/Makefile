@@ -60,7 +60,7 @@ all: $(DLL) $(INJECT)
 # oncord_win.c: networking and certificates; oncord_native.c: the Settings page, shared with Linux
 NATIVE = ../preload/oncord_native.c native_libc.c
 # ../plugins/*/native.*: native plugins, built into oncord_native.c (docs/native-plugins.md)
-$(DLL): oncord_win.c $(if $(TEST_HOOKS),test_hooks.h) $(NATIVE) native_libc.h native_builds.h native_win.h $(wildcard ../preload/core/* ../preload/ui/* ../preload/native/* ../plugins/*/native.*) $(IMPLIBS)
+$(DLL): oncord_win.c $(if $(TEST_HOOKS),test_hooks.h) $(NATIVE) native_libc.h native_builds.h native_prints.h native_win.h $(wildcard ../preload/core/* ../preload/ui/* ../preload/native/* ../plugins/*/native.*) $(IMPLIBS)
 	$(CC) $(CFLAGS) $(TEST_DEF) $(DLLFLAGS) -o $@ oncord_win.c $(NATIVE) $(LIBS_DLL)
 
 $(INJECT): inject.c $(IMPLIBS)

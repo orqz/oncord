@@ -195,14 +195,47 @@ static int native_misfit(const struct native_plugin *p, const struct native_buil
     return -1;
 }
 
+// The entry of the running build. In a Phoenix without tables, FIND_BASE's with the places that core/found.c found: a
+// row that isn't there is empty, so it keeps the plugin off if the plugin needs it.
+static const struct native_build *native_entry(const struct native_build *builds) {
+    const struct native_build *b = builds;
+    while (b && b->version && strcmp(b->version, table_version())) b++;
+    if (!b || !b->version) return NULL;
+    if (!found_in_use) return b;
+    struct native_build *n = malloc(sizeof *n);
+    if (!n) return NULL;
+    *n = *b;
+    n->version = B->version;
+    for (int i = 0; i < NATIVE_MAX_FNS + NATIVE_MAX_DATA; i++) {
+        struct native_fn *f = i < NATIVE_MAX_FNS ? &n->fn[i] : &n->data[i - NATIVE_MAX_FNS];
+        if (!f->addr) continue;
+        struct fn now = {f->addr, f->len, f->fnv};
+        if (!here(&now)) {
+            now = (struct fn){0};
+            if (i < NATIVE_MAX_FNS) n->start[i].p = NULL;
+        }
+        *f = (struct native_fn){now.addr, now.len, now.fnv};
+    }
+    for (int i = 0; i < NATIVE_MAX_PATCHES && n->patch[i].addr; i++) {
+        struct native_patch *p = &n->patch[i];
+        uint8_t *bytes = p->nfrom == p->nto ? malloc(2 * p->nfrom) : NULL;
+        if (!bytes) return NULL;
+        memcpy(bytes, p->from, p->nfrom);
+        memcpy(bytes + p->nfrom, p->to, p->nto);
+        p->from = bytes;
+        p->to = bytes + p->nfrom;
+        if (!patch_here(&p->addr, bytes, bytes + p->nfrom, p->nfrom)) return NULL;   // all or none
+    }
+    return n;
+}
+
 // Finds and checks each plugin's entry for the running build. Must run before any hook goes in: a
 // hook changes the bytes a later check would read.
 static void native_plugins_check(void) {
     for (struct native_plugin *p = native_plugin_list; p; p = p->prev) {
-        const struct native_build *b = p->builds;
-        while (b && b->version && strcmp(b->version, B->version)) b++;
+        const struct native_build *b = native_entry(p->builds);
         p->b = NULL;
-        if (!b || !b->version) {
+        if (!b) {
             if (native_on(p->name)) fprintf(stderr, "[oncord] %s: not ported to Phoenix %s on " NATIVE_OS " yet, off\n", p->name, B->version);
             else LOG("%s: not ported to this build\n", p->name);
             set_unfit(p->name);

@@ -301,6 +301,15 @@ A window with text fields draws itself: `edit_users` and `send_timestamps`, whos
 
 ## A new Phoenix build
 
+oncord finds most places in a new build by itself (`preload/core/find.c`, `found.c`). At start, if no table fits, it looks
+through Phoenix's own code in memory for the functions of the newest build in the tables: same size, same code apart from
+the addresses in it. A function that isn't there once, and all data, is found through unchanged functions that use it or
+stand next to it. Anything else counts as missing, and only the plugins that need it stay off. If one of oncord's own
+functions is missing, everything native stays off. Only addresses come from the search: the checks before a hook, the
+bytes of patches and the struct offsets are still those of the tables. It takes about 0.1 s and gives up after 3 s.
+
+The tables are still worth doing for each build: they bring back what the search leaves off, and a person looks at it.
+
 `.github/workflows/discord-update.yml` looks for one twice an hour and posts in our Discord server which native parts still
 fit. It changes nothing in the repo: the steps below are still yours.
 
@@ -321,7 +330,10 @@ fit. It changes nothing in the repo: the steps below are still yours.
    and add the entry, or run it again with `--found OLD=NEW,OLD=NEW` for functions you found: it writes the rest. Until
    then the plugin stays off. The table called `oncord` comes first: without it no plugin runs.
 5. `python -I -X utf8 tests/check_native.py NEW` checks every entry against the program.
-6. Build oncord and try the plugins in the new Phoenix. The same code can still get a struct with other fields, if only code
+6. `python -I tools/re/prints.py NEW` writes what the search looks for (`prints_linux.h`, `native_prints.h`). Run it
+   for each system after every change to its tables; `tests/test_native_find.py` fails if it's behind. To see what the
+   search finds in another build, `tools/re/find_main.c` runs it on a program file.
+7. Build oncord and try the plugins in the new Phoenix. The same code can still get a struct with other fields, if only code
    that oncord doesn't name writes them. No tool here sees that.
 
 You can run step 2 again at any time: it leaves alone what already has an entry for the new build.

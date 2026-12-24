@@ -480,9 +480,9 @@ static void install_reactors(void) {
             return;
         }
     for (size_t i = 0; i < sizeof PILL_CLOSURES / sizeof *PILL_CLOSURES; i++) {
-        const struct fn *f = &PILL_CLOSURES[i].after_drop;
-        if (!strcmp(PILL_CLOSURES[i].version, B->version) && fnv1a((const uint8_t *)(base + f->addr), f->len) == f->fnv)
-            pill_closure = base + f->addr - 8;
+        struct fn f = PILL_CLOSURES[i].after_drop;
+        if (!strcmp(PILL_CLOSURES[i].version, table_version()) && here(&f) && fnv1a((const uint8_t *)(base + f.addr), f.len) == f.fnv)
+            pill_closure = base + f.addr - 8;
     }
     if (!pill_closure) {
         LOG("whoreacted: not ported to this Phoenix build (the pill's closure)\n");

@@ -8,7 +8,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
-from native_c import defines, function, run
+from native_c import KNOWN, defines, function, run
 
 src = (ROOT / "plugins" / "platform_indicators" / "native.c").read_text(encoding="utf-8")
 hook = function(src, "name_render_hook")
@@ -176,6 +176,9 @@ static const struct friend_patch FRIEND_PATCHES[] = {
 static uint8_t image[0x40];
 static uintptr_t base, code_start = 0, code_end = sizeof image;
 static struct { const char *version; } build = {"2.0.101989"}, *B = &build;
+"""
+    + KNOWN
+    + r"""
 static int writes;
 static int friend_write(uint8_t *at_, const uint8_t *bytes, size_t n) { writes++; memcpy(at_, bytes, n); return 0; }
 static int friend_patched;
@@ -186,6 +189,9 @@ static void show(void) { printf("%02x%02x%02x%02x/%d/%d ", image[0x10], image[0x
 int main(void) {
     base = (uintptr_t)image;
     memcpy(image + 0x10, FRIEND_PATCHES[1].from, 4);
+    build.version = "2.0.999999";            /* another build: never touched */
+    friend_rows_sync(1); show();
+    build.version = "2.0.101989"; friend_patched = 0;
     friend_rows_sync(0); show();             /* off from the start: nothing written */
     friend_rows_sync(1); show();             /* on: patched */
     friend_rows_sync(1); show();             /* again: nothing more */
@@ -193,9 +199,6 @@ int main(void) {
     image[0x13] = 0x5e;                      /* not what we expect: left alone, for good */
     friend_rows_sync(1); show();
     friend_rows_sync(0); friend_rows_sync(1); show();
-    memcpy(image + 0x10, FRIEND_PATCHES[1].from, 4); friend_patched = 0; writes = 0;
-    build.version = "2.0.999999";            /* another build: never touched */
-    friend_rows_sync(1); show();
     printf("\n");
     return 0;
 }
@@ -203,13 +206,13 @@ int main(void) {
 )
 out = run(code)
 assert out is None or out.split() == [
+    "84c0745d/-1/0",
     "84c0745d/0/0",
     "84c06690/1/1",
     "84c06690/1/1",
     "84c0745d/0/2",
     "84c0745e/-1/2",
     "84c0745e/-1/2",
-    "84c0745d/-1/0",
 ], out
 
 # Chat names (native.chat.c): the header's rows are UserMessagesPronouns' on every OS; pic_label adds one icon

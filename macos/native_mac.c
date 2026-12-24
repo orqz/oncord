@@ -225,9 +225,9 @@ __attribute__((used, visibility("hidden"))) void *oncord_slot_render(void *out, 
 // The other vtable of the text input's message (INPUT_MSG_TWINS), or 0.
 static uintptr_t input_msg_twin(void) {
     for (size_t i = 0; i < sizeof INPUT_MSG_TWINS / sizeof *INPUT_MSG_TWINS; i++) {
-        const struct fn *f = &INPUT_MSG_TWINS[i].after_drop;
-        if (!strcmp(INPUT_MSG_TWINS[i].version, B->version) && fnv1a((const uint8_t *)(base + f->addr), f->len) == f->fnv)
-            return f->addr - 8;
+        struct fn f = INPUT_MSG_TWINS[i].after_drop;
+        if (!strcmp(INPUT_MSG_TWINS[i].version, table_version()) && here(&f) && fnv1a((const uint8_t *)(base + f.addr), f.len) == f.fnv)
+            return f.addr - 8;
     }
     return 0;
 }
@@ -235,10 +235,10 @@ static uintptr_t input_msg_twin(void) {
 // The title above oncord's page, as in preload/ui/page_title.c: the site builds {text, length} and
 // the hash of key PHOENIX. With another hash no translation matches.
 static void rename_page(void) {
-    const struct fn *s = NULL;
+    struct fn site = {0}, *s = &site;
     for (size_t i = 0; i < sizeof PAGE_NAMES / sizeof *PAGE_NAMES; i++)
-        if (!strcmp(PAGE_NAMES[i].version, B->version)) s = &PAGE_NAMES[i].site;
-    if (!s || s->addr < code_start || s->addr + s->len > code_end ||
+        if (!strcmp(PAGE_NAMES[i].version, table_version())) site = PAGE_NAMES[i].site;
+    if (!here(s) || s->addr < code_start || s->addr + s->len > code_end ||
         fnv1a((const uint8_t *)(base + s->addr), s->len) != s->fnv) {
         fprintf(stderr, "[oncord] native: page title not found, it says Phoenix\n");
         return;

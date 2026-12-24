@@ -23,8 +23,9 @@ static char *page_near(uintptr_t from) {
 
 static void rename_page(void) {
     for (size_t i = 0; i < sizeof PAGE_NAMES / sizeof *PAGE_NAMES; i++) {
-        if (strcmp(PAGE_NAMES[i].version, B->version)) continue;
-        const struct fn *s = &PAGE_NAMES[i].site;
+        if (strcmp(PAGE_NAMES[i].version, table_version())) continue;
+        struct fn site = PAGE_NAMES[i].site, *s = &site;
+        if (!here(s)) break;
         uint8_t *p = (uint8_t *)(base + s->addr);
         if (s->addr < code_start || s->addr + s->len > code_end || fnv1a(p, s->len) != s->fnv) break;
         char *text = page_near((uintptr_t)p);

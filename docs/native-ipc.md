@@ -10,6 +10,7 @@ spaces. "Whole" files are replaced in one step, so a reader never sees half of o
 | `native-requests.txt` | page, appended | proxy, a few times a second; then it's emptied |
 | `native-active` | page | proxy: Phoenix's pid, once the page's hooks are in |
 | `native-fit.txt` | the native side, whole, at every start of Phoenix | proxy (`core/phoenix_fit.py`): [what fits this Phoenix](#native-fittxt) |
+| `native-trying.txt` | the native side, on a Phoenix without tables | itself: starts with places it found that ended within 15 s. After 3 it stops using them; 0: Phoenix ran well with them |
 | `native-ready` | proxy, once `native-state.txt` is its own | launchers: they delete it, start a proxy and wait for it (at most 10 s) before opening Discord, as mitmproxy opens its port before the addon has loaded |
 | `native-message-menu.txt` | proxy, whole | `preload/native/menu_entries.h` |
 | `native-menu-when.txt` | proxy, whole | `preload/native/menu_entries.h` |
@@ -63,7 +64,7 @@ never the label.
 
 First Phoenix's pid, its version and whether oncord's page is in. Then a line for each native plugin that stays off
 because this Phoenix isn't the one it was written for, by name, also those the user has switched off. On a Phoenix
-oncord doesn't know at all, that is every one. QuickCSS stands for themes and picked colours too.
+oncord doesn't know and can't find its places in, that is every one. QuickCSS stands for themes and picked colours too.
 
 The version comes from Phoenix's folder, else from the build that fits. Without either (a new build on macOS) it is
 `build-` and a number made from its code. It's only compared, never shown. The file counts while that pid runs. A second
