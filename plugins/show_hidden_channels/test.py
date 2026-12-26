@@ -173,8 +173,16 @@ HARNESS = r"""
 #define NATIVE_LINUX 1
 #define SHC_BY_VISIBLE %(by_visible)d
 #define CALL_OUT(f, out, ...) (f)((out), __VA_ARGS__)
-#ifdef _WIN32   // oncord.dll's own rename (windows/native_libc.c) replaces the file, MinGW's doesn't
-#define rename(from, to) (remove(to), rename(from, to))
+#ifdef _WIN32   // like oncord.dll's own (windows/native_libc.c): replaces the file, and waits while it's open
+static int replace_file(const char *from, const char *to) {
+    for (int i = 0; i < 500; i++) {
+        remove(to);
+        if (!rename(from, to)) return 0;
+        usleep(1000);
+    }
+    return -1;
+}
+#define rename replace_file
 #endif
 struct native_fn { uintptr_t addr; size_t len; uint64_t fnv; };
 struct native_start { const uint8_t *p; size_t n; };

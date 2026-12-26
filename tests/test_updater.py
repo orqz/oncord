@@ -16,6 +16,9 @@ from helpers import remove  # noqa: E402
 
 import updater
 
+if not hasattr(os, "uname"):  # these tests play Linux on Windows too
+    updater.processor = lambda: "x86_64"
+
 
 def test_updater():
     assert updater.parse("v0.1.10") == (0, 1, 10)

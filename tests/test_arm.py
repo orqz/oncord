@@ -85,7 +85,8 @@ def test_arm():
             ("macos", "arm64", "oncord-update-macos-arm64.zip"),
         ):
             os.uname = lambda machine=machine: mock.Mock(machine=machine)
-            assert updater.asset_names(system) == (first, *updater.ASSETS[system])
+            with mock.patch.object(sys, "platform", "darwin" if system == "macos" else "linux"):
+                assert updater.asset_names(system) == (first, *updater.ASSETS[system])
         os.uname = lambda: mock.Mock(machine="x86_64")
         for answer, cpu in (("1\n", "arm64"), ("0\n", "x86_64"), ("", "x86_64")):
             with (

@@ -35,9 +35,8 @@ def package(dist):
         Path(dist.locate_file(f)).read_text(encoding="utf-8", errors="replace")
         for f in sorted(files, key=lambda f: (len(f.parts), f))
     ]
-    ours = ROOT / "tools" / "ci" / f"licence-{dist.name.lower().replace('_', '-')}.txt"
-    if not texts and ours.is_file():  # its Windows package forgets the text
-        texts = [ours.read_text(encoding="utf-8")]
+    if not texts and dist.name in ("mitmproxy_rs", "mitmproxy_linux"):  # not every system's package has the text
+        texts = [(ROOT / "tools" / "ci" / "licence-mitmproxy-rs.txt").read_text(encoding="utf-8")]
     if not (named or texts):
         raise SystemExit(f"{dist.name} doesn't say what its licence is")
     return f"{dist.name} {dist.version}", f"{named}\nhttps://pypi.org/project/{dist.name}/", texts

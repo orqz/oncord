@@ -23,8 +23,8 @@ for words in (
     assert words in text, words
 
 
-class OnWindows:
-    """mitmproxy_rs says nothing about its licence there."""
+class Silent:
+    """mitmproxy_rs on Windows and ARM, mitmproxy_linux on ARM."""
 
     name, version, metadata, files = "mitmproxy_rs", "1", Message(), []
 
@@ -32,10 +32,12 @@ class OnWindows:
 sys.path.insert(0, str(ROOT / "tools/ci"))
 import licences  # noqa: E402
 
-assert "Maximilian Hils" in licences.package(OnWindows)[2][0]
-OnWindows.name = "unknown"
+for name in ("mitmproxy_rs", "mitmproxy_linux"):
+    Silent.name = name
+    assert "Maximilian Hils" in licences.package(Silent)[2][0]
+Silent.name = "unknown"
 try:
-    licences.package(OnWindows)
+    licences.package(Silent)
 except SystemExit as e:
     assert "unknown" in str(e)
 else:

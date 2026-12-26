@@ -16,6 +16,9 @@ import beta
 
 import updater
 
+if not hasattr(os, "uname"):  # these tests play Linux on Windows too
+    updater.processor = lambda: "x86_64"
+
 tmp = Path(tempfile.mkdtemp(prefix="oncord-beta-test-"))
 
 
