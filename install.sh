@@ -15,23 +15,31 @@ if [[ $(uname -s) == Darwin ]]; then exec bash "$ROOT/macos/install.sh" "$@"; fi
 . launchers/environment.sh
 install_options "$@"
 
-command -v python3 >/dev/null || { echo "oncord: install Python 3.14+ first" >&2; exit 1; }
-command -v cc >/dev/null || { echo "oncord: install a C compiler (gcc or clang) first" >&2; exit 1; }
-command -v make >/dev/null || { echo "oncord: install make first" >&2; exit 1; }
-
 if [[ $PREPARED == 0 ]]; then
-  echo "oncord: setting up the Python environment"
-  setup_environment python3 "$PREPARE"
-
-  echo "oncord: building the preload library"
-  make -s -C preload
+  echo "oncord: setting up Python"
+  if ! own_python; then
+    if ! command -v python3 >/dev/null; then
+      if [[ -d python ]]; then echo "oncord: the Python that oncord brings doesn't work on this PC" >&2; fi
+      echo "oncord: install Python 3.14+ first" >&2
+      exit 1
+    fi
+    rm -rf python
+    setup_environment python3 "$PREPARE"
+  fi
+  if [[ -f preload/Makefile ]]; then   # otherwise the library is there, without its sources
+    command -v cc >/dev/null || { echo "oncord: install a C compiler (gcc or clang) first" >&2; exit 1; }
+    command -v make >/dev/null || { echo "oncord: install make first" >&2; exit 1; }
+    echo "oncord: building the preload library"
+    make -s -C preload
+  fi
 fi
 if [[ -n $PREPARE ]]; then exit 0; fi
+PYTHON=python3
+if [[ -x python/bin/python ]]; then PYTHON=$ROOT/python/bin/python; fi
 
 BIN=${XDG_BIN_HOME:-$HOME/.local/bin}
 mkdir -p "$BIN"
 ln -sf "$ROOT/oncord" "$BIN/oncord"
-# app launcher entry
 APPS=${XDG_DATA_HOME:-$HOME/.local/share}/applications
 mkdir -p "$APPS"
 cat > "$APPS/oncord.desktop" <<EOF
@@ -46,14 +54,14 @@ Terminal=false
 Categories=Network;InstantMessaging;
 StartupWMClass=discord
 EOF
-# Make the normal "Discord" entry and `discord` command open oncord. A reinstall or update keeps
-# what you chose; only a first install run by a person (output to a terminal) turns it on by itself.
+# A reinstall or update keeps what you chose; only a first install run by a person (output to a
+# terminal) turns it on by itself.
 STATE=${XDG_DATA_HOME:-$HOME/.local/share}/oncord
 if [[ " $* " == *" --no-inject "* ]]; then
-  if [[ -e "$STATE/launcher.json" ]]; then python3 core/launcher.py uninject; fi
+  if [[ -e "$STATE/launcher.json" ]]; then "$PYTHON" -s core/launcher.py uninject; fi
 elif [[ -e "$STATE/launcher.json" ]] ||
      [[ ! -e "$STATE/launcher-chosen" && " $* " != *" --update "* && -t 1 ]]; then
-  python3 core/launcher.py inject
+  "$PYTHON" -s core/launcher.py inject
 fi
 if [[ -t 1 || " $* " == *" --no-inject "* ]]; then mkdir -p "$STATE" && touch "$STATE/launcher-chosen"; fi
 echo "oncord: installed. Open 'Discord' or 'oncord' from your app launcher, or run 'oncord'."

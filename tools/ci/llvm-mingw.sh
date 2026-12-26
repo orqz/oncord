@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Downloads the compiler for the Windows on ARM hooks into $RUNNER_TEMP and prints its bin
-# folder. A new version: change both lines; GitHub shows the SHA-256 beside each file of
+# Downloads the compiler for the Windows on ARM hooks and prints its bin folder. A new version:
+# change both lines; the SHA-256 is beside each file of
 # https://github.com/mstorsjo/llvm-mingw/releases
 set -euo pipefail
 VERSION=20261215

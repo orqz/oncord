@@ -1,9 +1,5 @@
 # A beta from every push to `dev`, for people with "Get beta versions" on. The logic is in
 # tools/ci/beta.py.
-#
-#   checks   the same as for any push, without the Macs: GitHub often has none free
-#   number   the next v<VERSION>-beta.<N>, or none if only docs changed since the last one
-#   beta     release.yml builds it, publishes it as a pre-release and deletes the older betas
 name: Beta
 on:
   push:
@@ -21,8 +17,6 @@ jobs:
   checks:
     if: github.ref == 'refs/heads/dev'
     uses: ./.github/workflows/checks.yml
-    with:
-      without_mac: true
 
   number:
     if: github.ref == 'refs/heads/dev'

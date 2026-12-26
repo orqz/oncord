@@ -33,7 +33,7 @@ SYSTEMS = {
     "win": ("Windows", "x64", "windows/native_builds.h", "Discord.exe"),
     "osx": ("Mac", "arm64", "macos/native_builds.h", "Discord"),
 }
-SMALLEST = 50_000_000  # bytes of the program: a small file of the same name can come first
+SMALLEST = 50_000_000  # bytes: a small file of the same name can come first
 MOST = 2000  # characters in a Discord message
 MOST_NAMES = 15
 TRIES = 3
@@ -44,7 +44,6 @@ def order(version):
 
 
 def known(system):
-    """The newest build in oncord's own table."""
     text = (ROOT / SYSTEMS[system][2]).read_text(encoding="utf-8")
     return max(re.findall(r'\{"(\d+(?:\.\d+)+)"', text), key=order)
 
@@ -89,7 +88,7 @@ def versions(folder):
     for s in SYSTEMS:
         try:
             now, url, sha256 = latest(s)
-        except Exception as e:  # the others can still have an update
+        except Exception as e:
             print(f"::error::{s}: can't read Discord's newest version: {type(e).__name__}: {e}", file=sys.stderr)
             unread.append(s)
             continue
@@ -97,7 +96,7 @@ def versions(folder):
         print(f"{s}: oncord knows {was}, Discord has {now}, posted {told.get(s)}", file=sys.stderr)
         if order(now) > max(order(was), order(told.get(s, "0"))):
             new.append(s)
-            # counts as failed until a check wrote its result, also if that one gets killed
+            # counts as failed until a check wrote its result
             result = {"system": s, "was": was, "now": now, "url": url, "sha256": sha256, "failed": True}
             (folder / f"{s}.json").write_text(json.dumps(result), encoding="utf-8")
     print("check=" + " ".join(new))
@@ -105,8 +104,6 @@ def versions(folder):
 
 
 class Unpacked:
-    """A .distro's tar, unpacked while it's read."""
-
     def __init__(self, file):
         import brotli
 
@@ -124,7 +121,6 @@ class Unpacked:
 
 
 def program(package, name, to):
-    """Takes the program out of a package."""
     with open(package, "rb") as f, tarfile.open(fileobj=Unpacked(f), mode="r|", bufsize=1 << 20) as tar:
         for m in tar:
             if m.isfile() and m.name.rsplit("/", 1)[-1] == name and m.size > SMALLEST:
@@ -167,7 +163,7 @@ def check(system, folder):
     result = load(file)
     was, now, url = result["was"], result["now"], result["url"]
     try:
-        # beside the results: /tmp can be in memory, and this takes 1.5 GB
+        # /tmp can be in memory, and this takes 1.5 GB
         with tempfile.TemporaryDirectory(dir=folder) as tmp:
             programs = []
             for v, sha256 in ((was, None), (now, result["sha256"])):
@@ -216,7 +212,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def webhook(text=None):
-    """Posts text, or only asks whether the webhook is there. Its address is a secret and some errors contain it."""
+    """Without text only asks whether it is there. Its address is a secret and some errors contain it."""
     hook = os.environ.get("WEBHOOK", "").strip()
     if not hook:
         raise SystemExit("::error::the repo's secret DISCORD_WEBHOOK isn't set")

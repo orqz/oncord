@@ -19,4 +19,8 @@ lock windows-x64.txt requirements.txt requirements-windows.txt \
     --python-platform x86_64-pc-windows-msvc --only-binary :all: "$@"
 lock windows-arm64.txt requirements.txt requirements-windows.txt \
     --python-platform aarch64-pc-windows-msvc --override windows/arm64-overrides.txt "$@"
+lock bundle-linux.txt requirements.txt --python-platform x86_64-manylinux_2_28 --only-binary :all: "$@"
+lock bundle-macos-arm64.txt requirements.txt --python-platform aarch64-apple-darwin --only-binary :all: "$@"
+# (cryptography stopped making files for Intel Macs, so that list has an older one)
+lock bundle-macos-x86_64.txt requirements.txt --python-platform x86_64-apple-darwin --only-binary :all: "$@"
 lock installer.txt tools/ci/installer.in --universal "$@"

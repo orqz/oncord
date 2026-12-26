@@ -1,12 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Gets Discord Phoenix for someone who only has the normal Discord, with Discord's own updater_bootstrap:
-
-    updater_bootstrap --no-gui --distribution phoenix <Discord's folder> stable
-
-It names the folder phoenix-<version> only once it is complete; its last line is that name. It starts nothing and
-doesn't change which Discord the launcher opens. Older Discords, Flatpak and Snap don't have it where we could use it:
-see why_not().
-"""
+"""Gets Discord Phoenix for someone who only has the normal Discord, with Discord's own updater_bootstrap. It names
+the folder phoenix-<version> only once it is complete, and its last line is that name."""
 
 import os
 import queue
@@ -27,8 +21,8 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 PHOENIX = "discord-phoenix"  # its process on Linux
 TOOL = "updater_bootstrap.exe" if WINDOWS else "updater_bootstrap"
 NEEDS_MB = 2000  # the download and what comes out of it are there together for a moment
-SILENCE = 300  # seconds without a word from the tool before we give up
-CLOSING = 15  # seconds Discord gets to close
+SILENCE = 300  # seconds without a word from the tool
+CLOSING = 15  # seconds
 
 OFFER = "You have Discord, but not Discord Phoenix. Discord's own launcher can download it (about 300 MB)."
 NO_DISCORD = "No Discord found. Install Discord, open it once, then press Refresh."
@@ -57,7 +51,7 @@ class StillOpen(Exception):
 
 
 def discord_folder():
-    """Where the normal Discord keeps its versions: the only one we get Phoenix for."""
+    """The only Discord we get Phoenix for."""
     return discord_installs.folder(discord_installs.STABLE)
 
 
@@ -66,7 +60,7 @@ def _version(path):
 
 
 def _program_folders():
-    """The folders Discord's tool can be in, best first."""
+    """Best first."""
     if WINDOWS:
         return sorted(discord_folder().glob("app-*"), key=_version, reverse=True)
     if MAC:
@@ -77,13 +71,12 @@ def _program_folders():
 
 
 def tool():
-    """Discord's updater_bootstrap, or None."""
     found = (folder / TOOL for folder in _program_folders())
     return next((t for t in found if t.is_file() and os.access(t, os.X_OK)), None)
 
 
 def _packaged_discord():
-    """Is there a Discord on this Linux that came without the tool?"""
+    """Without the tool."""
     if any(discord_folder().glob("app-*")):
         return True
     command = shutil.which("discord")
@@ -95,7 +88,6 @@ def _packaged_discord():
 
 
 def _no_discord():
-    """No normal Discord: is one of its test versions here?"""
     test = next((d for d in discord_installs.ALL[1:] if discord_installs.folder(d).is_dir()), None)
     if test and test not in discord_installs.allowed():
         return f"{discord_installs.NO_CANARY} {INSTALL_NORMAL}"
@@ -103,7 +95,6 @@ def _no_discord():
 
 
 def _about_canary(text):
-    """With only Canary's Phoenix here, first says why that one won't do."""
     no = discord_installs.NO_CANARY
     return f"{no} {text}" if discord_installs.only_canary() and no not in text else text
 
@@ -113,7 +104,7 @@ def offer():
 
 
 def why_not():
-    """Why Phoenix can't be downloaded here, in words for the window; None if it can."""
+    """In words for the window; None if it can."""
     why = _why_not()
     return why and _about_canary(why)
 
@@ -160,12 +151,12 @@ def _linux_pids(root):
                 continue
             if b"--type=" not in (proc / "cmdline").read_bytes():  # not one of its helpers
                 yield int(proc.name)
-        except OSError:  # it ended, or it's someone else's
+        except OSError:
             pass
 
 
 def phoenix_pids(others):
-    """On Linux: every Phoenix of this user, except those of these other Discords. They all have one name."""
+    """On Linux, except those of these other Discords. They all have one name."""
     skip = tuple(f"{discord_installs.folder(d).resolve()}/" for d in others)
     found = []
     for proc in Path("/proc").glob("[0-9]*"):
@@ -179,7 +170,6 @@ def phoenix_pids(others):
 
 
 def running():
-    """The process ids of this user's open Discord: programs in Discord's own folders."""
     root = discord_folder().resolve()
     if WINDOWS:
         ask = (
@@ -200,8 +190,7 @@ def running():
 
 
 def close(force=False):
-    """Asks Discord to close and waits; StillOpen if it didn't. force ends it, which the window only does
-    after asking."""
+    """StillOpen if it didn't. force ends it, which the window only does after asking."""
     for pid in running():
         if WINDOWS:
             _output(["taskkill", *(["/F"] if force else []), "/PID", str(pid)])
@@ -217,11 +206,7 @@ def close(force=False):
         time.sleep(0.5)
 
 
-# the download
-
-
 def _in_words(output):
-    """What went wrong, from what Discord's tool said."""
     said = "\n".join(output)
     if "wasn't expected" in said or "isn't valid" in said:
         return OLD_DISCORD
@@ -232,19 +217,8 @@ def _in_words(output):
     return "Discord's downloader stopped: " + (output[-1][:300] if output else "it didn't say why") + "."
 
 
-def _environment():
-    """Without the library folder of the bundled installer, which isn't for other programs."""
-    env = dict(os.environ)
-    if getattr(sys, "frozen", False):
-        before = env.pop("LD_LIBRARY_PATH_ORIG", None)
-        env.pop("LD_LIBRARY_PATH", None)
-        if before:
-            env["LD_LIBRARY_PATH"] = before
-    return env
-
-
 def _lines(process):
-    """Its lines as they come, and None for each second without one. Ends when it does."""
+    """None for each second without one."""
     said = queue.Queue()
 
     def read():
@@ -275,8 +249,7 @@ def _show(line, step):
 
 
 def download(log, step, cancelled):
-    """Has Discord download Phoenix and returns the new folder's name. Raises Cancelled, or RuntimeError
-    with what to tell the user."""
+    """Returns the new folder's name. Raises Cancelled, or RuntimeError with what to tell the user."""
     program, root = tool(), discord_folder()
     if not program:
         raise RuntimeError(why_not())
@@ -294,7 +267,6 @@ def download(log, step, cancelled):
         text=True,
         errors="replace",
         creationflags=NO_WINDOW,
-        env=_environment(),
     )
     output, heard = [], time.monotonic()
     try:

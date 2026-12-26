@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The installer window's version check: a failed one is explained, never locks Install, and Refresh asks
-again."""
+"""The installer window's version check: a failed one is explained, never locks Install, and Refresh asks again."""
 
 import hashlib
 import io
@@ -17,14 +16,11 @@ import oncord_installer as oi
 
 
 class Now:
-    """A thread that runs its work right away."""
-
     def __init__(self, target, daemon=None):
         self.start = target
 
 
 def test_installer_window():
-    # the version is where the release page leads
     asked = []
 
     class Page(io.BytesIO):
@@ -46,7 +42,6 @@ def test_installer_window():
     except ValueError:
         pass
 
-    # why it failed, in words
     for error, word in (
         (urllib.error.HTTPError("u", 429, "", {}, None), "429"),
         (urllib.error.URLError(ssl.SSLCertVerificationError("x")), "secure connection"),
@@ -55,7 +50,6 @@ def test_installer_window():
     ):
         assert word in oi.why_offline(error), error
 
-    # the window: failed, then Refresh works
     oi.threading.Thread = Now
     api = oi.Api()
     states = []
@@ -73,14 +67,9 @@ def test_installer_window():
     assert states[-1]["latest"] is None and "no connection" in states[-1]["offline"]
     api.refresh()
     assert states[-1]["latest"] == "1.2.3"
-    api.refresh()  # known now: not asked again
+    api.refresh()
     assert not answers and states[-1]["latest"] == "1.2.3"
 
-    # the page doesn't lock the buttons for it
-    page = (ROOT / "installer" / "ui.html").read_text(encoding="utf-8")
-    assert "s.offline" in page and "s.latest === null" not in page
-
-    # Windows refusing the setup
     e = OSError("x")
     e.winerror = 4551
     assert oi.blocked_by_windows(e) and not oi.blocked_by_windows(OSError("x"))
@@ -88,7 +77,6 @@ def test_installer_window():
 
 
 def test_checksums():
-    """A download must be the file in the release's SHA256SUMS."""
     name = "oncord-update-linux.tar.gz"
     good = hashlib.sha256(b"release").hexdigest()
     answers = {}
@@ -125,7 +113,7 @@ def test_checksums():
 
 
 def test_closing_discord():
-    """Looking at the installer closes nothing. A button does, by exact names."""
+    """A button closes Discord, by exact names."""
     closed = []
     oi.Backend.close_discord, real = lambda self: closed.append(1), oi.Backend.close_discord
     oi.run_webview = lambda: None

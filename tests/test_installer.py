@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The installer app's Backend on Linux, in a temporary HOME with a stub release. No window, no network."""
+"""The installer app's Backend on Linux, in a temporary HOME with a stub release."""
 
 import json
 import os
@@ -9,8 +9,8 @@ import sys
 import tarfile
 from pathlib import Path
 
-# On Windows and macOS the Backend uses %LOCALAPPDATA% / ~/Applications, which a temporary HOME doesn't cover:
-# it would change the real install.
+# On Windows and macOS the Backend uses %LOCALAPPDATA% / ~/Applications, which a temporary HOME doesn't cover: it
+# would change the real install.
 
 
 def test_installer():
@@ -22,15 +22,14 @@ def test_installer():
     sys.path.insert(0, str(REPO / "installer"))
     from helpers import temp_home
 
-    # nothing started here may open a window, and the settings are the ones in the temporary HOME
-    for k in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_CONFIG_HOME"):
+    # nothing started here may open a window
+    for k in ("DISPLAY", "WAYLAND_DISPLAY"):
         os.environ.pop(k, None)
 
     home = temp_home("oncord-it-")
+    os.environ["XDG_CONFIG_HOME"] = str(home / ".config")
     import oncord_installer as oi  # reads HOME when a Backend is made
 
-    # a stub release: the real launcher.py and oncord script, and an install.sh without the slow parts (no
-    # venv/pip)
     release = home / "release"
     src = release / "oncord"
     (src / "core").mkdir(parents=True)
@@ -41,7 +40,8 @@ def test_installer():
     (src / "install.sh").write_text("""#!/usr/bin/env bash
 set -e
 ROOT=$(cd "$(dirname "$0")" && pwd)
-echo "stub install.sh $*" >> "$ROOT/../install-runs"
+echo "stub install.sh $*" >> "$XDG_DATA_HOME/oncord/install-runs"
+if [ "$1" = --prepare ]; then [ ! -d "$2/.venv" ] || cp -a "$2/.venv" "$ROOT/.venv"; exit 0; fi
 mkdir -p "$XDG_BIN_HOME" "$XDG_DATA_HOME/applications"
 ln -sf "$ROOT/oncord" "$XDG_BIN_HOME/oncord"
 printf '[Desktop Entry]\\nType=Application\\nName=oncord\\nExec=%s/oncord\\n' "$ROOT" > "$XDG_DATA_HOME/applications/oncord.desktop"
@@ -50,7 +50,6 @@ printf '[Desktop Entry]\\nType=Application\\nName=oncord\\nExec=%s/oncord\\n' "$
         t.add(src, arcname="oncord")
     os.environ["ONCORD_INSTALLER_SOURCE"] = str(release)
 
-    # Phoenix "installed", and the user's own discord.desktop
     phx = home / ".config/discord/phoenix-2.0.9/bin"
     phx.mkdir(parents=True)
     (phx / "discord-phoenix").write_text("#!/bin/sh\n")
@@ -66,27 +65,28 @@ printf '[Desktop Entry]\\nType=Application\\nName=oncord\\nExec=%s/oncord\\n' "$
     oi.Backend.close_discord = lambda self: False
     b = oi.Backend(log=lines.append)
     s = b.state()
-    assert s["phoenix"][0] == "2.0.10", s  # by version, not by name
+    assert s["phoenix"][0] == "2.0.10", s
     assert s["root"] is None and not s["injected"]
 
-    # a first install that fails leaves no oncord behind
     b.run, real_run = lambda cmd, **kw: 1 / 0, b.run
     try:
         b.install()
         raise SystemExit("a failed setup counted as installed")
     except ZeroDivisionError:
-        assert b.root() is None and not any(b.data.iterdir())
+        assert b.root() is None and [p.name for p in b.data.iterdir()] == ["update.lock"]
     b.run = real_run
 
     b.install()
     s = b.state()
     assert s["root"] == home / ".local/share/oncord/app" and s["version"] == "9.9.9" and s["injected"], s
-    assert (home / ".local/share/oncord/install-runs").read_text(encoding="utf-8") == "stub install.sh --update\n"
+    assert (b.data / "install-runs").read_text(encoding="utf-8").splitlines() == [
+        f"stub install.sh --prepare {b.dest}",
+        "stub install.sh --update --prepared",
+    ]
     assert "X-oncord-launcher=true" in (apps / "discord.desktop").read_text(encoding="utf-8")
     assert "--discord" in (home / ".local/bin/discord").read_text(encoding="utf-8")
     assert any("done" in line for line in lines)
 
-    # Repair: fresh files, user's settings folder and the venv kept, launchers redone
     (b.dest / ".venv").mkdir()
     (b.dest / "stale-file").write_text("x")
     (apps / "discord.desktop").unlink()
@@ -94,7 +94,6 @@ printf '[Desktop Entry]\\nType=Application\\nName=oncord\\nExec=%s/oncord\\n' "$
     assert not (b.dest / "stale-file").exists() and (b.dest / ".venv").exists()
     assert "X-oncord-launcher=true" in (apps / "discord.desktop").read_text(encoding="utf-8")
 
-    # both leave the betas, and change nothing else in the settings
     settings = home / ".config/oncord/settings.json"
     settings.parent.mkdir(parents=True)
     pending = b.data / "update/pending.json"  # Windows: a beta waiting to be installed
@@ -109,7 +108,6 @@ printf '[Desktop Entry]\\nType=Application\\nName=oncord\\nExec=%s/oncord\\n' "$
     assert settings.read_text(encoding="utf-8") == "{broken"
     shutil.rmtree(settings.parent)
 
-    # a new version that can't be set up: the one you had is back, environment and all
     def release_with(version, script):
         (src / "VERSION").write_text(version + "\n")
         (src / "install.sh").write_text(script)
@@ -127,28 +125,50 @@ printf '[Desktop Entry]\\nType=Application\\nName=oncord\\nExec=%s/oncord\\n' "$
     assert b.version(b.dest) == "9.9.9" and (b.dest / ".venv/mark").exists()
     assert [p.name for p in b.data.iterdir() if p.name.startswith("app")] == ["app"]
 
-    # cut off (power, crash) before, between and after the two renames: the next one repairs it
+    release_with("10.0.0", 'case "$*" in *--prepared*) exit 1 ;; esac\n' + works)
+    try:
+        b.repair()
+        raise SystemExit("a failed setup counted as installed")
+    except RuntimeError:
+        assert b.version(b.dest) == "9.9.9" and (b.dest / ".venv/mark").exists()
+
     release_with("10.0.1", works)
-    rename = Path.rename
-    for stop_at in range(1, 4):
-        calls = []
 
-        def cut_off(self, target):
-            calls.append(1)
-            if len(calls) == stop_at:
-                raise KeyboardInterrupt
-            return rename(self, target)
+    class Cut(BaseException):
+        pass
 
-        put_back, b._put_back = b._put_back, lambda: False  # nobody left to do it
-        Path.rename = cut_off
-        try:
+    def cut_off():
+        raise Cut
+
+    rmtree = shutil.rmtree
+    real = {"run": b.run, "swap": oi.updater.swap, "fetch": b.fetch}
+    seen = set()
+    for name, owner in (("fetch", b), ("run", b), ("swap", oi.updater)):
+        for after in (False, True):
+
+            def step(*args, name=name, after=after, **kw):
+                shutil.rmtree = lambda *_a, **_kw: None  # nobody left to clean up
+                return (real[name](*args, **kw), cut_off()) if after else cut_off()
+
+            setattr(owner, name, step)
+            try:
+                b.repair()
+                raise SystemExit(f"{name} wasn't cut off")
+            except Cut:
+                pass
+            setattr(owner, name, real[name])
+            shutil.rmtree = rmtree
+            seen.add(b.version(b.dest))
+            assert (b.dest / "oncord").exists() and b.root() == b.dest, (name, after)
+            release_with("9.9.9", works)
             b.repair()
-        except KeyboardInterrupt:
-            pass
-        Path.rename, b._put_back = rename, put_back
-        if (b.data / "app.old").exists():
-            assert b._put_back()
-        assert b.version(b.dest) == "9.9.9" and (b.dest / ".venv/mark").exists(), stop_at
+            assert b.version(b.dest) == "9.9.9" and [p.name for p in b.data.glob("app*")] == ["app"], (name, after)
+            release_with("10.0.1", works)
+    assert seen == {"9.9.9", "10.0.1"}, seen
+
+    b.dest.rename(b.data / "app.old")
+    (b.dest / "half").mkdir(parents=True)
+    (b.data / "app.new").mkdir()
     b.repair()
     assert b.version(b.dest) == "10.0.1" and (b.dest / ".venv/mark").exists()
     assert [p.name for p in b.data.iterdir() if p.name.startswith("app")] == ["app"]
@@ -156,7 +176,6 @@ printf '[Desktop Entry]\\nType=Application\\nName=oncord\\nExec=%s/oncord\\n' "$
     b.repair()
     shutil.rmtree(b.dest / ".venv")  # (a real one has bin/python; the stub doesn't)
 
-    # Uninstall: everything back, oncord's files gone, settings kept
     (home / ".config/oncord").mkdir(parents=True)
     (home / ".config/oncord/settings.json").write_text("{}")
     gif = b.data / "petpet/me.gif"
@@ -166,7 +185,6 @@ printf '[Desktop Entry]\\nType=Application\\nName=oncord\\nExec=%s/oncord\\n' "$
     old.parent.mkdir(exist_ok=True)
     old.write_text("the user's")
     b.uninstall()
-    # petpet's GIFs and that shortcut are the user's: kept, and the window says where the GIFs are
     assert sorted(p.name for p in b.data.iterdir()) == ["launcher-backup", "petpet"] and gif.exists() and old.exists()
     shutil.rmtree(old.parent)
     assert str(gif.parent) in oi.Api()._uninstalled()
@@ -180,7 +198,7 @@ printf '[Desktop Entry]\\nType=Application\\nName=oncord\\nExec=%s/oncord\\n' "$
     s = b.state()
     assert s["root"] is None and not s["injected"]
 
-    # a developer's git checkout: Install only injects, Uninstall never deletes it
+    # a developer's git checkout: Uninstall never deletes it
     checkout = home / "src/oncord"
     shutil.copytree(src, checkout)
     (checkout / ".git").mkdir()
@@ -192,7 +210,6 @@ printf '[Desktop Entry]\\nType=Application\\nName=oncord\\nExec=%s/oncord\\n' "$
     assert checkout.exists() and (home / ".local/bin/oncord").is_symlink() and not b.injected()
     assert (apps / "discord.desktop").read_text(encoding="utf-8") == mine
 
-    # the command-line form works too (what CI smoke-tests on each OS)
     out = subprocess.run(
         [sys.executable, str(REPO / "installer/oncord_installer.py"), "status"],
         capture_output=True,

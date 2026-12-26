@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Updates on Linux (core/updater.py and site/install.sh): a download that isn't the published file is
-refused, and whatever goes wrong, a whole oncord is left. Killed before every step, in temporary folders."""
+"""Updates on Linux (core/updater.py and site/install.sh): whatever goes wrong, a whole oncord is left. Killed before
+every step, in turn."""
 
 import hashlib
 import json
@@ -28,7 +28,6 @@ settings.write_text('{"mine": 1}')
 ASSET = "oncord-update-linux.tar.gz"
 ENV = {"PATH": f"{bin_}:/usr/bin:/bin", "HOME": str(home), "PIP_NO_INDEX": "1", "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
 
-# "GitHub"
 (bin_ / "curl").write_text(f"""#!/bin/sh
 while [ $# -gt 0 ]; do
   case $1 in -o) out=$2; shift ;; -w) code=1; shift ;; -f*) fail=1 ;; https:*) file={site}/${{1##*/}} ;; esac
@@ -78,7 +77,6 @@ def release(install_sh=STUB, prepare=True, sums=True, extra=None, version="0.2.0
 
 
 def old_install():
-    """Version 0.1.0 is installed, with a file of the user's own beside it."""
     shutil.rmtree(app.parent, ignore_errors=True)
     for name, text in {
         "VERSION": "0.1.0\n",
@@ -97,7 +95,7 @@ def files(folder):
 
 
 def installed():
-    """Which version is there. Fails if it is a mix of two, or lost the settings."""
+    """Fails if it is a mix of two, or lost the settings."""
     found = files(app)
     found.pop("notes.txt", None)
     version = found["VERSION"].strip()
@@ -145,7 +143,7 @@ def updater_command(stop=0, version="0.2.0"):
 
 
 def update(stop=0, version="0.2.0", **env):
-    """core/updater.py in a process of its own -> (state, error, steps), None if it was killed."""
+    """In a process of its own -> (state, error, steps), None if it was killed."""
     r = subprocess.run(
         updater_command(stop, version),
         cwd=tmp,
@@ -175,8 +173,6 @@ def leftovers():
     return [p.name for p in app.parent.iterdir() if p.name not in ("app", "update", "update.lock", "launcher-chosen")]
 
 
-# the updater
-
 release()
 old_install()
 held = open(app / "core/code.py")  # a running oncord
@@ -195,7 +191,7 @@ for step in ("prepare", "links"):
 (home / "runs").unlink()
 state, error, _ = update()
 assert (state, installed()) == ("error", "0.1.0") and "isn't the file" in error and not leftovers(), error
-assert not (home / "runs").exists()  # nothing of it ran
+assert not (home / "runs").exists()
 
 release()
 (site / "SHA256SUMS").write_text(f"{'0' * 64}  something-else\n")
@@ -220,7 +216,6 @@ for stop in range(1, steps + 1):
     assert installed() == "0.2.0" and not leftovers(), stop
 assert seen == {"0.1.0", "0.2.0"}, seen
 
-# the proxy ends while its update is being set up: that goes on without it, and the next one waits
 old_install()
 (home / "runs").unlink()
 cut_short = subprocess.Popen(updater_command(), cwd=tmp, env={**ENV, "SLOW": "first"}, stdout=subprocess.DEVNULL)
@@ -232,7 +227,6 @@ assert installed() == "0.1.0" and not (home / "slow").exists()
 assert update()[0] == "ready" and (home / "slow").exists()
 assert installed() == "0.2.0" and not leftovers()
 
-# the one-line install
 
 old_install()
 (home / "runs").unlink()
@@ -241,7 +235,6 @@ assert r.returncode == 0 and installed() == "0.2.0" and not leftovers(), r.stder
 runs = (home / "runs").read_text(encoding="utf-8").splitlines()
 assert runs == [f"--prepare {app}", "--prepared --no-inject"], runs
 
-# it leaves the betas
 for before, after in (
     ('{"a": "é", "test_versions": true}', {"a": "é", "test_versions": False}),
     ('{"a": 1}', {"a": 1}),
@@ -274,7 +267,6 @@ assert r.returncode and installed() == "0.1.0", r.stderr
 r = one_line()
 assert r.returncode == 0 and "wasn't checked" in r.stdout and installed() == "0.2.0", r.stderr
 
-# killed before every command of the script
 release()
 trap = tmp / "trap.sh"
 trap.write_text("""if [[ $0 == */site/install.sh ]]; then
@@ -290,7 +282,7 @@ assert steps > 30, steps
 for stop in range(1, steps + 1):
     old_install()
     r = one_line(BASH_ENV=str(trap), STOP=str(stop))
-    if r.returncode != -9:  # the last ones, when it is done
+    if r.returncode != -9:
         assert r.returncode == 0, (stop, r.stderr)
     seen.add(installed())
     if stop % 5 == 0:
@@ -317,7 +309,6 @@ assert (app / "VERSION").read_text(encoding="utf-8") == "0.2.0\n" and (new / "VE
 ) == "0.1.0\n"
 assert leftovers() == ["new"]
 
-# the real install.sh: .venv is copied, and its programs run the final folder's Python
 
 wheel = tmp / "demo-1.0-py3-none-any.whl"
 with zipfile.ZipFile(wheel, "w") as z:
@@ -351,7 +342,6 @@ shutil.rmtree(app / "preload")
 assert update()[0] == "ready" and prefix() == str(venv) and kept.exists() and (app / "preload/lib").exists()
 assert not [f for f in (venv / "bin").iterdir() if f.is_file() and b"oncord-update" in f.read_bytes()]
 
-# the old one's packages stay as they were while the new one is prepared
 programs = lambda: {p.name: p.read_bytes() for p in (venv / "bin").iterdir() if p.is_file()}  # noqa: E731
 before = programs()
 (app / "VERSION").write_text("0.1.0\n")

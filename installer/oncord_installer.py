@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""oncord's installer: a small window with Install, Repair and Uninstall, for Linux, macOS and Windows.
-
-Install and Repair also switch "Get beta versions" off: the way back when a beta doesn't start. Backend has no Tk in it,
-so tests can drive it. ONCORD_INSTALLER_SOURCE=<folder> replaces GitHub in tests.
-"""
+"""oncord's installer: a small window with Install, Repair and Uninstall. Backend has no window in it, so tests can
+drive it; ONCORD_INSTALLER_SOURCE=<folder> replaces GitHub there."""
 
 import hashlib
 import json
@@ -11,10 +8,10 @@ import os
 import queue
 import re
 import shutil
+import signal
 import ssl
 import subprocess
 import sys
-import tarfile
 import tempfile
 import threading
 import time
@@ -22,10 +19,11 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-if not getattr(sys, "frozen", False):  # in the program it is built in
+if not getattr(sys, "frozen", False):
     sys.path.append(str(Path(__file__).resolve().parent.parent / "core"))
 import discord_installs
 import phoenix_download
+import updater
 
 REPO = "orqz/oncord"
 WINDOWS = sys.platform == "win32"
@@ -34,7 +32,7 @@ HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SUMS = "SHA256SUMS"  # in each release: "<sha256>  <file name>" per line
 LAST_WITHOUT_SUMS = "0.2.1"
-# what someone should know before they use oncord with one of Discord's test versions
+# for one of Discord's test versions
 NOTES = {
     discord_installs.CANARY: "This is Discord Canary, Discord's test version. It changes almost every day, so oncord's "
     "own pages, buttons and menus can be missing there. Everything works in the normal Discord.",
@@ -43,20 +41,40 @@ NOTES = {
 }
 
 
+# where a Linux keeps the certificates it trusts, as in launchers/common.sh
+CERTIFICATES = (
+    "/etc/ssl/certs/ca-certificates.crt",
+    "/etc/pki/tls/certs/ca-bundle.crt",
+    "/etc/ssl/ca-bundle.pem",
+    "/etc/ssl/cert.pem",
+)
+
+
 def use_system_certificates():
-    """Checks HTTPS with the system's certificate store. The bundled Python has no CA list, and a fresh
-    Windows only fetches a root certificate when Windows itself verifies: plain urllib fails with
-    CERTIFICATE_VERIFY_FAILED."""
+    """The bundled Python has no CA list, and a fresh Windows only fetches a root certificate when Windows itself
+    verifies: plain urllib fails with CERTIFICATE_VERIFY_FAILED."""
     try:
         import truststore
 
         truststore.inject_into_ssl()
     except ImportError:
-        pass
+        file = next((f for f in CERTIFICATES if Path(f).is_file()), None)
+        if file and not os.environ.get("SSL_CERT_FILE"):
+            ssl._create_default_https_context = lambda: ssl.create_default_context(cafile=file)
+
+
+def use_system_libraries():
+    """The programs it starts aren't to use the libraries that are packed in this one."""
+    for name in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
+        before = os.environ.pop(name + "_ORIG", None)
+        if getattr(sys, "frozen", False):
+            os.environ.pop(name, None)
+        if before:
+            os.environ[name] = before
 
 
 def windows_arm64():
-    """Asks Windows, as this x64 program may run emulated. The same check as core/updater.py."""
+    """Asks Windows, as this x64 program may run emulated."""
     if not WINDOWS:
         return False
     try:
@@ -73,7 +91,6 @@ def windows_arm64():
 
 
 def why_offline(error):
-    """What went wrong while asking GitHub, in words for the window."""
     reason = getattr(error, "reason", error)
     if isinstance(error, urllib.error.HTTPError):
         return f"GitHub answered with error {error.code}"
@@ -96,7 +113,7 @@ BLOCKED = (
 
 
 def windows_setup_names():
-    """The setups to try, best first: ARM64 on Windows on ARM, then x64 (new name, then old)."""
+    """Best first: ARM64 on Windows on ARM, then x64 (new name, then old)."""
     names = ("oncord-update-windows.exe", "oncord-setup.exe")
     return ("oncord-update-windows-arm64.exe",) + names if windows_arm64() else names
 
@@ -108,20 +125,19 @@ def version_key(path):
 class Backend:
     def __init__(self, log=print, step=None):
         self.log = log
-        self.step = step or (lambda text, pct=None: None)  # the window's progress line
+        self.step = step or (lambda text, pct=None: None)
         home = Path.home()
         if WINDOWS:
             local = Path(os.environ.get("LOCALAPPDATA", home))
             self.data = local / "oncord"
         else:
             self.data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share") / "oncord"
-        self.dest = self.data / "app"  # where a release is installed
+        self.dest = self.data / "app"
         self.bin = Path(os.environ.get("XDG_BIN_HOME") or home / ".local/bin")
-        self.cancelled = threading.Event()  # ends get_phoenix()'s download
+        self.cancelled = threading.Event()
 
     def discord(self):
-        """The Discord that oncord uses or would use: the normal one if it has Phoenix, else Discord PTB,
-        else None."""
+        """The normal one if it has Phoenix, else Discord PTB, else None."""
         return discord_installs.used()
 
     def latest_release(self):
@@ -140,7 +156,7 @@ class Backend:
         return found[1]
 
     def phoenix(self):
-        """(version, path) of the newest Phoenix of that Discord, or None."""
+        """(version, path), or None."""
         discord = self.discord()
         if not discord:
             return None
@@ -148,7 +164,6 @@ class Backend:
         return discord_installs.version(folder), folder
 
     def root(self):
-        """The installed oncord folder, or None."""
         if WINDOWS:
             try:
                 import winreg
@@ -177,7 +192,7 @@ class Backend:
         return self.dest if (self.dest / "VERSION").exists() else None
 
     def from_source(self, root):
-        """A git checkout (a developer's): we never download over or delete it."""
+        """A developer's git checkout: never downloaded over or deleted."""
         return root is not None and (root / ".git").exists()
 
     def version(self, root):
@@ -190,9 +205,8 @@ class Backend:
         return (self.data / "launcher.json").exists()
 
     def leave_betas(self):
-        """Switches "Get beta versions" off and forgets a downloaded beta, or oncord would soon go back to
-        one."""
-        (self.data / "update" / "pending.json").unlink(missing_ok=True)  # Windows
+        """Or oncord would soon go back to a beta."""
+        (self.data / "update" / "pending.json").unlink(missing_ok=True)
         settings = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "oncord/settings.json"
         try:
             data = json.loads(settings.read_bytes())
@@ -223,7 +237,6 @@ class Backend:
         }
 
     def open_discord(self):
-        """The normal way, which now goes through oncord."""
         root = self.root()
         if WINDOWS and root:
             cmd = [root / "oncord.exe"]
@@ -245,8 +258,7 @@ class Backend:
         )
 
     def close_discord(self):
-        """Force-closes Discord and oncord's background programs, so their files can be replaced. By their
-        exact names: of Discord, Discord PTB and Discord Canary only those oncord uses or used close."""
+        """By their exact names: of Discord, Discord PTB and Discord Canary only those oncord uses or used close."""
         before = discord_installs.recorded(self.data / "launcher.json")
         ours = dict.fromkeys(d for d in (self.discord() or discord_installs.STABLE, before) if d)
         if WINDOWS:
@@ -300,7 +312,6 @@ class Backend:
             raise RuntimeError(f"{Path(str(cmd[0])).name} failed (exit {p.returncode})")
 
     def fetch(self, names, folder):
-        """Downloads the first of names the latest release has."""
         source = os.environ.get("ONCORD_INSTALLER_SOURCE")
         if source:
             name = next((n for n in names if (Path(source) / n).exists()), names[0])
@@ -320,7 +331,7 @@ class Backend:
                 return dest
 
     def _sums(self):
-        """The latest release's SHA256SUMS, or None for a release from before there was one."""
+        """None for a release from before there was one."""
         url = f"https://github.com/{REPO}/releases/latest/download/{SUMS}"
         req = urllib.request.Request(url, headers={"User-Agent": "oncord-installer"})
         try:
@@ -337,7 +348,6 @@ class Backend:
         return None
 
     def _check(self, file, sums):
-        """Refuses a file that isn't the one the release lists."""
         if sums is None:
             self.log(f"this release has no {SUMS}: {file.name} wasn't checked")
             return
@@ -375,20 +385,19 @@ class Backend:
         if WINDOWS:
             self.run([root / "oncord.exe", cmd])
             return
-        py = root / ".venv/bin/python"
-        self.run([py if py.exists() else "python3", root / "core/launcher.py", cmd])
+        own = (root / "python/bin/python", root / ".venv/bin/python")
+        self.run([next((p for p in own if p.exists()), "python3"), "-s", root / "core/launcher.py", cmd])
 
     # the buttons
 
     def get_phoenix(self, force=False, downloaded=lambda: None):
-        """Closes Discord (the window asked first), has it download Phoenix, installs oncord. downloaded()
-        runs between the two: from there on it can't be cancelled."""
+        """downloaded() runs before oncord is installed: from there on it can't be cancelled."""
         self.cancelled.clear()
         self.step("Closing Discord")
         phoenix_download.close(force)
         folder = phoenix_download.download(self.log, self.step, self.cancelled)
         self.log(f"Discord downloaded {folder}")
-        phoenix_download.close()  # opened again meanwhile?
+        phoenix_download.close()
         downloaded()
         try:
             self.install()
@@ -439,63 +448,54 @@ class Backend:
         self.log("done: Discord's shortcuts now open it with oncord.")
 
     def _install_posix(self):
-        names = (
-            ("oncord-update-macos.zip", "oncord-macos.zip")
-            if MAC
-            else ("oncord-update-linux.tar.gz", "oncord-linux.tar.gz")
-        )
-        with tempfile.TemporaryDirectory() as tmp:
-            archive = self.fetch(names, tmp)
-            name = archive.name
-            self.log("unpacking")
-            self.step("Unpacking")
-            if MAC:
-                subprocess.run(["ditto", "-x", "-k", str(archive), tmp], check=True)
-            else:
-                with tarfile.open(archive) as t:
-                    t.extractall(tmp, filter="data")
-            new = Path(tmp) / "oncord"
-            if not (new / "VERSION").exists():
-                raise RuntimeError(f"{name} doesn't look like an oncord release")
-            self._put_back()  # an install that was cut off
-            fresh = self._beside("new")
-            shutil.rmtree(fresh, ignore_errors=True)
-            shutil.copytree(new, fresh, symlinks=True)  # on the same disk, so the swap is two renames
-        first = not self.dest.exists()
-        try:
-            self._swap(fresh)
-            self.log("setting up (install.sh)")
-            self.step("Setting up (this takes a minute the first time)")
-            self.run(["bash", self.dest / "install.sh", "--update"], cwd=self.dest)
-        except BaseException:
-            if self._put_back():
-                self.log("put the oncord you had back")
-            elif first:
-                shutil.rmtree(self.dest, ignore_errors=True)
-            raise
-        done = self._beside("done")
-        shutil.rmtree(done, ignore_errors=True)
-        if self._beside("old").exists():  # renamed first: half a copy must never be put back
-            self._beside("old").rename(done)
-            shutil.rmtree(done, ignore_errors=True)
+        """The new version is set up beside the one that is there, then the two change places in one step."""
+        work = self._beside("oncord-update")
+        new = work / "oncord"
+        with updater._update_lock() as lock:  # not while oncord is updating itself
+            self._put_back()
+            shutil.rmtree(work, ignore_errors=True)
+            work.mkdir()
+            try:
+                archive = self.fetch(updater.asset_names("macos" if MAC else "linux"), work)
+                self.log("unpacking")
+                self.step("Unpacking")
+                updater._unpack(archive, work)
+                if not (new / "VERSION").exists():
+                    raise RuntimeError(f"{archive.name} doesn't look like an oncord release")
+                self.log("setting up (install.sh)")
+                self.step("Setting up")
+                self.run(["bash", new / "install.sh", "--prepare", self.dest], cwd=new, pass_fds=[lock.fileno()])
+                os.sync()  # a power cut must not leave the new names with empty files
+                self._swap(new, work / "old")
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
         return self.dest
+
+    def _swap(self, new, spare):
+        first = not self.dest.exists()
+        if first:
+            new.rename(self.dest)
+        else:
+            updater.swap(self.dest, new, spare)
+        try:
+            self.run(["bash", self.dest / "install.sh", "--update", "--prepared"], cwd=self.dest)
+        except BaseException:
+            if first:
+                shutil.rmtree(self.dest, ignore_errors=True)
+            else:
+                updater.swap(self.dest, new, spare)
+                self.log("put the oncord you had back")
+            raise
 
     def _beside(self, what):
         return self.dest.with_name(f"{self.dest.name}.{what}")
 
-    def _swap(self, fresh):
-        """The new files replace the old ones, which wait in app.old until the install is through. The
-        Python environment moves along: its programs know their folder's name."""
-        old = self._beside("old")
-        if self.dest.exists():
-            self.dest.rename(old)
-        fresh.rename(self.dest)
-        if (old / ".venv").exists():
-            (old / ".venv").rename(self.dest / ".venv")
-
     def _put_back(self):
-        """Undoes an install that didn't finish. True if there was an oncord to put back."""
+        """Undoes an install by an installer up to v0.2.5 that was cut off. True if there was an oncord to put
+        back."""
         old = self._beside("old")
+        for what in ("new", "done"):
+            shutil.rmtree(self._beside(what), ignore_errors=True)
         if not old.exists():
             return False
         if (self.dest / ".venv").exists() and not (old / ".venv").exists():
@@ -517,6 +517,7 @@ class Backend:
             self.log(f"oncord runs from a source folder ({root}): left as it is. Discord opens normally again.")
             return
         self._remove_posix_entries()
+        self._stop_proxy()
         if self.data.exists():
             self._remove_data()
         self.log(
@@ -524,15 +525,26 @@ class Backend:
             "Your settings stay in ~/.config/oncord. Restart Discord if it's open."
         )
 
+    def _stop_proxy(self):
+        """It would go on for half a minute, and write files into the folder that is being removed."""
+        try:
+            pid = int((self.data / "proxy-stamp").read_text(encoding="utf-8").split()[0])
+            ask = ["ps", "-o", "args=", "-p", str(pid)]
+            for _ in range(50):
+                if "--proxy-daemon" not in subprocess.run(ask, capture_output=True, text=True).stdout:
+                    break
+                os.kill(pid, signal.SIGTERM)
+                time.sleep(0.1)
+        except (OSError, ValueError, IndexError):
+            pass
+
     def saved_gifs(self):
-        """The folder with the GIFs the petpet plugin made, or None if there are none."""
         shared = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "oncord"
-        gifs = shared / "petpet"  # core/paths.py's data_dir(): the same on every OS
+        gifs = shared / "petpet"
         return gifs if gifs.is_dir() and any(gifs.iterdir()) else None
 
     def _remove_data(self):
-        """Everything but the user's own files: petpet's GIFs, and shortcuts `oncord uninject` couldn't put
-        back."""
+        """Everything but petpet's GIFs, and shortcuts `oncord uninject` couldn't put back."""
         keep = {
             folder: what
             for folder, what in (
@@ -580,7 +592,7 @@ class Backend:
         subprocess.run([str(root / "oncord.exe"), "stop"], creationflags=NO_WINDOW)
         uninst = root / "uninstall.exe"
         if uninst.exists():
-            # _?= runs it in place and waits (NSIS); then it can be deleted too
+            # _?= runs it in place and waits (NSIS)
             self.run([uninst, "/S", f"_?={root}"])
             uninst.unlink(missing_ok=True)
             try:
@@ -589,8 +601,6 @@ class Backend:
                 pass
         self.log("done: oncord is removed and Discord's shortcuts are back. Restart Discord if it's open.")
 
-
-# the window
 
 INSTALLED = "Open Discord the way you always do, and turn plugins on in Settings → oncord."
 BG, NIGHT, TEXT, MUTED, LINK, BLUE = "#01000b", "#0d0a38", "#f4f3fa", "#a9a7c6", "#8b8dff", "#4043ee"
@@ -607,7 +617,7 @@ class Api:
         self._window = None
         self._busy = False
         self._latest = "checking"  # "checking", a version, or None (couldn't ask)
-        self._offline = None  # why it couldn't
+        self._offline = None
         self._checking = False
         self._backend = Backend(
             log=lambda line: self._js("log", line), step=lambda text, pct=None: self._js("step", text, pct)
@@ -627,7 +637,6 @@ class Api:
         self._show()
 
     def refresh(self):
-        """The page opened, or Refresh was pressed: asks again if there's no answer yet."""
         if self._latest in ("checking", None) and not self._checking:
             self._checking, self._latest = True, "checking"
             threading.Thread(target=self._check_latest, daemon=True).start()
@@ -673,7 +682,7 @@ class Api:
             try:
                 getattr(self._backend, action)()
                 self._js("done", True, self._uninstalled() if action == "uninstall" else INSTALLED)
-            except Exception as e:  # shown in the window, never a crash
+            except Exception as e:
                 self._js("log", f"error: {e}")
                 self._js("done", False, str(e))
             finally:
@@ -687,8 +696,7 @@ class Api:
         return "Discord opens normally again." + kept
 
     def get_phoenix(self, answer=""):
-        """answer: "" at first, "close" once the user agreed to close Discord, "force" if it had to be
-        ended."""
+        """answer: "" at first, "close" once the user agreed to close Discord, "force" if it had to be ended."""
         if self._busy:
             return
         self._busy = True
@@ -704,7 +712,7 @@ class Api:
                 self._js("discord_open", True)
             except phoenix_download.Cancelled:
                 self._js("cancelled")
-            except Exception as e:  # shown in the window, never a crash
+            except Exception as e:
                 self._js("log", f"error: {e}")
                 self._js("done", False, str(e))
             finally:
@@ -747,13 +755,12 @@ def run_webview():
         min_size=(720, 500),
         background_color=BG,
     )
-    # and Python fills it in once the page is up (the page asks too)
     api._window.events.loaded += api.refresh
     webview.start()
 
 
 def run_app():
-    """The HTML window (WebView2 on Windows, WebKit on macOS), or the plain Tk one when that can't start."""
+    """The HTML window, or the plain Tk one when that can't start."""
     try:
         import webview  # noqa: F401
 
@@ -903,7 +910,6 @@ class TkWindow:
         self.repair_b["text"] = "Leave the beta" if "-beta" in (s["version"] or "") else "Reinstall"
         busy, getting = self.busy, self.getting
         self.get_b["text"] = "Cancel" if getting else "Get Phoenix"
-        # only the buttons that make sense now, the main one first
         for b, shown, on in (
             (self.get_b, offered or getting, getting or not busy),
             (self.install_b, s["phoenix"] and not getting and not done, not busy),
@@ -932,7 +938,7 @@ class TkWindow:
         def work():
             try:
                 action()
-            except Exception as e:  # shown in the window, never a crash
+            except Exception as e:
                 self.events.put(("log", f"error: {e}"))
             self.events.put(("done", None))
 
@@ -960,7 +966,6 @@ class TkWindow:
         self.start("Get Phoenix", action)
 
     def pump(self):
-        """Show what the thread reported, ten times a second."""
         while True:
             try:
                 kind, value = self.events.get_nowait()
@@ -996,6 +1001,7 @@ os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
 
 if __name__ == "__main__":
     use_system_certificates()
+    use_system_libraries()
     if len(sys.argv) > 1 and sys.argv[1] in ("install", "repair", "uninstall", "status"):
         b = Backend()
         if sys.argv[1] == "status":

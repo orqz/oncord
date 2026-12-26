@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Installs NSIS, which builds the Windows setup, from one exact Chocolatey package (the
-# NSIS installer is inside it). A new version: change both lines; the hash is PackageHash in
+# Installs NSIS from one exact Chocolatey package. A new version: change both lines; the hash is
+# PackageHash in
 # https://community.chocolatey.org/api/v2/Packages(Id='nsis.install',Version='3.13.0')
 $ErrorActionPreference = "Stop"
 $version = "3.13.0"

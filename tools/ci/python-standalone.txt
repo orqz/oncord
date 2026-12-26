@@ -1,0 +1,7 @@
+# The Python that oncord brings on Linux and Mac (bundle_python.py): SHA-256 and file. For a new version change
+# them all: https://github.com/astral-sh/python-build-standalone/releases, where GitHub shows the SHA-256 of each file.
+release 20261215
+linux-x86_64  af8720bd1e0d71d84f3da6cbf0d8ac93fc1bc381e868f173c880a3f134bd0b19  cpython-3.14.11+20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
+linux-arm64   0d5e1d3b73331d78d11d2d8653f20fb6efb1ac2fac62845cd7fdd87dc2da2758  cpython-3.14.11+20261215-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz
+macos-arm64   31560ea435133f1f81691492e56a84471e618ce242a835eb87e24c79c57c993c  cpython-3.14.11+20261215-aarch64-apple-darwin-install_only_stripped.tar.gz
+macos-x86_64  9e108fdb39f20ebcd1e618c3ece8d34e9b98731429e5f81729c867e94604b191  cpython-3.14.11+20261215-x86_64-apple-darwin-install_only_stripped.tar.gz

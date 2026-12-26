@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""oncord's settings window: a switch for every plugin.
-
-It only edits ~/.config/oncord/settings.json, which the proxy re-reads when it changes. Plugins are read with `ast`,
-so this window doesn't need mitmproxy and a broken plugin can't crash it.
-"""
+"""oncord's settings window: a switch for every plugin. Plugins are read with `ast`, so this window doesn't need
+mitmproxy and a broken plugin can't crash it."""
 
 import ast
 import sys
@@ -47,7 +44,7 @@ def find_plugins():
     """[(NAME, DESCRIPTION, ENABLED_BY_DEFAULT)]"""
     out = []
     for name, path in plugin_files.find_plugins(ROOT / "plugins")[0]:
-        info = {"NAME": name, "DESCRIPTION": "", "ENABLED_BY_DEFAULT": False}  # as in core/plugin_loader.py
+        info = {"NAME": name, "DESCRIPTION": "", "ENABLED_BY_DEFAULT": False}
         try:
             for node in ast.parse(path.read_text(encoding="utf-8")).body:
                 if isinstance(node, ast.Assign) and len(node.targets) == 1:
@@ -70,7 +67,6 @@ class SettingsWindow(Gtk.Window):
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0, margin=22)
         self.add(root)
 
-        # header: logo top-left, then the name
         header = Gtk.Box(spacing=14)
         self.logo = Gtk.Image()
         header.pack_start(self.logo, False, False, 0)
@@ -103,7 +99,6 @@ class SettingsWindow(Gtk.Window):
 
         root.pack_end(self._label("Changes apply right away, even while Discord is open.", "footer"), False, False, 0)
 
-    # helpers
     def _label(self, text, css_class):
         label = Gtk.Label(label=text, xalign=0)
         label.set_line_wrap(True)
@@ -131,7 +126,6 @@ class SettingsWindow(Gtk.Window):
             pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(ASSETS / "icon-256.png"), LOGO_SIZE, LOGO_SIZE, True)
             self.logo.set_from_pixbuf(pix)
 
-    # switches
     def on_plugin(self, on, name):
         save("plugins", name, on)
 

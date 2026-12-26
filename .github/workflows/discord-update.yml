@@ -55,7 +55,7 @@ jobs:
         if: steps.phoenix.outputs.check != ''
         with:
           python-version: "3.14"
-      # One after the other: each needs GBs of disk and memory. A check that fails is in the message, so go on.
+      # One after the other: each needs GBs of disk and memory. A check that fails is in the message.
       - name: Compare
         if: steps.phoenix.outputs.check != ''
         env:

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The files of the real v0.2.3 are swapped for this version's while its proxy runs, as the updater does on Linux and
-macOS: oncord goes on, now as this version. No network."""
+macOS."""
 
 import os
 import shutil
@@ -31,7 +31,7 @@ def wait(what, check, proxy, log, seconds=60):
         time.sleep(0.2)
 
 
-def test_update_while_it_runs():
+def update_while_it_runs(small):
     tmp = Path(tempfile.mkdtemp(prefix="oncord-live-"))
     here, new, home = tmp / "oncord", tmp / "new", tmp / "home"
     for d in (here, new, home):
@@ -59,7 +59,10 @@ def test_update_while_it_runs():
     def is_on(name):
         return f"\n{name}\t1\t" in "\n" + state.read_text(encoding="utf-8")
 
-    command = proxy_args.command(MITMDUMP, home / "mitmproxy", port, here / "core" / "oncord.py")
+    confdir, addon = home / "mitmproxy", here / "core" / "oncord.py"
+    command = proxy_args.command(confdir, port, addon)
+    if not small:  # as up to v0.2.5
+        command = [str(MITMDUMP), *proxy_args.mitmdump_args(confdir, port), "-s", str(addon)]
     with open(out, "wb") as f:
         proxy = subprocess.Popen(command, env=env, stdout=f, stderr=f)
     try:
@@ -70,7 +73,6 @@ def test_update_while_it_runs():
         new.rename(here)
         wait("the new version takes over", lambda: logged("oncord v9.9.9 ("), proxy, out)
         assert "Traceback" not in out.read_text(encoding="utf-8"), out.read_text(encoding="utf-8")[-2000:]
-        # it does its work: a switch on oncord's page counts
         before = is_on("Oneko")
         (config / "native-requests.txt").write_text(f"Oneko\t{0 if before else 1}\n")
         wait("a click on the page", lambda: is_on("Oneko") != before, proxy, out)
@@ -80,6 +82,11 @@ def test_update_while_it_runs():
         proxy.kill()
         proxy.wait()
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_update_while_it_runs():
+    update_while_it_runs(small=False)
+    update_while_it_runs(small=True)
     print("update while it runs ok")
 
 

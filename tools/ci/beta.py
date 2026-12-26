@@ -40,7 +40,6 @@ def git(*args):
 
 
 def next_tag(version, tags):
-    """The tag of the next beta of `version`."""
     if not FULL.fullmatch("v" + version):
         raise SystemExit(f"VERSION is {version!r}, but it should name the coming release, like 0.2.3")
     known = [t for t in tags if FULL.fullmatch(t) or is_beta(t)]
@@ -57,7 +56,6 @@ def only_docs(files):
 
 
 def text(titles, last):
-    """The release text: the warning, then what changed since the last full release."""
     # no @name: GitHub would tell that person about every beta
     lines = ["- " + t.replace("<", "&lt;").replace("@", "@\u2060") for t in titles[:MOST_TITLES]]
     if len(titles) > MOST_TITLES:
@@ -67,7 +65,7 @@ def text(titles, last):
 
 
 def next_beta():
-    """(version, release text), or ("", "") if nothing but docs changed since the newest version."""
+    """("", "") if nothing but docs changed since the newest version."""
     tags = [t for t in git("tag").split() if FULL.fullmatch(t) or is_beta(t)]
     tag = next_tag((ROOT / "VERSION").read_text(encoding="utf-8").strip(), tags)
     newest = max(tags, key=order)
@@ -90,8 +88,7 @@ def gh(method, path):
 
 
 def old_betas(releases, tags, tag):
-    """(release ids, tags) to delete now that `tag` is out: only betas before it, and drafts of stopped
-    builds."""
+    """(release ids, tags): only betas before it, and drafts of stopped builds."""
     if not is_beta(tag):
         raise SystemExit(f"{tag} isn't a beta")
     out = next((r for r in releases if r["tag_name"] == tag and not r["draft"]), None)
@@ -102,7 +99,7 @@ def old_betas(releases, tags, tag):
 
 
 def clean_up(tag, gh=gh):
-    # a page of 100 is enough: this runs after every beta
+    # this runs after every beta, so one page is enough
     releases = gh("GET", "releases?per_page=100")
     tags = [ref["ref"].removeprefix("refs/tags/") for ref in gh("GET", "git/matching-refs/tags/v")]
     ids, old_tags = old_betas(releases, tags, tag)
