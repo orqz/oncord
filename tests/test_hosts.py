@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""preload/core/hosts.h, compiled as on Linux and macOS: Discord's API, gateways and file server (unless
-ONCORD_CDN=0) go through oncord, nothing else."""
+"""preload/core/hosts.h: Discord's API, gateways and file server (unless ONCORD_CDN=0) go through oncord, nothing
+else."""
 
 import ast
 import pathlib
@@ -41,8 +41,6 @@ DIRECT = [
 
 
 def test_the_proxy_takes_the_same_hosts():
-    """Everything the hooks send here goes on to Discord, and nothing else does."""
-
     def asks(name):
         flow = tflow.tflow(req=tutils.treq(host="discord.com", port=443, headers=((b"host", name.encode()),)))
         http_traffic.request(flow)
@@ -57,7 +55,6 @@ def test_the_proxy_takes_the_same_hosts():
 
 
 def test_own_avatar():
-    """The picture next to oncord's messages is answered here; Discord doesn't have it."""
     path = f"/avatars/{host.ONCORD_USER_ID}/{host.ONCORD_AVATAR}.webp?size=80".encode()
     flow = tflow.tflow(req=tutils.treq(path=path, headers=((b"host", b"cdn.discordapp.com"),)))
     http_traffic.request(flow)
@@ -65,7 +62,7 @@ def test_own_avatar():
     base, end = re.search(
         r'define OWN_PICTURE\(n\) "(.+)" n "(.+)"', (ROOT / "preload/ui/widgets.c").read_text("utf-8")
     ).groups()
-    for n, name in enumerate(host.ONCORD_PICTURES):  # on oncord's page
+    for n, name in enumerate(host.ONCORD_PICTURES):
         path = f"{base}{n:02}{end}".removeprefix("https://cdn.discordapp.com").encode()
         flow = tflow.tflow(req=tutils.treq(path=path, headers=((b"host", b"cdn.discordapp.com"),)))
         http_traffic.request(flow)
@@ -73,8 +70,7 @@ def test_own_avatar():
 
 
 def test_banner_moves():
-    """The logo on oncord's page has frames to play, and the clouds still cover it at the end of their
-    drift."""
+    """The clouds still cover it at the end of their drift."""
     assert (ROOT / "assets/page/logo.webp").read_bytes().count(b"ANMF") > 1
     page = (ROOT / "preload/ui/strip.c").read_text("utf-8")
     height, tiles, turn = (
@@ -84,7 +80,7 @@ def test_banner_moves():
 
 
 def test_bunnies():
-    """Each bunny the pages name is one of theirs, at the place of its picture, small and moving."""
+    """At the place of its picture, small and moving."""
     strip = (ROOT / "preload/ui/strip.c").read_text("utf-8")
     names = re.findall(r'"(\w+)"', re.search(r"names\[\] = \{(.+?)\}", strip)[1])
     faces = re.search(r"define BUNNY_FACES((?:.*\\\n)+.*)", (ROOT / "preload/ui/widgets.c").read_text("utf-8"))[1]
@@ -99,7 +95,7 @@ def test_bunnies():
 
 
 def test_skies():
-    """Each page's sky and clouds are the ones tools/make-images.py draws."""
+    """The ones tools/make-images.py draws."""
     skies = re.search(r"^SKIES = (\{.+?^\})", (ROOT / "tools/make-images.py").read_text("utf-8"), re.M | re.S)[1]
     rows = re.findall(r"\[TAB_\w+\] = \{0x(\w{6})ff, CLOUDS\((.+?)\)", (ROOT / "preload/ui/strip.c").read_text("utf-8"))
     assert len(rows) == 5

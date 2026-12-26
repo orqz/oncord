@@ -10,7 +10,8 @@ Scripts for working on oncord. Releases don't have them. Run the Python ones wit
 - `re/`: finding functions in Phoenix. `phx.py` (Linux), `macho.py` (macOS), `native_fn.py` (rows for a plugin's
   `native.addr.h`), `port.py` (moves all tables to a new build), `debug_fields.py` (struct offsets). They need capstone and numpy
 - `phoenix-test/`: a second, hidden Phoenix with oncord, on copies of your data
-- `dev/same_code.sh`: is the compiled native code still the same as before? For changes that should only touch comments or
+- `dev/same_code.sh`: is the compiled native code still the same as before? For changes that should only touch comments or names
 - `make-images.py`: draws the icons and badges from `assets/logo.svg`
 - `deploy-site.sh`: uploads `site/` to oncord.dev (`ONCORD_DEPLOY_HOST`)
-- `ci/`: the pinned packages CI uses, updated by `lock.sh`. `beta.py` numbers the betas and deletes old ones
+- `ci/`: the pinned packages CI uses, updated by `lock.sh`. `beta.py` numbers the betas and deletes old ones,
+  `tests.sh` runs all tests, `mac_again.py` asks GitHub again for a Mac, `licences.py` collects the licences for Windows

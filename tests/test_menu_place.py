@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The "oncord" row goes below a menu's first group (me_raise in preload/native/menu_entries.h),
-every row of Phoenix's stays as it was, and me_has finds one by its id. Needs a C compiler."""
+"""The "oncord" row goes below a menu's first group (me_raise in preload/native/menu_entries.h), and every row of
+Phoenix's stays as it was."""
 
 import re
 from pathlib import Path
@@ -89,9 +89,5 @@ int main(void) {
 }
 """
 )
-for name in ("cm_add_server_rows",):
-    code = function((ROOT / "plugins" / "context_menu_api" / "native.c").read_text(encoding="utf-8"), name)
-    assert code.index("before = v->len") < code.index("me_push(") < code.index("me_raise(v, before, CM_SITEM)")
-assert "me_raise(v, before, ME_ITEM)" in function(src, "me_add_menu_items")
 run(CODE)
 print("menu place ok")

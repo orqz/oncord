@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""preload/native/plugins.list: each native plugin is listed once and registered under its Python NAME, and
-its tables are well formed on every OS. tests/check_native.py checks the addresses."""
+"""preload/native/plugins.list: each native plugin is listed once and registered under its Python NAME, and its tables
+are well formed on every OS. tests/check_native.py checks the addresses."""
 
 import ast
 import re
@@ -46,6 +46,7 @@ known = (
     {v for v, _ in check_native.BUILDS}
     | {v for v, _ in check_native.MAC_BUILDS}
     | {v for v, _ in check_native.WIN_BUILDS}
+    | {v for v, _ in check_native.OTHER.values()}
 )
 for stem, p in plugins.items():
     assert p["name"], (

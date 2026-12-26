@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Installs the setup silently, uninstalls it silently and checks what is left: the settings and what
-# the user made, nothing else. For CI only: it writes into this user's real folders.
-#
-#   powershell -File tests\windows\setup.ps1 oncord-setup.exe
+# Installs the setup silently, uninstalls it and checks what is left. For CI only: it writes into
+# this user's real folders.
+# powershell -File tests\windows\setup.ps1 oncord-setup.exe
 param([Parameter(Mandatory)][string]$Setup)
 $ErrorActionPreference = "Stop"
 $env:ONCORD_NO_DIALOG = "1"
@@ -57,13 +56,13 @@ $p = Start-Process -Wait -PassThru (Resolve-Path $Setup) "/S"
 $held.Close()
 if (-not $p.ExitCode) { throw "the setup says it worked with a file it couldn't replace" }
 if ((Get-Content "$app\VERSION") -ne "old") { throw "a new VERSION with old files" }
-foreach ($f in "oncord.exe", "oncord.dll", "oncord-arm64.dll", "proxy\oncord-proxy.exe") {
+foreach ($f in "oncord.exe", "oncord.dll", "oncord-arm64.dll", "proxy\oncord-proxy.exe", "proxy\LICENSE.txt", "proxy\THIRD-PARTY.txt") {
     if (-not (Test-Path "$app\$f")) { throw "$f wasn't put back" }
 }
 Start-Process -Wait (Resolve-Path $Setup) "/S"
 if ((Get-Content "$app\VERSION") -eq "old") { throw "the next try didn't update" }
 
-# an oncord.dll of another version. PowerShell stands for Discord
+# PowerShell stands for Discord
 $fake = "$env:TEMP\oncord-test-phoenix"
 New-Item -ItemType Directory -Force $fake | Out-Null
 Copy-Item "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" "$fake\Discord.exe"
@@ -80,7 +79,7 @@ function Close-Discord {
     Wait-For "Discord to close" { -not (Get-Process Discord -ErrorAction SilentlyContinue) }
 }
 $sleep = "-NoProfile", "-Command", "Start-Sleep", "600"
-# an antivirus took a file: it says so, and Discord opens without oncord
+# an antivirus took a file
 foreach ($file in $dll, "$app\oncord-inject.exe", "$app\proxy\oncord-proxy.exe") {
     Get-Process oncord-proxy -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep 1
@@ -97,7 +96,7 @@ Start-Process "$app\oncord.exe" $sleep
 Wait-For "Discord, without a setup for the repair" { With-Oncord }
 if (-not (Select-String -SimpleMatch "files are from another version" "$local\launcher.log")) { throw "nobody was told about the wrong oncord.dll" }
 Close-Discord
-# with the setup of this version there, it is repaired. The setup then opens oncord, without these arguments
+# the setup opens oncord without these arguments
 New-Item -ItemType Directory -Force "$local\update" | Out-Null
 Copy-Item (Resolve-Path $Setup) "$local\update\oncord-setup-$((Get-Content "$app\VERSION").Trim()).exe"
 Start-Process "$app\oncord.exe" $sleep

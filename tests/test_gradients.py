@@ -9,6 +9,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
 os.environ["XDG_CONFIG_HOME"] = os.environ["ONCORD_DATA_DIR"] = tmp.name
+os.environ["HOME"] = os.environ["USERPROFILE"] = tmp.name  # the backup goes to Downloads there
 os.environ["ONCORD_NO_NATIVE_BRIDGE"] = "1"
 sys.path.insert(0, str(ROOT / "core"))
 import colours
@@ -80,7 +81,6 @@ def test_parse():
 
 
 def test_layer():
-    """Every part has its own colour, text can be read everywhere, whatever the gradient."""
     kinds = [(angle, tuple(int(c, 16) for c in codes.split())) for _name, angle, codes in gradients.SETS.values()]
     kinds += [(0, c) for c in ((0, 0), (0xFFFFFF, 0xFFFFFF), (0, 0xFFFFFF), (0xFFFF00, 0xFF00FF), (0x808080, 0x7F7F7F))]
     for angle, codes in kinds:
@@ -93,7 +93,7 @@ def test_layer():
                 for rgb, _at in made["@" + token].stops:
                     assert shades.contrast(made["text-default"] >> 8, rgb) >= 4.4, (codes, own, token, hex(rgb))
                     assert shades.contrast(made["text-muted"] >> 8, rgb) >= 2.9, (codes, own, token, hex(rgb))
-    for _name, angle, codes in gradients.SETS.values():  # the ready-made ones are shown as they are
+    for _name, angle, codes in gradients.SETS.values():
         stops = gradients.spread([[int(c, 16), None] for c in codes.split()])
         assert gradients.layer(angle, stops)["@" + CHAT].stops == stops, codes
 
@@ -107,14 +107,12 @@ def test_theme_file():
     assert got["text-default"] == "eeeeffff"
     assert got["@" + CHAT] == "7067 7075 0b3038@0 1f2c63@300 43206a@1000", got
     assert "@" + POPUPS in got and got[POPUPS] != got[CHAT] != "102030ff"
-    # a theme on top with its own chat colour: no gradient there any more
     (themes.folder() / "flat.css").write_text("--background-primary: #332211;", encoding="utf-8")
     themes.set_on("flat.css", True)
     Q.sync()
     got = palette()
     assert got[CHAT] == "332211ff" and "@" + CHAT not in got and "@" + POPUPS not in got, got
     themes.set_on("flat.css", False)
-    # one that isn't right: the theme's plain colours
     (themes.folder() / "blend.css").write_text(THEME.replace("var(--deep)", "var(--none)"), encoding="utf-8")
     Q.sync()
     got = palette()
@@ -139,7 +137,7 @@ def test_picking():
     click("gradient_angle\t90", "gradient_count\t4", "gradient2\t#101820")
     kept = colours.gradient()
     assert kept["angle"] == 90 and len(kept["colours"]) == 4 and kept["colours"][1] == "101820", kept
-    click("gradient2\t", "gradient_count\t2")  # Reset: the set's own
+    click("gradient2\t", "gradient_count\t2")
     assert colours.gradient()["colours"] == ["0b3038", "1f2c63"], colours.gradient()
     for bad in (
         "gradient\tnope",
@@ -152,21 +150,20 @@ def test_picking():
     click("gradient9\tffffff", "gradient0\tffffff", "gradient1\tred", "gradientx\t")
     assert colours.gradient() == {"set": "aurora", "angle": 90, "colours": ["0b3038", "1f2c63"]}
 
-    # it goes with a backup
     path = backup.export_settings()
     click("gradient\t")
     assert colours.gradient() is None and not [t for t in palette() if t[0] == "@"]
-    assert palette()[CHAT] == colours.set_colours("forest")["chat"] + "ff"  # the colours from before are back
+    assert palette()[CHAT] == colours.set_colours("forest")["chat"] + "ff"
     ok, text = backup.import_settings(path)
     assert ok and colours.gradient()["angle"] == 90, text
 
     click("on\t0")
     assert "@" + CHAT not in palette() and shown()["gradient"] == ""
-    click("gradient\tember")  # picking one switches it on again
+    click("gradient\tember")
     assert shown()["on"] == "1" and "@" + CHAT in palette()
     click("set\trose")
     assert colours.gradient() is None and shown()["set"] == "rose"
-    click("gradient\tember", "set\t")  # Reset all
+    click("gradient\tember", "set\t")
     assert colours.gradient() is None and colours.picked() == {}
 
     for bad in (

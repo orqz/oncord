@@ -1,12 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The native build's top-level asm blocks assemble for each Mac target and for Linux x86-64, so one under
-the wrong #if fails here.
-
-Also: macOS arm64 stubs that make a stack frame (stp x29, x30) must have a frame description (FDE). Phoenix unwinds on
-panic; without CFI the unwinder stops at the stub and the app aborts.
-
-Needs clang and llvm-dwarfdump; skipped without them.
-"""
+"""The native build's top-level asm blocks assemble for each Mac target and for Linux x86-64, and macOS arm64 stubs
+that make a stack frame say so to the unwinder."""
 
 import pathlib
 import re
@@ -21,21 +15,23 @@ FILES = [
     "plugins/message_menu_api/native.c",
     "plugins/force_owner_crown/native.c",
     "plugins/fake_nitro/native.c",
-    "plugins/open_in_app/native.c",
     "plugins/anonymise_file_names/native.c",
     "plugins/jump_to_top/native.c",
     "plugins/better_role_dot/native.c",
     "plugins/role_color_everywhere/native.c",
     "preload/native/chat_bar.h",
     "preload/native/chat_pane.h",
+    "preload/native/links.h",
     "preload/native/member_list.h",
     "preload/native/menu_entries.h",
+    "preload/native/message_text.h",
     "preload/native/mouse.h",
     "preload/native/profile.h",
     "preload/native/rail.h",
     "plugins/mention_avatars/native.c",
     "plugins/message_logger/native.c",
     "plugins/pin_dms/native.c",
+    "plugins/no_server_tags/native.c",
     "plugins/fav_emoji_first/native.c",
     "macos/native_mac.c",
 ]
@@ -45,7 +41,6 @@ if not shutil.which("clang") or not shutil.which("llvm-dwarfdump"):
 
 
 def asm_blocks(text):
-    """The string literals inside each __asm__( ... ); of preprocessed C, joined."""
     out = []
     for m in re.finditer(r"__asm__\s*\(", text):
         i, depth, j = m.end(), 1, m.end()
@@ -66,7 +61,6 @@ def asm_blocks(text):
 
 
 def unit_asm(target, d):
-    """The top-level asm of oncord_native.c for target, joined."""
     fake = pathlib.Path(d) / ("sys-" + target)
     fake.mkdir()
     for _ in range(100):
@@ -89,13 +83,13 @@ def unit_asm(target, d):
             break
         (fake / m.group(1)).parent.mkdir(parents=True, exist_ok=True)
         (fake / m.group(1)).touch()
-    # file-scope asm statements only, not the asm("name") labels on declarations
+    # not the asm("name") labels on declarations
     top = re.sub(r"\)\s*__asm__\s*\(", ") __label__(", top_level(pre.stdout))
     return "\n".join(asm_blocks(top))
 
 
 def top_level(text):
-    """text with everything inside { } blanked, so only file-scope asm is left."""
+    """Everything inside { } blanked."""
     out, depth, j = [], 0, 0
     while j < len(text):
         c = text[j]
@@ -109,7 +103,7 @@ def top_level(text):
             continue
         depth += (c == "{") - (c == "}")
         if depth == 0:
-            out.append(";" if c == "}" else c)  # a body ends a declaration
+            out.append(";" if c == "}" else c)
         j += 1
     return "".join(out)
 
@@ -130,8 +124,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         if "apple" in target and "arm64" in target:
             assert a.count(".cfi_startproc") == a.count("stp x29, x30, [sp, #-"), target
         if target.startswith("arm64e"):
-            # arm64e signs our function pointers but not Phoenix's code: a stub that reaches a trampoline with
-            # a plain br/blr needs the pointer stored without its signature (RAW), else braaz/blraaz
+            # arm64e signs our function pointers but not Phoenix's code: a stub that reaches a trampoline with a plain
+            # br/blr needs the pointer stored without its signature (RAW), else braaz/blraaz
             c_src = "\n".join(
                 f.read_text(encoding="utf-8") for d in ("preload", "plugins") for f in (ROOT / d).rglob("*.[ch]")
             )
@@ -148,7 +142,6 @@ framed = 0
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
     for f in FILES:
         src = ROOT / f
-        # the Mac side of each file, as the Mac build sees it
         code = f'#include "{src}"\n'
         pre = subprocess.run(
             [

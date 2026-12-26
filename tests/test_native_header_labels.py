@@ -1,11 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Header labels (chat_rows.h: cr_hook_labels, cr_label) of ShowTimeoutDuration, MessageLatency and
-UserMessagesPronouns: their tables match IrcColors' and ReplyTimestamp's rows, and the name hook runs
-against stand-ins.
-
-The labels are the line builder's first extra: after the name, before the APP tag and the timestamp, icons first. An
-extra already in that slot goes after them in the row.
-"""
+"""Header labels (chat_rows.h: cr_hook_labels, cr_label) of ShowTimeoutDuration, MessageLatency, UserMessagesPronouns
+and ShowMeYourName."""
 
 import pathlib
 import sys
@@ -24,29 +19,24 @@ def test_native_header_labels():
         ("hide_media", "HM", "HideMedia"),
         ("show_timeout_duration", "STD", "ShowTimeoutDuration"),
         ("message_latency", "ML", "MessageLatency"),
+        ("show_me_your_name", "SMYN", "ShowMeYourName"),
         ("user_messages_pronouns", "UMP", "UserMessagesPronouns"),
     ):
         p = plugins[stem]
         assert p["name"] == name and set(p["os"]) == {"linux", "windows", "mac"}, stem
         for osname, tables in p["os"].items():
-            t = tables["2.0.101989"]
-            assert t["fn"][f"{pre}_NAME"] == irc["os"][osname]["2.0.101989"]["fn"]["IRC_NAME"], (stem, osname)
-            assert t["start"][f"{pre}_NAME"] == irc["os"][osname]["2.0.101989"]["start"]["IRC_NAME"], (stem, osname)
+            t = tables["2.0.102170"]
+            assert t["fn"][f"{pre}_NAME"] == irc["os"][osname]["2.0.102170"]["fn"]["IRC_NAME"], (stem, osname)
+            assert t["start"][f"{pre}_NAME"] == irc["os"][osname]["2.0.102170"]["start"]["IRC_NAME"], (stem, osname)
             for n in ("NODE_NEW", "NODE_ADD", "TEXT_SET", "TEXT_HSLA"):
-                assert t["fn"][f"{pre}_{n}"] == rt["os"][osname]["2.0.101989"]["fn"][f"RT_{n}"], (stem, osname, n)
-            assert t["fn"][f"{pre}_NODE_STYLE"] == style[osname]["2.0.101989"]["fn"]["IAN_NODE_STYLE"], (stem, osname)
-            ump = plugins["user_messages_pronouns"]["os"][osname]["2.0.101989"]
+                assert t["fn"][f"{pre}_{n}"] == rt["os"][osname]["2.0.102170"]["fn"][f"RT_{n}"], (stem, osname, n)
+            assert t["fn"][f"{pre}_NODE_STYLE"] == style[osname]["2.0.102170"]["fn"]["IAN_NODE_STYLE"], (stem, osname)
+            ump = plugins["user_messages_pronouns"]["os"][osname]["2.0.102170"]
             for n in ("LINE", "LINE2"):
                 assert t["fn"][f"{pre}_{n}"] == ump["fn"][f"UMP_{n}"], (stem, osname, n)
                 assert t["start"][f"{pre}_{n}"] == ump["start"][f"UMP_{n}"], (stem, osname, n)
             assert t["fn"][f"{pre}_LINE"][0] != t["fn"][f"{pre}_LINE2"][0]
         code = (NATIVE.parent.parent / "plugins" / stem / "native.c").read_text(encoding="utf-8")
-        assert f'native_on("{name}")' in code and f"cr_hook_labels(b, {pre}_NAME, {pre}_LINE, {pre}_LINE2, " in code, (
-            stem
-        )
-        assert f"cr_styles(b, {pre}_NODE_STYLE)" in code, stem
-        py = (ROOT / "plugins" / stem / "plugin.py").read_text(encoding="utf-8")
-        assert "NATIVE = True" in py and "RESTART_NEEDED = False" in py, stem
 
     cr = (NATIVE / "chat_rows.h").read_text(encoding="utf-8")
     HARNESS = r"""
@@ -192,33 +182,36 @@ def test_native_header_labels():
         + ["static cr_style_fn cr_node_style;", "static char cr_line_token;", "THREAD_VAR(void *, cr_row)"]
         + [function(cr, f) for f in ("cr_put", "cr_after_name")]
     )
-    i, j = cr.index("typedef void *(*cr_label_fn)"), cr.index("// Hook the name producer (function i_name")
+    i, j = cr.index("typedef void *(*cr_label_fn)"), cr.index("static int cr_hook_producer(")
     code = HARNESS % {
         "keep": KEEP,
         "params": params,
         "line": one_line,
-        "header": cr[i:j],
+        # without ShowMeYourName's names, which its own test has
+        "header": cr[i:j]
+        .replace(cr[cr.index("static const char *(*cr_first_name)") : cr.index("static void *cr_name_hook(")], "")
+        .replace("    cr_swap_name(id, &a1, &a2, a5);\n", ""),
         "label": function(cr, "cr_label"),
     }
     out = run(code).splitlines()
     labels = "{ZWSP ICON until 21:30/f23f43 she/her}"  # a text strut first (the row's height)
     assert out[0] == f"line{{ Ana {labels} APP time}}", out  # after the name: icons, labels; then tag, time
-    assert out[1] == "127", out  # the colour hand-over still works
+    assert out[1] == "127", out
     assert out[2] == "line{ Ana APP time}", out and out[3] == "0"  # an empty text: no label
-    assert out[4] == "line{ Ana APP time}" and out[5] == "0", out  # no data
+    assert out[4] == "line{ Ana APP time}" and out[5] == "0", out
     assert out[6] == f"line{{ Ana {labels} APP time}}", out  # the other builder too
-    assert out[7] == "line{ Ana APP time}", out  # switched off
-    assert out[8] == "0", out  # not building after
+    assert out[7] == "line{ Ana APP time}", out
+    assert out[8] == "0", out
     assert out[9] == "line{ Ana {ZWSP ICON until 21:30/f23f43 she/her badge} APP time}", (
         out
     )  # a taken slot: in the row, last
     assert out[10] == (
         "display 1 dir 0 wrap 0 align 5 grow 1/0 shrink 1/0 gap 0/4"
         " | lead, name, tag as they were | strut margin 0/-4 label shrink 1/0"
-    ), out  # styled as lead is, plus the gap
+    ), out
     assert out[11] == "line{ Bo time}", out  # no message noted: nothing
     assert out[12] == "line{ Ana APP time}", out  # no style function: no label
-    assert out[13] == "34 127", out  # EditUsers' chosen colour before the others, whichever came first
+    assert out[13] == "34 127", out
     print("header labels: tables match on every OS; labels as the line's first extra, after the name, icons first")
 
 

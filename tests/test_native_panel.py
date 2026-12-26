@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The user panel rows' C with stand-ins for Phoenix: CallTimer's and SpotifyControls' callbacks, panel.h's
-panel_fit and redraw.h's wait clamp on Linux."""
+"""The user panel rows' C with stand-ins for Phoenix: CallTimer, SpotifyControls, panel_fit and redraw.h's wait
+clamp."""
 
 import pathlib
 import re
@@ -14,7 +14,7 @@ NATIVE = ROOT / "preload" / "native"
 
 
 def function(src, name):
-    """The text of `static ... name(...) {...}` in src (braces matched)."""
+    """The text of `static ... name(...) {...}`."""
     m = re.search(r"^static [^\n;]*\b" + re.escape(name) + r"\(", src, re.M)
     assert m, name
     i = src.index("{", m.end())
@@ -137,6 +137,17 @@ int main(void) {
         sc_link_heard(which, &(struct ms_event){.kind = MS_UP, .over = 1});
         printf("link:%%s\n", asked);
     }
+    /* the right button: only for boxes that want it */
+    asked[0] = 0; over = 1; mouse((struct ms_ear){sc_link_heard, SC_ALBUM, MS_DOWN}, 60, 3, 0); printf("right:%%s\n", asked);
+    mouse((struct ms_ear){sc_link_heard, SC_ALBUM, MS_DOWN, 1}, 60, 3, 0); printf("right:%%s\n", asked);
+    asked[0] = 0; over = 0; mouse((struct ms_ear){sc_link_heard, SC_ALBUM, MS_DOWN, 1}, 60, 3, 0); printf("right:%%s\n", asked);
+    /* the volume slider */
+    struct panel_row v = {0};
+    set("volume", "40"); sc_fill(&v); printf("volume %%d", sc_now.volume);
+    sc_volume_heard(SC_VOLUME, &(struct ms_event){.kind = MS_DOWN, .over = 1, .along = 0.7f}); sc_fill(&v); printf(" %%d", sc_now.volume);
+    sc_volume_heard(SC_VOLUME, &(struct ms_event){.kind = MS_UP, .along = 0.75f}); sc_fill(&v); printf(" %%d", sc_now.volume);
+    set("volume", "75"); sc_fill(&v); printf(" %%d", sc_now.volume);
+    set("volume", ""); sc_fill(&v); printf(" %%d %%s\n", sc_now.volume, asked);
     asked[0] = 0; sc_link_heard(0, &(struct ms_event){.kind = MS_DOWN, .over = 1}); sc_link_heard(0, &(struct ms_event){.kind = MS_UP});
     printf("away:%%s\n", asked);
     redrawn = 0; sc_link_heard(1, &(struct ms_event){.kind = MS_MOVE, .over = 1}); sc_link_heard(0, &(struct ms_event){.kind = MS_MOVE});
@@ -171,6 +182,7 @@ funcs = "\n".join(
         re.search(r"^static struct \{\n    const char \*title.*?^\} sc_now;", sc, re.M | re.S).group(0),
         function(sc, "sc_stamp"),
         re.search(r"^static struct \{\n    int on;.*?^\} sc_seek;", sc, re.M | re.S).group(0),
+        re.search(r"^static struct \{\n    int on;[^}]*\} sc_loud;", sc, re.M).group(0),
         re.search(r"^#define SC_MAX_ARTISTS.*?^\};", sc, re.M | re.S).group(0),
         re.search(r"^static struct \{\n    char name\[.*?^\} sc_shown;", sc, re.M | re.S).group(0),
         re.search(r"^static int sc_over.*?;", sc, re.M).group(0),
@@ -178,10 +190,12 @@ funcs = "\n".join(
         function(sc, "sc_fill"),
         function(sc, "sc_click"),
         function(sc, "sc_hover"),
+        function(sc, "sc_ask_name"),
         function(sc, "sc_link_heard"),
         function(sc, "sc_bar_heard"),
+        function(sc, "sc_volume_heard"),
         function(sc, "sc_copy_names"),
-        "\n".join(re.findall(r"^#define MS_(?:BUTTON|HELD|LEFT|BOUNDS) .*", mouse, re.M)),
+        "\n".join(re.findall(r"^#define MS_(?:BUTTON|HELD|LEFT|RIGHT_BUTTON|BOUNDS) .*", mouse, re.M)),
         re.search(r"^struct ms_ear \{.*?^\};", mouse, re.M | re.S).group(0),
         function(mouse, "ms_heard"),
     ]
@@ -228,6 +242,10 @@ next song 0
 link:SpotifyControls|panel open title
 link:SpotifyControls|panel open album
 link:SpotifyControls|panel open artist 3
+right:
+right:SpotifyControls|panel copy album
+right:
+volume 40 70 75 75 -1 SpotifyControls|panel volume 75
 away:
 hover 1 drawn 1
 artist [Tiny Umbrella Club]

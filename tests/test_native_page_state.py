@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The Plugins tab's data: plugin lines in native-state.txt with and without their "%Name<TAB>*" lines,
-settings, which switches need a restart, the search, and the filter by type."""
+"""The Plugins tab's data: plugin lines in native-state.txt with and without their "%Name<TAB>*" lines."""
 
 import pathlib
 import re
@@ -106,13 +105,13 @@ def test_page_state():
         "S Bare|key|bool|1|key||",
     ], lines
     assert lines[8:10] == ["R 0", "page 3 2"], lines
-    # Later is the second plugin now; Bare's setting is gone, so its Save has nothing to write to
+    # Bare's setting is gone, so its Save has nothing to write to
     assert lines[10] == "page 1 -1", lines
-    assert lines[11] == "R 2", lines  # New and Later flipped; Plain needs none
+    assert lines[11] == "R 2", lines
     assert req == "%More\tcount\t8\n", req
     assert lines[12] == "M1M1M1M0M1M1", lines
     assert lines[13] == "443424", lines  # a character cut at the end goes
-    assert lines[14] == "on 101", lines  # the default without a line, else the last line
+    assert lines[14] == "on 101", lines
 
 
 def between(text, start, end):
@@ -127,7 +126,7 @@ TYPES = (
     + SEARCH
     + between(UI, "#define VIEW_MSG", "#define DRIFT_STEP_MS")
     + between(PAGE, "static const char *const ACTIONS[]", "#define NO_PROXY")
-    + between(PAGE, "static long open_plugin", "// A click in the sidebar")
+    + between(PAGE, "static long open_plugin", "static void page_reset(void) {")
     + """
 #define ui_settings (state_ui()->set)
 #define ui_nsettings (state_ui()->nset)
@@ -200,7 +199,6 @@ int main(int argc, char **argv) {
 
 
 def test_types():
-    """The buttons for each type: which there are, and what a click shows, with the search and On / Off."""
     from core.plugin_info import CATEGORIES
 
     order = between(PAGE, "static const char *const ORDER[]", "};")
@@ -241,15 +239,15 @@ def test_types():
             "Appearance: A",
             "all: A C",
             "Zoo: Z",
-            "Zoo: Z",  # by its name, not its place
-            "all: V",  # no such plugin any more
+            "Zoo: Z",
+            "all: V",
             "Voice: V",
-            "all: V",  # Settings was closed
+            "all: V",
         ]
     ), out
 
 
-# The open page, with a pretend frame per redraw and a tick that a test runs itself
+# a pretend frame per redraw and a tick that a test runs itself
 NEWS = (
     TYPES[: TYPES.index("int main(")]
     + """
@@ -322,7 +320,6 @@ int main(int argc, char **argv) {
 
 
 def test_news_on_the_open_page():
-    """A plugin's folder that comes or goes shows without a click."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         st = pathlib.Path(d) / "native-state.txt"
         st.write_text("A\t1\tx\n%A\t*\tplugin\tA\tChat\t0\n")
@@ -337,7 +334,7 @@ def test_news_on_the_open_page():
         "Your plugins: Mine",
         "all: A",
         "all: A Mine",
-        "all: Mine",  # searched
+        "all: Mine",
         "all:",
         "all: Mine",
         "settings of Mine",

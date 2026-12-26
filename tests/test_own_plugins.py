@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The user's own plugins (core/own_plugins.py, own_guard.py): nothing runs before it's allowed and switched on, a
-broken one harms nothing else and says what's wrong, and a changed file loads again."""
+"""The user's own plugins (core/own_plugins.py, own_guard.py): nothing runs before it's allowed and switched on, and a
+broken one harms nothing else."""
 
 import json
 import os
@@ -55,7 +55,6 @@ write.time = time.time_ns()
 
 
 def fresh(allowed=True):
-    """No plugins of one's own."""
     if FOLDER.exists():
         helpers.remove_tree(FOLDER)
     own_plugins.sync()
@@ -98,7 +97,6 @@ def message(text):
 def test_nothing_runs_by_itself():
     fresh(allowed=False)
     write("mine", GOOD.format(name="Mine"))
-    # what a backup or an older oncord could leave behind
     settings_store.edit_settings(lambda data: data.update(plugins={"Mine": True}, own_plugins={"on": ["mine"]}))
     own_plugins.sync(starting=True)
     assert shown() == {"Mine": (False, "locked", "")} and not ran()
@@ -125,7 +123,6 @@ def test_after_a_restart():
 
 
 def test_removed_and_put_back():
-    """Another plugin in a folder of the same name isn't switched on already."""
     fresh()
     write("mine", GOOD.format(name="Mine"))
     own_plugins.sync()
@@ -139,7 +136,6 @@ def test_removed_and_put_back():
 
 
 def test_backup():
-    """A backup neither has the switches of one's own plugins nor changes them."""
     fresh()
     write("mine", GOOD.format(name="Mine"))
     own_plugins.sync()
@@ -215,7 +211,6 @@ def test_what_is_wrong():
 
 
 def test_every_name_of_ours_is_taken():
-    """Also a plugin that isn't for this system, whatever the case."""
     for path in (ROOT / "plugins").glob("*/plugin.py"):
         name = re.search(r'^NAME = "(\w+)"', path.read_text(encoding="utf-8"), re.M)
         assert name and plugin_loader.is_ours(name[1].upper()), path
@@ -285,7 +280,7 @@ def test_answers_and_later():
 
 
 def test_endless():
-    """Discord waits for a hook, so one that doesn't end is stopped, once and for all."""
+    """Discord waits for a hook, so one that doesn't end is stopped."""
     fresh()
     kept, own_guard.HOOK_SECONDS = own_guard.HOOK_SECONDS, 0.5
     try:
@@ -303,7 +298,7 @@ def test_endless():
             began = time.monotonic()
             message("hi")
             assert time.monotonic() - began < 0.4, "it isn't asked again"
-        on("Sleeps")  # another try, as the user asked
+        on("Sleeps")
         assert shown()["Sleeps"] == (True, "own", "")
     finally:
         own_guard.HOOK_SECONDS = kept
@@ -454,7 +449,6 @@ def test_crashes_of_the_whole_proxy():
 
 
 def test_connections():
-    """Where oncord's page doesn't fit: only what can be switched."""
     fresh(allowed=False)
     write("mine", GOOD.format(name="Mine"))
     write("bad", "NAME = 5\n")
@@ -502,7 +496,6 @@ def test_the_page():
 
 
 def test_the_guide():
-    """The example in docs/writing-plugins.md works as it stands."""
     fresh()
     text = (ROOT / "docs" / "writing-plugins.md").read_text(encoding="utf-8")
     write("my_first", re.search(r"```python\n(.+?)```", text, re.S)[1])
@@ -520,7 +513,6 @@ def test_the_guide():
 
 
 def test_start():
-    """start() comes back in time, and its thread notices a new folder."""
     fresh()
     write("mine", GOOD.format(name="Mine"))
     own_plugins.sync()

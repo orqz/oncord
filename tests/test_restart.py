@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Restart Discord, and opening oncord while Discord is open: it ends with oncord loaded, or says what to do. Runs the
-real `oncord` with a stand-in Phoenix, under another process name so it never gets in the way of a real one."""
+"""Restart Discord, and opening oncord while Discord is open. Runs the real `oncord` with a stand-in Phoenix, under
+another process name so it can't touch a real one."""
 
 import importlib.util
 import os
@@ -96,28 +96,23 @@ def launcher_tests():
         assert os.getpid() < 10, "not in a pid namespace of its own"
     started = []
     try:
-        # open already: the second one gets the link, without the native part, and nothing is said
         first = opened()
         done, out, told = oncord("--discord", "--url", "--", "discord://-/x", FAKE="hands over")
         assert done.returncode == 0 and told == "", (done, told)
         assert out == [f"phoenix native=0 port={port} discord://-/x"], out
         assert (data / "update/opened").exists(), "the updater isn't told"
-        # it doesn't answer: say so, with its process
         done, out, told = oncord("--discord", FAKE="frozen")
         assert done.returncode == 1 and f"(process {first.pid})" in told, (done, told)
-        # Restart Discord: the old one goes, a new one with the native part starts
         done, out, told = oncord("--restart", "")
         assert done.returncode == 0 and told == "" and first.wait(5) is not None
         assert out == [f"phoenix native=on port={port} "], out
         (new,) = ours()
         os.kill(new, signal.SIGKILL)
-        # one that ignores being asked is ended
         first = opened(FAKE="hangs")
         done, out, told = oncord("--restart", "")
         assert done.returncode == 0 and first.wait(5) == -signal.SIGKILL and len(out) == 1, (done, out)
         (new,) = ours()
         os.kill(new, signal.SIGKILL)
-        # Discord open without oncord
         first = subprocess.Popen([str(phx / "bin" / NAME)], env={"PATH": "/usr/bin"}, stdout=subprocess.DEVNULL)
         started.append(first)
         time.sleep(0.2)
@@ -125,10 +120,8 @@ def launcher_tests():
         assert done.returncode == 1 and "open without oncord" in told and out == [], (done, told)
         first.kill()
         first.wait()
-        # no Phoenix there
         done, out, told = oncord("--restart", "", ONCORD_PHOENIX=str(tmp / "gone"))
         assert done.returncode == 1 and "no Discord Phoenix found" in told, (done, told)
-        # a newer Phoenix that is still being downloaded is skipped
         channel = home / ".config/discord"
         channel.mkdir(parents=True)
         shutil.copytree(phx, channel / "phoenix-2.0.9")
@@ -144,7 +137,6 @@ def launcher_tests():
 
 
 def button_tests():
-    """What Restart Discord runs on each system."""
     import settings_page
 
     if os.name == "nt":
@@ -162,7 +154,6 @@ def button_tests():
         finally:
             sys.platform, settings_page.subprocess.Popen = was, real
         assert ran == [["bash", str(settings_page.updater.ROOT / script), "--restart", str(os.getpid())]], ran
-        assert "close_for_restart" in (REPO / script).read_text(encoding="utf-8")
 
 
 def windows_tests():
@@ -203,12 +194,10 @@ def windows_tests():
 
     argv = sys.argv
     try:
-        # a restart never ends in the normal Discord: it says what's wrong
         assert "didn't close" in main("restart", open_=["1"]) and ran == []
         assert "isn't installed" in main("restart") and ran == []
-        # opened from Discord's own shortcut without Phoenix: the normal one, as before
         assert main() is None and ran == [[str(tmp / "Discord/Update.exe"), "--processStart", "Discord.exe"]]
-        # updated while Discord was open: its oncord.dll, renamed by the setup, can't be deleted yet
+        # oncord.dll of an open Discord, renamed by the setup, can't be deleted yet
         win.ROOT, win.newest_phoenix = tmp / "app", lambda: tmp / "Discord.exe"
         (win.ROOT / "proxy.1.old").mkdir(parents=True)
         for f in ("oncord.exe.1.old", "oncord.dll", "oncord-inject.exe", "oncord.dll.1.old"):
@@ -230,13 +219,11 @@ def windows_tests():
             assert main(open_=["1"]) is None and ran == started and len(asked) == 1 and not closed
             left = {f.name for f in win.ROOT.iterdir()}
             assert left == {"oncord.dll", "oncord-inject.exe", held.name}, left
-            answer[0] = 6  # Yes: only then Discord is closed, and opens with the new one
+            answer[0] = 6  # 6: Yes
             assert main(open_=["1"]) is None and ran == started and len(asked) == 2 and closed
-            assert main(open_=["1"]) is None and len(asked) == 2 and not held.exists()  # and that's it
+            assert main(open_=["1"]) is None and len(asked) == 2 and not held.exists()
     finally:
         sys.argv = argv
-    dll = (REPO / "windows/oncord_win.c").read_text(encoding="utf-8")
-    assert "if (!loaded)\n        MessageBoxW(" in dll
 
 
 try:

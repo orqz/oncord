@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""SYSTEMS in plugin.py says where a plugin can work. Elsewhere it is missing from the page and the counts,
-and a saved "on" for it stays. The docs' "Linux only" comes from it too."""
+"""SYSTEMS in plugin.py says where a plugin can work. Elsewhere it is missing from the page and the counts, and a
+saved "on" for it stays."""
 
 import json
 import os
@@ -35,7 +35,7 @@ def test_works_here():
 
 
 def test_every_plugin_names_real_systems():
-    """Known names only, and a native plugin names no system it isn't ported to."""
+    """A native plugin names no system it isn't ported to."""
     natives = {p["name"]: p for p in check_native.native_plugins().values()}
     for path in sorted((ROOT / "plugins").glob("*/plugin.py")):
         info = gen_docs.plugin_info(path)
@@ -50,7 +50,6 @@ def test_every_plugin_names_real_systems():
 
 
 def test_left_out_elsewhere():
-    """NoMiddleClickPaste on Windows: not on the page or in the counts; its saved "on" stays."""
     oncord.CONFIG = Path(tempfile.mkdtemp()) / "settings.json"
     oncord.CONFIG.write_text(json.dumps({"plugins": {"NoMiddleClickPaste": True}}), encoding="utf-8")
     kept = plugin_info.THIS_SYSTEM, list(plugin_loader.PLUGINS)
@@ -73,13 +72,12 @@ def test_left_out_elsewhere():
 
 
 def test_saved_on_stays():
-    """Also for a plugin that isn't loaded here."""
     root = Path(tempfile.mkdtemp())
     elsewhere = next(s for s in plugin_info.SYSTEM_NAMES if s != plugin_info.THIS_SYSTEM)
     for name, extra in (("ready", ""), ("later", f'SYSTEMS = ("{elsewhere}",)\n')):
         (root / "plugins" / name).mkdir(parents=True)
         (root / "plugins" / name / "plugin.py").write_text(f'NAME = "{name}"\n{extra}', encoding="utf-8")
-    saved = {"plugins": {"later": True}, "oncord_chat": True}  # and an option older versions had
+    saved = {"plugins": {"later": True}, "oncord_chat": True}
     oncord.CONFIG = Path(tempfile.mkdtemp()) / "settings.json"
     oncord.CONFIG.write_text(json.dumps(saved), encoding="utf-8")
     kept = plugin_loader.ROOT, list(plugin_loader.PLUGINS)

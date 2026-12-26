@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""MessageButtonsAPI, the proxy's half: buttons over messages, notes under them, and a click's channel. No network."""
+"""MessageButtonsAPI, the proxy's half: buttons over messages, notes under them, and a click's channel."""
 
 import pathlib
 import re
@@ -47,7 +47,6 @@ def test_channel_of_a_click():
 
 
 def test_notes():
-    """What the file has, and the marks message_bar.h reads."""
     for name, mark in (("LINE", message_notes.LINE), ("FOOT", message_notes.FOOT), ("NEXT", message_notes.NEXT)):
         c = re.search(rf"#define MB_{name} '\\(\w+)'", BAR).group(1)
         assert mark == {"v": "\v", "f": "\f", "x1e": "\x1e"}[c], name
@@ -79,7 +78,6 @@ def test_local_file():
 
 
 def test_room():
-    """In a narrow chat fewer of our buttons are on the bar."""
     cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
     if not cc:
         print("message buttons: no C compiler, room skipped")

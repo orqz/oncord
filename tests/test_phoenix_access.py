@@ -30,7 +30,7 @@ def answer(*assignments):
 
 
 def opened(data):
-    """open_phoenix() on it, and what the account then has: {name: [variant, flags, ...]}."""
+    """{name: [variant, flags, ...]}."""
     changed = phoenix_access.open_phoenix(data)
     return changed, {a[0]: a[1:] for a in data["assignments"]["1"]["42"]["assignments"]}
 
@@ -40,7 +40,7 @@ def test_names():
     december = datetime(2026, 12, 31, tzinfo=UTC)
     names = phoenix_access._names("app-access", ["", "-desktop"], december)
     assert ACCESS in names and ACCESS_NOV in names
-    assert phoenix_access.murmur3("2027-01-phoenix-app-access-desktop") in names  # next month's, already
+    assert phoenix_access.murmur3("2027-01-phoenix-app-access-desktop") in names
     assert ROLLOUT in phoenix_access._names("rollout", ["-desktop"], december)
 
 
@@ -49,7 +49,6 @@ def test_opens_for_a_no():
         data, before = answer(*given), answer(*given)
         changed, now = opened(data)
         assert changed and now[ACCESS][:2] == [1, 0] and now[ACCESS_NOV][:2] == [1, 0], given
-        # nothing else moved: other experiments, the rollout, the installation's
         kept = data["assignments"]["1"]["42"]["assignments"][: len(OTHERS)]
         assert kept == OTHERS and now.get(ROLLOUT) == (given[0][1:] if given and given[0][0] == ROLLOUT else None)
         assert data["assignments"]["2"] == before["assignments"]["2"]

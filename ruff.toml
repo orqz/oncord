@@ -1,11 +1,8 @@
-# Ruff settings for oncord's Python (https://docs.astral.sh/ruff/).
-# CI runs `ruff check` and `ruff format --check` on the whole tree (tools/lint.sh).
 target-version = "py312"     # the oldest Python the macOS installer accepts
 line-length = 120
 extend-exclude = ["tests/data", "build", "dist"]
 
 [lint]
-# pycodestyle, pyflakes, import order, bugbear, comprehensions, pie, pyupgrade
 select = ["E4", "E7", "E9", "F", "W", "I", "B", "C4", "PIE", "UP"]
 ignore = [
     "E402",   # files put core/ on sys.path before they import from it
@@ -19,7 +16,7 @@ ignore = [
 "plugins/no_server_emojis/test.py" = ["W291"]  # the expected output has spaces at line ends
 
 [lint.isort]
-known-first-party = ["account", "backup", "chat_rows", "clock", "connections_page", "data_shapes", "desktop", "dialogs", "discord_api", "discord_data", "discord_installs", "discord_users", "event_filter", "facade", "file_picker", "files", "gateway", "gateway_codec", "hidden_channels", "host", "http_traffic", "injector", "launcher", "local_only", "logs", "menus", "message_notes", "nested_people", "notices", "oncord", "oncord_api", "oncord_guilds", "oncord_native", "open_channel", "own_guard", "own_plugins", "paths", "phoenix_access", "phoenix_download", "phoenix_fit", "pictures", "plugin_commands", "plugin_files", "plugin_info", "plugin_loader", "plugin_settings", "plugin_switch", "plugin_tools", "presence", "profile_lines", "proxy_args", "role_info", "settings_page", "settings_proto", "settings_store", "themes", "updater", "volumes"]
+known-first-party = ["account", "backup", "chat_rows", "clock", "connections_page", "data_shapes", "desktop", "dialogs", "discord_api", "discord_data", "discord_installs", "discord_users", "downloads", "facade", "file_picker", "files", "gateway", "gateway_codec", "hidden_channels", "host", "http_traffic", "injector", "launcher", "local_only", "logs", "menus", "message_notes", "nested_people", "notices", "oncord", "oncord_api", "oncord_guilds", "oncord_native", "open_channel", "own_guard", "own_plugins", "paths", "phoenix_access", "phoenix_download", "phoenix_fit", "pictures", "plugin_commands", "plugin_files", "plugin_info", "plugin_loader", "plugin_settings", "plugin_switch", "plugin_tools", "presence", "profile_lines", "proxy_args", "role_info", "settings_page", "settings_proto", "settings_store", "slash_commands", "themes", "updater", "volumes"]
 # parity_common puts core/ on sys.path, so tests import it before oncord's own modules
 section-order = ["future", "standard-library", "third-party", "test-setup", "first-party", "local-folder"]
 

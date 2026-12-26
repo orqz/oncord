@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""preload/core/files.c: nf_changed opens a file only when its modification time changed, nf_lines counts
-lines and rewinds, nf_slots sizes a table to be at most half full (64 at least)."""
+"""preload/core/files.c: nf_changed opens a file only when its modification time changed, nf_slots sizes a table to be
+at most half full (64 at least)."""
 
 import pathlib
 import sys
@@ -47,7 +47,7 @@ int main(int argc, char **argv) {
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         out = run(code, pathlib.Path(d) / "native-x.txt")
     if out is None:
-        return  # no C compiler here
+        return
     assert out.splitlines() == [
         "missing 1 gone 1",
         "new 1 gone 0 mtime 1000000000",
@@ -60,7 +60,7 @@ int main(int argc, char **argv) {
 
 
 def test_files_looked_at_once():
-    """A file isn't looked at again within NF_RECHECK_MS (1 in oncord), changed or missing."""
+    """NF_RECHECK_MS is 1 here."""
     code = (
         "#include <utime.h>\n#undef NF_RECHECK_MS\n#define NF_RECHECK_MS 60000\n"
         + FILES

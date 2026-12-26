@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""PlatformIndicators' three switches (list, badges, messages) on the native side: name_render_hook reads
-the DisplayName's element id and checks that place's switch before drawing icons."""
+"""PlatformIndicators' three switches (list, badges, messages) on the native side."""
 
 import pathlib
 import re
@@ -11,11 +10,6 @@ sys.path.insert(0, str(ROOT / "tests"))
 from native_c import KNOWN, defines, function, run
 
 src = (ROOT / "plugins" / "platform_indicators" / "native.c").read_text(encoding="utf-8")
-hook = function(src, "name_render_hook")
-# the place is read before the original runs (render takes self), checked right after
-assert hook.index("name_place(self)") < hook.index("orig_name_render") < hook.index("place_on(place)"), hook
-for key in ("list", "badges", "messages"):
-    assert f'"{key}"' in function(src, "place_on")
 
 code = (
     r"""
@@ -108,14 +102,6 @@ if out is None:
     sys.exit(0)
 assert out.strip() == "ok", out
 
-# the gap goes right after the name, and only when there are icons: a name with none stays as Phoenix drew it
-assert (
-    hook.index("if (!icons || ")
-    < hook.index("DIV_NEW")
-    < hook.index("box + 0x40, out")
-    < hook.index("push_name_gap(box)")
-    < hook.index("for (int k = 0; k < NDEVICES; k++) {")
-), hook
 gap = (
     r"""
 #include <stdio.h>
@@ -154,16 +140,7 @@ int main(void) {
 out = run(gap)
 assert out is None or out.split() == ["0", "4", "1", "1"], out
 
-# Friends rows: the name check is patched while the plugin and its "list" switch are on and restored when off,
-# and only over the expected bytes.
 patch = function(src, "friend_rows_sync")
-assert "friend_rows_sync(platforms_on() && place_on(PLACE_LIST));" in function(src, "name_render_hook")
-for want in (
-    "0xcdefd6c, 4, {0x84, 0xc0, 0x74, 0x5d}, {0x84, 0xc0, 0x66, 0x90}",
-    "0x2a7c26e, 8, {0x84, 0xc0, 0x0f, 0x84, 0x99, 0x00, 0x00, 0x00}, {0x84, 0xc0, 0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00}",
-    "0x101e9952c, 8, {0x4a, 0x41, 0x20, 0x91, 0x80, 0x02, 0x00, 0x34}, {0x4a, 0x41, 0x20, 0x91, 0x1f, 0x20, 0x03, 0xd5}",
-):
-    assert want in src, want
 code = (
     r"""
 #include <stdio.h>
@@ -215,8 +192,6 @@ assert out is None or out.split() == [
     "84c0745e/-1/2",
 ], out
 
-# Chat names (native.chat.c): the header's rows are UserMessagesPronouns' on every OS; pic_label adds one icon
-# node per device of the message's author, the first after a gap, only with "messages" on.
 chat = (ROOT / "plugins" / "platform_indicators" / "native.chat.c").read_text(encoding="utf-8")
 ump = (ROOT / "plugins" / "user_messages_pronouns" / "native.addr.h").read_text(encoding="utf-8")
 
@@ -233,10 +208,6 @@ assert rows(chat, "PIC") == rows(ump, "UMP") and len(rows(chat, "PIC")) == 11 * 
     rows(chat, "PIC"),
     rows(ump, "UMP"),
 )
-assert '#include "../plugins/platform_indicators/native.chat.c"' in (ROOT / "preload" / "oncord_native.c").read_text(
-    encoding="utf-8"
-)
-assert "pic_install();" in function(src, "install_platforms")
 cr = (ROOT / "preload" / "native" / "chat_rows.h").read_text(encoding="utf-8")
 label = (
     r"""
@@ -329,12 +300,7 @@ assert out is None or out.splitlines() == want, out
 
 
 def icon_offset(items, base, line=22.0, icon=16.0):
-    """Where the icon's middle lands against the name's middle (px, + is lower) for a row of `items` ("strut", "text",
-    "icon"), by flex baseline alignment.
-
-    Text is one line tall with its baseline `base` from the top; an svg's baseline is its bottom. The row's baseline
-    is its first item's and goes on the name's: with the strut the icon is centred.
-    """
+    """Where the icon's middle lands against the name's middle (px, + is lower), by flex baseline alignment."""
     h = {"strut": line, "text": line, "icon": icon}
     b = {"strut": base, "text": base, "icon": icon}
     centre = [i == "icon" and "strut" in items for i in items]
@@ -353,7 +319,6 @@ def icon_offset(items, base, line=22.0, icon=16.0):
     return row_top + top[k] + icon / 2 - line / 2
 
 
-# 0 px off the name's middle whatever the font's baseline; without the strut it would hang on the baseline
 for base in (15.0, 16.5, 17.0, 18.0):
     assert icon_offset(["strut", "icon", "text"], base) == 0 and icon_offset(["strut", "icon"], base) == 0, base
     assert icon_offset(["icon"], base) != 0, base

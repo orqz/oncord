@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Get Phoenix in the installer (installer/phoenix_download.py), with a made-up Discord in a
-temporary HOME whose updater_bootstrap plays every ending. No window, no network."""
+"""Get Phoenix in the installer (installer/phoenix_download.py), with a made-up Discord whose updater_bootstrap plays
+every ending."""
 
 import os
 import shutil
@@ -88,7 +88,6 @@ def test_failures():
         _home, root = setup(say)
         got, _steps = attempt()
         assert isinstance(got, RuntimeError) and word in str(got), (say, got)
-        # a half-written Phoenix doesn't count, and what the launcher opens is as it was
         assert oi.Backend().phoenix() is None
         assert (root / "launcher_settings.toml").read_text(encoding="utf-8") == 'distribution = "app"\n'
 
@@ -115,7 +114,6 @@ def test_cancel():
 
 
 def test_which_discord():
-    """No button, and the reason, where Discord's tool isn't."""
     home, root = setup()
     (home / "discord-package/updater_bootstrap").unlink()
     os.environ["PATH"] = str(home / "path")
@@ -130,7 +128,7 @@ def test_which_discord():
         (home / "path/discord").write_text("#!/bin/sh\n# oncord-launcher: opens Discord with oncord.\n")
         (home / "path/discord").chmod(0o755)
         if not Path("/var/lib/flatpak/app/com.discordapp.Discord").exists() and not Path("/snap/discord").exists():
-            assert pd.why_not() == pd.NO_DISCORD  # only our own script is called discord
+            assert pd.why_not() == pd.NO_DISCORD
         assert "Discord" in str(attempt()[0])
     finally:
         pd._program_folders = known
@@ -175,14 +173,11 @@ def test_closing_discord():
 
 
 class Now:
-    """A thread that runs its work right away."""
-
     def __init__(self, target, daemon=None):
         self.start = target
 
 
 def test_window():
-    """What the page is told, and that oncord is installed before anyone can open Phoenix."""
     _home, _root = setup()
     api, told = oi.Api(), []
     api._js = lambda fn, *a: told.append((fn, *a)) if fn not in ("log", "step") else None
@@ -200,7 +195,7 @@ def test_window():
 
     try:
         pd.running = lambda: [1]
-        assert press() == ["discord_open"] and told == [("discord_open", False)]  # asks first
+        assert press() == ["discord_open"] and told == [("discord_open", False)]
         asked = []
         pd.close = lambda force=False: asked.append(force)
         assert press("close") == ["getting", "downloaded", "install", "done"] and told[2][1] == "2.0.5" and told[3][1]

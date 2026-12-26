@@ -1,19 +1,17 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# oncord: start the oncord proxy, then Discord Phoenix with LD_PRELOAD=oncord_preload.so, which
-# sends discord.com and the gateway through it.
+# oncord for Linux: starts the proxy, then Discord Phoenix with LD_PRELOAD=oncord_preload.so.
 set -euo pipefail
 
 ONCORD_DIR=$(dirname "$(readlink -f "$0")")
-# DATA, PORT and the proxy functions
 . "$ONCORD_DIR/launchers/common.sh"
 
-# discord-phoenix (stable) or DiscordDevelopm(ent), the only one Discord builds for ARM64 Linux;
-# process names are cut at 15 characters
+# DiscordDevelopm(ent) is the only one Discord builds for ARM64 Linux; process names are cut at 15
+# characters
 PHX_NAMES=(discord-phoenix DiscordDevelopm)
 
-# newest Phoenix of the Discord to use (KEY), else the development channel's. One without its
-# program is still being downloaded: skip it.
+# The newest Phoenix of the Discord to use (KEY), else the development channel's. One without its
+# program is still being downloaded.
 CONFIG=$HOME/.config
 PHX= PHX_BIN= KEY=
 builds() { printf '%s\n' "$CONFIG/$1"/phoenix-* | sort -rV | sed "s|^|$2 |"; }
@@ -31,16 +29,15 @@ fi)
 [[ -n $KEY ]] || KEY=$(recorded_discord)   # no Phoenix there now, but one can still be open
 KEY=${KEY:-stable}
 
-# nothing to use, but a Canary with Phoenix?
 only_canary() {
     [[ -z $PHX_BIN && -z ${ONCORD_PHOENIX:-} ]] && ! canary_works || return 1
     [[ $(ONCORD_CANARY=1 discords_to_try "$CONFIG") == *canary ]] || return 1
     compgen -G "$CONFIG/discordcanary/phoenix-*/bin/discord-phoenix" >/dev/null
 }
 
-# yours, and not in a container or sandbox: another one would keep Discord from ever opening.
-# Another Discord's Phoenix has the same process name but isn't ours, unless we started it. The
-# proxy counts every one.
+# Not in a container or sandbox: another one would keep Discord from ever opening. Another Discord's
+# Phoenix has the same process name but isn't ours, unless we started it. The proxy counts every
+# one.
 phoenix_pids() {
     local n p ns key exe config
     ns=$(readlink /proc/self/ns/pid)
@@ -48,7 +45,7 @@ phoenix_pids() {
     for n in "${PHX_NAMES[@]}"; do
         for p in $(pgrep -u "$UID" -x "$n"); do
             [[ $(readlink "/proc/$p/ns/pid" 2>/dev/null) == "$ns" ]] || continue
-            exe=$(readlink "/proc/$p/exe" 2>/dev/null) || continue   # one that has ended
+            exe=$(readlink "/proc/$p/exe" 2>/dev/null) || continue   # it has ended
             for key in stable ptb canary; do
                 [[ -n $KEY && $key != "$KEY" && $exe == "$config/$(discord_data "$key")"/* ]] || continue
                 grep -qz '^ONCORD_PORT=' "/proc/$p/environ" 2>/dev/null || continue 2
@@ -58,8 +55,8 @@ phoenix_pids() {
     done
 }
 
-# an update of a git checkout that was cut short: undo it (core/git_update.py), and go on with the oncord that is
-# there then
+# an update of a git checkout that was cut short: undo it (core/git_update.py), and go on with the
+# oncord that is there then
 UPDATE=$ONCORD_DIR.oncord-update
 if [[ -f $UPDATE/git-update.json && ${1:-} != --proxy-daemon ]]; then
     said=$(/usr/bin/python3 "$UPDATE/oncord/core/git_update.py" "$ONCORD_DIR") || true
@@ -68,7 +65,7 @@ if [[ -f $UPDATE/git-update.json && ${1:-} != --proxy-daemon ]]; then
 fi
 
 if [[ "${1:-}" == "update" ]]; then
-    /usr/bin/python3 "$ONCORD_DIR/core/update_command.py" || exit 1
+    run_python "$ONCORD_DIR/core/update_command.py" || exit 1
     # also when the update had only waited for this
     if phoenix_running && proxy_is_stale; then
         echo "oncord: restarting Discord"
@@ -84,18 +81,20 @@ fi
 
 # system python: it needs GTK
 if [[ "${1:-}" == "settings" ]]; then
+    if ! /usr/bin/python3 -c 'import gi' 2>/dev/null; then
+        echo "oncord: this window needs Python with GTK. Everything in it is also in Discord: Settings, oncord." >&2
+        exit 1
+    fi
     setsid /usr/bin/python3 "$ONCORD_DIR/settings/oncord_settings.py" </dev/null >>"$DATA/settings.log" 2>&1 &
     exit 0
 fi
 
-# core/launcher.py: standard library only, so the system python will do
 case "${1:-}" in
-    inject|uninject|repair|status) exec /usr/bin/python3 "$ONCORD_DIR/core/launcher.py" "$1" ;;
+    inject|uninject|repair|status) run_python "$ONCORD_DIR/core/launcher.py" "$1"; exit ;;
 esac
 
-# `oncord --discord ARGS`: from the Discord entry or the `discord` command after `oncord inject`.
-# ARGS are what the normal Discord gets (`--url -- discord://...`): Phoenix only needs the link.
-# Without Phoenix, open the normal Discord so the entry never just does nothing.
+# From the Discord entry or the `discord` command after `oncord inject`. ARGS are what the normal
+# Discord gets (`--url -- discord://...`): Phoenix only needs the link.
 if [[ "${1:-}" == "--discord" ]]; then
     shift
     if [[ -z "$PHX_BIN" ]]; then
@@ -121,34 +120,40 @@ if [[ -z "$PHX_BIN" ]]; then
     exit 1
 fi
 
-# The preload library for Phoenix's CPU, from its ELF header (e_machine). Releases carry both; make
-# builds the one for this machine.
-case $(od -An -tu2 -j18 -N2 "$PHX_BIN" | tr -d ' ') in
-    62) PRELOAD=$ONCORD_DIR/preload/oncord_preload.so ;;
-    183) PRELOAD=$ONCORD_DIR/preload/oncord_preload.aarch64.so ;;
-    *) echo "oncord: $PHX_BIN is for a CPU oncord doesn't support (x86-64 and ARM64 only)" >&2; exit 1 ;;
-esac
-make -s -C "$ONCORD_DIR/preload"   # rebuilds only if a .c file changed
-if [[ ! -f $PRELOAD ]]; then
-    echo "oncord: $(basename "$PRELOAD") is missing (Phoenix's CPU isn't this machine's?)" >&2
-    exit 1
-fi
-
 if [[ "${1:-}" == "--proxy-daemon" ]]; then
     KEY=
     run_proxy_daemon
 fi
 
+# without_oncord WHY ARGS: oncord can't start, which must not keep anyone from Discord
+without_oncord() {
+    tell "oncord couldn't start, so Discord opens without it. Run the oncord installer to repair it. ($1)"
+    shift
+    setsid "$PHX_BIN" "$@" >>"$DATA/phoenix.log" 2>&1 </dev/null &
+    exit 0
+}
+
+# By Phoenix's CPU, from its ELF header (e_machine). Releases carry both libraries.
+case $(od -An -tu2 -j18 -N2 "$PHX_BIN" | tr -d ' ') in
+    62) PRELOAD=$ONCORD_DIR/preload/oncord_preload.so ;;
+    183) PRELOAD=$ONCORD_DIR/preload/oncord_preload.aarch64.so ;;
+    *) echo "oncord: $PHX_BIN is for a CPU oncord doesn't support (x86-64 and ARM64 only)" >&2; exit 1 ;;
+esac
+if [[ -f $ONCORD_DIR/preload/Makefile ]] && command -v make >/dev/null; then
+    make -s -C "$ONCORD_DIR/preload" || true
+fi
+[[ -f $PRELOAD ]] || without_oncord "$PRELOAD is missing" "$@"
+
 [[ -n ${ONCORD_PHOENIX:-} || $KEY == development ]] || move_shortcuts "$KEY"
 restart_stale_proxy
-start_proxy "$0"
+start_proxy "$0" || without_oncord "See $DATA/proxy.log" "$@"
 
-# Phoenix's TLS (rustls) reads SSL_CERT_FILE: the system's certificates plus the proxy's. Only
-# Phoenix trusts that one, not the system.
-cat "$DATA/mitmproxy/mitmproxy-ca-cert.pem" /etc/ssl/certs/ca-certificates.crt >"$DATA/ca-bundle.pem"
+# Phoenix's TLS (rustls) reads SSL_CERT_FILE. Only Phoenix trusts the proxy's certificate, not the
+# system.
+mapfile -t SYSTEM < <(SSL_CERT_FILE='' certificates)
+cat "$DATA/mitmproxy/mitmproxy-ca-cert.pem" "${SYSTEM[@]}" >"$DATA/ca-bundle.pem"
 
-# While the normal (Electron) Discord runs, Phoenix hands over to it and quits. Ask it to close
-# (SIGTERM to its main process) and wait.
+# While the normal (Electron) Discord runs, Phoenix hands over to it and quits.
 electron_pids() {
     local exe
     for p in /proc/[0-9]*; do
@@ -176,8 +181,8 @@ start_phoenix() {
         setsid "$@" >>"$DATA/phoenix.log" 2>&1 </dev/null &
 }
 
-# Already open (maybe in the tray): a second Phoenix hands over to it, which shows its window and
-# opens the link, and quits. Without oncord's native part, whose files are the first one's.
+# Already open (maybe in the tray): a second Phoenix hands over to it and quits. Without oncord's
+# native part, whose files are the first one's.
 hand_over() {
     local pids=$1 p ours=0 new
     shift

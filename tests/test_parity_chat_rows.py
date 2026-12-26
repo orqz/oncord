@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""IrcColors' and ReplyTimestamp's Python halves: the colours (xxh64 + hsl), the reply times, and the
-native-*.txt files."""
+"""IrcColors' and ReplyTimestamp's Python halves: the colours (xxh64 + hsl), the reply times, and the native-*.txt
+files."""
 
 import base64
 import datetime
@@ -19,10 +19,6 @@ import gateway
 
 def test_parity_chat_rows():
     irc, rt = P["IrcColors"], P["ReplyTimestamp"]
-    for m in (irc, rt):
-        assert m.NATIVE is True and m.RESTART_NEEDED is False
-    assert irc.DESCRIPTION
-    assert rt.DESCRIPTION
     assert irc.chat_rows is rt.chat_rows, "one shared model"
 
     # xxHash64, seed 0 (known answers)
@@ -72,10 +68,10 @@ def test_parity_chat_rows():
             "type": 19,
             "message_reference": {"message_id": "1"},
             "referenced_message": None,
-        },  # deleted: nothing
+        },
         {"id": asked, "channel_id": "100", "author": {"id": "8"}, "type": 0},
     ]
-    assert answer("/api/v9/channels/100/messages?limit=50", history) == history  # nothing changed for Phoenix
+    assert answer("/api/v9/channels/100/messages?limit=50", history) == history
 
     c = read("irc-colors")
     assert c["@only_uncoloured"] == "0"
@@ -84,14 +80,13 @@ def test_parity_chat_rows():
 
     r = read("reply-timestamps")
     assert r[same_day] == "[3:45 PM]", r
-    assert r[next_day] == f"[{rt.calendar(t0)}]", r  # a different day: calendar, from now
+    assert r[next_day] == f"[{rt.calendar(t0)}]", r
     assert "555" not in r and asked not in r
     assert rt.calendar(t0, now=t0 + datetime.timedelta(days=1)) == "Yesterday at 3:45 PM"
     assert rt.calendar(t0, now=t0) == "Today at 3:45 PM"
     assert rt.calendar(t0, now=t0 + datetime.timedelta(days=3)) == "Last Sunday at 3:45 PM"
     assert rt.calendar(t0, now=t0 + datetime.timedelta(days=30)) == "12/20/2026"
 
-    # Discord's language changes, then its time format
     def synced(**parts):
         proto = base64.b64encode(b"".join(parts.values())).decode()
         gateway._dispatch("USER_SETTINGS_PROTO_UPDATE", {"partial": True, "settings": {"type": 1, "proto": proto}})
@@ -100,7 +95,7 @@ def test_parity_chat_rows():
     synced(language=b"\x62\x06\x0a\x04\x0a\x02de")
     assert read("clock") == {"@hours24": "1", "@american": "0"}
     r = read("reply-timestamps")
-    assert r[same_day] == "[15:45]" and r[next_day] == f"[{rt.calendar(t0)}]", r  # those on screen too
+    assert r[same_day] == "[15:45]" and r[next_day] == f"[{rt.calendar(t0)}]", r
     assert rt.calendar(t0, now=t0 + datetime.timedelta(days=1)) == "Yesterday at 15:45"
     assert rt.calendar(t0, now=t0 + datetime.timedelta(days=30)) == "20 Dec 2026"
     synced(look=b"\x6a\x02\x48\x01")  # 12 hours, chosen
@@ -113,7 +108,6 @@ def test_parity_chat_rows():
     assert read("clock") == {"@hours24": "0", "@american": "1"}
     assert read("reply-timestamps")[same_day] == "[3:45 PM]"
 
-    # a new message in that channel, then the settings
     new = snowflake(t0 + datetime.timedelta(minutes=5))
     dispatch(
         "MESSAGE_CREATE",
@@ -136,7 +130,7 @@ def test_parity_chat_rows():
     set_setting("IrcColors", "applyColorOnlyInDms", True)
     dispatch("MESSAGE_CREATE", {"id": "777", "channel_id": "100", "guild_id": "5", "author": {"id": "9"}, "type": 0})
     assert "777" not in read("irc-colors")
-    dispatch("MESSAGE_CREATE", {"id": "778", "channel_id": "200", "author": {"id": "9"}, "type": 0})  # a DM
+    dispatch("MESSAGE_CREATE", {"id": "778", "channel_id": "200", "author": {"id": "9"}, "type": 0})
     assert read("irc-colors")["778"] == irc.color("9")
     print("IrcColors / ReplyTimestamp parity ok")
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The plugins ported from Vencord ideas, through the whole proxy. No network."""
+"""The plugins ported from Vencord ideas, through the whole proxy."""
 
 import json
 import sys
@@ -31,7 +31,6 @@ def test_plugins():
     print(len(P), "plugins:", ", ".join(sorted(P)))
     assert len(P) >= 25
 
-    # everything new is off until you switch it on
     for name in ("ClearURLs", "MessageLogger", "ShowMeYourName", "HideActivities", "KeywordNotify"):
         assert not oncord.is_enabled(P[name], {}), name
     assert oncord.is_enabled(P["SilentTyping"], {})
@@ -39,7 +38,7 @@ def test_plugins():
     ME = "42"
     account.me["id"] = ME
     sent = []  # events pushed to Phoenix
-    notes = []  # what notify() was told to show
+    notes = []
     oncord_api.hooks["send_event"] = lambda e, d: sent.append((e, d))
     oncord_api.hooks["notify"] = notes.append
 
@@ -51,7 +50,7 @@ def test_plugins():
         os.utime(oncord.CONFIG, ns=(time.time_ns(), time.time_ns() + 10**9))
 
     def send(method, path, body=None):
-        """Run a request through the whole proxy; returns (flow, body Discord would get)."""
+        """Through the whole proxy; returns (flow, body Discord would get)."""
         f = tflow.tflow()
         f.request = tutils.treq(method=method.encode(), path=path.encode(), host="discord.com", port=443)
         f.request.headers["host"] = "discord.com"
@@ -64,7 +63,7 @@ def test_plugins():
         return f, out
 
     def answer(path, data, method="GET"):
-        """Run a Discord answer through the proxy's response hook; returns the data Phoenix gets."""
+        """Returns the data Phoenix gets."""
         f = tflow.tflow(resp=True)
         f.request = tutils.treq(method=method.encode(), path=path.encode(), host="discord.com", port=443)
         f.request.headers["host"] = "discord.com"
@@ -108,7 +107,6 @@ def test_plugins():
     _, b = send("POST", MSG, {"content": "meet <t:18:30> or <t:9:05:R>"})
     want = int(datetime.now().astimezone().replace(hour=18, minute=30, second=0, microsecond=0).timestamp())
     assert f"<t:{want}:t>" in b["content"] and ":R>" in b["content"] and "<t:9:05" not in b["content"], b["content"]
-    # TextReplace rules
     set_plugin_setting("TextReplace", "replacements", "brb => be right back")
     _, b = send("POST", MSG, {"content": "brb, BRB! abrbc"})
     assert b["content"] == "be right back, BRB! abe right backc", b["content"]
@@ -116,7 +114,6 @@ def test_plugins():
     _, b = send("POST", MSG, {"content": "brb"})
     assert b["content"] == "brb", "a rule without => is skipped"
     assert oncord.is_enabled(P["TextReplace"], oncord.settings())
-    # file names: same random name in the upload slot and in the message
     _, b1 = send(
         "POST",
         "/api/v9/channels/9/attachments",
@@ -219,7 +216,7 @@ def test_plugins():
     # message logger (Vencord's messageLogger)
     ml = P["MessageLogger"]
     turn_on("MessageLogger")
-    import oncord_guilds  # where a channel is (core feeds it every event)
+    import oncord_guilds
 
     oncord_guilds.on_dispatch(
         "READY", {"guilds": [{"id": "500", "channels": [{"id": "9"}, {"id": "300", "parent_id": "310"}]}]}
@@ -238,7 +235,6 @@ def test_plugins():
     ml.on_dispatch(
         "MESSAGE_CREATE", {"id": "102", "channel_id": "9", "content": "beep", "author": {"id": "8", "bot": True}}
     )
-    # edits: old versions above, greyed (subtext), each "(edited)", oldest first
     upd = {
         "id": "100",
         "channel_id": "9",
@@ -254,19 +250,16 @@ def test_plugins():
     embed = {"id": "100", "channel_id": "9", "content": "again\nline 2", "embeds": []}  # unfurl: same text
     assert ml.on_dispatch("MESSAGE_UPDATE", embed) and embed["content"] == upd2["content"], "history must survive"
     assert "secret" in "".join(ml.history_pages("100")) and "3 versions" in "".join(ml.history_pages("100"))
-    # deletes: kept, marked, with their edit history; ignoreBots is on by default
     sent.clear()
     assert ml.on_dispatch("MESSAGE_DELETE", {"id": "100", "channel_id": "9"}) is oncord_api.DROP
     assert sent[0][0] == "MESSAGE_UPDATE" and sent[0][1]["content"] == upd2["content"] + "\n-# 🗑️ deleted", sent
     assert ml.on_dispatch("MESSAGE_DELETE", {"id": "102", "channel_id": "9"}) is not oncord_api.DROP, "bots are ignored"
     assert ml.on_dispatch("MESSAGE_DELETE", {"id": "999", "channel_id": "9"}) is not oncord_api.DROP, "unknown: pass on"
-    # an edit of your own: logged, but not written in the message, whose edit box would post it
+    # an edit of your own: not written in the message, whose edit box would post it
     mine = {"id": "101", "channel_id": "9", "content": "my own, again"}
     ml.on_dispatch("MESSAGE_UPDATE", mine)
     assert mine["content"] == "my own, again" and "my own" in "".join(ml.history_pages("101")), mine
-    # your own messages are logged too (ignoreSelf is off by default, like Vencord)
     assert ml.on_dispatch("MESSAGE_DELETE", {"id": "101", "channel_id": "9"}) is oncord_api.DROP
-    # ephemeral messages are never kept
     ml.on_dispatch(
         "MESSAGE_CREATE", {"id": "103", "channel_id": "9", "content": "only you", "flags": 64, "author": {"id": "7"}}
     )
@@ -275,7 +268,6 @@ def test_plugins():
     bulk = {"ids": ["104", "555"]}
     assert ml.on_dispatch("MESSAGE_DELETE_BULK", bulk) and bulk["ids"] == ["555"]
 
-    # loading the channel again: history back, deleted messages back in place
     class Req:
         oncord_path = "/channels/9/messages"
         query = {}
@@ -290,19 +282,16 @@ def test_plugins():
     older = type("R", (), {"oncord_path": "/channels/9/messages", "query": {"before": "50"}})()
     old_page = [{"id": "40", "channel_id": "9", "content": "ancient", "author": {"id": "7"}}]
     assert not ml.on_response(older, old_page) and len(old_page) == 1, "deleted messages only go in their own page"
-    # normalizeNonce: someone else's message can't replace an old one through its nonce
     fake = {"id": "106", "channel_id": "9", "content": "", "nonce": "99", "author": {"id": "7"}}
     assert ml.on_dispatch("MESSAGE_CREATE", fake) and "nonce" not in fake
     mine = {"id": "107", "channel_id": "9", "content": "hi", "nonce": "99", "author": {"id": ME}}
     assert not ml.on_dispatch("MESSAGE_CREATE", mine) and mine["nonce"] == "99"
-    # Clear Message History / Clear Message Log
     sent.clear()
     assert ml.clear(["100"]) == 1
     assert sent == [("MESSAGE_DELETE", {"id": "100", "channel_id": "9", "guild_id": "500"})], sent
     assert ml.clear(ml.logged(lambda m: m["channel_id"] == "9")) == 2
     assert ml.clear(ml.logged(lambda m: True)) == 0
 
-    # settings, Vencord's names and defaults, changed the way the settings page does
     def ml_set(key, value):
         return set_plugin_setting("MessageLogger", key, value)
 
@@ -344,7 +333,6 @@ def test_plugins():
     ml_set("logDeletes", "off")
     ml.on_dispatch("MESSAGE_CREATE", {"id": "115", "channel_id": "9", "content": "t", "author": {"id": "7"}})
     assert ml.on_dispatch("MESSAGE_DELETE", {"id": "115", "channel_id": "9"}) is not oncord_api.DROP
-    # the same settings in the native page's state file, and changed from it
     import oncord_native
 
     rows = oncord.plugin_setting_rows()
@@ -404,7 +392,7 @@ def test_plugins():
     notes.clear()
     rn.on_dispatch("RELATIONSHIP_REMOVE", {"id": "7", "type": 1})
     assert notes == ["bob1987 unfriended you."], notes
-    send("DELETE", "/api/v9/users/@me/relationships/8")  # you unfriend amy yourself
+    send("DELETE", "/api/v9/users/@me/relationships/8")
     rn.on_dispatch("RELATIONSHIP_REMOVE", {"id": "8", "type": 1})
     rn.on_dispatch("GUILD_DELETE", {"id": "500", "unavailable": True})  # outage, not a kick
     send("DELETE", "/api/v9/users/@me/guilds/501")
@@ -433,7 +421,7 @@ def test_plugins():
     )
     kn.on_dispatch("MESSAGE_CREATE", {"id": "6", "channel_id": "9", "content": "phoenixes", "author": {"id": "7"}})
     kn.on_dispatch("MESSAGE_CREATE", {"id": "7", "channel_id": "9", "content": "phoenix", "author": {"id": ME}})
-    assert notes == ["bob1987 wrote phoenix: Phoenix is fast"], notes  # the channel's name isn't known here
+    assert notes == ["bob1987 wrote phoenix: Phoenix is fast"], notes
     assert oncord.is_enabled(P["KeywordNotify"], oncord.settings()), "a setting must not toggle the plugin"
     print("notifiers ok")
 
@@ -472,7 +460,7 @@ def test_plugins():
     assert phoenix_sends(3, pres())["activities"] == [SONG, CUSTOM]
     ident = phoenix_sends(2, {"token": "x", "presence": pres()})
     assert ident["presence"]["activities"] == [SONG, CUSTOM] and ident["token"] == "x"
-    assert phoenix_sends(1, {"x": 1}) == {"x": 1}  # heartbeats etc. untouched
+    assert phoenix_sends(1, {"x": 1}) == {"x": 1}
 
     turn_on("IgnoreActivities")
     set_plugin_setting("IgnoreActivities", "namesList", "minecraft")
@@ -507,7 +495,7 @@ def test_plugins():
     turn_on("AutoDndWhilePlaying")
     assert phoenix_sends(3, pres())["status"] == "dnd"
     assert phoenix_sends(3, pres(acts=[SONG]))["status"] == "online"
-    assert phoenix_sends(3, pres("idle"))["status"] == "dnd"  # Vencord: any status but invisible
+    assert phoenix_sends(3, pres("idle"))["status"] == "dnd"  # any status but invisible
 
     turn_on("CustomIdle")
     set_plugin_setting("CustomIdle", "idleTimeout", 0)
@@ -523,12 +511,10 @@ def test_plugins():
         P["CustomIdle"]._timer.cancel()
     set_plugin_setting("CustomIdle", "idleTimeout", 0)
     turn_on()
-    oncord.resend_presence()  # no gateway open: does nothing, doesn't crash
+    oncord.resend_presence()
     print("presence plugins ok")
 
-    # second batch
     def gw(event, data):
-        """Run a gateway event through the shared server view and every active plugin's on_dispatch."""
         oncord_guilds.on_dispatch(event, data)
         for pl in oncord.active_plugins():
             oncord._call(pl, "on_dispatch", event, data)
@@ -574,7 +560,7 @@ def test_plugins():
     vn = P["VcNarrator"]
     spoken = []
     vn.say = spoken.append
-    oncord_api.api = lambda m, path, body=None, timeout=10: (404, None)  # asked for the channel's name
+    oncord_api.api = lambda m, path, body=None, timeout=10: (404, None)
     gw(
         "READY",
         {
@@ -592,7 +578,7 @@ def test_plugins():
     gw("VOICE_STATE_UPDATE", {"user_id": "7", "channel_id": "vc", "session_id": "t"})
     gw("VOICE_STATE_UPDATE", {"user_id": "7", "channel_id": "other", "session_id": "t"})
     gw("VOICE_STATE_UPDATE", {"user_id": "8", "channel_id": "other", "session_id": "u"})
-    assert wait_for(lambda: len(spoken) == 2), spoken  # the second waits for the channel's name
+    assert wait_for(lambda: len(spoken) == 2), spoken
     assert spoken == ["luke came in", "luke switched to another channel"], spoken
 
     calls = []

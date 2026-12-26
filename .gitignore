@@ -27,3 +27,4 @@ macos/*.dylib
 # Test output (the CI loop writes out.txt)
 /out*.txt
 .venv
+/python/

@@ -31,8 +31,8 @@ def test_badges():
     LIST = {
         "11": [{"id": "oncord-dev", "description": "oncord developer", "icon": "dev"}],
         ME: [{"id": "oncord-contributor", "description": "oncord contributor", "icon": "contributor"}],
-        "not-an-id": [{"id": "x", "icon": "dev"}],  # dropped
-        "12": [{"id": "bad", "icon": "../../etc/passwd"}],  # dropped
+        "not-an-id": [{"id": "x", "icon": "dev"}],
+        "12": [{"id": "bad", "icon": "../../etc/passwd"}],
     }
     fetched = []
     online = True
@@ -45,7 +45,7 @@ def test_badges():
             return json.dumps(LIST).encode()
         if url == "https://oncord.dev/badges/dev.png":
             return PNG
-        if url == "https://oncord.dev/badges/contributor.webp":  # only a WebP on the site
+        if url == "https://oncord.dev/badges/contributor.webp":
             return WEBP
         if url == "https://oncord.dev/badges/junk.png":
             return b"<html>not found</html>"
@@ -53,13 +53,11 @@ def test_badges():
 
     ob.fetch = fake_fetch
 
-    # the whole list is downloaded; nothing about anyone is sent
     assert ob.refresh()
     assert fetched == ["https://oncord.dev/badges.json"], fetched
     assert set(ob.badges) == {"11", ME}, ob.badges
-    assert json.loads(ob.CACHE.read_text(encoding="utf-8")) == ob.badges  # kept on disk
+    assert json.loads(ob.CACHE.read_text(encoding="utf-8")) == ob.badges
 
-    # offline: the list we have stays, and a restart reads it from disk
     online = False
     assert not ob.refresh()
     assert "11" in ob.badges
@@ -70,7 +68,6 @@ def test_badges():
 
     turn_on("OncordBadges")
 
-    # a profile gets its badges in Discord's format, before Discord's own (Vencord: START)
     real = {"id": "hypesquad_house_1", "description": "HypeSquad Bravery", "icon": "8a88d63823d8a71cd5e390baa45efa02"}
     got = answer("/api/v9/users/11/profile?with_mutual_guilds=true", {"user": {"id": "11"}, "badges": [real]})
     assert got["badges"] == [
@@ -78,17 +75,14 @@ def test_badges():
         real,
     ], got["badges"]
 
-    # no badges list at all: one is made; someone not on the list is left alone
     got = answer("/api/v9/users/" + ME + "/profile", {"user": {"id": ME}})
     assert [b["id"] for b in got["badges"]] == ["oncord-contributor"]
     got = answer("/api/v9/users/99/profile", {"user": {"id": "99"}, "badges": []})
     assert got["badges"] == []
 
-    # not twice (e.g. Discord already sent it, or two plugins pass)
     got = answer("/api/v9/users/11/profile", {"badges": [{"id": "oncord-dev", "icon": "oncord_dev"}]})
     assert len(got["badges"]) == 1
 
-    # other answers are untouched
     got = answer("/api/v9/users/11", {"id": "11"})
     assert "badges" not in got
 
@@ -99,7 +93,6 @@ def test_badges():
         oncord.request(f)
         return f.response
 
-    # oncord's icons come from oncord.dev (PNG, else WebP), then from disk; Discord's own go through
     fetched.clear()
     r = cdn("/badge-icons/oncord_dev.png?size=64")
     assert r is not None and r.status_code == 200 and r.content == PNG
@@ -114,15 +107,14 @@ def test_badges():
     )
     ob.pictures = Pictures(keep=9)
     online = False
-    assert cdn("/badge-icons/oncord_dev.png").content == PNG  # from disk, offline
+    assert cdn("/badge-icons/oncord_dev.png").content == PNG
     assert cdn("/badge-icons/oncord_contributor.png").content == WEBP
     online = True
     assert cdn("/badge-icons/8a88d63823d8a71cd5e390baa45efa02.png") is None
-    assert cdn("/badge-icons/oncord_missing.png") is None  # 404 on the site: Discord's answer
-    assert cdn("/badge-icons/oncord_junk.png") is None  # not an image: Discord's answer
+    assert cdn("/badge-icons/oncord_missing.png") is None
+    assert cdn("/badge-icons/oncord_junk.png") is None
     assert cdn("/badge-icons/oncord_..%2fx.png") is None
 
-    # switched off: the downloads stop
     fetched.clear()
     naps = []
 
@@ -147,7 +139,7 @@ def test_badges():
 
 
 def test_new_list_when_discord_reloads():
-    """The proxy outlives Discord: a reload has to bring the new list, not wait for the next hour."""
+    """The proxy outlives Discord, so a reload has to bring the new list."""
     ob = P["OncordBadges"]
     turn_on("OncordBadges")
     got = threading.Semaphore(0)
@@ -161,7 +153,7 @@ def test_new_list_when_discord_reloads():
     ob.on_dispatch("READY", {})
     assert got.acquire(timeout=5), "not downloaded when Discord reloaded"
     oncord.CONFIG.write_text(json.dumps({"plugins": {"OncordBadges": False}}))
-    ob._wake.set()  # ends the thread
+    ob._wake.set()
     end = time.time() + 5
     while ob._started and time.time() < end:
         time.sleep(0.02)

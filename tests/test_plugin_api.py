@@ -130,7 +130,6 @@ def test_lookups():
     t.join(5)
     assert done[3] == "d"
 
-    # per_minute: the third within a minute waits until the first is a minute old
     now, slept = [1000.0], []
     kept = plugin_tools.time
     plugin_tools.time = types.SimpleNamespace(
@@ -149,7 +148,6 @@ def test_lookups():
 
 
 def test_plugins_import_plainly():
-    """No plugin loads another file by path, or keeps its own copy of these."""
     for path in sorted((ROOT / "plugins").glob("*/plugin.py")):
         src = path.read_text(encoding="utf-8")
         assert "spec_from_file_location" not in src, f"{path.parent.name}: import it (docs/writing-plugins.md)"

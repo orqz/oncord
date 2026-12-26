@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Connects to Discord's real gateway through the running oncord proxy, as Phoenix does: HELLO must decode
-and a heartbeat be answered. No login needed. Skipped without the proxy."""
+"""Connects to Discord's real gateway through the running oncord proxy, as Phoenix does. No login needed. Skipped
+without the proxy."""
 
 import asyncio
 import json
@@ -35,7 +35,6 @@ def test_live_gateway():
                 text = data
             hello = json.loads(text)
             assert hello["op"] == 10, hello
-            # a heartbeat must get an ACK (op 11): the stream keeps working
             await ws.send(json.dumps({"op": 1, "d": None}))
             print(f"{compress or 'none':12} HELLO ok, interval={hello['d']['heartbeat_interval']}")
 
@@ -48,7 +47,6 @@ def test_live_gateway():
         except OSError:
             return False
 
-    # needs the oncord CA bundle and a running proxy
     if not os.path.exists(BUNDLE) or not _proxy_up():
         print(f"SKIPPED: needs {BUNDLE} and the oncord proxy on 127.0.0.1:{PORT}")
         return

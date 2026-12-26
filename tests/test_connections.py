@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The plugin switches on Settings -> Connections, and what READY tells oncord. No network."""
+"""The plugin switches on Settings -> Connections, and what READY tells oncord."""
 
 import json
 import os
@@ -42,7 +42,6 @@ def req(method, path, body=None):
     return f.response
 
 
-# READY says who you are, and stays as Discord sent it
 account.me["id"] = "0"
 assert oncord_api.my_id() is None
 ready = {
@@ -57,7 +56,6 @@ for odd in (None, [], {"user": None}):
     assert not gateway._on_ready(odd) and oncord_api.my_id() == "42"
 print("ready ok")
 
-# with the native page: never touched
 connections_page.hooks["native_page"] = lambda: True
 f = tflow.tflow(resp=True)
 f.request = tutils.treq(method=b"GET", path=b"/api/v9/users/@me/connections", host="discord.com", port=443)
@@ -72,7 +70,6 @@ assert not gateway._on_ready(ready), "READY is as Discord sent it"
 assert ready["connected_accounts"] == real, ready["connected_accounts"]
 print("connections untouched with the page ok")
 connections_page.hooks["native_page"] = lambda: False
-# without the native page: one card per plugin, then the user's real connections, untouched
 REAL = [
     {"type": "github", "id": "1", "name": "orqz", "visibility": 1},
     {"type": "domain", "id": "example.com", "name": "example.com", "visibility": 0},
@@ -88,17 +85,14 @@ conns = json.loads(f.response.content)
 n = len(oncord.PLUGINS)
 assert len(conns) == n + len(REAL), conns
 assert all(connections_page.is_ours(c) for c in conns[:n]), conns[:n]
-assert conns[n:] == REAL, conns[n:]  # real ones: same entries, same order
+assert conns[n:] == REAL, conns[n:]
 afn = next(c for c in conns if c["name"].startswith("Anonymise File Names: "))
 assert "🟢" not in afn["name"]
-# asking again (Phoenix re-downloads after a switch) doesn't pile up cards
 again = list(conns)
 assert connections_page.on_connections_response(again) and len(again) == len(conns) and again[n:] == REAL
-# READY's copy of the list: same rule
 ready = {"user": {"id": "42"}, "connected_accounts": [dict(c) for c in REAL], "private_channels": []}
 assert gateway._on_ready(ready)
 assert ready["connected_accounts"][n:] == REAL and len(ready["connected_accounts"]) == n + len(REAL)
-# with the native page there, nothing is added at all
 connections_page.hooks["native_page"], saved = (lambda: True), connections_page.hooks["native_page"]
 plain = [dict(c) for c in REAL]
 assert connections_page.on_connections_response(plain) is False and plain == REAL

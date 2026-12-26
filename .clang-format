@@ -1,4 +1,4 @@
-# CI checks every C file but the tables in .clang-format-ignore; see docs/style.md.
+# CI checks every C file but the tables in .clang-format-ignore; see CONTRIBUTING.md.
 # ColumnLimit 0 leaves line breaks where the author put them.
 BasedOnStyle: LLVM
 IndentWidth: 4

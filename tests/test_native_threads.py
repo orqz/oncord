@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Native code that several of Phoenix's threads share: PlatformIndicators' devices, a header's labels
-(chat_rows.h) and mem_read. Run again with the sanitizers where the compiler has them."""
+"""Native code that several of Phoenix's threads share. Run again with the sanitizers where the compiler has them."""
 
 import pathlib
 import sys
@@ -46,7 +45,6 @@ def check(name, code):
     print(name, "ok")
 
 
-# PlatformIndicators: the file is replaced while names ask for their user's devices
 src = (ROOT / "plugins" / "platform_indicators" / "native.c").read_text(encoding="utf-8")
 devices = src[src.index("struct devices {") : src.index("static int platforms_on(void)")]
 check(
@@ -106,12 +104,15 @@ static void *thread(void *no) {
 """,
 )
 
-# chat_rows.h: each thread builds headers of its own; a label may only land in its own message's header
+# each thread builds headers of its own; a label may only land in its own message's header
 rows = (NATIVE / "chat_rows.h").read_text(encoding="utf-8")
-hooks = rows[rows.index("typedef int (*cr_name_fn)") : rows.index("// Hook the name producer (function i_name")]
+hooks = rows[rows.index("typedef int (*cr_name_fn)") : rows.index("static int cr_hook_producer(")]
+# without ShowMeYourName's names, which its own test has
+names = hooks[hooks.index("static const char *(*cr_first_name)") : hooks.index("static void *cr_name_hook(")]
+hooks = hooks.replace(names, "").replace("    cr_swap_name(id, &a1, &a2, a5);\n", "")
 line = "\n".join(ln for ln in rows.splitlines() if ln.startswith(("#define CR_S_", "#define CR_LABEL_GAP")))
-row = rows[rows.index("static void cr_put(") : rows.index("// Hooks with many arguments")]
-args = rows[rows.index("#define CR_ARGS") : rows.index("// Names in message headers")]
+row = rows[rows.index("static void cr_put(") : rows.index("#define CR_ARGS")]
+args = rows[rows.index("#define CR_ARGS") : rows.index("typedef int (*cr_name_fn)")]
 check(
     "header labels",
     KEEP
@@ -165,7 +166,6 @@ static void *thread(void *no) {
 """,
 )
 
-# mem_read: each thread gets the bytes it asked for, or none
 image = (CORE / "image.c").read_text(encoding="utf-8")
 image = image[image.index("#else\n") :]
 check(

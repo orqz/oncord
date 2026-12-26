@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""core/oncord_guilds.py, the shared server view, in Phoenix's partial shape too. No network:
-oncord_api._send is faked."""
+"""core/oncord_guilds.py, the shared server view, in Phoenix's partial shape too."""
 
 import json
 import os
@@ -27,7 +26,7 @@ def test_guild_view():
     ME = "42"
 
     def gateway(event, d):
-        """One event through the proxy's real websocket hook (no plugin on)."""
+        """Through the proxy's real websocket hook (no plugin on)."""
         f = tflow.twebsocketflow()
         f.metadata["oncord_gw"] = oncord.GatewayStream(None)
         f.websocket.messages.append(
@@ -38,7 +37,7 @@ def test_guild_view():
 
     oncord.CONFIG.write_text(json.dumps({"plugins": {}}))
 
-    # Phoenix's partial READY, as recorded: no channels, roles or properties, only changes
+    # as recorded: no channels, roles or properties, only changes
     gateway(
         "READY",
         {
@@ -102,13 +101,11 @@ def test_guild_view():
     dm = G.channel("100")
     assert dm["guild_id"] is None and dm["recipients"] == [{"id": "7", "username": "bea", "global_name": "Bea"}]
     assert {c["id"] for c in G.private_channels()} == {"100", "101"}
-    # copies: changing what you got changes nothing inside
     G.guild("3")["roles"]["33"]["name"] = "x"
     G.channel("100")["recipients"].clear()
     assert G.roles("3")["33"]["name"] == "mods" and G.channel("100")["recipients"]
     print("partial READY ok")
 
-    # the pieces that follow
     gateway(
         "READY_SUPPLEMENTAL",
         {
@@ -183,17 +180,14 @@ def test_guild_view():
     assert G.voice_of("7") is None
     gateway("MESSAGE_CREATE", {"id": "900", "channel_id": "30", "guild_id": "3", "author": {"id": "7"}})
     assert G.channel("30")["last_message_id"] == "900" and G.channel("30")["name"] == "general"
-    # an outage keeps the server; losing it forgets it and late events for it
     gateway("GUILD_DELETE", {"id": "3", "unavailable": True})
     assert G.guild("3")["unavailable"] and G.channel("30")
     gateway("GUILD_DELETE", {"id": "3"})
     assert G.guild("3") is None and G.channel("30") is None and G.member_roles("3") == set()
     gateway("MESSAGE_CREATE", {"id": "901", "channel_id": "30", "guild_id": "3", "author": {"id": "7"}})
     assert G.channel("30") is None
-    # a new READY drops servers that aren't in it any more
     gateway("READY", {"user": {"id": ME}, "guilds": [{"id": "1", "data_mode": "partial"}], "private_channels": []})
     assert G.guild_ids() == ["1"] and G.channel("20") is None and G.channel("11")["last_message_id"] == "700"
-    # odd data never breaks the proxy
     for event, d in [
         ("READY", {"guilds": [None, 5, {"id": None}, {"id": "1", "data_mode": "partial"}]}),
         ("GUILD_CREATE", []),
@@ -205,7 +199,6 @@ def test_guild_view():
     assert G.channel("4")["id"] == "4"
     print("gateway pieces ok")
 
-    # asking Discord (ask=True only)
     answers = {
         "/api/v9/guilds/1": (
             200,
@@ -237,18 +230,16 @@ def test_guild_view():
     oncord_api._limiter.sleep = lambda s: None
     oncord_api.API_HEADERS["authorization"] = "test-token"
 
-    # nothing is ever asked without ask=True
     assert G.guild_name("1") is None and G.channel_name("17") is None and G.guild("1")["name"] is None
     assert [c["id"] for c in G.channels_in("1") if c["id"] == "17"] == []
     assert sent == []
 
-    # from a plugin that is off: refused (core never asks for a plugin that is off)
+    # core never asks for a plugin that is off
     mod = types.ModuleType("oncord_plugin_fake")
     mod.NAME = "XSOverlay"
     exec("import oncord_guilds\ndef go(f, *a, **k):\n    return f(*a, **k)\n", mod.__dict__)
     assert mod.go(G.guild, "1", ask=True)["name"] is None and sent == [], sent
     G._asked.clear()
-    # switched on: one request each, then known (and not asked again)
     oncord.CONFIG.write_text(json.dumps({"plugins": {"XSOverlay": True}}))
     t = oncord.time.time_ns() + 10**9
     os.utime(oncord.CONFIG, ns=(t, t))
@@ -257,9 +248,9 @@ def test_guild_view():
     assert mod.go(G.guild, "1", ask=True)["roles_known"]
     assert {c["id"] for c in mod.go(G.channels_in, "1", ask=True)} >= {"11", "17"}
     assert G.channel_name("11") == "chat" and G.guild("1")["channels_known"]
-    assert mod.go(G.channel_name, "17", ask=True) == "quiet"  # known now: no request
-    assert mod.go(G.channel, "99", ask=True) is None  # 404
-    assert mod.go(G.channel, "99", ask=True) is None  # not asked again within a minute
+    assert mod.go(G.channel_name, "17", ask=True) == "quiet"
+    assert mod.go(G.channel, "99", ask=True) is None
+    assert mod.go(G.channel, "99", ask=True) is None
     assert sent == [
         ("GET", "/api/v9/users/@me/guilds"),
         ("GET", "/api/v9/guilds/1"),

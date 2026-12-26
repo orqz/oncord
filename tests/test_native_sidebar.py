@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """oncord's rows in the Settings sidebar don't need Discord to be in English: a row is found by the page its click
-opens (preload/ui/sidebar.c), on sidebars made up like Phoenix's, in a few languages."""
+opens (preload/ui/sidebar.c)."""
 
 import pathlib
 import sys
@@ -187,7 +187,6 @@ int main(void) {
 
 
 def test_rows_missing():
-    """Settings without oncord's rows: the proxy hears it once."""
     if sys.platform != "win32":
         out = run(MISSING)
         assert out is None or out == "*no_page_rows\n", out

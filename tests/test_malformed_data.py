@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Data of the wrong type: every plugin ignores it with one log line and still works on the next good
-event."""
+"""Data of the wrong type: every plugin ignores it with one log line and still works on the next good event."""
 
 import copy
 import logging
@@ -168,7 +167,7 @@ for source, data in good.items():
 assert lines.ignored and not lines.crashed, lines.crashed[:5]
 
 lines.ignored.clear()
-for source, data in good.items():  # nothing bad was kept
+for source, data in good.items():
     feed(source, data)
 assert not lines.crashed and not lines.ignored, (lines.crashed[:5], lines.ignored[:5])
 

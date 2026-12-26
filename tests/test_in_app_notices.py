@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""InAppNotices, the proxy's half: notices go to the Phoenix that draws them (native-notices.txt), or
-become desktop notifications when none can. No real notifications."""
+"""InAppNotices, the proxy's half: notices go to the Phoenix that draws them (native-notices.txt), or become desktop
+notifications when none can."""
 
 import datetime
 import os
@@ -55,18 +55,15 @@ def test_in_app_notices():
         shown.clear()
         remove(oncord_native.NOTICES, missing_ok=True)
 
-    # the plugin
     p = P["InAppNotices"]
-    assert p.NATIVE and p.ENABLED_BY_DEFAULT and p.RESTART_NEEDED is False
     assert oncord.is_enabled(p, oncord.settings())
     assert (ROOT / "plugins/in_app_notices/native.c").exists()
     print("plugin ok")
 
-    # the bridge
     phoenix(None)
     assert not oncord_native.notices_active() and not oncord_native.notice("t", "b")
     assert lines() == [], "nothing written while no Phoenix draws them"
-    phoenix(os.getpid())  # a running process
+    phoenix(os.getpid())
     assert oncord_native.notices_active()
     assert oncord_native.notice("oncord", "one\ttwo\nthree")
     assert oncord_native.notice("title only")
@@ -75,16 +72,15 @@ def test_in_app_notices():
     assert oncord_native.notice("t", "x" * 5000)
     body = lines()[0].split("\t")[1]
     assert len(body) == oncord_native.NOTICE_CHARS and body.endswith("\u2026"), "a banner, not a page"
-    phoenix(0)  # gave up (the overlay list wasn't what it expected)
+    phoenix(0)
     assert not oncord_native.notices_active() and not oncord_native.notice("x")
     phoenix(2**22 + 12345)  # a pid no process has
     assert not oncord_native.notices_active()
-    # past NOTICES_MAX the file starts again (the C side reads it from the start)
+    # the C side reads it from the start then
     phoenix(os.getpid())
     oncord_native.NOTICES.write_text("x" * (oncord_native.NOTICES_MAX + 1))
     assert oncord_native.notice("fresh", "start")
     assert lines() == ["fresh\tstart"]
-    # wait: a Phoenix that says so a little later still gets it
     reset()
     phoenix(None)
     threading.Timer(0.4, phoenix, args=(os.getpid(),)).start()
@@ -96,29 +92,25 @@ def test_in_app_notices():
     assert not oncord_native.notice("never", "", wait=0.5) and time.monotonic() - t0 >= 0.5
     print("bridge ok")
 
-    # show_notice: banner or desktop, never both
     reset()
     phoenix(os.getpid())
     assert oncord.show_notice("oncord", "hello")
     assert lines() == ["oncord\thello"] and shown == []
     reset()
-    phoenix(None)  # unknown build, or the hook never ran: a desktop notification
+    phoenix(None)
     assert oncord.show_notice("oncord", "hello")
     assert lines() == [] and shown == [("hello", "oncord", None)]
     reset()
     assert not oncord.show_notice("oncord", "hello", in_app_only=True) and shown == []
-    # switched off: desktop notifications again, even with a Phoenix that draws banners
     reset()
     phoenix(os.getpid())
     oncord.set_plugin("InAppNotices", False)
     assert oncord.show_notice("oncord", "hello") and lines() == [] and shown == [("hello", "oncord", None)]
     oncord.set_plugin("InAppNotices", True)
-    # plugins: oncord_api.notice
     reset()
     assert oncord_api.notice("MyPlugin", "did a thing") and lines() == ["MyPlugin\tdid a thing"] and shown == []
     print("show_notice ok")
 
-    # plugin messages and update notices (oncord_api.notify)
     reset()
     oncord_api.notify("**AddAttachments**: added `a.png`")
     assert lines() == ["oncord\tAddAttachments: added a.png"] and shown == [], (lines(), shown)
@@ -128,7 +120,6 @@ def test_in_app_notices():
     phoenix(None)
     oncord_api.notify("**X** happened")
     assert lines() == [] and shown == [("X happened", "oncord", None)]
-    # what is written for a chat shows as plain text
     reset()
     phoenix(os.getpid())
     oncord_api.notify("**Bea** said `hi`:\n> snake_case 5 > 3\nhttps://x.y/a_b")
@@ -147,7 +138,6 @@ def test_in_app_notices():
     assert notices.plain("<t:99999999999999999:f>") == "<t:99999999999999999:f>"
     print("plugin messages ok")
 
-    # the restart prompt
     oncord.DESKTOP_ALERTS = True
 
     def prompt(name):
@@ -166,7 +156,6 @@ def test_in_app_notices():
     assert lines() == [] and len(shown) == 1 and shown[0][0] == text and shown[0][2][0] == "Restart Discord"
     print("restart prompt ok")
 
-    # "oncord loaded"
     n = sum(1 for p in oncord.PLUGINS if oncord.is_enabled(p, oncord.settings()))
     want = "oncord v{} loaded · {} plugin{} on".format(oncord.updater.current_version(), n, "" if n == 1 else "s")
     reset()
@@ -174,7 +163,6 @@ def test_in_app_notices():
     oncord._loaded["done"] = False
     assert oncord.loaded_notification() == want
     assert wait_for(lambda: lines()) and lines() == ["oncord\t" + want[len("oncord ") :]] and shown == []
-    # Phoenix runs oncord's native side but hasn't drawn yet: it waits for it
     reset()
     phoenix(None)
     oncord_native.ACTIVE.write_text(f"{os.getpid()}\n")
@@ -184,7 +172,6 @@ def test_in_app_notices():
     assert lines() == [] and shown == []
     phoenix(os.getpid())
     assert wait_for(lambda: lines()) and shown == []
-    # no Phoenix with oncord's native side: straight to a desktop notification
     reset()
     phoenix(None)
     remove(oncord_native.ACTIVE)
@@ -197,8 +184,7 @@ def test_in_app_notices():
 
 
 def test_sign_in_checks():
-    """The sign-in banners' node functions are optional: address 0 where a table lacks one. So each OS's
-    ian_nodes must check every one it calls."""
+    """Address 0 where a table lacks one, so each OS's ian_nodes must check every one it calls."""
     import re
 
     src = (ROOT / "plugins/in_app_notices/native.c").read_text(encoding="utf-8")

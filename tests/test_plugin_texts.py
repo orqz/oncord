@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Every plugin and its settings have a readable name, a group and a description by the rules of
-core/plugin_info.py, and the native page gets them."""
+core/plugin_info.py."""
 
 import re
 import tempfile
@@ -28,8 +28,8 @@ def test_names():
         label = plugin_info.label(plugin)
         assert label == label.strip() and 2 < len(label) <= 32, (name, label)
         assert seen.setdefault(label.lower(), name) == name, f"{name} and {seen[label.lower()]} are both called {label}"
-        # LABEL is the name shown: the words of NAME, or a rename listed in RENAMED (so a constant called
-        # LABEL for something else doesn't become the name)
+        # the words of NAME, or a rename listed in RENAMED, so a constant called LABEL for something else doesn't
+        # become the name
         if hasattr(plugin, "LABEL"):
             same = re.sub(r"[^a-z0-9]", "", label.lower()) == re.sub(r"[^a-z0-9]", "", name.lower())
             assert same or RENAMED.get(name) == label, (
@@ -113,7 +113,7 @@ def test_the_rules():
 
 
 def test_native_page_gets_them():
-    """As a "%" line, which older native sides pass over; the plugin's own line stays as it was."""
+    """As a "%" line, which older native sides pass over."""
     folder = Path(tempfile.mkdtemp())
     kept = oncord_native.DIR, oncord_native.STATE
     oncord_native.DIR, oncord_native.STATE = folder, folder / "native-state.txt"
@@ -134,7 +134,7 @@ def test_native_page_gets_them():
 
 
 def test_no_text_names_the_old_chat():
-    """There's no place to type a command, so no plugin may send you to one."""
+    """There's no place to type a command."""
     wrong = []
     for _name, path in plugin_files.find_plugins(ROOT / "plugins")[0]:
         texts = [path, *path.parent.glob("README.md"), *path.parent.glob("native.*")]

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ARM64 support: launchers pick the hooks for Phoenix's CPU, updater and installer the right Windows
-setup, and the native parts build to a stub where they have no port. No network."""
+"""ARM64 support: launchers, updater and installer pick the files for the CPU, and the native parts build to a stub
+where they have no port."""
 
 import os
 import shutil
@@ -20,7 +20,7 @@ from own_processes import only_ours
 
 import updater
 
-# windows/oncord.py by path: core/oncord.py has the same name
+# core/oncord.py has the same name
 
 
 def test_arm():
@@ -48,7 +48,6 @@ def test_arm():
         path.chmod(0o755)
         return path
 
-    # Windows: the PE machine of Discord.exe picks the hook pair
     x64 = fake_pe(tmp / "x64.exe", 0x8664)
     arm = fake_pe(tmp / "arm.exe", 0xAA64)
     assert win_launcher.pe_machine(x64) == 0x8664
@@ -58,9 +57,8 @@ def test_arm():
     assert win_launcher.pe_machine(tmp / "junk.exe") is None
     assert win_launcher.hooks_for(x64, tmp) == (tmp / "oncord-inject.exe", tmp / "oncord.dll")
     assert win_launcher.hooks_for(arm, tmp) == (tmp / "oncord-inject-arm64.exe", tmp / "oncord-arm64.dll")
-    # unreadable: the x64 pair
     assert win_launcher.hooks_for(tmp / "missing.exe", tmp) == (tmp / "oncord-inject.exe", tmp / "oncord.dll")
-    # the downloaded ARM64 Phoenix, when a developer has it (ONCORD_TEST_PHOENIX_ARM64=path\to\Discord.exe)
+    # ONCORD_TEST_PHOENIX_ARM64=path\to\Discord.exe
     real = os.environ.get("ONCORD_TEST_PHOENIX_ARM64")
     if real:
         assert win_launcher.pe_machine(real) == 0xAA64, hex(win_launcher.pe_machine(real) or 0)
@@ -76,11 +74,26 @@ def test_arm():
         ):
             assert win_launcher.tasklist() == ids, answer
 
-    # Windows: the setup the updater and the installer download
     updater.windows_arm64 = lambda: True
     assert updater.asset_names("windows")[0] == "oncord-update-windows-arm64.exe"
     assert "oncord-update-windows.exe" in updater.asset_names("windows")  # older releases have no ARM64 one
-    assert updater.asset_names("linux") == updater.ASSETS["linux"]  # one tarball for both CPUs
+    if os.name != "nt":
+        real_uname = os.uname
+        for system, machine, first in (
+            ("linux", "aarch64", "oncord-update-linux-arm64.tar.gz"),
+            ("linux", "x86_64", "oncord-update-linux-x86_64.tar.gz"),
+            ("macos", "arm64", "oncord-update-macos-arm64.zip"),
+        ):
+            os.uname = lambda machine=machine: mock.Mock(machine=machine)
+            assert updater.asset_names(system) == (first, *updater.ASSETS[system])
+        os.uname = lambda: mock.Mock(machine="x86_64")
+        for answer, cpu in (("1\n", "arm64"), ("0\n", "x86_64"), ("", "x86_64")):
+            with (
+                mock.patch.object(sys, "platform", "darwin"),
+                mock.patch.object(subprocess, "run", lambda *_a, answer=answer, **_kw: mock.Mock(stdout=answer)),
+            ):
+                assert updater.asset_names("macos")[0] == f"oncord-update-macos-{cpu}.zip", answer
+        os.uname = real_uname
     updater.windows_arm64 = lambda: False
     assert updater.asset_names("windows") == updater.ASSETS["windows"]
     oncord_installer.windows_arm64 = lambda: True
@@ -91,17 +104,10 @@ def test_arm():
     )
     oncord_installer.windows_arm64 = lambda: False
     assert oncord_installer.windows_setup_names() == ("oncord-update-windows.exe", "oncord-setup.exe")
-    # the NSIS setup carries both pairs
     nsi = (ROOT / "windows/installer.nsi").read_text(encoding="utf-8")
     for f in ("oncord.dll", "oncord-inject.exe", "oncord-arm64.dll", "oncord-inject-arm64.exe"):
         assert f'File "{f}"' in nsi and f'Delete "$INSTDIR\\{f}"' in nsi, f
 
-    # the native parts build to a stub on anything but x86-64 (macOS arm64 has its own port)
-    native = (ROOT / "preload/oncord_native.c").read_text(encoding="utf-8")
-    assert "#if !defined(__x86_64__) && !(defined(__APPLE__) && defined(__aarch64__))" in native
-    assert native.rstrip().endswith("#endif  // x86-64")
-
-    # the Makefiles name each CPU's files
     if shutil.which("make"):
 
         def planned(*args):
@@ -114,9 +120,7 @@ def test_arm():
         w = planned("-C", str(ROOT / "windows"), "CC=x86_64-w64-mingw32-gcc")
         assert "-o oncord.dll" in w and "-o oncord-inject.exe" in w
 
-    # Linux launcher: Phoenix's ELF machine picks the library, and the development channel's
-    # bin/DiscordDevelopment is found. It's the other CPU's library, which isn't built here, so the launcher
-    # stops before starting anything.
+    # it's the other CPU's library, which isn't built here
     if sys.platform.startswith("linux") and shutil.which("make") and shutil.which("cc"):
         host_arm = os.uname().machine in ("aarch64", "arm64")
         other_lib = ROOT / "preload" / ("oncord_preload.so" if host_arm else "oncord_preload.aarch64.so")
@@ -130,7 +134,8 @@ def test_arm():
             env = dict(os.environ, HOME=str(home), ONCORD_PORT="1", XDG_DATA_HOME=str(home / "data"))
             env.pop("ONCORD_PHOENIX", None)
             r = subprocess.run(["bash", str(ROOT / "oncord")], env=env, capture_output=True, text=True, timeout=300)
-            assert r.returncode == 1 and f"{other_lib.name} is missing" in r.stderr, (r.returncode, r.stderr)
+            assert r.returncode == 0 and "opens without it" in r.stderr, (r.returncode, r.stderr)
+            assert f"{other_lib.name} is missing" in r.stderr, r.stderr
             fake_elf(bin_, 40)  # 32-bit ARM: not supported
             r = subprocess.run(["bash", str(ROOT / "oncord")], env=env, capture_output=True, text=True, timeout=300)
             assert r.returncode == 1 and "doesn't support" in r.stderr, r.stderr

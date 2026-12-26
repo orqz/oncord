@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The night sky on oncord's pages (preload/ui/strip.c): it moves for a while after a click, then rests, and a click in
-the sidebar closes what was open (preload/ui/page.c)."""
+"""The night sky on oncord's pages (preload/ui/strip.c): it moves for a while after a click, then rests."""
 
 import pathlib
 import re

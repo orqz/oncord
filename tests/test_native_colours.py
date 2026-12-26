@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The colour picker of oncord's page, compiled on its own (preload/ui/colours.c): codes, the grid, the clicks and what
-they send to the proxy, a state file that comes back late, and the hint about text that is hard to read."""
+"""The colour picker of oncord's page (preload/ui/colours.c), compiled on its own."""
 
 import pathlib
 import re

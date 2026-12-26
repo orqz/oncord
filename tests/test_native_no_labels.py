@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Native code never looks for a text that Discord translates ("Copy ID", "us-Connected Apps"): it would work in
-English only. Texts it compares with something must look like an id (small letters and dashes), or be in KNOWN."""
+English only."""
 
 import pathlib
 import re
@@ -25,7 +25,10 @@ KNOWN = {
     r"\x06oncord": "the same title",
     "PhoenixPHOENIX": "bytes of the program, not of a text on screen",
     "(edited)": "MessageLogger writes it itself",
+    "currentServer": "a setting's value, from NoServerEmojis' plugin.py",
     "False": "written by plugin.py",
+    "friendNicknames": "a setting's name, from ShowMeYourName's plugin.py",
+    "channel ": "a command, from core/profile_lines.py",
     "oncord ": "oncord's own version line",
     "Your plugins": "a type on oncord's own page, from own_plugins.py",
     "OVF1": "the first bytes of VoiceMessages' own file",
@@ -42,7 +45,6 @@ OK = re.compile(r"[a-z0-9_.~!<@\t:/%*=-]*")  # an id, a file's or a setting's na
 
 
 def call(text, start):
-    """From the bracket at start to the one that closes it."""
     depth = 0
     for m in re.compile(r'"(?:[^"\\]|\\.)*"|[()]').finditer(text, start):
         depth += {"(": 1, ")": -1}.get(m[0], 0)
@@ -52,7 +54,7 @@ def call(text, start):
 
 
 def compared(src):
-    """Every text that src compares with something: written there, or a #define or a constant of the same file."""
+    """Written there, or a #define or a constant of the same file."""
     src = re.sub(r"^[ \t]*//.*$|(?<=[;{}])[ \t]*//.*$", "", src, flags=re.M)
     named = dict(re.findall(r'^#define (\w+) "((?:[^"\\]|\\.)*)"', src, re.M))
     named.update(re.findall(r'\b(\w+)\[\] = "((?:[^"\\]|\\.)*)"', src))

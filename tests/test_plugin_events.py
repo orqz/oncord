@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""core/event_filter.py only skips a plugin when its on_dispatch would have done nothing with the event."""
+"""A plugin gets the events in its EVENTS, and those are all it does something with."""
 
 import copy
-import types
+import inspect
+import re
 
 from parity_common import P, dispatch, turn_on
 
-import event_filter
 import gateway
 import oncord_api
 import plugin_loader
@@ -36,92 +36,25 @@ class UntouchableList(list):
     __hash__ = None
 
 
-def make(source, **extra):
-    plugin = types.ModuleType("oncord_plugin_made_up")
-    vars(plugin).update(NAME="MadeUp", **extra)
-    exec(compile(source, "made_up.py", "exec"), vars(plugin))
-    return event_filter.EventFilter(plugin, source)
-
-
 def test_every_plugin():
-    """A skipped on_dispatch returns nothing and never reads the data."""
     skipped = 0
     for plugin in P.values():
-        if not hasattr(plugin, "on_dispatch"):
+        if not hasattr(plugin, "on_dispatch") or not hasattr(plugin, "EVENTS"):
             continue
-        for event in EVENTS:
-            if not plugin_loader._filters[plugin].wants(event):
-                skipped += 1
-                for data in (Untouchable(), UntouchableList(), None):
-                    assert not plugin.on_dispatch(event, data), (plugin.NAME, event)
+        for event in set(EVENTS) - set(plugin.EVENTS):
+            skipped += 1
+            for data in (Untouchable(), UntouchableList(), None):
+                assert not plugin.on_dispatch(event, data), (plugin.NAME, event)
+        # a new event in on_dispatch has to go on the list too, or it never comes
+        named = set(re.findall(r'"([A-Z]+(?:_[A-Z0-9]+)*)"', inspect.getsource(plugin.on_dispatch)))
+        assert named <= {*plugin.EVENTS, "PRESENCE"}, (plugin.NAME, named - set(plugin.EVENTS))
     assert skipped > 1000, skipped
 
 
-def test_what_it_follows():
-    f = make('''
-def on_dispatch(event, data):
-    """Text."""
-    if not isinstance(data, (dict, list)):
-        return False
-    if event == "A" and data.get("x"):
-        note(data)
-    elif event in ("B", "C") or event.startswith("never followed"):
-        return True
-    return None
-''')
-    assert f.wants("A") and f.wants("B") and f.wants("C") and f.wants("D"), "a call in a condition: be careful"
-    f = make("""
-def on_dispatch(event, data):
-    if event != "A" or not isinstance(data, dict):
-        return
-    note(data)
-""")
-    assert f.wants("A") and not f.wants("B")
-    f = make("""
-def on_dispatch(event, data):
-    if "PRESENCE" in event or event not in ("A", "B"):
-        return walk(data)
-""")
-    assert f.wants("MY_PRESENCE") and f.wants("C") and not f.wants("A")
-    body = "def on_dispatch(event, data):\n    for m in messages_in(event, data):\n        note(m)\n    return False\n"
-    f = make(body, messages_in=oncord_api.messages_in)
-    assert f.wants("MESSAGE_CREATE") and not f.wants("READY")
-    assert make(body, messages_in=lambda e, d: [d]).wants("READY"), "somebody else's messages_in"
-
-
-def test_when_in_doubt():
-    for source in (
-        "def on_dispatch(event, data):\n    seen()\n    return False\n",
-        "def on_dispatch(event, data):\n    event = data\n    return False\n",
-        "def on_dispatch(event, data):\n    return True\n",
-        "def on_dispatch(event, data):\n    return False\n    yield\n",
-        "def on_dispatch(event, data, extra=1):\n    return False\n",
-        "def on_dispatch(event, data):\n    if data:\n        return False\n",
-        "def on_dispatch(event, data):\n    while event: pass\n",
-        "on_dispatch = lambda event, data: False\n",
-        "def twice(f): return f\n@twice\ndef on_dispatch(event, data):\n    return False\n",
-    ):
-        assert make(source).wants("X"), source
-    good = "def on_dispatch(event, data):\n    return False\n"
-    assert not make(good).wants("X")
-    assert make(good.replace("on_dispatch", "other") + "from os.path import join as on_dispatch\n").wants("X")
-    # isinstance or dict replaced by the plugin's own
-    checked = "def on_dispatch(event, data):\n    if isinstance(data, dict):\n        return False\n"
-    assert not make(checked).wants("X") and make(checked + "def isinstance(a, b): seen()\n").wants("X")
-
-
-def test_events_attribute():
-    f = make("def on_dispatch(event, data):\n    seen()\n", EVENTS=("A",))
-    assert f.wants("A") and not f.wants("B")
-
-
 def test_dispatch_order_and_switching():
-    """The index gives the same plugins in the same order, and follows the settings."""
     calls = []
     kept = plugin_loader.call
-    plugin_loader.call = (
-        lambda p, fn, *args: calls.append(p.NAME) if p.NAME != "OncordBadges" else None
-    )  # on by default
+    plugin_loader.call = lambda p, fn, *args: calls.append(p.NAME) if p.NAME != "OncordBadges" else None
     try:
         turn_on("NoTypingIndicators", "KeywordNotify", "ILoveSpam")
         gateway._dispatch("TYPING_START", {})
@@ -171,9 +104,6 @@ def test_malformed_data():
 
 if __name__ == "__main__":
     test_every_plugin()
-    test_what_it_follows()
-    test_when_in_doubt()
-    test_events_attribute()
     test_dispatch_order_and_switching()
     test_malformed_data()
-    print("event filter ok")
+    print("plugin events ok")

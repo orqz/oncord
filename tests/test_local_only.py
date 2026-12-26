@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Nothing oncord made up reaches Discord: requests with its ids in the path, query or body are answered on
-this PC."""
+"""Nothing oncord made up reaches Discord: requests with its ids in the path, query or body are answered on this
+PC."""
 
 import base64
 import itertools
@@ -24,7 +24,7 @@ import settings_proto
 USER, CHANNEL, REAL = host.ONCORD_USER_ID, host.OLD_CHAT_ID, "400000000000000001"
 MESSAGE = oncord_api.local_message(REAL, "hello")["id"]
 LOCAL = "1300000000000000007"
-injector._send_event("MESSAGE_CREATE", {"id": LOCAL, "channel_id": REAL})  # a plugin's message in a real channel
+injector._send_event("MESSAGE_CREATE", {"id": LOCAL, "channel_id": REAL})
 IDS = (USER, CHANNEL, MESSAGE, LOCAL)
 
 
@@ -45,8 +45,8 @@ def clean(req):
     return not any(i in text for i in IDS)
 
 
-# What Phoenix 2.0.101989 can ask for about a person, a channel or a message ({} is the id), plus some that no
-# version asks for.
+# What Phoenix 2.0.101989 can ask for about a person, a channel or a message ({} is the id), plus some that no version
+# asks for.
 PATHS = """
 /users/{} /users/{}/profile /users/{}/relationships /users/{}/mutual-friends /users/{}/unknown/thing
 /users/@me/relationships/{} /users/@me/notes/{} /users/@me/game-relationships/{} /users/@me/dms/{} /users/@me/mentions/{}
@@ -118,9 +118,8 @@ for host_name, path in itertools.product(
         assert res is not None, (host_name, path)
         count += 1
 
-# the report form: what it sends gets a normal answer, and nothing goes out
 turn_on()
-# NoTrack is on by default and would answer /science itself
+# it is on by default and would answer /science itself
 plugin_switch.set_plugin("NoTrack", False)
 for i in (USER, CHANNEL, MESSAGE):
     res, _req = ask(
@@ -137,7 +136,6 @@ for method, path in (
 ):
     assert ask(method, api_v9 + path, {"type": 2})[0].status_code == 204
 assert ask("POST", f"/api/v9/channels/{CHANNEL}/messages/{MESSAGE}/ack", {})[0].json() == {"token": None}
-# replying to a message only you have fails, instead of looking sent
 assert (
     ask("POST", f"/api/v9/channels/{REAL}/messages", {"content": "hi", "message_reference": {"message_id": LOCAL}})[
         0
@@ -145,7 +143,6 @@ assert (
     == 404
 )
 
-# requests about many things go on without ours
 mixed = [
     (
         "/science",
@@ -180,10 +177,8 @@ only_ours = {"token": "t", "events": [{"properties": {"channel_id": CHANNEL}}]}
 assert ask("POST", "/api/v9/science", only_ours)[0].status_code == 204
 res, req = ask("GET", f"/api/v9/users/@me/message-requests/supplemental-data?channel_ids={CHANNEL}&channel_ids=7")
 assert res is None and req.path.endswith("supplemental-data?channel_ids=7"), req.path
-# scrolling a real channel from a message only you have still loads the real ones
 res, req = ask("GET", f"/api/v9/channels/{REAL}/messages?limit=50&before={LOCAL}")
 assert res is None and req.path.endswith(f"?limit=50&before={int(LOCAL) + 1}"), req.path
-# where you were is not told either
 context = base64.b64encode(json.dumps({"location_channel_id": CHANNEL}).encode()).decode()
 res, req = ask(
     "GET",
@@ -193,7 +188,7 @@ res, req = ask(
 assert res is None and "referer" not in req.headers and "x-context-properties" not in req.headers
 
 
-# synced settings: how often you open each channel, by id
+# how often you open each channel, by id
 def field(number, kind, value):
     head = settings_proto._varint(number << 3 | kind)
     return head + (settings_proto._varint(len(value)) + value if kind == 2 else value)
@@ -219,7 +214,6 @@ for number in (1, 2, 3):
     for own in (settings_proto._varint(int(USER)),):
         assert ask("PATCH", path, settings(field(5, 2, field(1, 0, own))))[0] is not None
 
-# everything else is sent exactly as Phoenix made it
 for method, path, body in (
     ("POST", f"/channels/{REAL}/messages", {"content": "hi 1234567890123456789", "nonce": "1"}),
     ("GET", f"/channels/{REAL}/messages?limit=50&before=1300000000000000001", None),
@@ -232,7 +226,6 @@ for method, path, body in (
     assert res is None and req.path == api_v9 + path and req.content == (raw or b""), (method, path)
 
 
-# the gateway
 class Message:
     def __init__(self, payload):
         self.content = json.dumps(payload).encode()
@@ -265,7 +258,6 @@ sent = tell(login)
 assert sent["d"]["token"] == "t" and int(sent["d"]["client_state"]["highest_last_message_id"]) < int(MESSAGE)
 assert tell({"op": 1, "d": 251}) == {"op": 1, "d": 251} and tell({"op": 13, "d": {"channel_id": REAL}})
 
-# plugins' own requests
 discord_api.API_HEADERS["authorization"] = "test"
 discord_api._send = lambda *a: (_ for _ in ()).throw(AssertionError("sent to Discord"))
 with discord_api.user_context():

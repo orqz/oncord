@@ -31,15 +31,15 @@ SALT = b"oncord-originality-1"
 SRC_EXT = {".ts", ".tsx", ".js", ".jsx", ".rs", ".mjs"}
 SKIP_DIRS = {".git", "node_modules", "target", "dist", "__pycache__"}
 
-PROSE_WORDS = 3  # strings shorter than this are names, not prose
-GRAM_SHARE = 0.5  # share of 3-grams that makes prose a near-copy
+PROSE_WORDS = 3  # shorter strings are names
+GRAM_SHARE = 0.5
 REGEX_MIN = 18  # shorter patterns (like https?://\S+) are too generic to tell
 REGEX_SHARE = 0.7
 NUM_RUN = 6
 STR_RUN = 5
 
 
-WHOLE_BYTES, GRAM_BYTES = 4, 3  # hash sizes (bytes): whole strings/runs, 3-grams/5-grams
+WHOLE_BYTES, GRAM_BYTES = 4, 3  # whole strings/runs, 3-grams/5-grams
 
 
 def h(text, size=WHOLE_BYTES):
@@ -49,8 +49,6 @@ def h(text, size=WHOLE_BYTES):
 def hg(text):
     return h(text, GRAM_BYTES)
 
-
-# normalising
 
 WORD = re.compile(r"[a-z0-9]+")
 
@@ -88,7 +86,6 @@ def counting(run):
 
 
 def is_prose(text):
-    """Three or more words with letters, not a URL, CSS name, format string or identifier."""
     return sum(1 for t in text.split() if re.search(r"[A-Za-z]{2}", t) and "://" not in t) >= PROSE_WORDS
 
 
@@ -107,8 +104,6 @@ def norm_num(text):
         return None
     return repr(float(v)).rstrip("0").rstrip(".")
 
-
-# reference side
 
 STR_LIT = re.compile(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'|`((?:[^`\\]|\\.)*)`', re.S)
 # a JS regex literal: after a token that can't end an expression
@@ -139,8 +134,7 @@ def _unescape(s):
 
 
 def build(refs_dir, compact=False):
-    """Fingerprints of the reference projects under refs_dir. compact: only the plugin folders of phoecord
-    and Sunbird."""
+    """compact: only the plugin folders of phoecord and Sunbird."""
     prose_whole, prose = set(), []  # prose: list of [gram hashes] per string
     regex_whole, regexes = set(), []
     num_runs, str_runs = set(), set()
@@ -184,7 +178,7 @@ def build(refs_dir, compact=False):
                         num_runs.add(h(",".join(run)))
             short = [
                 s.strip().lower() for s in lits if 0 < len(s.strip()) <= 60 and not s.startswith(("@", "./", "../"))
-            ]  # not import paths
+            ]
             for i in range(len(short) - STR_RUN + 1):
                 run = short[i : i + STR_RUN]
                 if len(set(run)) == STR_RUN and not names_only(run):
@@ -300,8 +294,6 @@ class Index:
         return None
 
 
-# oncord side
-
 RE_FUNCS = {"compile", "search", "match", "fullmatch", "sub", "subn", "split", "findall", "finditer"}
 
 
@@ -326,7 +318,7 @@ def _strings(node):
 
 
 def extract(path):
-    """(kind, line, text or values) for one oncord source file."""
+    """(kind, line, text or values)"""
     tree = ast.parse(Path(path).read_text(encoding="utf-8"))
     out, regex_nodes = [], set()
     for node in ast.walk(tree):
@@ -365,12 +357,11 @@ def extract(path):
 
 
 def module_name(path):
-    """How findings and the allowed list call a file: "show_connections.py", "menus.py"."""
+    """ "show_connections.py", "menus.py"."""
     return path.parent.name + ".py" if path.name == "plugin.py" else path.name
 
 
 def plugin_files():
-    """The files whose strings are checked."""
     return sorted((ROOT / "plugins").glob("*/plugin.py")) + sorted((ROOT / "core").glob("*.py"))
 
 
@@ -390,13 +381,11 @@ def scan(index, files=None):
     return findings
 
 
-# comments and documents (shingles)
-
 SHINGLE = 8  # words per shingle
 SHINGLE_RUN = 3  # consecutive shared shingles for a finding (3 -> 10 words)
 BLOOM_BITS_PER_ITEM = 10  # about 1% false hits per lookup with 7 hashes
 BLOOM_K = 7
-# other folders beside refs_dir that hold a reference's sources
+# other folder names for a reference's sources
 REF_ALIASES = {"vencord": ("src_ven",), "phoecord": ("src_phoe", "phoecord-src"), "sunbird": ("src_sun",)}
 DOC_EXT = {".md", ".txt", ".html"}
 REF_SHINGLE_EXT = SRC_EXT | DOC_EXT | {".yml", ".yaml", ".toml", ".sh"}
@@ -412,7 +401,7 @@ _HASH_COMMENT_EXT = {".py", ".sh", ".yml", ".yaml", ".toml", ""}
 
 
 def prose_words(text):
-    """Words of prose: code blocks and links taken out, identifiers split at underscores."""
+    """Code blocks and links taken out, identifiers split at underscores."""
     text = _TICKS.sub(r" \1 ", _FENCE.sub(" ", text))
     text = _URL.sub(" ", text).replace("_", " ")
     return [w.lower().strip("'") for w in _TOKEN.findall(text)]
@@ -526,7 +515,6 @@ REPO_FILES = (
     "install.sh",
 )
 COMMENT_EXT = {".c", ".h", ".py", ".sh"}
-# generated or third-party data, not prose anyone wrote here
 SKIP_FILES = {"quick_css_tokens.txt", "clear_urls_rules.json"}
 
 
@@ -563,7 +551,6 @@ def comment_files(root=None):
 def shingle_spans(ref, path, comments_only):
     """[(first line, last line, words, text)] of 10+ word runs shared with the references."""
     text = path.read_text(encoding="utf-8", errors="replace")
-    # issue forms and workflows: read whole, like a document
     words = text_words(text, ".md" if path.suffix in (".yml", ".yaml") else path.suffix, comments_only)
     hits = sorted(i for i, k in shingles(words) if k in ref)
     spans, run = [], []

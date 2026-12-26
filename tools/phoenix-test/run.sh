@@ -17,7 +17,7 @@ mkdir -p "$T"
 stop() {
     [[ -f $T/gamescope.pid ]] && kill "$(cat "$T/gamescope.pid")" 2>/dev/null
     [[ -f $T/proxy.pid ]] && kill "$(cat "$T/proxy.pid")" 2>/dev/null
-    # only the test copy: it is the Phoenix whose data dir is ours
+    # it is the Phoenix whose data dir is ours
     for p in $(pgrep -x discord-phoenix); do
         tr '\0' '\n' </proc/$p/environ 2>/dev/null | grep -qx "LIBDISCORD_DATA_DIR=$T/cfg/discord/phoenix" && kill "$p"
     done
@@ -26,7 +26,6 @@ stop() {
 if [[ ${1:-} == stop ]]; then stop; exit 0; fi
 stop; sleep 1
 
-# fresh copies of your Phoenix login data and oncord settings
 mkdir -p "$T/cfg/discord" "$T/cfg/oncord"
 rsync -a --delete --exclude app.lock --exclude app.port "$HOME/.config/discord/phoenix/" "$T/cfg/discord/phoenix/"
 cp "$HOME/.config/oncord/settings.json" "$T/cfg/oncord/settings.json" 2>/dev/null

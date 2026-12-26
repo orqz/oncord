@@ -20,7 +20,7 @@ tmp = Path(tempfile.mkdtemp(prefix="oncord-beta-test-"))
 
 
 def stops(run, *args):
-    """The message a step of the workflow fails with, or None."""
+    """The message a step fails with, or None."""
     try:
         run(*args)
     except SystemExit as e:
@@ -33,7 +33,6 @@ def test_numbers():
     tags += ["v0.2.3-beta.2", "v0.2.3-beta.10", "v0.2.2-beta.40"]
     assert beta.next_tag("0.2.3", tags) == "v0.2.3-beta.11"
     assert beta.next_tag("0.2.10", tags) == "v0.2.10-beta.1"
-    # nobody would be updated to these
     assert "v0.2.2 is out" in stops(beta.next_tag, "0.2.2", ["v0.2.2"])
     assert "v0.3.0-beta.1 is out" in stops(beta.next_tag, "0.2.3", [*tags, "v0.3.0-beta.1"])
     for odd in ("0.2.3-beta.1", "", "next"):
@@ -50,7 +49,6 @@ def test_docs_and_text():
 
 
 def test_from_git():
-    """beta.py next, in a repo with a release, a beta and a docs change."""
     repo = tmp / "repo"
     repo.mkdir()
     env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
@@ -75,13 +73,12 @@ def test_from_git():
         version, text = beta.next_beta()
         assert version == "0.2.3-beta.1" and text.endswith("What's new\n\n- start 0.2.3\n"), text
         git("tag", "v0.2.3-beta.1")
-        assert beta.next_beta() == ("", "")  # run again: nothing new
+        assert beta.next_beta() == ("", "")
         commit("README.md", "hi", "docs")
         assert beta.next_beta() == ("", "")
         commit("a.py", "1", "fix it")
         version, text = beta.next_beta()
         assert version == "0.2.3-beta.2" and text.endswith("- fix it\n- docs\n- start 0.2.3\n"), text
-        # as the workflow reads it
         os.environ["GITHUB_OUTPUT"] = str(tmp / "output")
         beta.main(["next"])
         lines = (tmp / "output").read_text(encoding="utf-8").splitlines()
@@ -102,7 +99,7 @@ def test_clean_up():
         release(8, "v0.2.3-beta.10", draft=True),  # left by a stopped build
         release(7, "v0.2.3-beta.9"),
         release(6, "v0.2.2-beta.3"),
-        release(5, "v0.2.4-beta.1"),  # newer
+        release(5, "v0.2.4-beta.1"),
         release(4, "v0.2.2"),
         release(3, "v0.0.0-mac-test"),
         release(2, "v0.2.4", draft=True),
@@ -125,13 +122,10 @@ def test_clean_up():
         "git/refs/tags/v0.2.2-beta.3",
         "git/refs/tags/v0.2.3-beta.8",
     ]
-    # nothing goes before the new one is out with its files, or for anything but a beta
     assert "isn't a beta" in stops(beta.old_betas, releases, tags, "v0.2.2")
     for not_out in ([], [release(9, "v0.2.3-beta.10", draft=True)], [release(9, "v0.2.3-beta.10", assets=[])]):
         assert "stay" in stops(beta.old_betas, [*not_out, *releases[2:]], tags, "v0.2.3-beta.10")
 
-
-# the updater
 
 DOWNLOAD = updater._download  # set_up() puts a fake in its place
 switch = {"beta": False, "auto": True}
@@ -180,14 +174,12 @@ def test_switch():
         click(True)
         assert "could break or not start" in notes[0] and installed == ["0.2.3-beta.2"], kind
         assert updater.status["state"] == "ready" and "v0.2.3-beta.2 is installed" in notes[1]
-        # off, even without automatic updates: the normal version again, once
         switch["auto"] = False
         click(False)
         assert installed[1:] == ["0.2.2"] and updater.status["state"] == "ready"
         assert "v0.2.2 is ready" in updater.about_lines()[1]
         updater.check_once()
         assert installed[1:] == ["0.2.2"] and updater.status["state"] == "current"
-    # a normal version never goes back, and a checkout is never changed
     set_up("linux", "0.2.4")
     updater.check_once()
     assert not installed and updater.status["state"] == "current"
@@ -213,7 +205,7 @@ def test_switch_windows():
     assert waiting() == "oncord-setup-0.2.2.exe"
     click(True)  # and again: the normal version doesn't come, the newest beta does
     assert waiting() == "oncord-setup-0.2.3-beta.2.exe"
-    assert len(list(updater.UPDATE_DIR.glob("*.exe"))) == 1  # old setups don't pile up
+    assert len(list(updater.UPDATE_DIR.glob("*.exe"))) == 1
     click(False)
     ran = []
     popen, updater.subprocess.Popen = updater.subprocess.Popen, lambda cmd, **_kw: ran.append(Path(cmd[0]).name)
@@ -222,12 +214,11 @@ def test_switch_windows():
     finally:
         updater.subprocess.Popen = popen
     updater.PENDING.write_text(json.dumps({"version": "0.2.2", "installer": str(root), "back": True}))
-    (root / "VERSION").write_text("0.2.2")  # it is installed: not again
+    (root / "VERSION").write_text("0.2.2")
     assert waiting() == "none"
 
 
 def test_deleted_beta():
-    """It goes away while it is downloaded: the next one comes, or nothing changes."""
     for by_list in (False, True):
         set_up("linux", "0.2.2")
         switch["beta"] = True

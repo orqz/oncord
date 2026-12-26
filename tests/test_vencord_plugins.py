@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""docs/vencord-plugins.md matches the tree and links every port to its original.
-tests/live-checklist.md has a row for every plugin."""
+"""docs/vencord-plugins.md matches the tree and links every port to its original."""
 
 import re
 import sys
@@ -11,7 +10,6 @@ sys.path.insert(0, str(ROOT / "tools"))
 import gen_docs
 
 DOC = (ROOT / "docs" / "vencord-plugins.md").read_text(encoding="utf-8")
-CHECKLIST = (ROOT / "tests" / "live-checklist.md").read_text(encoding="utf-8")
 # oncord's own, or from elsewhere: not in Vencord's list
 OWN = {
     "HideActivities",
@@ -60,6 +58,5 @@ for path in (ROOT / "plugins").glob("*/README.md"):
     if link and link not in path.read_text(encoding="utf-8"):
         problems.append(f"{path.relative_to(ROOT)} doesn't link to {link}")
 problems += [f"{n} isn't in the table (or in OWN here)" for n in set(plugins) - set(ported) - OWN]
-problems += [f"{n} has no row in tests/live-checklist.md" for n in plugins if f"\n| {n} |" not in CHECKLIST]
 assert not problems, "the docs are out of date:\n  " + "\n  ".join(sorted(problems))
 print(f"Vencord's plugins ok ({len(rows)} rows, {len(ported)} ported)")

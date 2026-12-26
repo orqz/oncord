@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""oncord's own Discord requests: Phoenix's headers, rate limits, no automatic writes, nothing from plugins
-that are off, and no made-up ids. No network: oncord_api._send is faked."""
+"""oncord's own Discord requests: Phoenix's headers, rate limits, no automatic writes, nothing from plugins that are
+off, and no made-up ids."""
 
 import json
 import os
@@ -51,7 +51,6 @@ def test_core_safety():
     A._send = fake_send
 
     def fresh():
-        """A new limiter on a fake clock; nothing sent yet."""
         clock = Clock()
         A._limiter = A.Limiter(clock=clock, sleep=clock.sleep)
         calls.clear()
@@ -82,7 +81,6 @@ def test_core_safety():
         f.request.content = b"{}"
         return f
 
-    # headers, host, version
     A.API_HEADERS.clear()
     assert A.api("GET", "/users/@me") == (0, None) and not calls, "no login seen yet: nothing is sent"
     oncord.request(phoenix_request("/api/v10/channels/1/messages"))
@@ -101,9 +99,15 @@ def test_core_safety():
         assert A.api("PATCH", "/users/@me/settings", {"a": 1})[0] == 200
     assert calls[0]["path"] == "/api/v10/users/@me" and calls[0]["headers"] == h and calls[0]["data"] is None
     assert calls[1]["headers"] == dict(h, **{"content-type": "application/json"}) and calls[1]["data"] == b'{"a":1}'
+    with A.user_context():
+        A.api("POST", "/guilds/1/stickers", A.WithFile({"name": "é"}, ("a.png", "image/png", b"\x00\r\n")))
+    kind, edge = calls[2]["headers"]["content-type"].split("; boundary=")
+    parts = calls[2]["data"].split(b"--" + edge.encode())
+    assert kind == "multipart/form-data" and len(parts) == 4 and parts[3] == b"--\r\n"
+    assert parts[1].endswith('name="name"\r\n\r\né\r\n'.encode())
+    assert parts[2].endswith(b'filename="a.png"\r\ncontent-type: image/png\r\n\r\n\x00\r\n\r\n'), parts[2]
     assert A.api("GET", "//evil.example/x") == (0, None) and A.api("GET", "users") == (0, None)
 
-    # a gzip answer is read like Phoenix would
     import gzip
 
     fresh()
@@ -115,7 +119,6 @@ def test_core_safety():
     A._send = real_send
     print("headers ok")
 
-    # the limiter
     clock = fresh()
     with A.user_context():
         for i in range(A.BURST):
@@ -135,7 +138,6 @@ def test_core_safety():
     )
     print("limiter ok")
 
-    # 429, X-RateLimit, errors: never retried
     clock = fresh()
     answers.append((429, {}, {"retry_after": 5, "global": False}))
     with A.user_context():
@@ -148,7 +150,7 @@ def test_core_safety():
         clock.slept.clear()
         answers.append((429, {"x-ratelimit-scope": "global"}, {"retry_after": 8, "global": True}))
         A.api("GET", "/users/@me")
-        A.api("GET", "/channels/500000000000000000")  # another route: the global block applies too
+        A.api("GET", "/channels/500000000000000000")  # the global block applies to every route
         assert clock.slept and clock.slept[0] >= 8, clock.slept
         clock.t += 100
         clock.slept.clear()
@@ -163,7 +165,6 @@ def test_core_safety():
         A.api("GET", "/channels/700000000000000000")
         A.api("GET", "/channels/700000000000000000")
         assert clock.slept == [2.0, 4.0], "errors: a growing pause, " + str(clock.slept)
-        # a wait longer than allowed: not sent, oncord's own 429
         answers.append((429, {}, {"retry_after": 600}))
         A.api("GET", "/channels/800000000000000000")
         n = len(calls)
@@ -171,7 +172,6 @@ def test_core_safety():
         assert st == 429 and body["oncord"] and body["retry_after"] > 500 and len(calls) == n
     print("429 / rate-limit headers / errors ok")
 
-    # 401: stop until Phoenix logs in again
     fresh()
     answers.append((401, {}, {"message": "401: Unauthorized", "code": 0}))
     with A.user_context():
@@ -183,9 +183,7 @@ def test_core_safety():
         assert A.api("GET", "/users/@me")[0] == 200 and len(calls) == 2
     print("401 ok")
 
-    # automatic requests
     clock = fresh()
-    # no automatic writes: sends, edits, reactions, deletes, settings...
     for method, path in [
         ("POST", "/channels/1/messages"),
         ("PATCH", "/channels/1/messages/2"),
@@ -209,7 +207,6 @@ def test_core_safety():
     t.join()
     assert done == [(200, {})], "a thread your command started still counts as yours"
 
-    # cached and asked once
     clock = fresh()
     assert A.api("GET", "/channels/900000000000000000") == (200, {})
     assert A.api("GET", "/channels/900000000000000000") == (200, {}) and len(calls) == 1, "cached"
@@ -217,7 +214,6 @@ def test_core_safety():
     A.api("GET", "/channels/900000000000000000")
     assert len(calls) == 2, "asked again after AUTO_CACHE"
 
-    # several threads asking for the same thing: one request
     fresh()
     gate = threading.Event()
     slow_calls = []
@@ -239,7 +235,6 @@ def test_core_safety():
     A._send = fake_send
     assert len(slow_calls) == 1 and got == [(200, {"id": "1"})] * 4, (len(slow_calls), got)
 
-    # the cap: AUTO_PER_MINUTE automatic requests a minute, then oncord's own 429
     clock = fresh()
     for i in range(A.AUTO_PER_MINUTE):
         assert A.api("GET", f"/users/{200000000000000000 + i}")[0] == 200
@@ -252,12 +247,11 @@ def test_core_safety():
     assert A.api("GET", "/users/288888888888888888")[0] == 200, "a minute later: room again"
     print("automatic requests ok")
 
-    # plugins that are off
     fresh()
     mod = types.ModuleType("oncord_plugin_fake")
     mod.NAME = "FakePlugin"
     exec("from oncord_api import api\ndef ask():\n    return api('GET', '/users/123456789012345678')", mod.__dict__)
-    real_hook = A.hooks["plugin_enabled"]  # core/oncord.py's
+    real_hook = A.hooks["plugin_enabled"]
     A.hooks["plugin_enabled"] = lambda name: name != "FakePlugin"
     assert mod.ask() == (0, None) and not calls, "an automatic request from a plugin that's off"
     with A.user_context():
@@ -265,12 +259,10 @@ def test_core_safety():
     A.hooks["plugin_enabled"] = lambda name: True
     assert mod.ask()[0] == 200
     A.hooks["plugin_enabled"] = real_hook
-    # the real hook knows the real plugins
     oncord.CONFIG.write_text(json.dumps({"plugins": {"WhoReacted": True}}))
     assert real_hook("WhoReacted") and not real_hook("ValidUser")
     print("plugins that are off ok")
 
-    # presence resends
     injected = []
     oncord.ctx = types.SimpleNamespace(
         master=types.SimpleNamespace(commands=types.SimpleNamespace(call=lambda *a: injected.append(a)))
@@ -304,7 +296,6 @@ def test_core_safety():
     oncord.PRESENCE_GAP = REAL_PRESENCE_GAP
     print("presence resends ok")
 
-    # ids oncord made up never reach Discord
     assert oncord.on_client_message(Msg({"op": 13, "d": {"channel_id": host.OLD_CHAT_ID}})) is A.DROP
     assert oncord.on_client_message(Msg({"op": 13, "d": {"channel_id": "123"}})) is None
 
@@ -325,21 +316,19 @@ def test_core_safety():
     assert f.response is not None and f.response.status_code == 204
     print("made-up ids ok")
 
-    # third parties never get the Discord token
     import re
 
     leaks = []
     for path in sorted((ROOT / "plugins").glob("*/plugin.py")):
         src = path.read_text(encoding="utf-8")
         auth = [line for line in src.splitlines() if re.search(r"""["']authorization["']\s*:""", line, re.I)]
-        # the one allowed: spotify_controls sends Spotify's own token (from Discord) to Spotify
+        # spotify_controls sends Spotify's own token (from Discord) to Spotify
         auth = [line for line in auth if '"Bearer " + bearer' not in line]
         if "API_HEADERS" in src or auth:
             leaks.append(path.parent.name)
     assert not leaks, "plugins that could send Discord's login elsewhere: " + ", ".join(leaks)
     print("no token to third parties ok")
 
-    # no plugin calls Discord outside oncord_api
     DISCORD_API = re.compile(
         r"(?:discord(?:app)?\.com|discord\.gg)/api\b|\boncord_api\s*\.\s*API_BASE\b|import[^\n]*\bAPI_BASE\b"
     )
@@ -351,7 +340,7 @@ def test_core_safety():
         r"from\s+oncord_api\s+import[^\n]*\b(?:_send|_conn|_limiter|Limiter|_refused)\b"
     )
     # plugins allowed their own sockets, and why (never to Discord)
-    LOCAL_SOCKETS = {"xs_overlay": 'HOST = "127.0.0.1"'}  # the XSOverlay app on this computer
+    LOCAL_SOCKETS = {"xs_overlay": 'HOST = "127.0.0.1"'}
     outside = []
     for path in sorted((ROOT / "plugins").glob("*/plugin.py")):
         src = path.read_text(encoding="utf-8")
@@ -367,19 +356,17 @@ def test_core_safety():
         ):
             if rx.search(src):
                 outside.append(f"{path.parent.name}: {what}")
-    # core: only oncord_api talks to Discord's API (oncord.py only proxies Phoenix's traffic)
+    # oncord.py only proxies Phoenix's traffic
     for path in sorted((ROOT / "core").glob("*.py")):
         if path.name != "oncord_api.py" and DISCORD_API.search(path.read_text(encoding="utf-8")):
             outside.append(f"core/{path.name}: its own Discord API URL")
     assert not outside, "calls Discord outside oncord_api.api(): " + "; ".join(outside)
 
-    # the patterns do match
     assert DISCORD_API.search('urlopen("https://discord.com/api/v10" + p)') and not DISCORD_API.search(
         '"https://discord.com/channels/1/2"'
     )
     print("no plugin calls Discord outside oncord_api ok")
 
-    # docs/discord-requests.md matches the code
     doc = (ROOT / "docs" / "discord-requests.md").read_text(encoding="utf-8")
     CALLS = re.compile(r"(?<![\w.])api\(|oncord_api\.api\(|guild_names\(|fetch_message\(")
     undocumented = []
@@ -397,7 +384,7 @@ def test_core_safety():
         if re.search(r"^NAME\s*=", p.read_text(encoding="utf-8"), re.M)
     }
     listed = set()
-    inventory = doc.split("## Inventory", 1)[1].split("### Core", 1)[0]  # the plugin tables
+    inventory = doc.split("## Inventory", 1)[1].split("### Core", 1)[0]
     for row in re.findall(r"^\| ([^|`]+?) (?:\(`[^)]*`\) )?\|", inventory, re.M):
         for n in row.split(","):
             n = n.strip()

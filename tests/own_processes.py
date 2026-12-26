@@ -8,8 +8,8 @@ import sys
 
 
 def only_ours():
-    """Run this test again where it sees no process but its own. Where that can't be done it is skipped, except on
-    CI, which has no oncord of anyone's."""
+    """Runs this test again where it sees no process but its own. Where that can't be done it is skipped, except on
+    CI."""
     if not sys.platform.startswith("linux") or os.environ.pop("ONCORD_TEST_ALONE", None) == str(os.getppid()):
         return
     alone = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child", "--mount-proc"]

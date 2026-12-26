@@ -14,7 +14,7 @@ CC = next((c for c in ("cc", "gcc", "clang") if shutil.which(c)), None)
 
 
 def function(src, name):
-    """The text of `static ... name(...) {...}` in src (braces matched)."""
+    """The text of `static ... name(...) {...}`."""
     m = re.search(r"^static [^\n;]*\b" + re.escape(name) + r"\(", src, re.M)
     assert m, name
     i, depth = src.index("{", m.end()), 0
@@ -26,7 +26,6 @@ def function(src, name):
 
 
 CORE = ROOT / "preload" / "core"
-# the lock
 LOCK = (CORE / "lock.h").read_text(encoding="utf-8")
 # where a theme's colours are
 THEME = (CORE / "theme.h").read_text(encoding="utf-8").replace("#pragma once\n", "")
@@ -37,13 +36,17 @@ KEEP = (
     + "\n"
     + (CORE / "keep.c").read_text(encoding="utf-8")
 )
-# nf_changed(), nf_get() and friends, which the file loaders read through
+# nf_changed(), nf_get() and friends
 FILES = KEEP + (CORE / "files.c").read_text(encoding="utf-8")
 
 
-# core/found.c on a Phoenix whose tables are compiled in
+# a Phoenix whose tables are compiled in
 KNOWN = r"""
 #define found_in_use 0
+#define found_few 0
+__attribute__((unused)) static const int USUAL, *layout = &USUAL;
+static int on_its_own(const char *name) { (void)name; return 1; }
+static void use_set(int i) { (void)i; }
 static const char *table_version(void) { return B->version; }
 struct fn { uintptr_t addr; size_t len; uint64_t fnv; };
 static int here(struct fn *f) { return f->addr != 0; }
@@ -52,7 +55,6 @@ static int patch_here(uintptr_t *addr, uint8_t *from, uint8_t *to, size_t n) { r
 
 
 def struct(src, name):
-    """The text of `struct name {...};` in src."""
     i = src.index(f"struct {name} {{")
     return src[i : src.index("\n};", i) + 3]
 
@@ -62,8 +64,7 @@ def _header(name):
     return re.sub(r'^#(include ".*|pragma once)\n', "", text, flags=re.M)
 
 
-# menu_entries.h with a folder for its files, and stand-ins for what Phoenix makes rows with: a row's props hold
-# its label. off: one plugin that's switched off.
+# Phoenix's rows: a row's props hold its label. off: one plugin that's switched off.
 MENU = (
     "#include <stdint.h>\n#include <string.h>\n#include <assert.h>\n"
     + FILES
@@ -109,12 +110,10 @@ static void grow(void *vec) {
 
 
 def defines(src, *names):
-    """The #define lines of src for names."""
     return "\n".join(re.search(r"^#define " + n + r"\b.*$", src, re.M).group(0) for n in names)
 
 
-# What the plugins expect of Linux's C library, for the other systems. The real builds have
-# windows/native_libc.h and the st_mtim line in preload/oncord_native.c.
+# the real builds have windows/native_libc.h and the st_mtim line in preload/oncord_native.c
 COMPAT = r"""
 #define _GNU_SOURCE
 #define __USE_MINGW_ANSI_STDIO 1   // MinGW: C99 printf (%zu, %llu), whichever C runtime it links
@@ -167,7 +166,7 @@ SANITIZERS = {
 
 
 def run(code, *args, stdin=None, sanitizer=None):
-    """Returns the program's stdout, or None without a compiler (or one with that sanitizer)."""
+    """Returns stdout, or None without a compiler (or one with that sanitizer)."""
     if not CC or (sanitizer and not has_sanitizer(sanitizer)):
         return None
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
@@ -178,7 +177,7 @@ def run(code, *args, stdin=None, sanitizer=None):
         subprocess.run(
             [CC, "-std=gnu11", "-Wall", "-Wno-unused-function", *flags, "-o", str(exe), str(c), *maths], check=True
         )
-        # the programs print UTF-8 ("•••"); Windows would read their output in its ANSI code page
+        # Windows would read their output in its ANSI code page
         done = subprocess.run(
             [str(exe), *map(str, args)],
             input=stdin,
@@ -193,7 +192,7 @@ def run(code, *args, stdin=None, sanitizer=None):
 
 
 def has_sanitizer(name):
-    """Whether programs built with it run here (Linux only: elsewhere they need more than the compiler)."""
+    """Linux only: elsewhere they need more than the compiler."""
     if sys.platform != "linux":
         return False
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:

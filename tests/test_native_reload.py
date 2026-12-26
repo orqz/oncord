@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The message tables (chat_rows.h) and native-state.txt read again thousands of times while other threads
-read them: every answer must be one a file gave, a text must outlive its table, and memory must not grow.
-Again with sanitizers.
-
-    python tests/test_native_reload.py [reloads]
-"""
+"""The message tables (chat_rows.h) and native-state.txt read again thousands of times while other threads read
+them."""
 
 import pathlib
 import subprocess
@@ -19,7 +15,9 @@ if sys.platform != "linux" or not CC:
     sys.exit(0)
 
 rows = (NATIVE / "chat_rows.h").read_text(encoding="utf-8")
-TABLES = rows[rows.index("#define CR_MAX_TABLES") : rows.index("// Reads one option from `file` right now")]
+TABLES = rows[
+    rows.index("#define CR_MAX_TABLES") : rows.index("__attribute__((unused)) static const char *cr_read_opt(")
+]
 HARNESS = (
     r"""
 #undef NF_RECHECK_MS
@@ -146,7 +144,7 @@ int main(int argc, char **argv) {
 
 
 def build(folder, *flags):
-    """The harness built with flags, or None if this compiler can't."""
+    """None if this compiler can't."""
     c, exe = folder / "t.c", folder / "t"
     c.write_text(COMPAT + HARNESS)
     probe = folder / "probe.c"
@@ -174,7 +172,7 @@ def check(name, reloads, *flags):
     assert bad == 0, f"{bad} wrong answers"
     assert done >= reloads * 0.9 and asks > reloads, out.stdout
     memory = ""
-    if not flags:  # (a sanitizer has a heap of its own)
+    if not flags:  # a sanitizer has a heap of its own
         assert late < early + 1024, f"memory grew from {early} to {late} KB"
         memory = f", {early} KB in use at first, {late} KB at the end"
     assert left <= 2, f"{left} replaced tables never freed"

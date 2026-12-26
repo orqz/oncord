@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""One click updates of a git checkout (core/git_update.py), `oncord update`, and the notifications' buttons. With real git
-repositories in temporary folders, one of which plays GitHub. No network, and no git in this checkout."""
+"""One click updates of a git checkout (core/git_update.py), `oncord update`, and the notifications' buttons. With
+real git repositories in temporary folders, one of which plays GitHub."""
 
 import io
 import json
@@ -103,7 +103,7 @@ def make_hub():
 
 
 def checkout(name="oncord", at="v0.1.0", *options):
-    """A clone as someone would have it, on main at that release."""
+    """A clone on main at that release."""
     root = tmp / "homes" / name
     shutil.rmtree(root.parent, ignore_errors=True)
     root.parent.mkdir()
@@ -146,7 +146,7 @@ def everything(root):
 
 
 def is_at(root, version):
-    """Is it exactly that version, with its packages and with my own plugin?"""
+    """With its packages and with my own plugin."""
     want = git(hub, "ls-tree", "-r", "--name-only", f"v{version}").split("\n")
     found = files(root)
     assert found.pop("plugins/mine/plugin.py") == "mine\n"
@@ -186,7 +186,6 @@ def play_github():
 
 
 def click(button="apply_update"):
-    """Check, then the page's button."""
     if updater.status["state"] == "checking":
         updater.check_once()
     assert updater.strip()[3] == button, updater.strip()
@@ -214,7 +213,6 @@ def check_one_click():
     updater.check_once()
     assert updater.strip() == ("hype", "v0.2.0 is here", "", "apply_update", "Update Now")
     assert updater.about_lines()[1] == "v0.2.0 is out." and "!apply" in updater.about_lines()
-    # without a click only this, once a day
     (note,) = notes
     assert note[0] == "oncord v0.2.0 is out." and note[1][0] == "Update Now"
     assert note[2] == "Click Update Now on oncord's Updater page, or run oncord update in a terminal."
@@ -227,11 +225,9 @@ def check_one_click():
     (root / "notes.log").unlink()
     assert is_at(root, "0.2.0") and git(root, "symbolic-ref", "HEAD") == "refs/heads/main"
     assert git(root, "rev-parse", git_update.BEFORE) == git(hub, "rev-parse", "v0.1.0")
-    # `oncord` and the app entry belong to another copy: they stay
     assert (home / "runs").read_text(encoding="utf-8").count("\n") == 1
     updater.check_once()
     assert updater.status["state"] == "current"
-    # the button of the notification does it all as well, whatever a later check said
     root = checkout()
     updater.check_once()
     newest["online"] = False
@@ -242,7 +238,6 @@ def check_one_click():
     restarts.clear()
     note[1][1]()
     assert restarts == ["0.2.0"] and is_at(root, "0.2.0")
-    # the copy that `oncord` opens gets its links again
     (home / ".local/bin").mkdir(parents=True)
     root = checkout()
     (home / ".local/bin/oncord").symlink_to(root / "oncord")
@@ -253,7 +248,7 @@ def check_one_click():
 
 
 def check_kinds_of_checkouts():
-    # a branch of one's own without commits, a worktree (.git is a file), a shallow clone, ssh as the remote
+    # .git is a file in a worktree
     root = checkout()
     git(root, "switch", "-qc", "try-things")
     assert click()["state"] == "restarting" and is_at(root, "0.2.0")
@@ -288,7 +283,6 @@ def check_kinds_of_checkouts():
     (root / ".git/hooks/reference-transaction").unlink()
     git(root, "config", "--unset", "hook.mine.event")
     assert is_at(root, "0.2.0")
-    # packages shared through a link: those of the other copy stay as they are
     root = checkout()
     (root / ".venv").rename(tmp / "shared")
     (root / ".venv").symlink_to(tmp / "shared")
@@ -308,7 +302,6 @@ def check_refused():
     git(root, "add", "-A", "core", "preload")
     updater.status["state"] = "checking"
     refused(root, "You changed core/code.py and 1 more.")
-    # Try Again does the whole click once that is solved
     git(root, "reset", "-q", "--hard")
     assert click("try_again")["state"] == "restarting" and restarts == ["0.2.0"] and is_at(root, "0.2.0")
 
@@ -359,7 +352,6 @@ def check_refused():
     refused(root, "The download didn't work. Check your internet connection, then try again")
     git_update.URL = hub.as_uri()
 
-    # not the release: another VERSION, or a commit that GitHub's list doesn't name
     published = git_update.published
     git_update.published = lambda: {**published(), "0.2.0": published()["0.3.0"]}
     updater.status["state"] = "checking"
@@ -380,17 +372,15 @@ def check_refused():
     updater.check_once()
     updater.apply_from_notification()
     assert updater.status["hint"] == "git can't read oncord's folder. Run git status there to see why"
-    assert notes[-1][0] == f"oncord v0.2.0 wasn't installed. {updater.status['hint']}."  # told without the page
+    assert notes[-1][0] == f"oncord v0.2.0 wasn't installed. {updater.status['hint']}."
     print("refused ok")
 
 
 def check_a_step_fails():
-    # before anything changed
     root = checkout()
     write(home, {"no-compiler": ""})
     refused(root, "Install make first, then try again")
     (home / "no-compiler").unlink()
-    # after the files changed: all of it goes back
     root = checkout()
     (home / ".local/bin/oncord").symlink_to(root / "oncord")
     write(home, {"no-links": ""})
@@ -399,7 +389,7 @@ def check_a_step_fails():
     updater.apply_now()
     assert updater.strip()[2] == "Setting it up failed, so nothing was changed. The reason is in oncord.log"
     now = everything(root)[0]
-    now["preload/oncord_preload.so"] = "old\n"  # (the launcher builds it again)
+    now["preload/oncord_preload.so"] = "old\n"
     assert now == before and is_at(root, "0.1.0") and not restarts
     (home / "no-links").unlink()
     (home / ".local/bin/oncord").unlink()
@@ -415,13 +405,11 @@ def check_betas():
     updater.test_versions_changed(True)
     assert notes[0][0].endswith("To go back, switch this off and click Update Now.")
     assert click()["state"] == "restarting" and is_at(root, "0.3.0-beta.1")
-    # both say 0.3.0 in VERSION
     updater.check_once()
     assert updater.status["state"] == "current"
     newest["version"] = "0.3.0-beta.2"
     updater.check_once()
     assert click()["state"] == "restarting" and is_at(root, "0.3.0-beta.2")
-    # switched off: back to the release, though it's older and not a fast forward
     beta["on"], newest["version"] = False, "0.2.0"
     updater.check_once()
     assert updater.status["state"] == "available" and click()["state"] == "restarting" and is_at(root, "0.2.0")
@@ -437,7 +425,6 @@ def check_betas():
     updater.check_once()
     assert click()["state"] == "restarting" and is_at(root, "0.3.0")
     git(hub, "tag", "v0.3.0-beta.2", last)
-    # someone's own commit on a beta stays
     newest["version"] = "0.3.0"
     root = checkout("oncord", "v0.3.0-beta.2")
     write(root, {"core/mine.py": "1"})
@@ -447,7 +434,6 @@ def check_betas():
     head = git(root, "rev-parse", "HEAD")
     assert click()["state"] == "error" and "has commits" in updater.status["hint"]
     assert git(root, "rev-parse", "HEAD") == head
-    # a checkout of the coming version, as a developer has it, is left alone
     newest["version"] = "0.2.0"
     updater.check_once()
     assert updater.status["state"] == "current"
@@ -536,7 +522,7 @@ def check_cut_anywhere():
         assert is_at(root, version), stop
         seen[version] += 1
         updater.ROOT = updater.BUNDLE = root
-        git_update.apply("0.2.0")  # and the next click works
+        git_update.apply("0.2.0")
         assert is_at(root, "0.2.0"), stop
     assert seen["0.1.0"] > 10 and seen["0.2.0"] > 0 and undone > 5, (seen, undone)
     print("cut anywhere ok:", steps, "places,", undone, "undone")
@@ -587,7 +573,6 @@ def check_cut_inside_git():
     (root / ".git/index.lock").unlink()
     git(root, "read-tree", "FETCH_HEAD")
     assert repair(root) and is_at(root, "0.1.0")
-    # someone worked on after the cut: nothing is touched
     root = checkout()
     cut_inside_git(root)
     write(root, {"core/code.py": "my work"})
@@ -611,7 +596,6 @@ def check_two_at_once():
 
 
 def check_command():
-    """The real launcher: `oncord update`, and a start after a cut."""
     root = checkout()
     env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "XDG_DATA_HOME": str(tmp / "data"), "ONCORD_PORT": "9"}
 
@@ -624,13 +608,11 @@ def check_command():
         "oncord: v0.2.0 is the newest version\n0 0\n"
     ), (out, err)
     assert is_at(root, "0.2.0")
-    # a cut, then a start: it is undone first, and goes on with the launcher that is there then
     root = checkout()
     cut_inside_git(root)
     r = oncord("status")
     assert "oncord: The last update was cut short" in r.stderr and "not injected" not in r.stderr, r
     assert is_at(root, "0.1.0")
-    # it says why when it can't
     env["ONCORD_NO_UPDATE"] = "1"
     r = oncord("update")
     assert r.returncode == 1 and r.stderr == "oncord: Updates are off for this install.\n", r
@@ -638,8 +620,7 @@ def check_command():
 
 
 def check_command_restarts():
-    """`oncord update` restarts Discord only if its proxy runs older code. The launcher's own functions, with a stand-in
-    for Phoenix and for the proxy."""
+    """`oncord update` restarts Discord only if its proxy runs older code."""
     root, data = checkout(), tmp / "data/oncord"
     script = (REPO / "oncord").read_text(encoding="utf-8")
     start, end = script.index('if [[ "${1:-}" == "update" ]]'), script.index('if [[ "${1:-}" == "--restart" ]]')
@@ -669,7 +650,6 @@ port_open() {{ true; }}
 
 
 def check_buttons():
-    """Which notifications get a button, by what the desktop can do."""
     bin_ = tmp / "bin"
     write(bin_, {"notify-send": f"""#!/bin/sh
 [ "$1" != --help ] || {{ echo "$HELP"; exit; }}
@@ -699,13 +679,13 @@ case "$ANSWER" in wait) while :; do sleep .05; done ;; *) echo "$ANSWER" ;; esac
         return told.read_text(encoding="utf-8")
 
     assert said(ANSWER="go") == "-a oncord --wait --action go=Do It oncord A is out.\n" and clicked == [1]
-    said(ANSWER="")  # closed
+    said(ANSWER="")
     time.sleep(0.2)
     assert not clicked
     assert said(CAN="(['body'],)") == "-a oncord oncord A is out. Do it yourself.\n"
-    assert said(CAN="") == "-a oncord oncord A is out. Do it yourself.\n"  # nobody shows notifications
+    assert said(CAN="") == "-a oncord oncord A is out. Do it yourself.\n"
     assert said(CAN="(['actions'],)", HELP="an old one") == "-a oncord oncord A is out. Do it yourself.\n"
-    # when oncord stops, its open notifications go: nobody would answer the button
+    # nobody would answer the button any more
     signal.signal(signal.SIGINT, signal.default_int_handler)  # ignored in a shell's background job, and sh keeps that
     said(HELP="--action", ANSWER="wait")
     desktop._close_open()
@@ -715,12 +695,10 @@ case "$ANSWER" in wait) while :; do sleep .05; done ;; *) echo "$ANSWER" ;; esac
         time.sleep(0.02)
     assert told.read_text(encoding="utf-8").endswith("closed\n") and not clicked
     os.environ["PATH"], notices.DESKTOP_ALERTS = path, alerts
-    # macOS and Windows: no question, no button, all of the text
     was = sys.platform
     for sys.platform in ("darwin", "win32"):
         assert not desktop.buttons_work()
     sys.platform = was
-    # and a checkout there is told to use git
     sys.platform = "darwin"
     updater.status.update(state="available", latest="0.2.0")
     assert updater.strip()[2:4] == ("Get it with git pull", "check_updates") and not updater.can_apply()

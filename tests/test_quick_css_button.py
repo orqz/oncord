@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The page's Quick CSS button opens quickcss.css (made if missing, never overwritten) and switches
-QuickCSS on."""
+"""The page's Quick CSS button opens quickcss.css (made if missing, never overwritten) and switches QuickCSS on."""
 
 import os
 import pathlib

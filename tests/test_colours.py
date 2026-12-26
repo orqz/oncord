@@ -29,7 +29,7 @@ MINE = "/* mine */ :root { --background-primary: #010203; --text-muted: #040506;
 
 
 def click(*lines):
-    """Clicks on the page, as native-requests.txt has them."""
+    """As native-requests.txt has them."""
     oncord_native.REQUESTS.parent.mkdir(parents=True, exist_ok=True)
     oncord_native.REQUESTS.write_text("".join(f"%~colours\t{line}\n" for line in lines), encoding="utf-8")
     assert oncord_native.apply_requests() is True
@@ -63,23 +63,23 @@ def test_picking():
     first = shown()
     assert first["set"] == "" and first["chat"] == "" and "on" not in first, first
     Q.CSS.write_bytes(MINE.encode())
-    click("chat\t#2A1F3D")  # the first one switches QuickCSS on and is there at once
+    click("chat\t#2A1F3D")
     assert plugin_loader.is_on("QuickCSS") and colours.picked() == {"chat": "2a1f3d"}
-    assert palette()["background-base-lower"] == palette()["chat-background"] == "2a1f3dff"  # over the file
-    assert palette()["text-muted"] == "040506ff"  # the rest of the file counts
+    assert palette()["background-base-lower"] == palette()["chat-background"] == "2a1f3dff"
+    assert palette()["text-muted"] == "040506ff"
     now = shown()
     assert now["chat"] == "2a1f3d" and now["on"] == "1" and now["text"] == "", now
 
-    assert palette()["background-surface-high"] == f"{shades.lighter(0x2A1F3DFF, 4):08x}"  # emoji, stickers, profiles
+    assert palette()["background-surface-high"] == f"{shades.lighter(0x2A1F3DFF, 4):08x}"
 
     click("text\tfff")
     for bad in ("chat\tred", "chat\t#12345", "chat\t-12345", "chat\t१२३", "nope\t#ffffff", "set\tnope", "nope\t"):
         click(bad)
     assert colours.picked() == {"chat": "2a1f3d", "text": "ffffff"}
 
-    click("chat\t")  # Reset: the file's again
+    click("chat\t")
     assert palette()["background-base-lower"] == "010203ff" and shown()["chat"] == ""
-    click("set\t")  # Reset all
+    click("set\t")
     assert colours.picked() == {} and "on" not in shown() and plugin_loader.is_on("QuickCSS")
     assert "colours" not in json.dumps(settings_store.settings())
     assert Q.CSS.read_bytes() == MINE.encode()
@@ -101,28 +101,27 @@ def test_sets():
         for token in ("text-default", "icon-default", "text-hover", "text-active"):
             assert palette()[f"control-secondary-{token}"] == f"{c['text']:06x}ff", (label, token)
     click("chat\t000000")
-    assert shown()["set"] == ""  # changed: no set any more
+    assert shown()["set"] == ""
     click("buttons\tffff00")
     now = palette()
-    assert now["control-primary-text-default"] == "111111ff"  # words that show on a light button
+    assert now["control-primary-text-default"] == "111111ff"
     assert now["control-primary-background-hover"] == "d9d900ff"
     click("mentions\tff0000")
-    assert palette()["message-mentioned-background-default"] == "ff00001a"  # see-through: the words stay readable
+    assert palette()["message-mentioned-background-default"] == "ff00001a"
 
 
 def test_switch():
     click("set\tocean", "on\t0")
     assert not plugin_loader.is_on("QuickCSS") and palette() == {}
     now = shown()
-    assert now["on"] == "0" and now["chat"] == "" and now["set"] == "", now  # the squares show Discord's own
-    click("text\t")  # a reset leaves it off
+    assert now["on"] == "0" and now["chat"] == "" and now["set"] == "", now
+    click("text\t")
     assert not plugin_loader.is_on("QuickCSS")
     click("on\t1")
     assert plugin_loader.is_on("QuickCSS") and palette()["background-base-lower"] == "0f2530ff"
 
 
 def test_order():
-    """ClientTheme, themes, the CSS file, the page."""
     settings_store.edit_settings(
         lambda data: (data["plugins"].update(ClientTheme=True), data["config"].update(ClientTheme={"color": "303030"}))
     )
@@ -138,7 +137,7 @@ def test_order():
 
 
 def test_backup():
-    backup._downloads = lambda: pathlib.Path(tmp.name)
+    backup.downloads.folder = lambda: pathlib.Path(tmp.name)
     click("set\trose")
     saved = backup.export_settings()
     click("set\t", "chat\t000000")

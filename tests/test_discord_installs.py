@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Which Discord oncord uses when Discord PTB or Canary are there too, and that only its shortcuts, programs and
-folders are touched. In a temporary home; the `oncord` script runs with a stand-in Phoenix."""
+folders are touched."""
 
 import json
 import os
@@ -95,7 +95,6 @@ def test_windows_shortcuts():
         before[d] = json.dumps({"target": str(di.folder(d) / "Update.exe"), "args": "x", "icon": ""})
         (menu / f"{d.label}.lnk").write_text(before[d])
         launcher.RUN[d.program] = f"{d.program} starts"
-    # a shortcut called Discord that opens Canary isn't the normal one's
     odd = home / "Desktop/Discord.lnk"
     odd.parent.mkdir()
     odd.write_text(before[CANARY])
@@ -112,14 +111,12 @@ def test_windows_shortcuts():
     assert taken() == starts_oncord() == {CANARY} and launcher.load_manifest()["discord"] == "canary"
     launcher.refresh()
     assert taken() == starts_oncord() == {CANARY}
-    # the normal Discord got Phoenix: its shortcuts now, and Canary's are as they were
     add("windows", STABLE, "2.0.1")
     launcher.refresh()
     assert taken() == starts_oncord() == {STABLE} and "discord" not in launcher.load_manifest()
     assert odd.read_text(encoding="utf-8") == before[CANARY]
     launcher.uninject()
     assert not taken() and not starts_oncord() and launcher.RUN["Discord"] == "Discord starts"
-    # an oncord that used Canary, then one that doesn't
     shutil.rmtree(di.phoenixes(STABLE)[0][0])
     launcher.inject()
     assert taken() == starts_oncord() == {CANARY}
@@ -131,7 +128,7 @@ def test_windows_shortcuts():
 
 
 def test_no_canary():
-    """What people have: Canary is never used, and one that a test version of oncord used gets its shortcuts back."""
+    """One that a test version of oncord used gets its shortcuts back."""
     for system in SYSTEMS:
         on(system, canary="")
         assert di.used() is None and not di.only_canary()
@@ -257,7 +254,6 @@ def test_installer():
     finally:
         phoenix_download._why_not = kept
 
-    # only the Discord oncord uses closes, and the one it used before
     ran = []
     on("windows")
     add("windows", STABLE, "2.0.9")
@@ -279,7 +275,6 @@ def test_installer():
 
 
 def test_linux_script():
-    """The bash copy of the rules, and the entries on Linux."""
     if not sys.platform.startswith("linux"):
         return
     home = on("linux")
@@ -323,7 +318,7 @@ def test_linux_script():
     assert not (apps / "discord-canary.desktop").exists() and not (command / "discord-canary").exists()
     assert bash("recorded_discord") == "stable"
 
-    # Canary's Phoenix has the same process name: it isn't ours and stays open, unless oncord started it
+    # Canary's Phoenix has the same process name
     running = []
     try:
         phoenix_download.PHOENIX = NAME
@@ -338,7 +333,6 @@ def test_linux_script():
         found = {int(p) for p in bash("phoenix_pids").split()}
         assert normal in found and ours in found and theirs not in found, (found, theirs)
         assert {theirs, normal, ours} <= {int(p) for p in bash("KEY=; phoenix_pids").split()}, "the proxy counts all"
-        # the normal Discord just lost its Phoenix: a restart still doesn't close Canary
         program = di.phoenixes(STABLE)[0][1]
         program.unlink()
         assert used() is None
@@ -354,7 +348,6 @@ def test_linux_script():
 
 
 def test_scripts_without_canary():
-    """The whole `oncord` scripts, up to where they stop: only Canary has Phoenix."""
     if not sys.platform.startswith("linux"):
         return
     assert f'NO_CANARY="{di.NO_CANARY}"' in (ROOT / "launchers/common.sh").read_text(encoding="utf-8")

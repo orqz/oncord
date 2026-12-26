@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The connection to Discord that oncord keeps open: what happens when it was closed in between, or in the
-middle of a request. A request that changes something never arrives twice. A pretend Discord on this computer."""
+"""The connection to Discord that oncord keeps open. A request that changes something never arrives twice."""
 
 import datetime
 import ipaddress
@@ -51,7 +50,7 @@ def certificate():
 
 
 def reset(sock):
-    """Close with RST, once what was sent has been read: it would be lost."""
+    """Closes with RST, once what was sent has been read: it would be lost."""
     time.sleep(0.05)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii" if os.name != "nt" else "hh", 1, 0))
     socket.socket.close(sock)
@@ -71,8 +70,8 @@ ENDS = {"fin": lambda s: (s.shutdown(socket.SHUT_RDWR), s.close()), "rst": reset
 
 
 class Discord:
-    """Answers `plan` in order: "ok", how it ends the connection after an answer ("fin", "rst", "tls"), or how it
-    ends it instead of answering ("read fin", ...: it has read the whole request; "start rst", ...: its first line)."""
+    """`plan` in order: "ok", how it ends the connection after an answer ("fin", "rst", "tls"), or instead of one
+    ("read fin", ...: it has read the whole request)."""
 
     def __init__(self, *plan):
         self.plan, self.got, self.connections = list(plan), [], 0
@@ -131,7 +130,6 @@ class Discord:
             return A.api(method, "/channels/1/messages", body, timeout=5)[0]
 
     def idle(self, seconds):
-        """Wait for the connection's end, then let that many seconds pass."""
         assert self.ended.acquire(timeout=5)
         time.sleep(0.1)
         A._conn["used"] = tuple(t - seconds for t in A._conn["used"])
@@ -153,7 +151,7 @@ def test_closed_while_idle():
 
 
 def test_never_twice():
-    """Discord may have got it, or the connection was new: it isn't sent again."""
+    """Discord may have got it."""
     for how in ENDS:
         for start in ("read ", "start "):
             for method, body in (("POST", {"content": "x" * 3_000_000}), ("POST", {"content": "x"}), ("DELETE", None)):
@@ -172,7 +170,7 @@ def test_never_twice():
 
 
 def test_other_errors():
-    """What Windows says about a closed connection, and TLS. A timeout isn't one: Discord may still be at it."""
+    """A timeout isn't one: Discord may still be at it."""
     errors = (ConnectionAbortedError(10053, "SECRET"), ConnectionResetError(), ssl.SSLEOFError(8, "x"), TimeoutError())
     for error in errors:
         for sending in (True, False):

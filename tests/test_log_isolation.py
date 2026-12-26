@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Tests never write to the real oncord.log: a script under tests/ gets a temp data folder, ONCORD_DATA_DIR
-picks one, and the proxy itself uses the usual place."""
+"""Tests never write to the real oncord.log."""
 
 import os
 import subprocess
@@ -32,7 +31,6 @@ def test_log_isolation():
         "the test wrote into the real oncord.log"
     )
 
-    # settings, the native files and plugin files: temp folders too, never ~/.config/oncord
     import oncord_native
     import updater
 
@@ -56,7 +54,6 @@ def test_log_isolation():
             and Path.home() / ".local/share/oncord" not in path.parents
         ), path
 
-    # outside tests/: ONCORD_DATA_DIR if set, else the usual place under HOME
     code = "import sys; sys.argv[0] = 'proxy'; sys.path.insert(0, sys.argv[1]); import oncord; print(oncord.LOG_FILE)"
     home = Path(tempfile.mkdtemp())
     env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), ONCORD_NO_NATIVE_BRIDGE="1")

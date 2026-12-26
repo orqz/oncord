@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""core/file_picker.py with made-up programs and a made-up session bus. No window is opened."""
+"""core/file_picker.py with made-up programs and a made-up session bus."""
 
 import base64
 import os
@@ -60,7 +60,7 @@ def test_programs():
         assert runs[-1][1]["env"]["ONCORD_PICK_FILTER"] == "Sounds (*.mp3, *.wav)|*.mp3;*.wav"
         assert fp.pick("T") == [Path(names[0])], "one, unless many is asked for"
         answer["out"] = b""
-        assert fp.pick("T") == []  # cancelled
+        assert fp.pick("T") == []
 
         for fake_sys.platform, program in (("darwin", "osascript"), ("linux", "zenity")):
             answer.update(out="/home/\u03b1/x.json\n/home/b\n".encode(), code=0)
@@ -88,14 +88,14 @@ def test_programs():
         del tools["kdialog"]
         count = len(runs)
         assert fp.pick("T") is None and len(runs) == count, "nothing to ask with"
-        with fp._picking:  # one is open already
+        with fp._picking:
             assert fp.pick("T") == []
     finally:
         fp.subprocess, fp.sys, fp.shutil, fp._ask_portal = real
 
 
 class User32:
-    """Three windows: another program's in front, the old Discord's, Phoenix's."""
+    """Another program's in front, the old Discord's, Phoenix's."""
 
     names = {1: "Notepad", 2: "Chrome_WidgetWin_1", 7: "Zed::Window", 8: "Zed::Window"}
 
@@ -142,7 +142,7 @@ def test_owner():
 
     def run(ps, window, *_):
         owners.append(window)
-        u.EnableWindow(7, False)  # what the dialog does
+        u.EnableWindow(7, False)
         if u.front == 7:
             assert u.woken.wait(10), "Phoenix has the keyboard: it's asked to hand it over"
         return b""
@@ -160,7 +160,7 @@ def test_owner():
 
 
 def test_values():
-    """Written and read back, and against bytes worked out by hand."""
+    """Against bytes worked out by hand."""
     for sig, value in (
         ("a{sv}", {"a": ("b", True), "bc": ("as", ["x", "yz"]), "d": ("a(sa(us))", [("n", [(0, "*.json")])])}),
         ("(yvx)", (1, ("u", 7), -5)),

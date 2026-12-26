@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""core/dialogs.py and core/profile_lines.py: the files that preload/native/dialog.h and profile.h draw from,
-and that both sides agree on their limits. No network."""
+"""core/dialogs.py and core/profile_lines.py: the files that preload/native/dialog.h and profile.h draw from, and that
+both sides agree on their limits."""
 
 import re
 import sys
@@ -24,7 +24,6 @@ def number(text, name):
     return int(re.search(rf"^#define {name} (\d+)", text, re.M).group(1))
 
 
-# a dialog
 file = paths.config_dir() / dialogs.FILE
 running = []
 oncord_native.plugin_active = lambda name: name in running
@@ -45,7 +44,6 @@ assert "\nonce\t" not in file.read_text(encoding="utf-8")
 dialogs.show("P", "Sure?", buttons=[("Yes", "yes"), ("No", "")], once=True)
 assert "\nonce\t1\n" in file.read_text(encoding="utf-8") and '"once"' in dialog_h
 assert file.name in dialog_h
-# as many plugins as call dl_add() and pf_add()
 uses = {"dl_add(": 0, "pf_add(": 0}
 for path in (ROOT / "plugins").glob("*/native.c"):
     code = path.read_text(encoding="utf-8")
@@ -54,7 +52,6 @@ for path in (ROOT / "plugins").glob("*/native.c"):
 assert uses["dl_add("] <= number(dialog_h, "DL_MAX_PLUGINS") and uses["pf_add("] <= number(profile_h, "PF_MAX"), uses
 
 
-# an opened profile
 def req(path, method="GET"):
     return types.SimpleNamespace(oncord_path=path.split("?")[0], path="/api/v9" + path, method=method)
 

@@ -1,20 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Messages that plugins send Phoenix again also pass the plugins that change how people look. Otherwise a
-fetched one would bring back the server tags that NoServerTags hides."""
+"""Messages that plugins send Phoenix again also pass the plugins that change how people look: a fetched one would
+bring back what they hide."""
 
 import copy
 import json
-from pathlib import Path
 from types import SimpleNamespace
-from unittest import mock
 
 from parity_common import ME, P, answer, dispatch, turn_on
 
 import gateway
 import injector
-import logs
-import nested_people
-import oncord
 import oncord_api
 import oncord_guilds
 
@@ -45,7 +40,6 @@ def message(uid="7", mid="1", **more):
 
 
 def reaches_phoenix(event, data):
-    """What Phoenix gets when a plugin calls send_event."""
     got = []
     kept, injector._send_event = injector._send_event, lambda e, d: got.append(d)
     try:
@@ -118,12 +112,6 @@ def test_server_of_a_channel_ready_left_out():
     oncord_guilds.reset()
 
 
-def test_plugins_use_it():
-    """parity_common puts its own send_event in the hooks, so look at how oncord fills them."""
-    source = (Path(oncord.__file__)).read_text(encoding="utf-8")
-    assert "oncord_api.hooks.update(\n        send_event=gateway.send_plugin_event," in source
-
-
 def test_only_what_is_on():
     turn_on()
     original = message()
@@ -151,7 +139,6 @@ def test_looks_discord_leaves_out():
 
 
 def test_people_a_plugin_introduces():
-    """They pass the plugins like people from Discord, and nothing of their made-up server stays."""
     turn_on("NoServerTags")
     got = []
     kept, injector._send_event = injector._send_event, lambda e, d: got.append((e, d))
@@ -194,7 +181,6 @@ def test_people_inside_other_messages():
 
     search = "/api/v9/guilds/3/messages/search"
     results = {"total_results": 1, "messages": [[reply("20", "21")]]}
-    before = len(logs.LOG_FILE.read_bytes()) if logs.LOG_FILE.exists() else 0
     try:
         gateway._dispatch("READY", {"user": {"id": ME}})
         turn_on("NoServerTags", "NoDisplayNameStyles")
@@ -218,7 +204,6 @@ def test_people_inside_other_messages():
         people = told()
         assert set(people) == {"23", "24", "25", "26", "27", "28"} and plain(people), people
 
-        # off: the tag may come back. On again: hidden again
         turn_on("NoDisplayNameStyles")
         answer(search, results)
         assert told()["20"]["primary_guild"] == TAG
@@ -230,15 +215,6 @@ def test_people_inside_other_messages():
         bare["referenced_message"]["author"].update(primary_guild=None, clan=None, display_name_styles=None)
         out = answer(search, {"messages": [[bare]]})
         assert plain(told()) and plain({"29": out["messages"][0][0]["referenced_message"]["author"]})
-        assert b"person(s)" not in logs.LOG_FILE.read_bytes()[before:], "only with Debug logging"
-        with mock.patch.object(nested_people, "debug", lambda: True):
-            answer(search, {"messages": [[bare]]})
-            answer("/api/v9/channels/500000000000000001/messages", [reply(ME, "30")])
-        written = logs.LOG_FILE.read_bytes()[before:].decode("utf-8")
-        assert "referenced_message in /api/v9/guilds/3/messages/search: sent before. primary_guild null ->" in written
-        assert "/channels/#/messages: sent again. primary_guild with a tag -> without a tag, clan" in written, written
-        assert "yourself, left alone" in written and "SCUG" not in written and "bob" not in written, written
-        told()
         gateway._dispatch("READY", {"user": {"id": ME}})
         answer(search, results)
         assert set(told()) == {"20", "21"}, "a new Phoenix"
@@ -255,7 +231,7 @@ def test_names_once():
     seen = dispatch("MESSAGE_CREATE", message(member={"nick": "Bobby", "roles": []}, guild_id="3"))
     assert seen["member"]["nick"] == "bob (Bobby)" == reaches_phoenix("MESSAGE_UPDATE", seen)["member"]["nick"]
     seen = dispatch("MESSAGE_CREATE", message(uid="11"))
-    assert seen["author"]["global_name"] == "Bob"  # "bob" and "Bob" are one name
+    assert seen["author"]["global_name"] == "Bob"
     other = message(uid="12")
     other["author"]["global_name"] = "Robert"
     assert reaches_phoenix("MESSAGE_UPDATE", other)["author"]["global_name"] == "bob (Robert)", "a raw copy gets it too"

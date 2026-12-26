@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The shared native headers hold a fixed number of data files, callbacks and ticks. One too many would
-silently do nothing."""
+"""The shared native headers hold a fixed number of data files, callbacks and ticks. One too many would silently do
+nothing."""
 
 import re
 from pathlib import Path
@@ -31,7 +31,7 @@ def test_room_for_every_plugin():
 
 
 def test_room_for_every_file():
-    """nf_seen in preload/core/files.c: one place per nf_changed call."""
+    """One place per nf_changed call."""
     files = (NATIVE.parent / "core" / "files.c").read_text(encoding="utf-8")
     room = int(re.search(r"#define NF_MAX_FILES (\d+)", files).group(1))
     used = len(re.findall(r"\bnf_changed\(\w+,", SOURCES))

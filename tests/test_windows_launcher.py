@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""windows/oncord.py and windows/proxy_main.py with a pretend Windows: message boxes in front of Discord, files of
-another version, uninstalling while Discord is open, and the proxy that ends with Discord."""
+"""windows/oncord.py and windows/proxy_main.py with a pretend Windows."""
 
 import contextlib
 import hashlib
@@ -42,7 +41,6 @@ def leaves(call, *args):
 
 
 def test_box():
-    """It belongs to Phoenix's window, which is on again afterwards; without one it still opens."""
     switched, asked = [], []
     u = SimpleNamespace(
         MessageBoxW=lambda *a: asked.append(a) or 7,
@@ -62,7 +60,7 @@ def test_box():
 
 
 def test_typing():
-    """While a box is open, letters and Space never reach it: Y would press &Yes. The rest does."""
+    """While a box is open, letters and Space never reach it: Y would press &Yes."""
     hooks = []
     u = SimpleNamespace(
         hook=lambda fn: fn,
@@ -87,7 +85,6 @@ def test_typing():
 
 
 def test_window():
-    """Not one that is hidden, minimised, switched off or hangs, and only Phoenix's."""
     windows = {1: "", 2: "hidden", 3: "off", 4: "small", 5: "hangs", 6: "other", 7: "", 8: ""}
 
     def name(h, out, _size):
@@ -105,7 +102,6 @@ def test_window():
         GetClassNameW=name,
     )
     assert discord_window.find(u) == 7
-    # two Discords open: the box is for the one oncord uses. Windows may not say whose a window is
     u.program = lambda h: {7: "Discord.exe", 8: "DiscordCanary.exe"}[h]
     assert discord_window.find(u, "DiscordCanary.exe") == 8 and discord_window.find(u, "discord.exe") == 7
     assert discord_window.find(u, "DiscordPTB.exe") is None
@@ -132,9 +128,7 @@ def test_repair():
         assert leaves(win.repair, files) is None and not shown  # a checkout has no list
         new = hashlib.sha256(b"new").hexdigest()
         (win.HERE / "hooks.sha256").write_text(f"{new}  oncord.dll\r\n{new}  oncord-inject.exe\r\n{new}  other.dll\r\n")
-        # no setup here: it says what to do, and Discord opens
         assert leaves(win.repair, files) is None and shown == [win.MIXED] and not ran
-        # the setup runs, once: if that didn't help, never again
         setup = updater.UPDATE_DIR / "oncord-setup-1.2.3.exe"
         setup.write_text("")
         assert leaves(win.repair, files) == 0 and ran == [[str(setup), "/S", "/RELAUNCH", f"/D={win.ROOT}"]]
@@ -143,7 +137,7 @@ def test_repair():
         assert leaves(win.repair, files) is None and len(shown) == 2 and not updater.REPAIRED.exists()
         files[1].unlink()  # an antivirus took it
         assert leaves(win.repair, files) == 0 and len(ran) == 2
-        assert leaves(win.repair, files) is None and len(shown) == 2  # main() says that one is missing
+        assert leaves(win.repair, files) is None and len(shown) == 2
     finally:
         updater.subprocess.Popen = popen
 
@@ -181,7 +175,7 @@ def ends_after(*used):
 
 
 class Windows:
-    """Pretends to be tasklist, taskkill and Popen. programs: {program: does it have oncord.dll?}"""
+    """tasklist, taskkill and Popen. programs: {program: does it have oncord.dll?}"""
 
     CREATE_NO_WINDOW = DETACHED_PROCESS = DEVNULL = 0
 
@@ -210,7 +204,6 @@ class Windows:
 
 
 def test_canary():
-    """Only Canary has Phoenix, and the normal Discord is open beside it: that one always stays open."""
     win = load("oncord")
     home = tmp / "canary"
     exe = home / "DiscordCanary/phoenix-2.0.9/DiscordCanary.exe"
@@ -246,21 +239,17 @@ def test_canary():
         for recorded in (None, "canary"):  # do Canary's shortcuts open oncord?
             if recorded:
                 (win.DATA / "launcher.json").write_text('{"discord": "canary"}')
-            # Restart Discord
             w = Windows(Discord=False, DiscordCanary=True)
             assert run(w, "restart") is None and w.started == [start], (w.started, asked)
             assert w.killed == ["DiscordCanary.exe", "oncord-proxy.exe"] and w.open == {"Discord.exe": False}
-            # the box after an update: No, then Yes
             old = win.ROOT / "oncord.dll.1.old"
             for reply, killed in ((7, []), (6, ["DiscordCanary.exe"])):
                 old.mkdir()  # can't be deleted, like one that is loaded
                 answer[0], w = reply, Windows(Discord=False, DiscordCanary=True)
                 assert run(w) is None and asked == [win.UPDATED] and w.killed == killed and w.started == [start]
                 old.rmdir()
-            # Canary is open without oncord: said, and nothing is closed
             w = Windows(DiscordCanary=False)
             assert run(w) == 1 and "running without oncord" in asked[0] and not w.killed and not w.started
-            # uninstalling
             answer[0], w = 1, Windows(Discord=False, DiscordCanary=True)
             assert run(w, "uninstall") == 0 and asked == [win.UNINSTALL]
             assert w.killed == ["DiscordCanary.exe", "oncord-proxy.exe"] and w.open == {"Discord.exe": False}
@@ -268,10 +257,8 @@ def test_canary():
             assert run(w, "uninstall") == 2 and not w.killed
             w = Windows(Discord=False, DiscordPTB=False)
             assert run(w, "uninstall") == 0 and not asked and w.killed == ["oncord-proxy.exe"]
-            # moved to the normal Discord with Canary still open: both have oncord.dll
             w = Windows(Discord=True, DiscordCanary=True, DiscordPTB=False)
             assert run(w, "uninstall", "quiet") == 0 and w.open == {"DiscordPTB.exe": False}
-        # an oncord.dll of another version: the setup runs, then opens oncord. No Discord is closed for it
         new = hashlib.sha256(b"new").hexdigest()
         (win.HERE / "hooks.sha256").write_text(f"{new}  oncord.dll\n{new}  oncord-inject.exe\n")
         dll.write_text("old")
@@ -282,7 +269,6 @@ def test_canary():
         dll.write_text("new")
         assert run(w) is None and w.started[1:] == [start] and not asked and not w.killed
 
-        # broken, and no setup to repair it: a box, then the Discord of the shortcut opens without oncord
         setup.unlink()
         without = "\n\nDiscord opens without oncord for now."
         update = exe.parent.parent / "Update.exe"
@@ -295,7 +281,7 @@ def test_canary():
                 assert run(w, "discord://-/x") == 1 and w.started == [opened] and not w.killed, w.started
                 assert asked == [win.MISSING.format(f) + without], asked
             f.write_text("new")
-        # the proxy is missing. A Discord that is still open with oncord is cut off, so it closes first
+        # a Discord that is still open with oncord is cut off, so it closes first
         win.start_proxy, win.proxy_cmd = start_proxy, lambda: ["oncord-proxy.exe"]
         for programs, killed in (({"Discord": False}, []), ({"DiscordCanary": True}, ["DiscordCanary.exe"])):
             w = Windows(**programs)
@@ -303,16 +289,14 @@ def test_canary():
             assert run(w) == 1 and w.started == [normal] and w.killed == killed, (w.started, w.killed)
             assert asked == [win.MISSING.format("oncord-proxy.exe") + without], asked
         win.start_proxy = lambda: None
-        # oncord-inject.exe couldn't load oncord.dll, and said so itself
         w = Windows()
         w.exit = 1
         assert run(w) is None and w.started == [start, normal] and not asked
 
-        # as people have it: Canary isn't used
         del os.environ["ONCORD_CANARY"]
         no, refreshed = discord_installs.NO_CANARY, []
         win.launcher_module = lambda: SimpleNamespace(refresh=lambda: refreshed.append(1))
-        w = Windows(DiscordCanary=False)  # its shortcuts opened oncord: it opens without, and they are given back
+        w = Windows(DiscordCanary=False)
         update.write_text("")
         assert run(w) == 1 and asked == [no] and w.started == [normal] and refreshed == [1] and not w.killed
         w = Windows(DiscordCanary=True)
@@ -320,7 +304,7 @@ def test_canary():
         (win.DATA / "launcher.json").unlink()
         w = Windows(DiscordCanary=False)
         assert run(w) == 1 and asked == [no] and not w.started and not w.killed and len(refreshed) == 2
-        (home / "Discord/Update.exe").write_text("")  # the normal Discord, without Phoenix
+        (home / "Discord/Update.exe").write_text("")
         w = Windows(DiscordCanary=False)
         assert run(w) is None and not asked and w.started[0][-1] == "Discord.exe" and not w.killed
         stable = home / "Discord/phoenix-2.0.1/Discord.exe"
@@ -334,10 +318,10 @@ def test_canary():
 
 
 def test_proxy_ends():
-    assert proxy.DISCORDS == tuple(f"{d.program}.exe".lower() for d in discord_installs.ALL)
-    assert ends_after() == 90  # Discord never came
+    assert proxy.DISCORDS == tuple(f"{d.program}.exe".lower() for d in discord_installs.allowed())
+    assert ends_after() == 90
     assert ends_after(True) == 5 + 30
-    assert ends_after(True, *[False] * 5, True) == 35 + 30  # a restart in between
+    assert ends_after(True, *[False] * 5, True) == 35 + 30
     real = proxy.discord_runs
     os.environ["LOCALAPPDATA"] = str(tmp)
     opened = tmp / "oncord" / "update" / "opened"
@@ -349,7 +333,7 @@ def test_proxy_ends():
         assert proxy.in_use()
         updater.status["state"] = "ready"
         win.DATA = tmp / "oncord"
-        win.someone_opened_discord()  # Discord is about to start
+        win.someone_opened_discord()
         assert proxy.in_use()
         os.utime(opened, (time.time() - 61,) * 2)
         assert not proxy.in_use()

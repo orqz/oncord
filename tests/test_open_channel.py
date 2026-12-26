@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""core/open_channel.py: which channel is open, and lookups that wait for it. No network."""
+"""core/open_channel.py: which channel is open, and lookups that wait for it."""
 
 import threading
 
@@ -11,7 +11,7 @@ import open_channel
 
 
 def watch(**servers):
-    """Phoenix wants the member lists of these channels (op 37)."""
+    """op 37"""
     open_channel.on_send(
         37, {"subscriptions": {g: {"channels": dict.fromkeys(c, [[0, 99]])} for g, c in servers.items()}}
     )
@@ -72,8 +72,8 @@ def test_lookups_wait_for_their_channel():
     add("old", "1", "5"), add("new", "2", "5"), add("both", "3", "6"), add("both", "4", "5"), add("gone", "7", "6")
     assert take() is None
     go_to("5")
-    assert lookups._some.is_set() and lookups.next() == "both"  # the newest message in it first
-    add("both", "8", "6")  # while it's looked up: the same answer does
+    assert lookups._some.is_set() and lookups.next() == "both"
+    add("both", "8", "6")
     assert done("both") == ["3", "4", "8"]
     assert take() == "new" and take() == "old" and take() is None
     with lock:

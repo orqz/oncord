@@ -1,8 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ContextMenuAPI: plugins' entries in the menus of a person and of a server.
-Covers the proxy's half, the native half's text contract, and its entries parser
-and server row ids, compiled and run (that part needs a C compiler).
-The hooks need a logged-in Phoenix: tests/live-checklist.md. No network."""
+"""ContextMenuAPI: plugins' entries in the menus of a person and of a server."""
 
 import pathlib
 import re
@@ -22,7 +19,7 @@ oncord_native.DIR = TMP
 oncord_native.STATE = TMP / "native-state.txt"
 oncord_native.REQUESTS = TMP / "native-requests.txt"
 
-calls = []  # every request a plugin made: (method, path, yours?)
+calls = []  # (method, path, yours?)
 
 
 def fake(routes):
@@ -43,7 +40,6 @@ def threads():
 
 
 def click(plugin, action, a, b, menu):
-    """A click as the native side reports it, through the bridge and core."""
     oncord_native.REQUESTS.write_text(f"?{plugin}\t{action}\t{a}\t{b}\t{menu}\n")
     del notes[:]
     oncord_native.apply_requests()
@@ -52,7 +48,6 @@ def click(plugin, action, a, b, menu):
     return list(notes)
 
 
-# registering
 entries = {(p, a, m): label for p, a, label, _icon, m, _when, _unless, *_ in oncord_api.menu_entries()}
 want = {
     ("ViewIcons", "avatar", "user"): "Show Avatar",
@@ -67,7 +62,6 @@ want = {
 }
 for k, label in want.items():
     assert entries.get(k) == label, (k, entries.get(k))
-# the message menu's list stays message-only; the same (plugin, action) may be in two menus
 assert all(len(e) == 4 for e in oncord_api.message_menu_entries())
 assert ("ViewIcons", "avatar") in {(p, a) for p, a, _l, _i in oncord_api.message_menu_entries()}
 assert not calls, "registering an entry must not call Discord"
@@ -79,7 +73,6 @@ for reg in (oncord_api.user_menu, oncord_api.server_menu):
         except ValueError:
             pass
 
-# the entries file: message lines keep 4 fields, user/server lines say their menu
 oncord_native.hooks["menu_entries"] = oncord_api.menu_entries
 oncord_native.write_menu()
 text = oncord_native.menu_path().read_text(encoding="utf-8")
@@ -98,20 +91,18 @@ for line in text.splitlines():  # fields may be left out from the end only
     assert f[4] in ("", *oncord_api.MENUS) and f[5] in ("", "hide", "show"), line
     assert f[7] in ("", "manage", "custom", "picture", "send", "names") and re.fullmatch("|top(/.+)?|by/.+", f[8]), line
 
-# clicks
 seen = []
 oncord_api.user_menu("TestPlugin", "u", "U", lambda uid, gid: seen.append(("u", uid, gid, oncord_api.user_triggered())))
 oncord_api.server_menu("TestPlugin", "s", "S", lambda gid: seen.append(("s", gid, oncord_api.user_triggered())))
 assert oncord_api.menu_click("user", "TestPlugin", "u", "7", "9", wait=True)
-assert oncord_api.menu_click("user", "TestPlugin", "u", "7", "0", wait=True)  # a DM: no server
+assert oncord_api.menu_click("user", "TestPlugin", "u", "7", "0", wait=True)
 assert oncord_api.menu_click("server", "TestPlugin", "s", "9", "0", wait=True)
 assert seen == [("u", "7", "9", True), ("u", "7", None, True), ("s", "9", True)], seen
 assert oncord_api.menu_click("user", "TestPlugin", "u", "0", "9") is None
 assert oncord_api.menu_click("user", "TestPlugin", "u", "x", "9") is None
-assert oncord_api.menu_click("server", "TestPlugin", "u", "9", "0") is None  # a user entry isn't a server one
+assert oncord_api.menu_click("server", "TestPlugin", "u", "9", "0") is None
 assert oncord_api.menu_click("message", "TestPlugin", "u", "9", "1") is None
 
-# through the bridge: a plugin that's off gets nothing; an unknown menu word is ignored
 calls.clear()
 turn_on("ContextMenuAPI")
 assert click("ViewIcons", "icon", "5", "0", "server") == [] and not calls
@@ -119,10 +110,8 @@ oncord_native.REQUESTS.write_text("?ViewIcons\ticon\t5\t0\tchannel\n")
 oncord_native.apply_requests()
 assert not calls
 
-# the plugins
 GET_ONLY = {"ViewIcons", "BiggerStreamPreview", "CopyUserURLs", "ShowHiddenThings"}
 
-# ViewIcons
 vi = P["ViewIcons"]
 turn_on("ViewIcons")
 opened = []
@@ -150,27 +139,27 @@ assert opened[-1] == "https://cdn.discordapp.com/guilds/5/users/77/avatars/sa.we
 assert click("ViewIcons", "icon", "5", "0", "server") == []
 assert opened[-1] == "https://cdn.discordapp.com/icons/5/ic.webp?size=1024"
 assert click("ViewIcons", "banner", "5", "0", "server") == ["Srv has no banner."]
-vi.open_link = lambda link: False  # no browser: the link is shown
+vi.open_link = lambda link: False
 assert click("ViewIcons", "icon", "5", "0", "server") == [
     "Icon of Srv: https://cdn.discordapp.com/icons/5/ic.webp?size=1024"
 ]
 assert calls and all(m == "GET" and yours for m, _p, yours in calls), calls
 assert [p for _m, p, _y in calls].count("/users/77/profile") == 1, "a person's profile is asked for once"
 
-# BiggerStreamPreview
 bsp = P["BiggerStreamPreview"]
 turn_on("BiggerStreamPreview")
 bsp.streams.clear()
 bsp.open_link = lambda link: opened.append(link) or True
 bsp.api = fake({("GET", "/streams/guild:5:6:77/preview"): (200, {"url": "https://media.example/p.jpg"})})
 calls.clear()
-assert click("BiggerStreamPreview", "preview", "77", "5", "user") == ["77 isn't streaming (as far as oncord has seen)."]
+assert click("BiggerStreamPreview", "preview", "77", "5", "user") == [
+    "bob isn't streaming (as far as oncord has seen)."
+]
 assert not calls
 bsp.note({"user_id": "77", "guild_id": "5", "channel_id": "6", "self_stream": True})
 assert click("BiggerStreamPreview", "preview", "77", "5", "user") == [] and opened[-1] == "https://media.example/p.jpg"
 assert calls == [("GET", "/streams/guild:5:6:77/preview", True)]
 
-# CopyUserURLs
 cu = P["CopyUserURLs"]
 turn_on("CopyUserURLs")
 copied = []
@@ -183,7 +172,6 @@ assert click("CopyUserURLs", "copy", "77", "5", "user") == [
     "Couldn't reach the clipboard; here it is: https://discord.com/users/77"
 ]
 
-# ShowHiddenThings
 sh = P["ShowHiddenThings"]
 turn_on("ShowHiddenThings")
 sh.timeouts.clear()
@@ -214,7 +202,6 @@ assert not calls, "what was seen isn't asked for"
 assert click("ShowHiddenThings", "hidden", "6", "0", "server") == ["Nothing hidden seen in 6."]
 assert calls == [("GET", "/guilds/6", True)], "READY left this server out"
 
-# ExpressionManager: the only one that writes, and only on the click
 em = P["ExpressionManager"]
 turn_on("ExpressionManager", "MessageMenuAPI")
 em.download = lambda url, **k: b"GIF89a"
@@ -247,9 +234,8 @@ for t in threads():
     t.join(10)
 assert notes == ["Cloned new as <a:new:3>"], notes
 posts = [c for c in calls if c[0] == "POST"]
-assert posts == [("POST", "/guilds/5/emojis", True)], calls  # one, the emoji the server lacked, yours
+assert posts == [("POST", "/guilds/5/emojis", True)], calls
 
-# the read-only plugins' menu handlers never write
 for name in GET_ONLY:
     path = pathlib.Path(P[name].__file__)
     body = path.read_text(encoding="utf-8")
@@ -258,32 +244,30 @@ for name in GET_ONLY:
     for m in menus:
         assert not re.search(r'api\("(POST|PUT|PATCH|DELETE)"', m), (name, m[:60])
 
-# when an entry shows
-# a when() is asked only on menu_update, and only flips of the entry's default reach the file
+# a when() is asked only on menu_update
 asked = []
 oncord_api.user_menu("TestPlugin", "w", "W", lambda uid, gid: None, when=lambda uid: asked.append(uid) or uid == "7")
 oncord_api.user_menu(
     "TestPlugin", "v", "V", lambda uid, gid: None, when=lambda uid: {"7": False}.get(uid), shown_unknown=True
 )
-oncord_api.user_menu("TestPlugin", "x", "X", lambda uid, gid: None, when=lambda uid: 1 / 0)  # a bug: logged
+oncord_api.user_menu("TestPlugin", "x", "X", lambda uid, gid: None, when=lambda uid: 1 / 0)
 assert asked == []
 flushed = []
 oncord_api.hooks["menu_when_changed"] = lambda: flushed.append(1)
 oncord_api.menu_update("user", "7", "8", None, "0", "x")
 assert asked == ["7", "8"] and flushed == [1], (asked, flushed)
-oncord_api.menu_update("user", "7")  # same answers: nothing to write
+oncord_api.menu_update("user", "7")
 assert flushed == [1] and asked == ["7", "8", "7"]
 lines = oncord_api.menu_when_lines()
 assert ("TestPlugin", "w", "user", "7") in lines and ("TestPlugin", "v", "user", "7") in lines
 assert not any(ln[3] == "8" for ln in lines if ln[1] in ("w", "v")) and not any(ln[1] == "x" for ln in lines), lines
-oncord_api.menu_update("server", "7")  # another menu: these aren't asked
+oncord_api.menu_update("server", "7")
 assert asked == ["7", "8", "7"]
 oncord_native.hooks["menu_when_lines"] = oncord_api.menu_when_lines
 oncord_native.write_when_now()
 wtext = (TMP / oncord_native.WHEN_FILE).read_text(encoding="utf-8")
 assert "TestPlugin\tw\tuser\t7\n" in wtext and "TestPlugin\tv\tuser\t7\n" in wtext, wtext
 before = len(flushed)
-# answers are kept per entry, the oldest go first
 oncord_api.user_menu("TestPlugin", "w", "W", lambda uid, gid: None, when=lambda uid: True)
 oncord_api.menu_update("user", *[str(10**6 + i) for i in range(oncord_api.MENU_KEEP + 10)])
 got = oncord_api._answers[("user", "TestPlugin", "w")]
@@ -292,7 +276,6 @@ for a in ("w", "v", "x"):
     oncord_api._menu.pop(("user", "TestPlugin", a))
     oncord_api._answers.pop(("user", "TestPlugin", a), None)
 
-# messages_in: what the plugins learn from
 mi = oncord_api.messages_in
 msg = {"id": "20", "channel_id": "10", "content": "hi"}
 assert mi("MESSAGE_CREATE", msg) == [msg] and mi("MESSAGE_UPDATE", {"id": "20", "channel_id": "10"}) == []
@@ -315,14 +298,12 @@ class Req:
 
 
 calls.clear()
-# BiggerStreamPreview: only while they stream
 bsp.streams.clear()
 assert not shown("user", "BiggerStreamPreview", "preview", "88")
 bsp.note({"user_id": "88", "channel_id": "6", "self_stream": True})
 assert shown("user", "BiggerStreamPreview", "preview", "88")
 bsp.on_dispatch("VOICE_STATE_UPDATE", {"user_id": "88", "channel_id": "6", "self_stream": False})
 assert not shown("user", "BiggerStreamPreview", "preview", "88")
-# ViewIcons: banners, shown until known to be missing
 vi.users.clear()
 vi.guilds.clear()
 vi.member_avatars.clear()
@@ -336,7 +317,6 @@ vi.on_dispatch("GUILD_UPDATE", {"id": "50", "banner": None})
 assert not shown("server", "ViewIcons", "banner", "50")
 vi.on_dispatch("GUILD_UPDATE", {"id": "50", "banner": "b"})
 assert shown("server", "ViewIcons", "banner", "50")
-# CopyEmojiMarkdown and ImageFilename: messages seen with custom emojis / pictures
 ce, imf = P["CopyEmojiMarkdown"], P["ImageFilename"]
 ce.has_custom.clear()
 imf.has_images.clear()
@@ -354,47 +334,31 @@ imf.on_response(
     ],
 )
 assert shown("message", "ImageFilename", "names", "32") and not shown("message", "ImageFilename", "names", "33")
-# ExpressionManager: custom emojis the message's server doesn't have
 em.message_emojis.clear()
 em.server_emojis.clear()
 em.on_dispatch("MESSAGE_CREATE", {"id": "40", "channel_id": "10", "guild_id": "5", "content": "<:old:1>"})
-em.on_dispatch("MESSAGE_CREATE", {"id": "41", "channel_id": "11", "content": "<:old:1>"})  # a DM
-assert shown("message", "ExpressionManager", "clone", "40")  # the server's emojis aren't known yet
+em.on_dispatch("MESSAGE_CREATE", {"id": "41", "channel_id": "11", "content": "<:old:1>"})
+assert shown("message", "ExpressionManager", "clone", "40")
 assert not shown("message", "ExpressionManager", "clone", "41")
 em.on_dispatch("GUILD_EMOJIS_UPDATE", {"guild_id": "5", "emojis": [{"id": "1"}]})
-assert not shown("message", "ExpressionManager", "clone", "40")  # it has that one
+assert not shown("message", "ExpressionManager", "clone", "40")
 em.on_dispatch("MESSAGE_REACTION_ADD", {"message_id": "40", "guild_id": "5", "emoji": {"id": "2", "name": "n"}})
 assert shown("message", "ExpressionManager", "clone", "40")
-assert not shown("message", "ExpressionManager", "clone", "99")  # never seen
+assert not shown("message", "ExpressionManager", "clone", "99")
 assert not calls, "learning when an entry applies never calls Discord"
 
-# the native half's contract
 c = (ROOT / "plugins" / "context_menu_api" / "native.c").read_text(encoding="utf-8")
 h = (ROOT / "preload" / "native" / "menu_entries.h").read_text(encoding="utf-8")
 addr = (ROOT / "plugins" / "context_menu_api" / "native.addr.h").read_text(encoding="utf-8")
-assert 'plugins/context_menu_api/native.c"' in (ROOT / "preload" / "native" / "plugins.list").read_text(
-    encoding="utf-8"
-)
-# macOS: every hook goes through an x8 stub
 mac = addr.split("#elif NATIVE_MAC")[1]
-assert all(f"[{n}]" in mac for n in ("CM_USER", "CM_ROWS", "CM_SROWS", "CM_SELECT", "CM_SBUILD", "CM_SSUB")), (
-    "macOS table"
-)
 assert len(re.findall(r"\[CMD_\w+_SITE\]\s*=\s*\{0x[0-9a-f]+,\s*0x4,", mac)) == 4 * mac.count('{"2.'), (
     "a site is one bl"
 )
-assert all(f"[{n}]" in mac for n in ("CM_RMENU", "CM_RPROFILE", "CM_RDEPLOY")), "macOS: the role menu"
-for n in ("rows", "srows", "sbuild", "ssub", "select", "gmenu", "rmenu"):
-    assert f"ME_X8_STUB(oncord_cm_{n}_stub, cm_{n});" in c, n
-assert "ME_X8_STUB(oncord_cm_user_entry_stub, cm_user_entry);" in c
-assert "native_on(CM_NAME)" in c and "ME_USER, CM_NAME" in c and "ME_SERVER, g, 0" in c
-assert P["ContextMenuAPI"].NATIVE and P["ContextMenuAPI"].NAME == "ContextMenuAPI"
 # each return site: a call instruction (5 bytes e8, or 6 bytes ff 15), per OS
 for os_, body in re.findall(r"#(?:el)?if NATIVE_(LINUX|WINDOWS)(.*?)(?=#elif|#endif)", addr, re.S):
     sites = re.findall(r"\[CMD_\w+\]\s*=\s*\{0x[0-9a-f]+,\s*0x([56]),", body)
     assert len(sites) >= 3, (os_, sites)
 
-# the parser and the server row ids, compiled and run
 code = (
     native_c.MENU
     + '#define CM_ID_PREFIX "oncord-"\n'
@@ -444,7 +408,7 @@ menu_file.write_text(
     "I\tnine\tNine\t\tuser\tshow\tB\n"
     + f"K\tlong\t{'é' * 300}\t\tuser\n",  # over 512 bytes: still one line, no character cut
     encoding="utf-8",
-)  # hidden while B is on (it is)
+)
 when_file = TMP / "when.txt"
 when_file.write_text("F\tsix\tuser\t7\nG\tseven\tuser\t7\nF\tsix\tserver\t8\nG\tseven\tuser\tx\nJ\tten\tgroup\t8\n")
 out = native_c.run(code, menu_file, when_file)

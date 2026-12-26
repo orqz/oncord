@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / "core"))
 import os
 
 os.environ["ONCORD_NO_NATIVE_BRIDGE"] = "1"  # no bridge thread, no live files
-import oncord  # loads plugins
+import oncord
 
 for plugin in oncord.PLUGINS:  # on from the start here
     if plugin.NAME in ("PlatformIndicators", "QuickCSS", "SilentTyping"):
@@ -69,7 +69,7 @@ def test_offline():
     }
     pi.on_dispatch("READY", dict(ready, private_channels=[{"id": "50", "type": 1, "recipient_ids": ["2"]}]))
     assert pi.devices["1"] == {"desktop": "online", "mobile": "online"} and pi.devices["3"] == {"mobile": "dnd"}
-    assert ready["merged_presences"]["friends"][1]["activities"][0]["state"] == "eating"  # events unchanged
+    assert ready["merged_presences"]["friends"][1]["activities"][0]["state"] == "eating"
     lst = {
         "ops": [
             {
@@ -94,7 +94,6 @@ def test_offline():
         and "4\tdesktop:online" in pi.lines()
         and not any(line.startswith("1\t") for line in pi.lines())
     )
-    # plain users get the plain style, so Phoenix draws them with DisplayName; styled ones keep theirs
     users = {
         "users": [
             {"id": "5", "username": "a", "display_name_styles": None},
@@ -107,7 +106,6 @@ def test_offline():
     assert not pi.on_dispatch("PRESENCE_UPDATE", {"user": {"id": "1"}, "status": "online", "client_status": {}})
     print("platform indicators ok")
 
-    # codec: what Discord sends -> our proxy -> what Phoenix decodes
     msgs = [
         json.dumps({"op": 10, "d": {"heartbeat_interval": 41250}}).encode(),
         json.dumps(
@@ -152,13 +150,12 @@ def test_offline():
                     pl_fn = getattr(pl, "on_dispatch", None)
                     if pl_fn:
                         pl_fn(p["t"], p["d"])
-                p["d"]["oncord"] = "📱"  # a change made by the proxy
+                p["d"]["oncord"] = "📱"
                 text = json.dumps(p).encode()
             got.append(json.loads(client(gw.encode(text))))
         assert got[0]["op"] == 10 and got[2]["op"] == 11
         assert got[1]["d"]["oncord"] == "📱" and got[1]["d"]["client_status"] == {"mobile": "online"}, got[1]
         print("codec ok:", kind)
-    # live toggles: switching a plugin off in settings.json works without a restart
     import time
 
     tmp = Path(tempfile.mkdtemp()) / "settings.json"

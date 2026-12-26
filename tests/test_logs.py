@@ -20,7 +20,6 @@ SECRET = "hunter2"
 
 
 def written(run):
-    """What run() adds to oncord.log."""
     before = logs.LOG_FILE.stat().st_size
     run()
     return logs.LOG_FILE.read_bytes()[before:].decode("utf-8").replace("\r\n", "\n")
@@ -83,7 +82,6 @@ def test_errors():
     plugin = types.SimpleNamespace(NAME="Bad", quotes=quotes_data, chained=chained, bug=lambda: None + 1)
     new = written(lambda: plugin_loader.call(plugin, "chained"))
     assert SECRET not in new and "ValueError" in new and "KeyError" in new and "in quotes_data" in new, new
-    # an error about the code keeps its text
     assert "unsupported operand" in written(lambda: plugin_loader.call(plugin, "bug"))
     assert logs.what(FileNotFoundError(2, "No such file", SECRET)) == "FileNotFoundError: No such file"
 
@@ -100,7 +98,7 @@ def test_rotation():
             logs.log.info("line %03d", i)
         assert logs.LOG_FILE.stat().st_size <= 2000 and old.stat().st_size <= 2000
         assert "line 099" in logs.LOG_FILE.read_text(encoding="utf-8")
-        # Windows, while something else has it open: no line is lost
+        # Windows, while something else has it open
         with mock.patch.object(logs.os, "replace", side_effect=PermissionError):
             for i in range(100, 300):
                 logs.log.info("line %03d", i)
@@ -110,9 +108,8 @@ def test_rotation():
 
 
 def test_trim_log():
-    """What the Windows launcher does with proxy.log and launcher.log."""
     log = logs.LOG_FILE.with_name("proxy.log")
-    files.trim_log(log)  # none yet
+    files.trim_log(log)
     log.write_text("small")
     files.trim_log(log)
     assert log.read_text(encoding="utf-8") == "small"

@@ -33,7 +33,7 @@ WIN = [
 
 
 def objects(tree, out, which):
-    """Compile tree's native sources into out: [(label, object)]."""
+    """[(label, object)]"""
     jobs = []
     if which in ("linux", "all"):
         for src in ("preload/oncord_native.c", "preload/oncord_ui.c", "preload/oncord_preload.c"):
@@ -54,7 +54,7 @@ def objects(tree, out, which):
 
 
 def section_bytes(obj):
-    """Every section's bytes, by name and by number ("#12": COFF objects have many sections of one name)."""
+    """By name and by number ("#12": COFF objects have many sections of one name)."""
     order = []
     for line in subprocess.run(["objdump", "-h", str(obj)], capture_output=True, text=True).stdout.splitlines():
         m = re.match(r"^\s*(\d+) (\S+)\s", line)
@@ -80,7 +80,7 @@ def section_bytes(obj):
 
 
 def symbols(obj):
-    """{label: (section, offset, is a string)} of literals. ELF: GCC's local .LC12; COFF: clang's .str.12."""
+    """{label: (section, offset, is a string)}. ELF: GCC's local .LC12; COFF: clang's .str.12."""
     out = {}
     for line in subprocess.run(["objdump", "-t", str(obj)], capture_output=True, text=True).stdout.splitlines():
         m = re.match(r"^([0-9a-f]+) l\s+(\S+)\s+[0-9a-f]+ (\.L\S+)$", line)
@@ -93,7 +93,6 @@ def symbols(obj):
 
 
 def literal(secs, sec, off, string):
-    """What a reference into a literal section points at: its text or bytes."""
     data = secs.get(sec)
     if data is None or not 0 <= off < len(data):
         return None
@@ -111,8 +110,8 @@ def normalise_symbol(s):
 
 
 def reference(secs, syms, kind, sym, add):
-    """A relocation, as what it refers to rather than where that is."""
-    if sym in syms:  # a string or constant: show its contents
+    """What it refers to rather than where that is."""
+    if sym in syms:
         sec, value, string = syms[sym]
         off = value + add + (4 if kind.startswith("R_X86_64_PC32") else 0)
         lit = literal(secs, sec, off, string)
@@ -146,11 +145,11 @@ def functions(obj, numbers=True):
         if m:
             reloc = " " + reference(secs, syms, m.group(1), m.group(2), int(m.group(3) or "0", 16))
             line = line[: m.start()]
-        line = re.sub(r"\s+#.*$", "", line.strip())  # objdump's comments
+        line = re.sub(r"\s+#.*$", "", line.strip())
         line = re.sub(r"\b[0-9a-f]+ <([^>]+)>", lambda m: "<" + normalise_symbol(m.group(1)) + ">", line)
         if reloc:  # the target objdump shows before relocation means nothing
             line = re.sub(r"<[^>]*>", "<>", line)
-        if not numbers:  # --no-numbers: offsets and constants left out too
+        if not numbers:
             line = re.sub(r"\$?-?0x[0-9a-f]+|\$-?\d+\b", "N", line)
             reloc = re.sub(r"[+-]0x[0-9a-f]+$", "", reloc)
         funcs[cur].append(re.sub(r"\s+", " ", line) + reloc)
@@ -161,7 +160,7 @@ def main():
     args = sys.argv[1:]
     numbers = "--no-numbers" not in args
     args = [a for a in args if a != "--no-numbers"]
-    renames = {}  # --rename=old:new (a function that only changed its name)
+    renames = {}
     for a in [a for a in args if a.startswith("--rename=")]:
         old, new = a[len("--rename=") :].split(":")
         renames[old] = new
@@ -181,7 +180,7 @@ def main():
         differ = 0
         for label in sorted(set(a) | set(b)):
             fa = functions(a[label], numbers) if label in a else {}
-            for old, new in renames.items():  # its name, also in jumps within itself
+            for old, new in renames.items():  # also in jumps within itself
                 if old in fa:
                     fa[new] = [line.replace("<" + old + "+", "<" + new + "+") for line in fa.pop(old)]
             fb = functions(b[label], numbers) if label in b else {}

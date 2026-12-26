@@ -1,16 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Windows check with the real Discord Phoenix, run by windows-check.yml. Expects dist\ to hold
 # oncord.exe, proxy\oncord-proxy.exe, oncord-inject.exe and oncord.dll.
-#   1. the proxy on its own must start and forward a request to Discord
-#   2. download Phoenix to %LOCALAPPDATA%\Discord\phoenix-<version>, where Discord puts it
-#   3. started with oncord.exe, Phoenix must stay up and its traffic reach the proxy
-#   4. oncord's Settings pages, drawn in the sign-in form's place (ONCORD_NATIVE_SHOWCASE), since
-#      signed out Settings can't open: a screenshot of each, and a switch flipped with the
-#      keyboard must reach the proxy
-#   5. a message box of the launcher opens in front of a maximised Discord
-#   6. the proxy ends by itself once Discord is closed
-#
-# -Arch arm64: the ARM64 Phoenix, hooks and proxy. Instead of 4, the native part must say it is off.
+# -Arch arm64: the ARM64 Phoenix, hooks and proxy. There the native part must say it is off.
 param([ValidateSet("x64", "arm64")][string]$Arch = "x64")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -54,14 +45,14 @@ $code = & curl.exe -s -k -o NUL -w "%{http_code}" -H "Host: discord.com" "https:
 Write-Host "GET /api/v9/experiments through the proxy: HTTP $code"
 if ($code -ne "200") { Fail "the proxy didn't forward a request to Discord" }
 if (-not (Test-Path "$data\mitmproxy\mitmproxy-ca-cert.pem")) { Fail "the proxy made no CA" }
-# every plugin came along in the build and loaded, or said it isn't for Windows (SYSTEMS)
+# it loaded, or said it isn't for Windows (SYSTEMS)
 $folders = @(Get-ChildItem "$root\plugins\*\plugin.py").Count
 $log = "$env:USERPROFILE\.local\share\oncord\oncord.log"
 $loaded = @(Select-String -SimpleMatch "plugin loaded:" $log).Count
 $elsewhere = @(Select-String -SimpleMatch "(not on windows)" $log).Count
 Write-Host "plugins loaded: $loaded of $folders, not for Windows: $elsewhere"
 if ($loaded + $elsewhere -ne $folders) { Fail "the proxy loaded $loaded of $folders plugins" }
-# stop it (and its PyInstaller parent/child): the launcher must start its own
+# and its PyInstaller parent/child: the launcher must start its own
 Get-Process oncord-proxy -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 2
 
@@ -98,7 +89,7 @@ for ($i = 0; $i -lt 90; $i++) {
     foreach ($k in "hooks: 4 of 4", "resolve discord.com", "connect -> proxy", "trusting the proxy") {
         if ($log -match [regex]::Escape($k)) { $seen[$k] = $true }
     }
-    if ($seen.Count -eq 4 -and $i -ge 15) { break }   # and stay up a while (30 s)
+    if ($seen.Count -eq 4 -and $i -ge 15) { break }   # stay up a while (30 s)
 }
 $phoenix = Get-Process Discord -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$phx*" }
 Write-Host "---- dll.log"
@@ -133,8 +124,7 @@ if ($Arch -eq "arm64") {
     exit 0
 }
 
-# A console program started by oncord gets a conhost, on Windows 11 a Terminal window. Fail on any
-# whose parent is one of oncord's processes.
+# A console program started by oncord gets a conhost, on Windows 11 a Terminal window
 $ours = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -like "oncord*" } | ForEach-Object { $_.ProcessId })
 $consoles = Get-CimInstance Win32_Process | Where-Object { $_.Name -in "conhost.exe", "OpenConsole.exe" -and $ours -contains $_.ParentProcessId }
 Write-Host "---- console hosts under oncord: $(@($consoles).Count)"
@@ -174,7 +164,6 @@ function Stop-Phoenix {
     Get-Process Discord -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep 3
 }
-# only the plugins' lines (name, on, description)
 function Plugin-State { @(Get-Content "$cfg\native-state.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -match "^[^@%#]" }) }
 foreach ($name in "about", "plugins", "switch", "themes", "updater", "backup") {
     $tab = @{ about = 0; plugins = 1; "switch" = 1; themes = 2; updater = 3; backup = 4 }[$name]
@@ -189,18 +178,18 @@ foreach ($name in "about", "plugins", "switch", "themes", "updater", "backup") {
         $shown = (Test-Path $env:ONCORD_LOG) -and ((Get-Content -Raw $env:ONCORD_LOG) -match "showcase: .*\(tab $tab\)")
     }
     if (-not $shown) { Fail "the $name page wasn't drawn (see dll-$name.log)"; continue }
-    Start-Sleep 8   # let it draw
+    Start-Sleep 8
     $win = Get-Process Discord -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
     if ($win) { [Win]::ShowWindow($win.MainWindowHandle, 3) | Out-Null; [Win]::SetForegroundWindow($win.MainWindowHandle) | Out-Null }
     Start-Sleep 3
     Shot "oncord-$name.png"
-    # device icons: signed out no names are drawn, but the icons they use must be found
+    # signed out no names are drawn, but the icons they use must be found
     if ((Get-Content -Raw $env:ONCORD_LOG) -notmatch "platforms: icons( 0x[0-9a-f]+){4}") {
         Fail "the device icons weren't found in Phoenix's icon list (see dll-$name.log)"
     }
     if ($name -ne "switch") { continue }
-    # Tab gives a switch the focus, Space flips it. Only Back comes before it, and a press can take
-    # the focus away: one Tab further each time.
+    # Tab gives a switch the focus, Space flips it. A press can take the focus away: one Tab further
+    # each time.
     $before = Plugin-State
     $flipped = $null
     for ($k = 1; $k -le 6 -and -not $flipped; $k++) {
@@ -246,7 +235,7 @@ else {
         $below = $box
         while ($below -ne [IntPtr]::Zero -and $below -ne $window) { $below = [Win]::GetWindow($below, 2) }   # GW_HWNDNEXT
         if ($below -ne $window) { Fail "the box is behind Discord" }
-        # someone is typing: Y, Space and the like don't answer it. Enter is No
+        # someone is typing
         foreach ($key in 0x59, 0x4E, 0x20, 0x59) { [Win]::PostMessageW($box, 0x100, [IntPtr]$key, [IntPtr]1) | Out-Null }
         [Win]::PostMessageW($box, 0x102, [IntPtr]0x79, [IntPtr]1) | Out-Null
         Start-Sleep 2

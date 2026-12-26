@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""pytest support for tests/ and plugins/<name>/test*.py.
+"""pytest support for tests/ and plugins/<name>/test*.py: these are scripts with module globals, so each runs in its
+own child process.
 
-The test files are scripts that share state through module globals, so each runs in its own child process: by pytest if
-it has test_* functions, else as a script. To collect one file normally:
-
-    ONCORD_TEST_CHILD=1 python -m pytest plugins/unindent/test.py
+To collect one file normally: ONCORD_TEST_CHILD=1 python -m pytest plugins/unindent/test.py
 """
 
 import ast
@@ -49,7 +47,7 @@ class ScriptRun(pytest.Item):
         if r.returncode != 0:
             raise ScriptFailed(" ".join(cmd[1:]), r.returncode, r.stdout + r.stderr)
         skipped = [line for line in r.stdout.splitlines() if line.startswith("SKIPPED:")]
-        if skipped:  # a file that can't run here says so and exits 0 (test_live_gateway, test_installer)
+        if skipped:  # a file that can't run here says so and exits 0
             pytest.skip(skipped[0][len("SKIPPED:") :].strip())
 
     def repr_failure(self, excinfo):

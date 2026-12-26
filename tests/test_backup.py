@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Saving the settings to a file and loading them back. No window is opened."""
+"""Saving the settings to a file and loading them back."""
 
 import json
 import os
@@ -18,6 +18,7 @@ os.environ["ONCORD_DATA_DIR"] = str(temp_xdg("DATA"))
 os.environ["ONCORD_NO_NATIVE_BRIDGE"] = "1"
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "core"))
 import backup
+import downloads
 import oncord  # noqa: F401
 import paths
 import plugin_loader
@@ -46,7 +47,7 @@ SECRETS = ("T-KEY", "G-KEY", "L-KEY", "HASH1", "laptop", "FRIEND", "webhooks", "
 
 
 def fresh():
-    assert HOME in backup._downloads().parents or backup._downloads() == HOME
+    assert HOME in downloads.folder().parents or downloads.folder() == HOME
     for path in themes.folder().iterdir():
         remove(path)
     for path in list(paths.config_dir().glob("*.json")) + list(HOME.rglob("*.json")):
@@ -98,17 +99,16 @@ def test_export():
 
 
 def test_moved_downloads():
-    """The system's answer comes before ~/Downloads, unless that folder is gone."""
     (HOME / "Downloads").mkdir(exist_ok=True)
     moved = Path(tempfile.mkdtemp())
-    real = backup._system_downloads, backup.paths
-    backup.paths = SimpleNamespace(under_test=lambda: False)
+    real = downloads.system_folder, downloads.paths
+    downloads.paths = SimpleNamespace(under_test=lambda: False)
     try:
         for answer, want in ((moved, moved), (moved / "gone", HOME / "Downloads"), (None, HOME / "Downloads")):
-            backup._system_downloads = lambda: answer
-            assert backup._downloads() == want
+            downloads.system_folder = lambda: answer
+            assert downloads.folder() == want
     finally:
-        backup._system_downloads, backup.paths = real
+        downloads.system_folder, downloads.paths = real
 
 
 def test_secret_rule():
@@ -122,7 +122,6 @@ def test_secret_rule():
 
 
 def test_left_out():
-    """The left-out list names real settings, and no other setting looks like a secret."""
     for plugin, key in backup.LEFT_OUT:
         module = plugin_loader.find(plugin)
         source = Path(module.__file__).read_text(encoding="utf-8") if module else None
@@ -156,19 +155,16 @@ def test_import():
     assert got["auto_update"] is False and "debug" not in got and got["odd_key"] == 2
     assert got["config"]["GifProviderSwitcher"] == {"provider": "giphy", "tenorKey": "HERE"}
     assert "NoTrack" not in got["config"]
-    assert CSS.read_bytes() == css  # byte for byte
+    assert CSS.read_bytes() == css
     assert (themes.folder() / "a.css").read_text(encoding="utf-8") == "--text-normal: red;"
     assert (themes.folder() / "mine.css").exists()
     assert not list(paths.config_dir().rglob("*.tmp"))
-    # and back again, with the backup made on the way
     ok, text = backup.import_settings(paths.config_dir() / "before-import-2026-01-02.json")
     assert ok and (paths.config_dir() / "before-import-2026-01-02 (2).json").is_file(), text
     assert settings_store.read_settings() == now and CSS.read_text(encoding="utf-8") == "mine"
-    # secrets someone put into the file aren't taken
     data = json.loads(file.read_bytes())
     data["settings"]["config"]["GifProviderSwitcher"]["tenorKey"] = "THEIRS"
     assert bring(data)[0] and settings_store.read_settings()["config"]["GifProviderSwitcher"]["tenorKey"] == "HERE"
-    # a broken settings.json is kept aside
     settings_store.CONFIG.write_text("{broken", encoding="utf-8")
     assert backup.import_settings(file)[0] and settings_store.read_settings()["plugins"] == MINE["plugins"]
     assert (paths.config_dir() / "settings.broken.json").read_text(encoding="utf-8") == "{broken"
@@ -255,7 +251,6 @@ def test_failed_write_is_undone():
 
 
 def test_pick_file():
-    """With a made-up picker: no window."""
     asked, real = [], backup.file_picker.pick
     try:
         for files, want in (([Path("/home/x.json")], Path("/home/x.json")), ([], None), (None, None)):

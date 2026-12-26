@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Switching a plugin on is enough: its default settings do what its description says, or SETUP says what
-it needs first (docs/writing-plugins.md). And every setting on the page is used."""
+"""Switching a plugin on is enough: its default settings do what its description says, or SETUP says what it needs
+first."""
 
 import re
 from pathlib import Path
@@ -20,27 +20,26 @@ WORKS_ANYWAY = {
     "AlwaysAnimate": "plays emojis, GIFs and stickers; the settings add avatars, server icons and banners",
     "BlurNSFW": "blurs everywhere; the setting is a list of exceptions",
     "EditUsers": "its menu entry opens a window; the setting is a second way",
+    "GreetStickerPicker": "its menu entry sends the sticker you pick; the settings are for the wave button",
     "ImageFilename": "its menu entry shows the names; the setting adds the links",
     "PermissionsViewer": "its menu entry copies the permissions; the setting only orders them",
     "ReadAllNotifications": "its menu entry reads the servers; the setting adds the DMs",
     "SecretRingToneEnabler": "rings with it; the setting picks a variant",
 }
 
-# settings whose name is built at run time: the code that does it, and which ones
+# their names are built at run time: the code that does it, and which ones
 BUILT_NAMES = {
     "VcNarrator": ("Message", r"(join|leave|move|(un)?mute|(un)?deafen)Message"),
 }
 
 
 def shown(plugin):
-    """{key: definition} of the settings on the page."""
     s = plugin_commands.plugin_settings(plugin)
-    # a text or a button is nothing to switch on
     return {} if s is None else {key: d for key, d, _value in s.items() if d["type"] not in ("info", "button")}
 
 
 def all_off(defs):
-    """Is every setting off, empty or "as Discord does it"? A number counts as something."""
+    """A number counts as something."""
     return bool(defs) and all(d["type"] != "number" and d.get("default") in NOTHING for d in defs.values())
 
 
@@ -90,7 +89,7 @@ def test_every_setting_is_used():
         code = "\n".join(
             f.read_text(encoding="utf-8") for f in (folder / "plugin.py", folder / "native.c") if f.exists()
         )
-        code = re.sub(r'^""".*?"""', "", code.split("\n", 1)[1], flags=re.S)  # the docstring only talks about them
+        code = re.sub(r'^""".*?"""', "", code.split("\n", 1)[1], flags=re.S)
         ending, built = BUILT_NAMES.get(name, ("", None))
         assert built is None or re.search(rf"""\+ ["']{ending}["']""", code), (
             f"{name}: {ending} settings aren't read any more"

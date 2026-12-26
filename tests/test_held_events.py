@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Gateway events held back by later() from on_dispatch: the channel's later events wait behind them, other
-channels don't, and everything goes out once and in order."""
+"""Gateway events held back by later() from on_dispatch: only their channel's later events wait, and everything goes
+out once and in order."""
 
 import asyncio
 import json
@@ -105,10 +105,10 @@ def test_order_is_kept():
         gw.put("MESSAGE_CREATE", message("90"))
         start = time.monotonic()
         gw.put("MESSAGE_CREATE", reply("91", "80"))
-        assert time.monotonic() - start < 0.1  # the proxy goes on
+        assert time.monotonic() - start < 0.1
         gw.put("MESSAGE_CREATE", message("92"))
-        gw.put("MESSAGE_CREATE", message("60", "6"))  # another channel: at once
-        injector.send_event("MESSAGE_UPDATE", message("93"))  # a plugin's: behind it as well
+        gw.put("MESSAGE_CREATE", message("60", "6"))
+        injector.send_event("MESSAGE_UPDATE", message("93"))
         await asyncio.sleep(0.1)
         assert gw.ids() == ["90", "60"], gw.ids()
         gate.set()
@@ -151,7 +151,7 @@ def test_a_stuck_or_broken_plugin():
             assert gw.ids() == ["70", "71"]
             gate.set()
             await asyncio.sleep(0.05)
-            assert gw.ids() == ["70", "71"]  # once, also when the work ends after all
+            assert gw.ids() == ["70", "71"]
         finally:
             injector.HELD_LIMIT = kept
 

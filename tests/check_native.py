@@ -1,11 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Does oncord's native code fit a Phoenix binary of any OS? For checking a new Phoenix before starting it.
-
-    .venv/bin/python tests/check_native.py [path to discord-phoenix]
-
-Makes the checks of the page and native_plugins_check() from outside: a feature is only turned on when every function it
-uses has exactly the bytes in one of the known builds' tables.
-"""
+"""Does oncord's native code fit a Phoenix binary of any OS? For checking a new Phoenix before starting it:
+.venv/bin/python tests/check_native.py [path to discord-phoenix]"""
 
 import glob
 import mmap
@@ -16,7 +11,6 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# the Linux tables and the function enum: preload/core/ (build.h, builds_linux.h), then oncord_native.c
 SRC = "\n".join(
     (ROOT / "preload" / f).read_text(encoding="utf-8")
     for f in ("core/build.h", "core/builds_linux.h", "oncord_native.c")
@@ -31,10 +25,13 @@ ENTRY = r"\[(\w+)\]\s*=\s*\{(0x[0-9a-f]+),\s*(0x[0-9a-f]+),\s*(0x[0-9a-f]+)\}"
 # {"version", { [NAME] = {addr, len, fnv}, ... }, ...}
 def builds(src):
     found = [(v, re.findall(ENTRY, body)) for v, body in re.findall(r'\{"([\d.]+)", \{(.*?)\n    \}', src, re.S)]
-    return [(v, rows) for v, rows in found if rows]  # (the page title's list looks the same, without rows)
+    return [(v, rows) for v, rows in found if rows]  # the page title's list looks the same, without rows
 
 
 BUILDS = builds(SRC)
+# the build whose structs differ: only oncord's Settings pages
+OTHER = builds((ROOT / "preload" / "core" / "builds_canary.h").read_text(encoding="utf-8"))
+OTHER = dict(zip(("windows", "mac", "linux"), OTHER, strict=True))
 MAC_BUILDS = builds(MAC_SRC)
 WIN_BUILDS = builds(WIN_SRC)
 # arm64: the first 4 instructions of each hooked function, and the page title site
@@ -46,10 +43,9 @@ MAC_STARTS["SIDEBAR_ROW"] = MAC_STARTS.pop("ROW")
 MAC_STARTS["NAME_RENDER"] = MAC_STARTS.pop("NAME")
 MAC_STARTS["SIDEBAR_RENDER"] = MAC_STARTS.pop("SIDEBAR")
 MAC_SITES = dict(re.findall(r'\{"([\d.]+)", \{(0x[0-9a-f]+, 0x[0-9a-f]+, 0x[0-9a-f]+)\}\}', MAC_SRC))
-# what each feature needs, as install_* in oncord_native.c checks it; first the page where settings pages are
-# views (install_view_page)
+# as install_* in oncord_native.c checks it
 VIEWS = re.findall(r"^\s*(\w+),", re.search(r"enum \{.*?\n\s*(PHX_RENDER,.*?)NVIEW", SRC, re.S).group(1), re.M)
-# the test aid (install_showcase): ONCORD_NATIVE_SHOWCASE draws a page in the sign-in form's place
+# ONCORD_NATIVE_SHOWCASE draws a page in the sign-in form's place
 SHOWCASE = re.findall(
     r"^\s*(\w+)(?: = NVIEW)?,", re.search(r"enum \{.*?\n\s*NVIEW,(.*?)NALL", SRC, re.S).group(1), re.M
 )
@@ -82,7 +78,7 @@ def elf_loads(m):
 
 
 def macho_loads(m):
-    """The arm64 program's segments (of a universal file: its arm64 slice)."""
+    """The arm64 program's segments."""
     start = 0
     if m[:4] == b"\xca\xfe\xba\xbe":
         (n,) = struct.unpack_from(">I", m, 4)
@@ -111,11 +107,7 @@ def pe_loads(m):
     return out
 
 
-# native plugins: plugins/<plugin>/native.addr.h
-
-
 def _args(text, start):
-    """The text inside the parentheses that open at text[start]."""
     depth = 0
     for i in range(start, len(text)):
         depth += {"(": 1, ")": -1}.get(text[i], 0)
@@ -125,7 +117,7 @@ def _args(text, start):
 
 
 def c_bytes(args):
-    """FROM/TO/START's arguments: 0x.. bytes and A64(0x..) words."""
+    """0x.. bytes and A64(0x..) words."""
     out = b""
     for tok in re.findall(r"A64\((0x[0-9a-fA-F]+)\)|(0x[0-9a-fA-F]+)", args):
         out += struct.pack("<I", int(tok[0], 16)) if tok[0] else bytes([int(tok[1], 16)])
@@ -145,14 +137,14 @@ def _part(block, name):
 
 
 def table_text(stem):
-    """The plugin's native.addr.h, or the shared table (preload/native/*.addr.h) that it includes."""
+    """The plugin's own table, or the shared one (preload/native/*.addr.h) that it includes."""
     addr = (NATIVE.parent.parent / "plugins" / stem / "native.addr.h").read_text(encoding="utf-8")
     shared = re.search(r'^#include "\.\./\.\./preload/native/(\w+\.addr\.h)"', addr, re.M)
     return (NATIVE / shared.group(1)).read_text(encoding="utf-8") if shared else addr
 
 
 def whole_text(path, seen):
-    """A C file with our own headers in their places, each once."""
+    """With our own headers in their places, each once."""
     path = path.resolve()
     if path in seen or not path.exists():
         return ""
@@ -162,7 +154,7 @@ def whole_text(path, seen):
 
 
 def enum_numbers(text):
-    """{name: its number} of every enum in this C text, and of each #define that is only a number."""
+    """{name: its number}, also of each #define that is only a number."""
     known = {k: int(v, 0) for k, v in re.findall(r"^#define (\w+) (0x[0-9a-f]+|[1-9]\d*|0)\s*(?://.*)?$", text, re.M)}
     for body in re.findall(r"\benum(?: \w+)? \{(.*?)\}", re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.S), re.S):
         n = -1
@@ -242,7 +234,7 @@ def native_plugins():
 
 
 def misfit(p, t, read=None):
-    """What keeps a registration off, by the rules of native_misfit(). Without `read` only what the table itself says."""
+    """By the rules of native_misfit(). Without `read` only what the table itself says."""
     bad = [f"function {n} has no row" for n in p["fn"] if n not in t["fn"] and n not in t["away"]]
     bad += [f"data {n} has no row" for n in p["data"] if n not in t["data"]]
     bad += [f"start of {n}" for n, b in t["start"].items() if n not in t["fn"] or len(b) > t["fn"][n][1]]
@@ -263,7 +255,7 @@ LISTS = (  # per build, outside the tables: (what, file, the C array's name)
 
 
 def seen_by(osname, src):
-    """The source without what #if hides from that OS. Only the OS's own macros are looked at."""
+    """Only the OS's own macros are looked at."""
     on = {"linux": (), "windows": ("_WIN32",), "mac": ("__APPLE__", "__aarch64__")}[osname]
     out, stack = [], []  # stack: [is this branch in, was any branch in]
     for line in src.split("\n"):
@@ -315,7 +307,7 @@ def check_lists(osname, version, read):
 
 
 def check_plugins(osname, version, read, out=print):
-    """As native_plugins_check() does. True if every plugin ported to this OS and build fits."""
+    """As native_plugins_check() does."""
     ok = True
     for p in (p for file in native_plugins().values() for p in file["all"]):
         t = p["os"].get(osname, {}).get(version)
@@ -369,6 +361,13 @@ def main(exe):
                 plugins_ok = check_plugins(osname, version, read)
                 break
             print(f"not {version} ({sum(good.values())}/{len(good)} functions fit)")
+        for version, table in [] if fits else [OTHER["mac" if mac else "windows" if win else "linux"]]:
+            bad = [n for n, addr, length, want in table if fnv1a(read(int(addr, 16), int(length, 16))) != int(want, 16)]
+            print(f"only the Settings pages, {version}: {len(table) - len(bad)}/{len(table)} functions fit")
+            if not bad:
+                check_plugins("mac" if mac else "windows" if win else "linux", version, read)
+                print("oncord's Settings pages, the plugins above and those in ON_THEIR_OWN (preload/core/found.c)")
+                return 1  # not a build oncord knows as a whole
     if fits is None:
         print("no build oncord knows: native features stay off (Phoenix runs as normal)")
         return 1
@@ -384,7 +383,6 @@ PAGE_NAMES = re.compile(r'\{"([\d.]+)", \{(0x[0-9a-f]+), (0x[0-9a-f]+), (0x[0-9a
 
 
 def page_title(version, win, read):
-    """Does the page title's site fit, as rename_page checks it?"""
     src = (
         (ROOT / "windows" / "native_win.h").read_text(encoding="utf-8")
         if win

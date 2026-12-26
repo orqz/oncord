@@ -1,17 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Write the generated parts of the docs.
+"""Writes the generated parts of the docs, between markers such as <!-- gen:plugins -->120<!-- /gen -->, and
+CHANGELOG.md.
 
-    python tools/gen_docs.py           rewrite them
-    python tools/gen_docs.py --check   only report what is out of date (exit 1)
-
-  * CHANGELOG.md, from core/changelog.txt (which the Updater page reads);
-  * the plugin numbers in README.md and the tables in docs/plugins.md, between markers
-    such as <!-- gen:plugins -->120<!-- /gen -->, from plugins/*/plugin.py. The links to
-    Vencord come from docs/vencord-plugins.md, the only place that has them;
-  * site/: every "120 plugins", the text of each plugin the main page shows, and the list on site/plugins
-    with its buttons.
-
-Plugins are read with `ast`, so no plugin code runs.
+python tools/gen_docs.py rewrites them, with --check it only says what is out of date (exit 1)
 """
 
 import ast
@@ -31,9 +22,9 @@ SITE_PLUGINS = ROOT / "site" / "plugins" / "index.html"
 SITE_PAGES = [ROOT / "site" / name / "index.html" for name in ("vencord", "install", "safety")]
 PLUGIN_INFO = ROOT / "core" / "plugin_info.py"
 SYSTEMS = {"LINUX": "Linux", "WINDOWS": "Windows", "MAC": "macOS"}
-# a plugin's SYSTEMS = ("linux",): where it can work at all (core/plugin_info.py works_here)
+# where a plugin can work at all (core/plugin_info.py works_here)
 SYSTEM_KEYS = {"linux": "LINUX", "windows": "WINDOWS", "mac": "MAC"}
-# Python only, but what they do shows through another plugin's native half
+# what they do shows through another plugin's native half
 THROUGH_NATIVE = {"BetterRoleContext", "BetterRoleDot", "ClientTheme"}
 RELEASES = "https://github.com/orqz/oncord/releases/tag/"
 # a port's row in docs/vencord-plugins.md: | [noTrack](link to it in Vencord) | NoTrack | ...
@@ -43,7 +34,6 @@ PORT = re.compile(
 
 
 def constants(path):
-    """A file's module-level constants (NAME, DESCRIPTION, NATIVE, ...)."""
     info = {}
     for node in ast.parse(path.read_text(encoding="utf-8")).body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
@@ -57,8 +47,7 @@ def constants(path):
 
 
 def plugin_info(path):
-    """A plugin's constants, and PORTED: where its native half works, None if it needs none.
-    WHERE: the systems it works on, from its own SYSTEMS and PORTED."""
+    """PORTED: where its native half works, None if it needs none. WHERE: the systems it works on."""
     info = constants(path)
     info["PORTED"] = systems(path.parent.name, info)
     named = [SYSTEMS[SYSTEM_KEYS[k]] for k in info.get("SYSTEMS", SYSTEM_KEYS)]
@@ -86,7 +75,6 @@ def systems(stem, info):
 
 
 def plugins():
-    """Every plugin the proxy loads: plugins/*/plugin.py with a NAME."""
     out = []
     for path in sorted((ROOT / "plugins").glob("*/plugin.py")):
         info = plugin_info(path)
@@ -108,7 +96,6 @@ def originals():
 
 
 def table(category):
-    """docs/plugins.md: one group's plugins."""
     links = originals()
     out = ["", "| Plugin | What it does | Vencord's | Notes |", "|---|---|---|---|"]
     for p in sorted(plugins(), key=lambda p: p["NAME"].lower()):
@@ -123,20 +110,18 @@ def table(category):
             notes.append("on by default")
         if p.get("SETUP"):
             notes.append("first " + p["SETUP"])
-        what = ". ".join(p[k] for k in ("DESCRIPTION", "HOW", "DOCS_NOTE") if p.get(k))  # DOCS_NOTE: docs only
+        what = ". ".join(p[k] for k in ("DESCRIPTION", "HOW", "DOCS_NOTE") if p.get(k))
         out.append(f"| **{p['NAME']}** | {what} | {links.get(p['NAME'], '')} | {', '.join(notes)} |")
     return "\n".join(out) + "\n"
 
 
 def site_list(category):
-    """site/plugins: one group's plugins."""
     group = sorted((p for p in plugins() if p.get("CATEGORY") == category), key=lambda p: p["NAME"].lower())
     text = {p["NAME"]: html.escape(p["DESCRIPTION"], quote=False) for p in group}
     return "".join(f'\n<dt id="{name}">{name}</dt><dd>{what}.</dd>' for name, what in text.items()) + "\n"
 
 
 def site_types():
-    """site/plugins: a button for each group, in the app's order."""
     types = {"": "All types"} | {n: n for n in map(html.escape, constants(PLUGIN_INFO)["CATEGORIES"])}
     button = '\n<button type="button" value="{}" aria-pressed="{}">{}</button>'
     return "".join(button.format(value, "false" if value else "true", name) for value, name in types.items()) + "\n"
@@ -146,11 +131,8 @@ def tables(table=table):
     return {re.sub(r"\W+", "_", c.lower()): table(c) for c in {p.get("CATEGORY") for p in plugins()}}
 
 
-# changelog
-
-
 def parse_changelog(text):
-    """[(version, [change, ...])], in file order (newest first)."""
+    """[(version, [change, ...])], newest first."""
     versions = []
     for line in text.splitlines():
         line = line.strip()
@@ -181,8 +163,6 @@ def changelog_md(text):
     return "\n".join(out).rstrip("\n") + "\n"
 
 
-# README, docs/plugins.md, the site
-
 MARKER = re.compile(r"(<!-- gen:(\w+) -->)(.*?)(<!-- /gen -->)", re.S)
 
 
@@ -206,11 +186,8 @@ def fill_site(text, count, descriptions):
     )
 
 
-# main
-
-
 def outputs():
-    """{path: wanted text} for every generated file."""
+    """{path: wanted text}"""
     count = counts()["plugins"]
     site = {p: fill_site(p.read_text(encoding="utf-8"), count, {}) for p in (SITE_PLUGINS, *SITE_PAGES)}
     site[SITE_PLUGINS] = fill_readme(site[SITE_PLUGINS], {**tables(site_list), "types": site_types()})

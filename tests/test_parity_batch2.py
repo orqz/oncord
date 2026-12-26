@@ -46,20 +46,19 @@ def test_parity_batch2():
         dispatch("MESSAGE_CREATE", m)
     assert first["flags"] == 0 and second["flags"] == SILENT and third["flags"] == SILENT
     n = len(sent)
-    send("POST", "/api/v9/channels/d1/messages/13/ack", {"token": None})  # you read it
+    send("POST", "/api/v9/channels/d1/messages/13/ack", {"token": None})
     ups = [d for e, d in sent[n:] if e == "MESSAGE_UPDATE"]
     assert [u["id"] for u in ups] == ["12", "13"] and all(u["flags"] == 0 for u in ups), ups
     m = msg(14, "d1")
     dispatch("MESSAGE_CREATE", m)
-    assert m["flags"] == 0  # pings again
+    assert m["flags"] == 0
     m = msg(15, "d1")
     dispatch("MESSAGE_CREATE", m)
     assert m["flags"] == SILENT
-    dispatch("MESSAGE_CREATE", msg(16, "d1", author=ME))  # you wrote: read
+    dispatch("MESSAGE_CREATE", msg(16, "d1", author=ME))
     m = msg(17, "d1")
     dispatch("MESSAGE_CREATE", m)
     assert m["flags"] == 0
-    # mentions, group DMs, a DM with no read state
     set_setting("OnePingPerDM", "allowMentions", True)
     m = msg(18, "d1", mentions=[{"id": ME}])
     dispatch("MESSAGE_CREATE", m)
@@ -74,7 +73,7 @@ def test_parity_batch2():
     assert m["flags"] == 0
     m = msg(30, "d9")
     dispatch("MESSAGE_CREATE", m)
-    assert m["flags"] == 0  # a new DM's first message
+    assert m["flags"] == 0
     m = msg(31, "d9")
     dispatch("MESSAGE_CREATE", m)
     assert m["flags"] == SILENT
@@ -125,7 +124,7 @@ def test_parity_batch2():
     m = {"id": "70", "channel_id": "9", "content": "look", "embeds": [yt()]}
     n = len(sent)
     dispatch("MESSAGE_CREATE", m)
-    assert m["embeds"][0]["title"] == "YOU WON'T BELIEVE"  # not known yet: as it was
+    assert m["embeds"][0]["title"] == "YOU WON'T BELIEVE"
     go_to("8")
     gone = {"id": "69", "channel_id": "9", "content": "", "author": {"id": "1"}, "embeds": [yt("deleted-vid")]}
     dispatch("MESSAGE_CREATE", gone)
@@ -142,7 +141,7 @@ def test_parity_batch2():
     assert "dearrow-thumb" in up["embeds"][0]["thumbnail"]["proxy_url"]
     m2 = {"id": "71", "channel_id": "9", "embeds": [yt()]}
     dispatch("MESSAGE_CREATE", m2)
-    assert m2["embeds"][0]["title"] == "Calm title"  # known: at once
+    assert m2["embeds"][0]["title"] == "Calm title"
     set_setting("Dearrow", "replaceElements", "1")
     m3 = {"id": "72", "channel_id": "9", "embeds": [yt()]}
     dispatch("MESSAGE_CREATE", m3)
@@ -151,10 +150,10 @@ def test_parity_batch2():
     )
     answer("/api/v9/channels/9/messages", [{"id": "73", "channel_id": "9", "embeds": [yt(), yt("another-vid")]}])
     time.sleep(0.5)
-    assert asked == ["abcdefghijk", "another-vid"], asked  # each video once
+    assert asked == ["abcdefghijk", "another-vid"], asked
     dispatch("MESSAGE_CREATE", {"id": "74", "channel_id": "8", "embeds": [yt("not-for-off")]})
     turn_on()
-    go_to("8")  # switched off meanwhile: nothing waits any more
+    go_to("8")
     time.sleep(0.2)
     turn_on("Dearrow")
     go_to("9"), go_to("8")

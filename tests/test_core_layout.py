@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""How core/ is put together: names that can't clash, modules that import on their own, and what the frozen
-Windows builds include."""
+"""How core/ is put together: names that can't clash, modules that import on their own, and what the Windows builds
+include."""
 
 import ast
 import importlib.metadata
@@ -18,7 +18,7 @@ MODULES = {p.stem: p for p in (ROOT / "core").glob("*.py")}
 
 
 def test_no_name_clashes():
-    """core/ comes first on sys.path: a module called like another one would hide it."""
+    """A module called like another one would hide it: core/ comes first on sys.path."""
     others = {
         "the standard library": set(sys.stdlib_module_names),
         "plugins/": {"plugin", "test", "test_native"},
@@ -29,7 +29,7 @@ def test_no_name_clashes():
 
 
 def test_each_module_imports_first():
-    """No import order is needed (a circular import only works one way round)."""
+    """A circular import only works one way round."""
     code = "import sys; sys.path.insert(0, sys.argv[1]); __import__(sys.argv[2])"
     env = dict(parity_common.os.environ)
     running = {
@@ -63,7 +63,6 @@ def test_facades():
 
 
 def _core_imports(name, seen):
-    """name and every core module it imports, directly or not."""
     if name in seen or name not in MODULES:
         return seen
     seen.add(name)
@@ -80,7 +79,7 @@ def test_run_on_their_own():
     """The launchers run these without a virtual environment, or without the rest of core/."""
     assert _core_imports("launcher", set()) == {"launcher", "discord_installs"}
     assert _core_imports("proxy_args", set()) == {"proxy_args"}
-    assert _core_imports("updater", set()) == {"updater", "paths", "git_update"}  # oncord.exe: no mitmproxy
+    assert _core_imports("updater", set()) == {"updater", "paths", "git_update"}  # oncord.exe has no mitmproxy
     assert _core_imports("update_command", set()) == {"update_command", "updater", "paths", "git_update"}
     assert _core_imports("discord_window", set()) == {"discord_window"}
     build = (ROOT / "windows" / "build.ps1").read_text(encoding="utf-8")
@@ -90,7 +89,6 @@ def test_run_on_their_own():
 
 
 def test_logo_comes_along():
-    """The launcher's shortcuts may use a file in assets/ as their icon, on Linux and macOS."""
     assert (ROOT / "assets" / "icon-256.png").is_file()
     release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     copies = [line.split() for line in release.splitlines() if line.strip().startswith(("cp -r core", "cp -R core"))]

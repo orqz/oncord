@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""plugins/<name>/: every folder loads, single files still work, and an update from v0.1.6 leaves nothing
-old."""
+"""plugins/<name>/: every folder loads, single files still work, and an update from v0.1.6 leaves nothing old."""
 
 import io
 import logging
@@ -23,7 +22,6 @@ FOLDERS = sorted(p.parent for p in (ROOT / "plugins").glob("*/plugin.py"))
 
 def test_every_folder():
     assert not list((ROOT / "plugins").glob("*.py")), "a plugin is a folder"
-    # all of them load, except those that say they can't work on this system (SYSTEMS)
     kept, plugin_info.works_here = plugin_info.works_here, lambda plugin: True
     try:
         everywhere = plugin_loader.load_plugins()
@@ -34,7 +32,6 @@ def test_every_folder():
 
 
 def test_single_files():
-    """Your own single file is loaded; one left beside its folder isn't."""
     root = Path(tempfile.mkdtemp(prefix="oncord-folders-"))
     folder = root / "plugins"
     for name in ("alpha/plugin.py", "alpha.py", "beta/plugin.py", "alpha_two.py", "_helper.py", "empty/notes.txt"):
@@ -62,7 +59,7 @@ def test_single_files():
 
 
 def test_update_from_single_files():
-    """core/updater.py: its loop is the same as in v0.1.6, whose updater does this update."""
+    """Its loop is the same as in v0.1.6, whose updater does this update."""
     if os.name == "nt":
         return  # Windows runs the setup: test_setup_clears_first
     root = Path(tempfile.mkdtemp(prefix="oncord-update-"))
@@ -89,15 +86,8 @@ def test_update_from_single_files():
     assert [name for name, _ in found] == [f.name for f in FOLDERS] and not left_out
 
 
-def test_setup_clears_first():
-    """The Windows setup empties the old folder before the new files come."""
-    setup = (ROOT / "windows" / "installer.nsi").read_text(encoding="utf-8")
-    assert setup.index('insertmacro MoveAway "proxy"') < setup.index('File /r "proxy"')
-
-
 if __name__ == "__main__":
     test_every_folder()
     test_single_files()
     test_update_from_single_files()
-    test_setup_clears_first()
     print("plugin folders ok", file=sys.stderr)

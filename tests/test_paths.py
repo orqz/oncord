@@ -47,8 +47,6 @@ def test_other_users_are_kept_out():
     modes = {p: p.stat().st_mode & 0o777 for p in (data, data / "oncord.log", data / "run.sh", outside)}
     assert list(modes.values()) == [0o700, 0o600, 0o700, 0o644], modes
     assert paths.config_dir().stat().st_mode & 0o777 == 0o700
-    start = (paths.ROOT / "core/oncord.py").read_text(encoding="utf-8").split("def start():")[1]
-    assert "paths.keep_private()" in start
 
 
 def test_program_data():

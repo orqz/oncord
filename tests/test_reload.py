@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""mitmproxy loads core/oncord.py again after the updater swapped the files: every module is new then, and
-what Phoenix told the old ones is kept."""
+"""mitmproxy loads core/oncord.py again after the updater swapped the files: every module is new then, and what
+Phoenix told the old ones is kept."""
 
 import sys
 import types
@@ -34,7 +34,7 @@ def test_reload():
 
 
 def test_from_a_version_with_the_chat():
-    """v0.1 kept who you are in oncord_dm, and Discord shows its chat until it restarts."""
+    """It kept who you are in oncord_dm."""
     load_script(ADDON)
     older = types.ModuleType("oncord_dm")
     older.me, older.history, older.ENABLED = {"id": "77", "username": "bea"}, [], True
@@ -46,7 +46,7 @@ def test_from_a_version_with_the_chat():
 
 
 def test_from_a_version_without_something():
-    """An older version doesn't have everything this one carries over: v0.2.3 had no local_only._files."""
+    """v0.2.3 had no local_only._files."""
     load_script(ADDON)
     sys.modules["account"].me["id"] = "42"
     del sys.modules["local_only"]._files

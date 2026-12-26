@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Pictures and GIF lists that plugins fetch from elsewhere: only the request for them waits, never the
-proxy."""
+"""Pictures and GIF lists that plugins fetch from elsewhere: only the request for them waits, never the proxy."""
 
 import asyncio
 import json
@@ -81,7 +80,7 @@ def test_slow_servers_hold_nothing_up():
     path = "/badge-icons/oncord_slow.png"
     res, times = stays_free(path, "cdn.discordapp.com", PNG, lambda f: setattr(badges, "fetch", f))
     assert res.content == PNG and times == 1
-    assert [p.name for p in badges.ICONS.iterdir()] == ["slow.png"]  # and nothing half written beside it
+    assert [p.name for p in badges.ICONS.iterdir()] == ["slow.png"]
 
     gif = P["GifProviderSwitcher"]
     turn_on("GifProviderSwitcher")
@@ -108,7 +107,7 @@ def test_failures_are_remembered():
     kept = pictures.Pictures(keep=1)
     for key in ("down", "page", "big"):
         assert finish(kept.answer(key, load)) is None
-        assert kept.answer(key, load) is None  # not even a thread
+        assert kept.answer(key, load) is None
     assert asked == ["down", "page", "big"]
     kept.failed["down"] = time.monotonic() - 1  # RETRY has passed
     finish(kept.answer("down", load))
@@ -130,7 +129,6 @@ def test_only_web_addresses():
 
 
 def test_the_next_plugin_still_runs():
-    """A picture one plugin couldn't get is offered to the plugins after it."""
     import http_traffic
 
     answer = SimpleNamespace(status_code=200)
@@ -148,7 +146,6 @@ def test_the_next_plugin_still_runs():
 
 
 def test_other_hosts_stay_refused():
-    """Also when a plugin took its time and had no answer."""
     turn_on("Decor")
     P["Decor"].known["9"] = ["a_gone", 9e18]
     f = flow("/avatar-decoration-presets/a_gone.png", "example.com")
@@ -200,7 +197,7 @@ def test_other_addresses_stay():
     for path in (
         ICON + "?size=32",
         MOVING + "?size=80&quality=lossless&animated=true",
-        "/icons/300000000000000001/https://cdn.discordapp.com" + other + "?size=48.webp?size=32",  # another server's
+        "/icons/300000000000000001/https://cdn.discordapp.com" + other + "?size=48.webp?size=32",
         doubled(ICON, host="https://example.com"),
         doubled(ICON, host="https://cdn.discordapp.com.example.com"),
         doubled(ICON, host="https://cdn.discordapp.com@example.com"),
@@ -215,7 +212,7 @@ def test_other_addresses_stay():
         "/stickers/810000000000000201.webp?size=240&quality=lossless",
     ):
         assert asked_for(path) == path, path
-    assert asked_for(doubled(ICON), "media.discordapp.net") == doubled(ICON)  # only the server that has the icons
+    assert asked_for(doubled(ICON), "media.discordapp.net") == doubled(ICON)
 
 
 def test_plugins_get_the_repaired_address():

@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Where plugin entries stand in Phoenix's menus, and those about a picture, an emoji or marked text: the file for
-menu_entries.h, the clicks that come back, and the pictures for Discord's viewer. No network, no Phoenix."""
+"""Where plugin entries stand in Phoenix's menus, and those about a picture, an emoji or marked text."""
 
 import pathlib
 import tempfile
@@ -21,7 +20,6 @@ oncord_native.REQUESTS = TMP / "requests.txt"
 N = "ContextMenuAPI"
 turn_on(N)
 
-# the file
 seen = []
 
 
@@ -48,7 +46,6 @@ assert {f[1]: f[4:] for f in ours} == {
     "words": ["text", "", "", "", "top"],
 }, ours
 
-# as the C side reads it
 code = (
     native_c.MENU
     + r"""
@@ -92,7 +89,6 @@ else:
     ], out
 
 
-# clicks: what was right-clicked comes back whole
 def click(line):
     del seen[:]
     oncord_native.REQUESTS.write_text(line + "\n", encoding="utf-8")
@@ -114,7 +110,6 @@ assert click(f"?{N}\town\t1\t2\temoji\t555") == [("1", "2", "555")]
 assert click(f"?{N}\twords\t1\t2\ttext\ttwo%0awords%09é") == [("1", "2", "two\nwords\té")]
 assert menus.menu_click("picture", N, "words", "1", "2", target="x") is None, "an entry of another menu"
 
-# a picture for Discord's viewer: from the plugin, never from Discord
 PNG = b"\x89PNG\r\n\x1a\n" + bytes(32)
 got = {}
 V = "BiggerStreamPreview"
@@ -147,7 +142,6 @@ got["7"] = PNG
 turn_on(N)
 assert load(f"/oncord/user/{V}/show/7/0/3.png").status_code == 404, "its plugin is off"
 
-# only what Vencord has in the menu itself stands there; the menus stay short
 top = {}
 for (menu, plugin, action), e in menus._menu.items():
     if e["place"] and plugin in P and plugin != N and not action.endswith("-yes") and menu not in menus.TARGETS:

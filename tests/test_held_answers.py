@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Answers held back while a plugin looks something up (later(), hold()): only that answer waits, it always
-goes out in the end, and hold() stays within the plugin's per-minute limit. No network."""
+"""Answers held back while a plugin looks something up (later(), hold()): only that answer waits, and it always goes
+out in the end."""
 
 import asyncio
 import json
@@ -67,10 +67,10 @@ def test_held_answer_lets_traffic_through():
         oncord.response(held)  # on the loop: must come back at once
         assert time.monotonic() - start < 0.1 and held.intercepted
         other = flow("/api/v9/channels/6/messages", [{"id": "1", "channel_id": "6", "content": "x"}])
-        oncord.response(other)  # another answer meanwhile: not held
+        oncord.response(other)
         assert not other.intercepted and json.loads(other.response.content)[0]["content"] == "x"
         await asyncio.sleep(0.2)
-        assert held.intercepted and len(ticks) > 5  # the loop kept running while it waited
+        assert held.intercepted and len(ticks) > 5
         gate.set()
         await asyncio.wait_for(held.wait_for_resume(), 3)
         ticker.cancel()
@@ -86,7 +86,7 @@ def test_held_answer_always_goes_out():
     try:
 
         async def main():
-            data = {"messages": [], "a": 1}  # what on_response changed itself
+            data = {"messages": [], "a": 1}
             f = flow("/api/v9/channels/5/messages/search", {"messages": []})
             http_traffic._hold_answer(f, data, True, [(None, lambda: 1 / 0), (None, lambda: time.sleep(30))])
             assert f.intercepted
@@ -104,10 +104,9 @@ def test_claim_and_hold():
     look = plugin_tools.Lookups(lock, per_minute=2)
     for k in "abc":
         look.add(k)
-    assert look.claim("a") is True and look.claim("a") is False  # taken off the queue
+    assert look.claim("a") is True and look.claim("a") is False
     assert look.claim("b") is True and look.claim("c") is None  # c: over the limit, stays queued
     assert list(look._keys) == ["c"]
-    # hold(): a few at a time, gives up after `seconds`, over-limit keys aren't waited for
     look = plugin_tools.Lookups(lock, per_minute=10)
     found, at_once, now = {}, [], [0]
 
@@ -131,7 +130,7 @@ def test_claim_and_hold():
     full.add("x")
     start = time.monotonic()
     assert plugin_tools.hold(full, ["x"], get, found.__contains__) is False and time.monotonic() - start < 0.2
-    assert list(full._keys) == ["x"]  # left for the worker
+    assert list(full._keys) == ["x"]
 
 
 def test_pins_items():

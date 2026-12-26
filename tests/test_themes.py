@@ -71,7 +71,7 @@ def test_listing():
     for i in range(70):
         put(f"many{i:02}.css", "--text-normal: red;")
     themes.set_on("two.css", True)
-    assert len(themes.listing()) == 60 and rows()["two.css"][2]  # one that is on is always there
+    assert len(themes.listing()) == 60 and rows()["two.css"][2]
 
 
 def test_names():
@@ -125,7 +125,7 @@ def test_bad_files():
     assert got["import.css"][1] == themes.NO_COLOURS
     assert colours["text-default"] == 0x010203FF and colours["text-muted"] == 0x040506FF
     good = put("vars.css", "--h: 0; --text-normal: hsl(var(--h) 100% 50% / var(--none, 1));")
-    assert themes._theme(good.name)[2]["text-default"] == 0xFF0000FF  # ordinary variables still work
+    assert themes._theme(good.name)[2]["text-default"] == 0xFF0000FF
 
 
 def test_cache():
@@ -148,7 +148,6 @@ def test_cache():
 
 
 def test_palette():
-    """Themes go under QuickCSS's colours and over ClientTheme's, also while QuickCSS is off."""
     fresh()
     asked_before = oncord_api.hooks["plugin_enabled"]
     if not asked_before(themes.LAYER):  # until core/oncord.py says so itself
@@ -161,7 +160,7 @@ def test_palette():
     assert palette() == {}
     themes.set_on("b.css", True)
     themes.set_on("a.css", True)
-    assert palette()["text-default"] == "111111ff"  # the last one switched on
+    assert palette()["text-default"] == "111111ff"
     themes.set_on("a.css", False)
     assert palette() == {"text-default": "444444ff"}
     put("b.css", "--text-normal: #555555;")

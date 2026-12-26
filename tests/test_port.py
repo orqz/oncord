@@ -14,15 +14,21 @@ if not all(importlib.util.find_spec(m) for m in ("capstone", "numpy")):
     print("skipped: port.py needs capstone and numpy")
     sys.exit(0)
 
-from binary import Binary, fnv1a
+from binary import Binary, ThreadLocals, fnv1a
 from match import EVIDENCE, EXACT, NOT_FOUND, Matcher
+from other import Other
+from proofs import Proofs
+from reach import Code, value
+from structs import Struct
 from tables import Porter
+
+from plugins import NUMBERS, OURS
 
 BASE, TEXT, RDATA, PDATA = 0x140000000, 0x101000, 0x140000, 0x150000
 
 
 def body(seed, n=12, offset=0x100):
-    """Code nothing else has: numbers put in registers, then a struct field read at `offset`."""
+    """Numbers put in registers, then a struct field read at `offset`."""
     r = random.Random(seed)
     out = [b"\x55\x53\x48\x83\xec\x28"]  # push rbp; push rbx; sub rsp, 0x28
     out += [bytes([0xB8 + r.choice((0, 1, 2, 6, 7))]) + struct.pack("<I", r.getrandbits(32)) for _ in range(n)]
@@ -30,7 +36,7 @@ def body(seed, n=12, offset=0x100):
 
 
 def using(seed, *used):
-    """The same, with calls (a function's name) and leas (a text's name) in the middle."""
+    """With calls (a function's name) and leas (a text's name) in the middle."""
     b = body(seed)
     return [*b[:5], *[("lea" if u.startswith("text") else "call", u) for u in used], *b[5:]]
 
@@ -79,7 +85,7 @@ def build(path, functions, texts):
 
 def program(new):
     f = {}
-    if new:  # everything after this moves
+    if new:
         f["added"] = body("added", 40)
     f["plain"] = body("plain")
     f["twin_a"] = body("twin", 3)  # the same code twice, told apart by who calls it
@@ -93,12 +99,12 @@ def program(new):
     f["patched"] = body("patched")
     f["lost"] = body("other" if new else "lost", 20)
     f["offset"] = using("offset", "text_offset")
-    if new:  # the struct's field is somewhere else
+    if new:
         f["offset"][-2] = b"\x48\x8b\x81" + struct.pack("<I", 0x118)
     f["copied"] = body("copied")
     f["moved_text"] = using("moved_text", "text_moved")
     if new:
-        f["copied_too"] = body("copied")  # nobody calls either
+        f["copied_too"] = body("copied")
     texts = {"text_new": "a text that is only in the new one"} if new else {}
     return f, {
         **texts,
@@ -120,6 +126,129 @@ enum { FN, NFN };
 #endif
 };
 """
+
+
+def test_thread_locals():
+    linux = ThreadLocals(windows=False)
+    code = [
+        ("mov", "rax, qword ptr fs:[0]", None),
+        ("cmp", "byte ptr [rax - 0x390], 0", -0x390),
+        ("mov", "rbx, qword ptr [rdi + 0x390]", None),  # another register
+        ("lea", "rcx, [rax - 0x2340]", -0x2340),
+        ("mov", "rdx, qword ptr [rcx + 0x200]", None),  # already inside the variable
+        ("mov", "eax, 1", None),
+        ("mov", "rsi, qword ptr [rax + 0x390]", None),  # rax is something else now
+        ("mov", "rax, qword ptr fs:[0]", None),
+        ("call", "[@]", None),
+        ("mov", "rsi, qword ptr [rax + 0x390]", None),  # what the call returned
+        ("mov", "rax, qword ptr fs:[0x28]", None),
+        ("mov", "rsi, qword ptr [rax + 0x390]", None),
+    ]
+    for name, ops, want in code:
+        assert linux.step(name, ops) == want, (name, ops)
+    windows = ThreadLocals(windows=True)
+    code = [
+        ("mov", "rdx, qword ptr [rcx + rax*8]", None),
+        ("mov", "rsi, qword ptr [rdx + 0x2cd8]", None),  # a plain list
+        ("mov", "rcx, qword ptr gs:[0x58]", None),
+        ("mov", "rax, qword ptr [rcx + rax*8]", None),
+        ("mulss", "xmm0, dword ptr [rax + 0x308c]", 0x308C),
+        ("mov", "eax, dword ptr [rax + 0x308c]", 0x308C),
+        ("mov", "edx, dword ptr [rax + 0x308c]", None),
+    ]
+    for name, ops, want in code:
+        assert windows.step(name, ops) == want, (name, ops)
+
+
+def test_structs():
+    fields = {"a": (0x100, 0x118), "b": (0x100, 0x118), "c": (0x200, 0x218), "d": (0x300, 0x300), "e": (0x300, 0x308)}
+
+    def functions(new):
+        out = {"added": body("added", 30)} if new else {}
+        for name, moved in fields.items():
+            out[name] = using(name, f"text_{name}")
+            out[name].insert(1, b"\x48\x8b\x81" + struct.pack("<I", moved[new]))  # while rcx has the struct
+        return out
+
+    texts = {f"text_{n}": f"only function {n} says this" for n in fields}
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        old, new = Path(d) / "old.exe", Path(d) / "new.exe"
+        where = build(old, functions(0), texts)
+        build(new, functions(1), texts)
+        found = Struct(Matcher(Binary(str(old)), Binary(str(new))), [(where[n], 0) for n in fields])
+        assert found.prove(0x100)[0] == 0x118, found.prove(0x100)
+        assert found.prove(0x200)[0] is None, "one place is no proof"
+        assert found.prove(0x300)[0] is None, "two places that don't agree"
+
+
+def test_copies():
+    """A menu's entries are copies of each other but for one number."""
+    kinds = {"reply": 0, "edit": 1, "delete": 11}
+
+    def leaf(n):
+        return [b"\x55\x53\x48\x83\xec\x28", b"\xba" + struct.pack("<I", n), b"\x48\x83\xc4\x28\x5b\x5d\xc3"]
+
+    def functions(names):
+        f = {f"leaf_{n}": leaf(kinds[n]) for n in names}
+        f |= {n: [*body("entry", 3)[:3], ("call", f"leaf_{n}"), *body("entry", 3)[3:]] for n in names}
+        f |= {f"same {n}": using(f"same {n}", "plain") for n in range(3)}
+        return {**f, "plain": body("plain"), "menu": using("menu " + " ".join(names), *names)}
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        old, new = Path(d) / "old.exe", Path(d) / "new.exe"
+        was = build(old, functions(["reply", "edit", "delete"]), {})
+        now = build(new, functions(["delete", "reply", "edit"]), {})
+        o = Other.__new__(Other)
+        o.m = Matcher(Binary(str(old)), Binary(str(new)))
+        o.old, o.new = o.m.old, o.m.new
+        order = ["delete", "edit", "reply"]
+        for name in kinds:
+            assert o.only(was[f"leaf_{name}"], [now[f"leaf_{n}"] for n in order]) == order.index(name)
+            assert o.copied(now[name])
+            assert all(o.sure(was[name], now[n]) != now[n] for n in kinds if n != name), "a wrong one was let through"
+
+
+def test_written():
+    def write(at, base=0):  # mov [rcx or rbx + at], rdx; ..., twice more, and two bytes
+        r = 0x91 if not base else 0x93
+        words = [b"\x48\x89" + bytes([r]) + struct.pack("<I", at + 8 * n) for n in range(3)]
+        return [*words, *[b"\x88" + bytes([r]) + struct.pack("<I", at + 24 + n) for n in range(2)]]
+
+    def program(at, base, twice=False):
+        f = {"draw": [*body(f"draw {at}")[:6], *write(at, base), *body(f"draw {at}")[6:]]}
+        if twice:
+            f["other"] = [*body("other")[:3], *write(at, base), *body("other")[3:]]
+        return f
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        files = [Path(d) / n for n in ("old.exe", "new.exe", "two.exe")]
+        was = build(files[0], program(0x2C08, 0), {})["draw"]
+        now = build(files[1], program(0x3D48, 1), {})["draw"]
+        build(files[2], program(0x3D48, 1, True), {})
+        skip = [sum(map(len, body(f"draw {at}")[:6])) for at in (0x2C08, 0x3D48)]
+        p = Proofs()
+        p.old, p.new = Binary(str(files[0])), Binary(str(files[1]))
+        assert p.written(was + skip[0], 14, 0x2C08, 0x3D48) == (now + skip[1], 14)
+        assert p.written(was + skip[0], 14, 0x2C08, 0x3D40) is None, "another number"
+        p.new = Binary(str(files[2]))
+        assert p.written(was + skip[0], 14, 0x2C08, 0x3D48) is None, "two places do it"
+
+
+def test_numbers():
+    assert value(" 0x10u ") == (16, 16) and value("NUMBER(0x2c08, 0x3d48)") == (0x2C08, 0x3D48)
+    assert value("a + 1") is None
+    marks = {"linux": "NATIVE_LINUX", "windows": "NATIVE_WINDOWS", "mac": "NATIVE_MAC"}
+    seen = 0
+    for os_name in marks:
+        code = Code(ROOT, os_name)
+        for f in sorted(ROOT.glob("plugins/*/native.addr.h")):
+            if '"2.0.102217"' not in f.read_text(encoding="utf-8"):
+                continue
+            for name, texts in code.reach(f.parent).items():
+                if len(texts) == 1 and value(texts[0]) is not None:
+                    seen += 1
+                    assert name in NUMBERS or name in OURS, f"{f.parent.name}: {name} isn't in tools/re/plugins.py"
+    assert seen > 100
 
 
 def test_port():
@@ -144,7 +273,6 @@ def test_port():
         plugin(
             "text", "moved_text", more=f", .data = {{[FN] = {{{was['text_moved']:#x}, 0x5, 0x{fnv1a(b'short'):016x}}}}}"
         )
-        # a patch of only the address in an instruction: it reads another text then
         lea = was["far"] + sum(len(p) for p in body("far")[:5]) + 3
         far = [", ".join(f"0x{x:02x}" for x in struct.pack("<i", was[w] - lea - 4)) for w in ("text_two", "text_four")]
         plugin(
@@ -158,7 +286,7 @@ def test_port():
 
         def run(matcher, version, accept=()):
             p = Porter(tmp, matcher, "1.0.0", version)
-            p.page = lambda: None  # (only the plugins)
+            p.page = lambda: None
             p.collect()
             p.solve()
             return {t.name: t for t in p.tables}, sorted(p.write(accept))
@@ -209,5 +337,10 @@ def test_port():
 
 
 if __name__ == "__main__":
+    test_thread_locals()
+    test_structs()
+    test_copies()
+    test_written()
+    test_numbers()
     test_port()
     print("port.py: moved, twin and patched code found; copied, lost and changed code not written")

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Vencord plugins recorded as built into Phoenix ("built in" rows in docs/vencord-plugins.md): the texts
-below must be in the Phoenix binary the native tables are for. That part is skipped without a Linux Phoenix
-(path as an argument)."""
+"""Vencord plugins recorded as built into Phoenix ("built in" rows in docs/vencord-plugins.md): the texts below must
+be in the Phoenix binary."""
 
 import glob
 import mmap
@@ -18,18 +17,18 @@ EVIDENCE = {
     "shikiCodeblocks": (
         "highlighting with themed token colours, a long language list and a copy button",
         [
-            b"discord_common/rust/syntax_highlighting/src/lexer.rs",  # Phoenix's own highlighter
+            b"discord_common/rust/syntax_highlighting/src/lexer.rs",
             b"crates/highlight/src/lib.rs",
             b"code-keyword",
             b"code-string",
-            b"code-comment",  # token colours, one per kind
-            b"code-copy-copied",  # the copy button's "copied" state
+            b"code-comment",
+            b"code-copy-copied",
             b"kotlin",
             b"haskell",
             b"elixir",
             b"terraform",
             b"svelte",
-            b"zephir",  # language names it knows
+            b"zephir",
         ],
     ),
 }

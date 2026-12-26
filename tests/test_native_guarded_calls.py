@@ -1,18 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Every Phoenix function the native code calls through at() is in each OS's build table, or only reached
-behind a check.
-
-A function missing from a table has address 0: calling it jumps to the start of Phoenix's image and crashes. This builds
-the call graph of preload/ as each OS's compiler sees it and follows every at(NAME), except behind these checks:
-
-    if (!have_looks()) return ...;        the looks: TEXT_STYLE .. APP_NOTIFY
-    have_looks() ? A : B                  ... in A only
-    if (!fits(B, X) || ...) return ...;   X (each one named)
-    if (... && fits(B, X)) stmt;          X, in stmt
-    for (int i = A; i < Z; i++) if (!fits(B, i)) ... return;   A .. Z-1
-    need[] = {X, Y}; ... if (!fits(B, need[i])) ... return;     X, Y
-    hook(at(X), ..., detour)              the detour runs with what covers the hook()
-"""
+"""Every Phoenix function the native code calls through at() is in each OS's build table, or only reached behind a
+check. A missing one has address 0, so calling it would crash Discord."""
 
 import re
 import sys
@@ -38,7 +26,7 @@ for n, i in ORDER.items():
 
 
 def span(a, z):
-    """The names from a up to (not with) z, in build.h's order."""
+    """From a up to (not with) z, in build.h's order."""
     out = set()
     for i in range(ORDER[a], ORDER[z]):
         out |= BY_PLACE.get(i, set())
@@ -80,7 +68,7 @@ OSES = {  # the macros each OS's build defines (Intel Macs aren't ported: native
 
 
 def strip(s):
-    """Comments and string/char literals blanked (same length, so positions stay)."""
+    """Comments and literals blanked, positions stay."""
     out, i, n = [], 0, len(s)
     while i < n:
         c = s[i]
@@ -123,7 +111,6 @@ def condition(expr, defs):
 
 
 def preprocess(text, defs):
-    """Blank the lines an OS's build leaves out (#if blocks on these macros only)."""
     out, stack = [], []  # stack: (this branch kept, some branch already taken, known)
     for line in text.split("\n"):
         d = re.match(r"\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)", line)
@@ -154,7 +141,7 @@ def preprocess(text, defs):
 
 
 def functions(text):
-    """name -> (start of body, end of body), for top-level function definitions."""
+    """name -> (start of body, end of body)"""
     fns, depth, last = {}, 0, 0
     i = 0
     while i < len(text):
@@ -184,13 +171,13 @@ def functions(text):
         if c in ";}" and depth == 0:
             last = i + 1
         elif c == "\n" and text[last:i].lstrip().startswith("#"):
-            last = i + 1  # a preprocessor line ends at its line's end
+            last = i + 1
         i += 1
     return fns
 
 
 def statement_end(s, i):
-    """Where the statement starting at i ends (after its ';' or its block's '}')."""
+    """After its ';' or its block's '}'."""
     while i < len(s) and s[i].isspace():
         i += 1
     if s.startswith("{", i):
@@ -271,7 +258,7 @@ def guarded(body):
 
 
 def macros(text):
-    """name -> its body, for #define NAME(...) and #define NAME other_name."""
+    """For #define NAME(...) and #define NAME other_name."""
     out = {}
     for m in re.finditer(r"^\s*#\s*define\s+(\w+)(\([^)]*\))?\s+((?:.*\\\n)*.*)$", text, re.M):
         out[m.group(1)] = m.group(3).replace("\\\n", " ")
@@ -285,7 +272,7 @@ def analyse(defs, have):
     fns = functions(text)
 
     def expand(s, seen=()):
-        """at(NAME)s a piece of code reaches through macros, and the functions it calls."""
+        """at(NAME)s it reaches through macros, and the functions it calls."""
         ats = set(re.findall(r"\bat\(\s*([A-Z][A-Z_0-9]*)\s*\)", s))
         calls = set()
         for w in set(re.findall(r"\b([A-Za-z_]\w*)\s*\(", s)) | set(re.findall(r"\b([A-Za-z_]\w*)\b", s)):
@@ -301,7 +288,7 @@ def analyse(defs, have):
     for name, (b, e) in fns.items():
         body = text[b:e]
         parts = []
-        for m in re.finditer(r"\b([A-Za-z_]\w*)\b(\s*\(\s*([A-Z][A-Z_0-9]*)\s*\))?", body):  # each word where it is
+        for m in re.finditer(r"\b([A-Za-z_]\w*)\b(\s*\(\s*([A-Z][A-Z_0-9]*)\s*\))?", body):
             w = m.group(1)
             if w == "at" and m.group(3):
                 parts.append((m.start(), {m.group(3)}, set()))

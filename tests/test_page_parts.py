@@ -38,7 +38,6 @@ oncord_native.REQUESTS.write_text("%~themes\tnight.theme.css\t1\n", encoding="ut
 assert oncord_native.apply_requests() is True
 assert settings_store.settings()["themes"] == ["night.theme.css"] and theme()[3] == "1"
 
-# a number no computer can use is refused, and an error in one line doesn't lose the ones after it
 sizes = next(p for p in plugin_loader.PLUGINS if p.NAME == "MessageLatency").SETTINGS
 key = next(k for k, d in sizes.defs.items() if d["type"] == "number")
 for bad in ("inf", "-1e400", "nan"):
@@ -52,7 +51,6 @@ assert oncord_native.apply_requests() is True
 assert settings_store.settings()["plugins"]["MessageLatency"] is False
 oncord_native.hooks["set_plugin_setting"] = real
 
-# the backup page: what's left out, and how the last one went
 settings_page.backup.pick_file = lambda: pathlib.Path("x.json")
 settings_page.backup.import_settings = lambda path: (False, "That isn't an oncord backup")
 told = []
@@ -70,6 +68,5 @@ settings_page.backup.export_settings = broken
 settings_page.save_backup()
 assert told[-1] == "Couldn't save the backup", told
 assert any(line.startswith("%~backup\tleft_out\ttext\tLeaves out") for line in lines()), lines()
-# none of it looks like a plugin
 assert not any(line.startswith("~") for line in lines())
 print("page parts ok")

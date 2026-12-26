@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""preload/core/paths.c: oncord's folder from XDG_CONFIG_HOME (empty counts as unset) or HOME, the same one
-the proxy writes to."""
+"""preload/core/paths.c: the same folder the proxy writes to."""
 
 import pathlib
 import sys
@@ -32,7 +31,7 @@ int main(int argc, char **argv) {
     )
     out = {mode: run(code, mode) for mode in ("u", "=", "=/x/cfg")}
     if out["u"] is None:
-        return  # no C compiler here
+        return
     if out["u"].startswith("C:"):  # built for Windows: USERPROFILE, backslashes
         assert out["u"] == "C:\\Users\\someone\\.config\\oncord\\native-state.txt\n", out
         assert out["=/x/cfg"] == "/x/cfg\\oncord\\native-state.txt\n", out

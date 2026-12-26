@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""chat_bar.h's C with stand-ins for Phoenix: a button that is a switch, the bars it draws again, its colours,
-where no button shows, and how many leave room to type."""
+"""chat_bar.h's C with stand-ins for Phoenix."""
 
 import pathlib
 import re
@@ -14,7 +13,7 @@ src = (ROOT / "preload" / "native" / "chat_bar.h").read_text(encoding="utf-8")
 
 
 def part(start, end="\n}\n"):
-    """The text of src from `start` to the first `end` after it."""
+    """From `start` to the first `end` after it."""
     i = src.index(start)
     return src[i : src.index(end, i) + len(end)]
 
@@ -138,6 +137,7 @@ def test_switch_and_bars():
         *re.findall(r"^#define CB_(?:SIZE|GAP|TAKEN|TAKEN_NARROW|ROOM) .*$", src, re.M),
         part("static int cb_fit("),
         part("static int cb_choose("),
+        "#define NUMBER(usual, other) (usual)",
         part("#define CB_WINDOW_FOCUS", "\n"),
         "static void (*cb_focus)(void *window, const uint64_t *id, void *app);",
         part("#define CB_VIEWS", "id[0], id[1]);\n    }\n}\n"),
@@ -158,7 +158,6 @@ def test_switch_and_bars():
 
 
 def test_layout():
-    """Offsets the drawing relies on stay inside what they are offsets in."""
     n = {k: int(v, 16) for k, v in re.findall(r"^#define (CB_\w+) (0x[0-9a-f]+)", src, re.M)}
     assert n["CB_HOVER"] == n["CB_STYLE_LEN"] and n["CB_CLICK"] + 16 <= 0x6F8
     assert all(v < n["CB_STYLE_LEN"] for k, v in n.items() if k.startswith("CB_S_"))

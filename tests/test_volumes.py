@@ -66,15 +66,12 @@ def test_out():
     for on in (("VolumeBooster",), ()):  # the native part lives until the restart, also when switched off
         turn_on(*on)
         assert patch(mine) == capped
-    # nothing above 200: sent exactly as it was, and so is anything that can't be read
     for body in (capped, settings(), b"", b"\xff\xff\xff", field(16, 2, b"\x07\x07\x07"), field(16, 0, b"\x05")):
         assert patch(body) == body
-    # the JSON around it isn't written anew either
     raw = b'{ "settings" : "%s",  "z": 1.0 }' % text(mine).encode()
     assert _raw(raw) == raw.replace(text(mine).encode(), text(capped).encode())
     for raw in (b"", b"[]", b"no json", b'{"settings": "?"}', b'{"settings": null}'):
         assert _raw(raw) == raw
-    # an escaped slash in the JSON
     slashed = settings([(7, LOUD, 1000), (0xFFFFFFFFFFFFFFF, 1.0, 1)])
     raw = json.dumps({"settings": text(slashed)}).replace("/", "\\/").encode()
     assert b"\\/" in raw
@@ -123,29 +120,23 @@ def test_back():
     mine = settings([(7, LOUD, 1000), (8, 150.0, 1001)], [(7, 398.1, 1003)])
     theirs = patch(mine)
     assert theirs != mine and back(theirs) == mine
-    volumes.load()  # after a restart too
+    volumes.load()
     assert back(theirs) == mine
-    # another type of settings has other fields
     update = {"settings": {"type": 2, "proto": text(theirs)}}
     assert not gateway._dispatch("USER_SETTINGS_PROTO_UPDATE", update)
-    # switched off: Phoenix gets what Discord has, and the volumes are there when it's on again
     turn_on()
     assert back(theirs) == theirs
     turn_on("VolumeBooster")
     assert back(theirs) == mine
-    # an answer that is older than the volume changes nothing
     older = settings([(7, 100.0, 900)])
     assert back(older) == older and back(theirs) == mine
-    # set to exactly 200 or to less on another device: that counts
     newer = settings([(7, 200.0, 2000)], [(7, 60.0, 2001)])
     assert back(newer) == newer and back(theirs) == theirs
-    # set lower here
     patch(mine)
     assert back(theirs) == mine
     lower = settings([(7, 90.0, 3000)], [(7, 398.1, 1003)])
     assert patch(lower) == settings([(7, 90.0, 3000)], [(7, 200.0, 1003)])
     assert back(patch(lower)) == lower
-    # settings and files that can't be read
     assert back(b"\xff\xff") == b"\xff\xff"
     volumes.FILE.write_text('{"1:7": 5}', encoding="utf-8")
     volumes.load()

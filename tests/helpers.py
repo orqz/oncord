@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shared pieces for tests/. Doesn't import oncord or change the environment, so a test can call temp_xdg()
-before it imports parity_common."""
+"""Shared pieces for tests/. Doesn't import oncord or change the environment, so a test can call temp_xdg() first."""
 
 import copy
 import os
@@ -9,7 +8,6 @@ import tempfile
 import time
 from pathlib import Path
 
-# record= choices for FakeApi besides the default (method, path, body)
 PATH = lambda method, path, body: path  # noqa: E731
 METHOD_PATH = lambda method, path, body: (method, path)  # noqa: E731
 
@@ -27,13 +25,10 @@ def _patiently(do):
 
 
 def remove(path, missing_ok=False):
-    """Path.unlink() for tests."""
     _patiently(lambda: Path(path).unlink(missing_ok=missing_ok))
 
 
 def remove_tree(path):
-    """shutil.rmtree() for tests."""
-
     def again():
         if os.path.lexists(path):  # the try before may have got everything
             shutil.rmtree(path)
@@ -44,15 +39,8 @@ def remove_tree(path):
 
 
 class FakeApi:
-    """Stands in for a plugin's `api(method, path, body=None, timeout=10)`.
-
-    routes: {(method, path): answer}, first match wins. A path ending in "*" matches by prefix; a plain path as the
-    key matches any method. An answer is (status, body) or a function (method, path, body) -> (status, body). No
-    match: fallback(method, path, body) if given, else `miss`.
-
-    Each call is appended to `calls` as record(method, path, body). fresh=True hands out deep copies, for plugins that
-    edit what they get.
-    """
+    """Stands in for a plugin's `api(method, path, body=None, timeout=10)`. routes: {(method, path): answer}, first
+    match wins; a path ending in "*" matches by prefix."""
 
     def __init__(self, routes=None, calls=None, record=None, fallback=None, miss=(404, None), fresh=False):
         self.routes = dict(routes or {})
@@ -77,7 +65,7 @@ class FakeApi:
 
 
 def message(mid="1", channel_id="5", content="hi", author="7", username=None, **fields):
-    """A gateway/REST message dict: author is an id (with optional username) or a full dict."""
+    """author is an id (with optional username) or a full dict."""
     if not isinstance(author, dict):
         author = {"id": author} if username is None else {"id": author, "username": username}
     m = {"id": mid, "channel_id": channel_id, "content": content, "author": author}
@@ -86,12 +74,11 @@ def message(mid="1", channel_id="5", content="hi", author="7", username=None, **
 
 
 def presence(status="online", activities=(), **fields):
-    """A presence dict as Phoenix sends it in PRESENCE_UPDATE / op 3."""
     return dict({"status": status, "since": 0, "afk": False, "activities": list(activities)}, **fields)
 
 
 def wait_for(cond, timeout=3.0):
-    """Wait until cond() is true or timeout seconds pass; returns cond() (use with assert)."""
+    """Returns cond(), to use with assert."""
     end = time.time() + timeout
     while time.time() < end and not cond():
         time.sleep(0.02)
@@ -99,7 +86,7 @@ def wait_for(cond, timeout=3.0):
 
 
 def wait_until(cond, tries=150):
-    """Poll cond() every 20 ms, up to `tries` times; AssertionError if it never got true."""
+    """AssertionError if it never got true."""
     for _ in range(tries):
         if cond():
             return
@@ -108,7 +95,7 @@ def wait_until(cond, tries=150):
 
 
 def temp_xdg(*kinds):
-    """Point XDG_<KIND>_HOME (default: CONFIG) at a fresh temp folder each; returns the first."""
+    """Points XDG_<KIND>_HOME (default: CONFIG) at a fresh temp folder each; returns the first."""
     dirs = []
     for kind in kinds or ("CONFIG",):
         d = tempfile.mkdtemp()
@@ -118,8 +105,7 @@ def temp_xdg(*kinds):
 
 
 def temp_home(prefix="oncord-test-"):
-    """A fresh temp HOME with XDG_DATA_HOME / XDG_BIN_HOME under ~/.local and XDG_DATA_DIRS at ~/usr/share
-    (folders are not created); returns it."""
+    """The folders in it are not created."""
     home = Path(tempfile.mkdtemp(prefix=prefix))
     os.environ.update(
         HOME=str(home),

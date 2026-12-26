@@ -84,7 +84,6 @@ def check(made, what):
                     for between in [made.get(t, values(t)[look]) for t in backgrounds] or [0]:
                         got = shades.contrast(made[text] >> 8, readable.over(rgb, between))
                         assert got >= least, (what, name, text, hex(rgb), hex(between), hex(made[text]), got)
-    # a spoiler's words, once it's open
     for rgb in behind:
         got = shades.contrast(made["text-default"] >> 8, readable.over(rgb, made["spoiler-revealed-background"]))
         assert got >= 4.4, (what, "spoiler", got)
@@ -101,13 +100,12 @@ def test_gradients():
 
 
 def test_themes():
-    """A theme file with only backgrounds, dark or light, and the ready-made sets."""
     for chat, lists in (("313338", "2b2d31"), ("7a1030", "106030"), ("fff0c0", "ffd0d0"), ("000000", "000000")):
         css = f":root {{--background-primary: #{chat}; --background-secondary: #{lists};}}"
         made = readable.fill_in(Q.compile_css(css)["colors"])
         check(made, css)
         assert made["input-background-default"] & 0xFF == 0xFF
-        for text in ("channels-default", "interactive-text-default"):  # in the lists
+        for text in ("channels-default", "interactive-text-default"):
             assert shades.contrast(made[text] >> 8, int(lists, 16)) >= 2.9, (css, text)
     for name in colours.SETS:
         made = {}
@@ -117,11 +115,10 @@ def test_themes():
 
 
 def test_what_stays():
-    """The theme's own colours, and Discord's where the theme leaves the chat alone."""
     made = {CHAT: 0x202030FF, "mention-foreground": 0x123456FF}
     assert readable.fill_in(made)["mention-foreground"] == 0x123456FF
     assert readable.fill_in({"text-link": 0xFF0000FF}) == {"text-link": 0xFF0000FF}
-    assert readable.fill_in({CHAT: 0x20203040}) == {CHAT: 0x20203040}  # see-through
+    assert readable.fill_in({CHAT: 0x20203040}) == {CHAT: 0x20203040}
     named = {t for *_rest, tokens in readable.TEXTS for t in tokens} | {token for *_rest, token in readable.REST}
     assert named <= Q.TOKEN_SET, named - Q.TOKEN_SET
 

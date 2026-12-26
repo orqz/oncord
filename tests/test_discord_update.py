@@ -72,13 +72,12 @@ def test_versions():
     du.latest = latest
     with tempfile.TemporaryDirectory() as tmp:
         assert quiet(du.versions, tmp)[0] == "check=\nunread=\n" and not os.listdir(tmp)
-        # one system first, another one can't be read
         win = du.known("win") + ".1"
         now["win"], now["osx"] = (win, "", ""), None
         assert quiet(du.versions, tmp)[0] == "check=win\nunread=osx\n"
         placeholder = json.loads(Path(tmp, "win.json").read_text(encoding="utf-8"))
         assert placeholder["failed"] and "The check failed" in du.message([placeholder])
-        # posted: quiet, also when Discord goes back to the build before. Then the next system
+        # also when Discord goes back to the build before
         Path(tmp, "told.json").write_text(json.dumps({"win": win}), encoding="utf-8")
         assert quiet(du.versions, tmp)[0] == "check=\nunread=osx\n"
         now["win"], now["osx"] = (du.known("win"), "", ""), (du.known("osx") + ".1", "", "")
@@ -151,7 +150,6 @@ def test_message():
 
 
 def test_post():
-    """With a webhook on this computer."""
     seen, answer = [], [200]
 
     class Hook(BaseHTTPRequestHandler):

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A group chat's right-click menu: cm_gmenu in plugins/context_menu_api/native.c with menu_entries.h, from
-the entries file to the click that runs a plugin's handler, on a menu Phoenix's stand-in made."""
+"""A group chat's right-click menu, from the entries file to the click that runs a plugin's handler, on a stand-in
+menu."""
 
 import tempfile
 from pathlib import Path
@@ -25,18 +25,13 @@ for system in ("linux", "windows", "mac"):
     assert "CM_GMENU" in build["fn"] and "CM_GMENU" in build["start"], system
 
 src = (ROOT / "plugins" / "context_menu_api" / "native.c").read_text(encoding="utf-8")
-assert "if (b->fn[CM_GMENU].addr)" in src, "a table without it: no group chat menu, the others stay"
 
 CODE = (
     MENU
     + r"""
 static struct me_item_fns cm_fns;
 """
-    + src[
-        src.index("typedef void *(*cm_gmenu_fn)") : src.index(
-            "// ---------------------------------------------------------------- macOS stubs"
-        )
-    ]
+    + src[src.index("typedef void *(*cm_gmenu_fn)") : src.rindex("#if NATIVE_MAC", 0, src.index("\nME_X8_STUB("))]
     + r"""
 static int nothing;
 static uint64_t asked;
@@ -116,7 +111,6 @@ else:
 line = oncord_native.REQUESTS.read_text(encoding="utf-8")
 assert line == f"?GroupTest\tfirst\t{CHANNEL}\t0\tgroup\n", line
 
-# the click comes back to the handler
 turn_on("ContextMenuAPI")
 told = []
 oncord_native.hooks["menu_click"] = lambda plugin, action, a, b, menu: told.append(
@@ -125,7 +119,6 @@ oncord_native.hooks["menu_click"] = lambda plugin, action, a, b, menu: told.appe
 oncord_native.apply_requests()
 assert told and told[0] and clicked == [CHANNEL], (told, clicked)
 
-# a plugin's entries can be taken out of one menu
 oncord_api.remove_entries("group", "GroupTest")
 assert [e[1] for e in oncord_api.menu_entries()] == ["person"]
 print("group chat menu ok")

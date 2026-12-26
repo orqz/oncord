@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""No text, regex, table, comment or document in oncord may be a copy or near-copy of Vencord, phoecord or
-Sunbird (docs/originality.md). Uses the reference sources in ONCORD_REF_SRC, else the fingerprints in
-tests/data/."""
+"""No text, regex, table, comment or document in oncord may be a copy or near-copy of Vencord, phoecord or Sunbird
+(docs/originality.md)."""
 
 import sys
 import tempfile
@@ -19,7 +18,10 @@ ALLOW = {
     ("message_logger.py", "Toggle Deleted Highlight"): "a menu entry's name, kept so people find it",
     ("message_logger.py", "Clear Message History"): "a menu entry's name, kept so people find it",
     ("message_logger.py", "Clear Message Log"): "a menu entry's name, kept so people find it",
-    ("backup.py", "Software\\Microsoft\\Windows"): "a registry key of Windows",
+    ("friend_invites.py", "create friend"): "a command's name, kept so people find it",
+    ("friend_invites.py", "view friend"): "a command's name, kept so people find it",
+    ("friend_invites.py", "revoke friend"): "a command's name, kept so people find it",
+    ("downloads.py", "Software\\Microsoft\\Windows"): "a registry key of Windows",
 }
 # comment/document runs that are facts, by (file, start of the matched words): reason
 ALLOW_DOCS = {}
@@ -83,20 +85,19 @@ def test_shingle_detector():
         "# x\n\nNotes: the violet heron folds its paper umbrella whenever the third lighthouse keeper sings!\n"
     )
     hits = {(f, a) for f, a, _b, _n, _t in O.scan_comments(shingle_ref, tree)}
-    assert ("preload/native/copied.c", 1) in hits  # a copied comment sentence
+    assert ("preload/native/copied.c", 1) in hits
     assert ("preload/native/copied.c", 2) in hits  # backticks and underscores don't hide it
-    assert ("README.md", 3) in hits  # repo files are read whole
+    assert ("README.md", 3) in hits
     assert not any(f.endswith(("own.c", "own.md")) for f, _ in hits), hits  # reworded; asm is a fact
     assert len([h for h in hits if h[0] == "preload/native/copied.c"]) == 2, hits  # C string literals: not this channel
     bloom = O.Bloom(len(shingle_ref) * O.BLOOM_BITS_PER_ITEM + 64)
     for k in shingle_ref:
         bloom.add(k)
     again = O.Bloom.load(bloom.dump())
-    assert {(f, a) for f, a, *_ in O.scan_comments(again, tree)} == hits  # the file form finds the same
+    assert {(f, a) for f, a, *_ in O.scan_comments(again, tree)} == hits
 
 
 def test_originality():
-    """The real check, on this repo."""
     fp, where = O.load_refs()
     index = O.Index(fp)
     found = O.scan(index)

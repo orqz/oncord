@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""core/files.py and the settings file: writes are whole, none is lost, and an unreadable settings.json is
-never overwritten."""
+"""core/files.py and the settings file: writes are whole, none is lost, and an unreadable settings.json is never
+overwritten."""
 
 import json
 import os
@@ -19,7 +19,7 @@ def test_write_atomic():
     files.write_atomic(path, "caf\u00e9\n")
     files.write_atomic(path, "two\n")
     assert path.read_bytes() == b"two\n"
-    assert [p.name for p in path.parent.iterdir()] == ["note.txt"]  # no temp file left
+    assert [p.name for p in path.parent.iterdir()] == ["note.txt"]
     assert os.name == "nt" or path.stat().st_mode & 0o777 == 0o600  # it may hold an API key
 
 
@@ -30,12 +30,12 @@ def test_settings_changes_at_once():
     [t.start() for t in threads]
     [t.join() for t in threads]
     data = json.loads(oncord.CONFIG.read_text(encoding="utf-8"))
-    assert sorted(data["plugins"]) == sorted(names)  # none undid another
+    assert sorted(data["plugins"]) == sorted(names)
     assert data["ui"] == {"kept": 1}
 
 
 def test_slow_reader_keeps_new_settings():
-    """A thread that read the file before a change doesn't put the old settings back after it."""
+    """It read the file before the change."""
     oncord.CONFIG.write_text(json.dumps({"plugins": {"Old": True}}))
     read, go = threading.Event(), threading.Event()
     load = settings_store.load_settings
@@ -86,7 +86,7 @@ def test_unreadable_settings_are_left_alone():
 
 
 def test_reads_name_their_encoding():
-    """Without an encoding Windows reads in its ANSI code page, so non-ASCII text breaks only there."""
+    """Without one Windows reads in its ANSI code page, so non-ASCII text breaks only there."""
     root = pathlib.Path(__file__).resolve().parents[1]
     bare = ".read_text" + "()"
     found = [
