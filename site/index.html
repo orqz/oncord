@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>oncord · a client mod for Discord Phoenix</title>
-<meta name="description" content="oncord is a client mod for Discord Phoenix, the new native Discord client. 145 plugins for Windows, Linux and macOS. GPL-3.0.">
+<meta name="description" content="oncord is a client mod for Discord Phoenix, the new native Discord client. 150 plugins for Windows, Linux and macOS. GPL-3.0.">
 <meta property="og:title" content="oncord">
 <meta property="og:description" content="A client mod for Discord Phoenix, the new native Discord client.">
 <meta property="og:image" content="https://oncord.dev/assets/banner.png">
@@ -14,10 +14,8 @@
 <link rel="canonical" href="https://oncord.dev/">
 <meta name="theme-color" content="#01000b">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=1223C">
+<link rel="preload" href="assets/fonts/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=1225B">
 </head>
 <body class="home">
 <div class="clouds" id="clouds" aria-hidden="true">
@@ -52,10 +50,10 @@
       <p class="label">client mod for discord phoenix</p>
       <h1>Discord Phoenix, <br>your way.</h1>
       <p class="lead">Miss your Vencord plugins? Many of them work on Phoenix now.</p>
-      <p class="lead">A client mod for Discord's new app, with 145 plugins, themes and much more.</p>
+      <p class="lead">A client mod for Discord's new app, with 150 plugins, themes and much more.</p>
       <div class="actions">
         <a class="button" href="#install">Install</a>
-        <a class="link" href="plugins/">See all 145 plugins →</a>
+        <a class="link" href="plugins/">See all 150 plugins →</a>
       </div>
       <p class="meta"><span id="version">Latest release</span> · GPL-3.0</p>
     </div>
@@ -82,7 +80,7 @@
 
   <section id="plugins">
     <h2>Plugins</h2>
-    <p class="sub">145 plugins, all built in. Many are ports of <a href="https://github.com/Vendicated/Vencord">Vencord's plugins</a>.</p>
+    <p class="sub">150 plugins, all built in. Many are ports of <a href="https://github.com/Vendicated/Vencord">Vencord's plugins</a>.</p>
     <dl class="list">
       <dt>MessageLogger</dt><dd>Keeps deleted messages and the earlier text of edited ones.</dd>
       <dt>SilentTyping</dt><dd>Hides from others that you're typing.</dd>
@@ -99,7 +97,7 @@
       <dt>KeywordNotify</dt><dd>Tells you when someone writes one of your keywords.</dd>
       <dt>Oneko</dt><dd>Adds a small cat that follows your mouse around the window.</dd>
     </dl>
-    <a class="link" href="plugins/">See all 145 plugins →</a>
+    <a class="link" href="plugins/">See all 150 plugins →</a>
   </section>
 
   <section id="install">
@@ -114,6 +112,7 @@
         <h3>Linux and Mac</h3>
         <p>Run this, then open <b>oncord</b>:</p>
 <div class="command"><pre><code id="command">curl -fsSL https://oncord.dev/install.sh | bash</code></pre><button class="copy" id="copy" type="button">Copy</button></div>
+        <p>No terminal? <a href="install/">Use the installer</a>.</p>
       </div>
     </div>
     <h3>What works where</h3>
@@ -184,6 +183,6 @@
     .catch(() => {});
 })();
 </script>
-<script src="clouds.js?v=1223C"></script>
+<script src="clouds.js?v=1225A"></script>
 </body>
 </html>

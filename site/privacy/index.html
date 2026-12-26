@@ -14,10 +14,8 @@
 <link rel="canonical" href="https://oncord.dev/privacy/">
 <meta name="theme-color" content="#01000b">
 <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../style.css?v=1223C">
+<link rel="preload" href="../assets/fonts/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css?v=1225A">
 </head>
 <body>
 <div class="clouds" id="clouds" aria-hidden="true">
@@ -48,6 +46,7 @@
 <main class="page">
   <h1>oncord and your privacy</h1>
   <p class="lead">oncord runs on your own PC. We don't get your messages, your password or your login.</p>
+  <p>Last changed on 25 December 2026.</p>
   <ul>
     <li>There is no oncord account.</li>
     <li>By itself, oncord only loads its badges and its updates.</li>
@@ -58,7 +57,7 @@
   <h2>What does oncord load by itself?</h2>
   <p><b>Badges:</b> a list of who has an oncord badge, and the badge pictures, from oncord.dev. It loads the list when Discord starts and then every 1 to 4 hours, depending on your version. The request doesn't say who you are on Discord.</p>
   <p><b>The count:</b> our server counts how many different IP addresses loaded that list, per day and in the last 7 days. It also looks at whether the same address was there on an earlier day, to count how many PCs are new, came back or weren't there for 3 days, and how many days a week they're there. It only saves the totals, not the addresses, and only the person who makes oncord sees them.</p>
-  <p><b>Updates:</b> oncord looks for a new version on GitHub when it starts and every 6 hours. On Linux and Mac, installing also gets some parts from PyPI, a site for Python packages.</p>
+  <p><b>Updates:</b> oncord looks for a new version on GitHub when you open Discord, and every 6 hours. On Linux and Mac, installing and updating also get some parts from PyPI, a site for Python packages.</p>
   <p>These sites see your IP address, like any website you open.</p>
 
   <h2>Which plugins use other services?</h2>
@@ -75,6 +74,7 @@
     <li><b>EditUsers:</b> loads the picture links you put in.</li>
     <li><b>ReverseImageSearch and ReplaceGoogleSearch:</b> open the picture or text you picked in a search engine.</li>
   </ul>
+  <p><b>Your own plugins:</b> plugins you add yourself can do anything on your PC, and oncord doesn't check them. Only use ones you trust.</p>
 
   <h2>What stays on my PC?</h2>
   <p>Most of what Discord sends and gets passes through oncord on your PC, because plugins need that. oncord saves this in your user folder:</p>
@@ -87,7 +87,7 @@
 
   <h2>What does this website see?</h2>
   <p>Our server logs every request, also the ones for the badge list: IP address, time, the address that was opened, and the name of the browser or program. The log is kept for about 2 weeks, and the count is made from it. Cloudflare sits in front of our server and sees the requests too.</p>
-  <p>The font comes from Google, and the main page asks GitHub for the newest version, so both see your IP address. Our pages have no ads or tracking scripts and don't set cookies.</p>
+  <p>The main page asks GitHub for the newest version, so GitHub sees your IP address. Our pages have no ads or tracking scripts and don't set cookies.</p>
 
   <h2>How do I switch it off?</h2>
   <ul>
@@ -97,8 +97,14 @@
     <li><b>Everything:</b> uninstall oncord. If your settings are still there after that, delete the folders above.</li>
   </ul>
 
+  <h2>What are my rights?</h2>
+  <p>If you live in the EU, you can ask us what we have about you, and tell us to correct or delete it.</p>
+  <p>If you think we do something wrong with it, you can complain to the data protection office of your country.</p>
+
   <h2>Questions?</h2>
-  <p>Ask in <a href="https://oncord.dev/discord">our Discord</a> or <a href="https://github.com/orqz/oncord/issues">on GitHub</a>. Everyone can read what you write there, and everyone can <a href="https://github.com/orqz/oncord">check the code</a>.</p>
+  <!-- TODO-EMAIL: put the address in both places. No deploy works before that -->
+  <p>To ask us privately, write to <a href="mailto:TODO-EMAIL">TODO-EMAIL</a>.</p>
+  <p>You can also ask in <a href="https://oncord.dev/discord">our Discord</a> or <a href="https://github.com/orqz/oncord/issues">on GitHub</a>. Everyone can read what you write there, and everyone can <a href="https://github.com/orqz/oncord">check the code</a>.</p>
 </main>
 
 <footer>
@@ -107,6 +113,6 @@
   <p class="links"><a href="https://github.com/orqz/oncord">GitHub</a> <i>·</i> <a href="https://oncord.dev/discord">Discord</a> <i>·</i> <a href="https://x.com/oncordapp">Twitter</a> <i>·</i> <a href="https://github.com/orqz/oncord/releases">Releases</a> <i>·</i> <a href="https://github.com/orqz/oncord/blob/main/LICENSE">GPL-3.0</a></p>
 </footer>
 
-<script src="../clouds.js?v=1223C"></script>
+<script src="../clouds.js?v=1225A"></script>
 </body>
 </html>

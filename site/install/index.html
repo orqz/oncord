@@ -14,10 +14,8 @@
 <link rel="canonical" href="https://oncord.dev/install/">
 <meta name="theme-color" content="#01000b">
 <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../style.css?v=1223C">
+<link rel="preload" href="../assets/fonts/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css?v=1225A">
 </head>
 <body>
 <div class="clouds" id="clouds" aria-hidden="true">
@@ -59,8 +57,28 @@
   <div class="actions"><a class="button" href="https://github.com/orqz/oncord/releases/latest/download/oncord-installer.exe">Download the installer</a></div>
   <p>Windows may say that it doesn't know the app, because the installer isn't signed yet. Click <b>More info</b>, then <b>Run anyway</b>. Only do that if you got it from oncord.dev or our GitHub.</p>
 
-  <h2>Linux and Mac</h2>
-  <p>Run this in a terminal, then open <b>oncord</b>:</p>
+  <h2>Linux</h2>
+  <ol>
+    <li>Download the installer.</li>
+    <li>Unpack it.</li>
+    <li>Open <b>Install oncord</b>. If your desktop asks, let it run.</li>
+    <li>Press <b>Install oncord</b>. Discord closes while it installs.</li>
+    <li>Open Discord.</li>
+  </ol>
+  <div class="actions"><a class="button" href="https://github.com/orqz/oncord/releases/latest/download/oncord-installer-linux.tar.gz">Download the installer</a> <a class="link" href="https://github.com/orqz/oncord/releases/latest/download/oncord-installer-linux-arm64.tar.gz">For ARM64</a></div>
+
+  <h2>Mac</h2>
+  <ol>
+    <li>Download the installer and open the zip. The installer is inside.</li>
+    <li>Open it. Your Mac will stop it, because it isn't signed by Apple yet.</li>
+    <li>Go to <b>System Settings</b>, then <b>Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b>. Only do that if you got it from oncord.dev or our GitHub.</li>
+    <li>Press <b>Install oncord</b>, then open <b>oncord</b>.</li>
+  </ol>
+  <div class="actions"><a class="button" href="https://github.com/orqz/oncord/releases/latest/download/oncord-installer-macos.zip">Download the installer</a></div>
+  <p>It's for Macs with Apple silicon. On an Intel Mac, use the terminal.</p>
+
+  <h2>Linux and Mac with the terminal</h2>
+  <p>This does the same. Run it, then open <b>oncord</b>:</p>
   <div class="command"><pre><code id="command">curl -fsSL https://oncord.dev/install.sh | bash</code></pre><button class="copy" id="copy" type="button">Copy</button></div>
 
   <h2>Turn on your first plugin</h2>
@@ -69,10 +87,12 @@
     <li>Scroll to <b>oncord</b> and open <b>Plugins</b>.</li>
     <li>Turn on what you like. Most of it works right away.</li>
   </ol>
-  <p><a href="../plugins/">See all 145 plugins</a></p>
+  <p><a href="../plugins/">See all 150 plugins</a></p>
 
   <h2>How do I remove it?</h2>
-  <p>On Windows, open the installer again and press <b>Uninstall</b>. Discord is back to normal after that.</p>
+  <p>Open the installer again and press <b>Uninstall</b>. Discord is back to normal after that.</p>
+  <p>Used the terminal? The installer above removes it too.</p>
+  <p>Your settings stay in <code>.config/oncord</code> in your user folder. Delete that folder if you don't want them any more.</p>
 
   <h2>It doesn't work?</h2>
   <p>Come to <a href="https://oncord.dev/discord">our Discord</a>, we'll help you.</p>
@@ -90,6 +110,6 @@ document.getElementById("copy").addEventListener("click", e => {
   e.target.textContent = "Copied";
 });
 </script>
-<script src="../clouds.js?v=1223C"></script>
+<script src="../clouds.js?v=1225A"></script>
 </body>
 </html>

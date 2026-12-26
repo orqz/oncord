@@ -1,3 +1,7 @@
+/* the licences are beside the fonts */
+@font-face { font-family: "Inter Tight"; font-weight: 400 700; font-display: swap; src: url(assets/fonts/inter-tight.woff2) format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400 500; font-display: swap; src: url(assets/fonts/jetbrains-mono.woff2) format("woff2"); }
+
 :root {
   --bg: #01000b;
   --text: #ececec;
@@ -134,6 +138,7 @@ h3 { font-size: 17px; margin: 0 0 8px; font-weight: 600; }
 .cols > div, .command pre { min-width: 0; }
 .cols p { margin: 0 0 12px; color: #c4c4c8; }
 .cols a { color: var(--link); }
+.cols + h3 { margin-top: 28px; }
 pre {
   margin: 0;
   font: 14px/1.7 var(--mono);
