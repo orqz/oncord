@@ -13,7 +13,7 @@ from logs import log
 
 
 class Recent(collections.OrderedDict):
-    """A dict that keeps the newest `keep` keys. Setting a key makes it the newest."""
+    """Keeps the newest `keep` keys. Setting a key makes it the newest."""
 
     def __init__(self, keep):
         super().__init__()
@@ -27,7 +27,7 @@ class Recent(collections.OrderedDict):
 
 
 def download(url, timeout=10, agent="oncord", limit=None):
-    """The bytes at a URL, at most `limit`. OSError if it fails. Not for Discord's API, use api() for that."""
+    """At most `limit` bytes. OSError if it fails. Not for Discord's API, use api() for that."""
     req = urllib.request.Request(url, headers={"user-agent": agent})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -37,8 +37,7 @@ def download(url, timeout=10, agent="oncord", limit=None):
 
 
 def upload(url, path, size):
-    """Send a file of `size` bytes to the address Discord gave for it (POST /channels/<id>/attachments), which is a
-    storage server's: it gets no login. OSError if it fails. Never for Discord's API."""
+    """To the address Discord gave for it, which is a storage server's: it gets no login. OSError if it fails."""
     where = urllib.parse.urlsplit(str(url))
     host = where.hostname or ""
     if where.scheme != "https" or f".{host}".endswith(".discord.com"):
@@ -74,8 +73,8 @@ class Lookups:
         self._some.set()
 
     def start(self, look, name, pause=0.3):
-        """Look up every key with look(key) in one background thread, pause seconds apart. Only the first
-        call counts (lock held)."""
+        """look(key) for every key in one background thread, pause seconds apart. Only the first call counts (lock
+        held)."""
         if self._thread:
             return
 
@@ -92,14 +91,14 @@ class Lookups:
         self._thread.start()
 
     def next(self):
-        """Wait for a key, and until per_minute allows looking it up."""
+        """Waits for a key, and until per_minute allows looking it up."""
         while True:
             self._some.wait()
             with self._lock:
                 self._some.clear()
                 key = self._take()
                 if key is not None:
-                    self._some.set()  # there may be more
+                    self._some.set()
                     break
         while self._per_minute:
             with self._lock:
@@ -111,7 +110,7 @@ class Lookups:
         return key
 
     def _take(self):
-        """The next key, off the queue, or None (lock held)."""
+        """None if there is none (lock held)."""
         return self._keys.popleft() if self._keys else None
 
     def _wait(self):
@@ -122,15 +121,15 @@ class Lookups:
         return 60 - (now - self._asked[0]) if len(self._asked) >= self._per_minute else 0
 
     def forget(self, keys):
-        """Take keys that nobody is looking up yet off the queue (lock held). Returns those."""
+        """Takes keys that nobody is looking up yet off the queue and returns them (lock held)."""
         left = [k for k in keys if k in self._keys]
         for key in left:
             self._keys.remove(key)
         return left
 
     def claim(self, key):
-        """Take key off the queue to look it up now (for hold()). False: not queued. None: over per_minute,
-        so it stays for the worker. Don't hold the lock when calling this."""
+        """Takes key off the queue to look it up now. False: not queued. None: over per_minute, so it stays for the
+        worker. Don't hold the lock."""
         with self._lock:
             if key not in self._keys:
                 return False
@@ -143,16 +142,12 @@ class Lookups:
 
 
 HOLD_SECONDS = 1.5  # the longest an answer waits for its lookups
-HOLD_AT_ONCE = 3  # lookups made at the same time for it
+HOLD_AT_ONCE = 3  # lookups
 
 
 def hold(lookups, keys, look, ready, seconds=HOLD_SECONDS, at_once=HOLD_AT_ONCE):
-    """Look keys up now, at_once at a time, for answers a MESSAGE_UPDATE can't fix afterwards
-    (APART_LISTS). Call it from later()'s work.
-
-    look(key) looks up and stores like the worker would; ready(key) says whether it's known. Returns after `seconds` at
-    most and leaves the rest to the worker. True if every key is ready.
-    """
+    """For answers a MESSAGE_UPDATE can't fix afterwards (APART_LISTS), from later()'s work. ready(key) says whether
+    it's known. Leaves the rest to the worker after `seconds`. True if every key is ready."""
     keys = list(dict.fromkeys(keys))
     end = time.monotonic() + seconds
     todo = collections.deque(k for k in keys if not ready(k))
@@ -182,3 +177,23 @@ def hold(lookups, keys, look, ready, seconds=HOLD_SECONDS, at_once=HOLD_AT_ONCE)
         if time.monotonic() >= end:
             return False
         time.sleep(min(0.02, max(0.0, end - time.monotonic())))
+
+
+class Send(str):
+    """What a command's run() returns to send a message as you. A plain text is shown to you only."""
+
+
+# Discord's option types (core/slash_commands.py)
+COMMAND_VALUES = {"text": 3, "whole": 4, "switch": 5, "person": 6, "number": 10}
+
+
+class SlashCommand:
+    """run(channel_id, values): values has the options that were filled in, by name. It runs in a thread, as your own
+    click."""
+
+    def __init__(self, name, description, run, options=()):
+        self.name, self.description, self.run, self.options = name, description, run, list(options)
+
+
+def slash_option(name, description, kind="text", required=False):
+    return {"type": COMMAND_VALUES[kind], "name": name, "description": description[:100], "required": required}

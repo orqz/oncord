@@ -1,12 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Makes the normal "Discord" entry open Discord with oncord, and undoes it.
-
-    python3 core/launcher.py inject | uninject | status
-
-Discord's program files are never changed; the originals of what is changed are kept in <oncord data>/launcher-backup
-and launcher.json. Standard library only: the `oncord` script runs this with the system Python.
-Only the entries of the Discord that oncord uses are changed (discord_installs.py).
-"""
+"""python3 core/launcher.py inject | uninject | status: makes the normal "Discord" entry open Discord with oncord.
+Discord's program files are never changed, the originals of the rest are in <oncord data>/launcher-backup. Standard
+library only: the `oncord` script runs this with the system Python."""
 
 import base64
 import hashlib
@@ -23,7 +18,7 @@ from pathlib import Path
 import discord_installs
 from discord_installs import STABLE
 
-MARK = "oncord-launcher"  # marks the files we write
+MARK = "oncord-launcher"
 ROOT = Path(__file__).resolve().parent.parent
 WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"
@@ -44,7 +39,6 @@ def backup_dir():
 
 
 def enabled():
-    """Cheap, for the Settings switch."""
     return manifest_path().exists()
 
 
@@ -74,15 +68,12 @@ def _backup_name(path):
 
 
 def _new_backup(path):
-    """A free name for a backup of path: uninject keeps one it didn't put back."""
+    """uninject keeps one it didn't put back, so the name has to be free."""
     name = _backup_name(path)
     backup, n = backup_dir() / name, 2
     while backup.exists() or backup.is_symlink():
         backup, n = backup_dir() / f"{n}-{name}", n + 1
     return backup
-
-
-# Linux
 
 
 def _xdg_data():
@@ -94,7 +85,6 @@ def _bin_dir():
 
 
 def _desktop_quote(arg):
-    """Quote one Exec argument as the desktop entry spec asks."""
     arg = arg.replace("%", "%%")
     if not any(c in arg for c in " \t\n\"'\\><~|&;$*?#()`"):
         return arg
@@ -119,7 +109,7 @@ def _original_icon(apps, name):
 
 
 def linux_files(discord=STABLE):
-    """{path: (content, mode)} that inject writes on Linux."""
+    """{path: (content, mode)}"""
     apps = _xdg_data() / "applications"
     entry = f"{discord.command}.desktop"
     script = str(ROOT / "oncord")
@@ -166,7 +156,7 @@ def _inject_linux(discord=STABLE):
         entry = entries.get(str(path), {"path": str(path), "backup": None})
         if path.exists() or path.is_symlink():
             if not _is_ours_file(path):
-                # not ours, e.g. the user's own discord.desktop: keep a copy
+                # the user's own discord.desktop, for example
                 backup = _new_backup(path)
                 backup.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, backup, follow_symlinks=False)
@@ -212,11 +202,8 @@ def _status_linux():
     return "injected", [str(p) for p in files]
 
 
-# Windows
-
-
 class PowerShellLinks:
-    """Reads and writes .lnk shortcuts through WScript.Shell (no pywin32)."""
+    """.lnk shortcuts through WScript.Shell (no pywin32)."""
 
     _READ = (
         "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:ONCORD_LNK);"
@@ -263,9 +250,6 @@ LINKS = PowerShellLinks()
 
 
 class RunKey:
-    """Discord's "Open Discord on startup": a value under
-    HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run."""
-
     KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
     def read(self, name="Discord"):
@@ -321,7 +305,7 @@ def _is_discord_link(info, discord=STABLE):
 
 
 def find_shortcuts(links=None, discord=STABLE):
-    """Discord.lnk files (Discord Canary.lnk ...) in the Start menu (any subfolder), desktop and taskbar."""
+    """In the Start menu (any subfolder), desktop and taskbar."""
     links = links or LINKS
     name = f"{discord.label}.lnk"
     found = []
@@ -367,8 +351,7 @@ def _inject_windows(links=None, discord=STABLE):
     for e in entries.values():
         if e.get("backup"):
             Path(e["backup"]).unlink(missing_ok=True)
-    # Turning it off in Discord deletes the value. Turned on again, Discord writes its own, which the next
-    # start takes over.
+    # Turning it off in Discord deletes the value. Turned on again, Discord writes its own.
     autostart = load_manifest().get("autostart")
     run = RUN.read(discord.program)
     if run and not _is_ours_run(run):
@@ -410,12 +393,7 @@ def _uninject_windows(links=None, discord=STABLE):
     return notes
 
 
-# macOS
-
-
 class DefaultsDock:
-    """Reads and writes the Dock's settings (com.apple.dock) with `defaults`."""
-
     def read(self):
         out = subprocess.run(["defaults", "export", "com.apple.dock", "-"], capture_output=True, check=True).stdout
         return plistlib.loads(out)
@@ -495,17 +473,14 @@ def _uninject_mac(dock=None):
     return notes or ["Dock: oncord's icon was removed meanwhile, nothing to put back"]
 
 
-# every system
-
-
 def _chosen():
-    """Note that the user made a choice, so install.sh keeps it."""
+    """So install.sh keeps the user's choice."""
     data_dir().mkdir(parents=True, exist_ok=True)
     (data_dir() / "launcher-chosen").touch()
 
 
 def inject(again=False):
-    """again: the user asks for it, so look at every Discord, not only those discord_installs.used() allows."""
+    """again: look at every Discord, not only those discord_installs.used() allows."""
     _chosen()
     before = discord_installs.recorded(manifest_path())
     discord = discord_installs.used(None if again else before) or before or STABLE
@@ -542,11 +517,11 @@ def status():
 
 
 def refresh():
-    """Take over shortcuts Discord's updater made again. oncord.exe calls this on each start."""
+    """For shortcuts Discord's updater made again. oncord.exe calls this on each start."""
     if enabled():
         try:
             inject()
-        except Exception:  # Discord should still open; the next start tries again
+        except Exception:  # Discord should still open
             pass
 
 
@@ -559,7 +534,7 @@ def main(argv):
             print(discord_installs.NO_CANARY)
         else:
             print("oncord: starting Discord now opens it with oncord. Undo with 'oncord uninject'.")
-    elif cmd == "follow":  # the launchers, when another Discord has Phoenix now or Canary was used
+    elif cmd == "follow":  # another Discord has Phoenix now, or Canary was used
         inject()
     elif cmd == "uninject":
         for line in uninject():

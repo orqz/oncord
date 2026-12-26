@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Extra sections in a person's profile for native plugins. How to use it: docs/native-plugins.md,
-// "Profile sections".
+// Extra sections in a person's profile: docs/native-plugins.md, "Profile sections".
 
 // PF_POPOUT  popout(out, &self, &person, window, cx): the small profile and the DM sidebar's, one
 //            function. Its hook notes whose profile it is.
@@ -10,20 +9,22 @@
 // PF_COLUMN  column(out, &parts, style): the full profile's left column. out holds its sections as a
 //            Vec<node>; ours go in one node with the last of them, the note, above it.
 
-// What a plugin shows is in a file that its Python half writes when Discord answers with the
-// profile (core/profile_lines.py). Drawing reads that and asks for nothing.
+// The plugin's Python half writes a file when Discord answers with the profile
+// (core/profile_lines.py). Drawing reads that and asks for nothing.
 #ifndef ONCORD_PROFILE_H
 #define ONCORD_PROFILE_H
 
 #include "panel.h"
+#include "mouse.h"
 #include "node_host.h"
+#include "person_card.h"
 
 enum {
     PF_POPOUT,
     PF_LAST,
     PF_FULL_VIEW,
     PF_COLUMN,
-    PF_TO_ANY,   // node_host.h
+    PF_TO_ANY,
     PF_CALL,
     PF_NOTIFY,
     PF_STYLE,    // node -> &mut StyleRefinement
@@ -34,13 +35,12 @@ enum {
 
 #include "profile.addr.h"
 
-#define PF_MAX 8            // plugins with a section
+#define PF_MAX 8
 #define PF_MAX_ITEMS 64
 #define PF_VIEW 8           // redraw.h's slots: 8 the popout, 9 the DM sidebar's, 10 the full profile
-#define PF_MSG 0xa000       // our buttons: VIEW_MSG + PF_MSG + plugin * PF_MAX_ITEMS + item
+#define PF_MSG 0xa000       // VIEW_MSG + PF_MSG + plugin * PF_MAX_ITEMS + item
 #define PF_TOGGLE (PF_MAX_ITEMS - 1)   // that item is "show all" / "show less"
 
-// Where a section shows
 enum {
     PF_SMALL = 1,
     PF_FULL = 2
@@ -54,9 +54,10 @@ struct pf_plugin {
 };
 static struct pf_plugin pf_plugins[PF_MAX];
 static size_t pf_n;
-static int pf_state;   // 0 not hooked yet, 1 hooked, -1 failed
+static int pf_state;
 
-// A file's lines: person<TAB>server or 0<TAB>look<TAB>shown at first or 0<TAB>heading<TAB>item<TAB>...
+// A file's lines: person<TAB>server or 0<TAB>look<TAB>shown at first or
+// 0<TAB>heading<TAB>item<TAB>...
 // An item: text, picture address, command, second line, colour, with 0x1f between them.
 struct pf_line {
     uint64_t user, guild;
@@ -95,7 +96,7 @@ static struct nf_data *pf_parse(FILE *f, const struct nf_data *was) {
     return &d->file;
 }
 
-// The section of plugin i for this person, or 0. Its texts are keep()'s.
+// Its texts are keep()'s.
 static int pf_find(size_t i, uint64_t user, uint64_t guild, struct pf_line *out) {
     int found = 0;
     nf_enter();
@@ -106,9 +107,7 @@ static int pf_find(size_t i, uint64_t user, uint64_t guild, struct pf_line *out)
     return found;
 }
 
-// Drawing
-
-#define PF_HEADING_STYLE 13   // Discord's text styles (TEXT_STYLE)
+#define PF_HEADING_STYLE 13
 #define PF_TEXT_STYLE 12
 #define PF_NAME_STYLE 1
 
@@ -118,12 +117,12 @@ struct pf_item {
 
 static const char *pf_field(char *out, size_t n, const char *s) {
     size_t len = strcspn(s, "\x1f\t"), k = len < n ? len : n - 1;
-    while (k && k < len && (s[k] & 0xc0) == 0x80) k--;   // not inside a character
+    while (k && k < len && (s[k] & 0xc0) == 0x80) k--;
     memcpy(out, s, k);
     out[k] = 0;
     return s[len] == '\x1f' ? s + len + 1 : s + len;
 }
-// Reads one item and returns where the next begins, or NULL after the last.
+// Returns where the next item begins, or NULL after the last.
 static const char *pf_item(struct pf_item *it, const char *s) {
     s = pf_field(it->text, sizeof it->text, s);
     s = pf_field(it->image, sizeof it->image, s);
@@ -155,7 +154,9 @@ static void *pf_text(const char *s, size_t max, int text_style, uint32_t rgba) {
     return ((text_set_fn)at(TEXT_SET))(((text_color_fn)at(TEXT_COLOR))(n, rgba), t);
 }
 
-static uint64_t pf_open_user;   // "show all" was clicked for this person in plugin pf_open_plugin
+static int pf_shown_view;
+static uint64_t pf_shown_user, pf_shown_guild;
+static uint64_t pf_open_user;
 static size_t pf_open_plugin;
 
 static void *pf_button(size_t plugin, size_t item, const char *label, void *style) {
@@ -169,12 +170,12 @@ static void *pf_button(size_t plugin, size_t item, const char *label, void *styl
     CALL_OUT((button_new_fn)at(BUTTON_NEW), b, kid, strlen(kid), t);
     b[BUTTON_SIZE] = SMALL;
     b[BUTTON_VARIANT] = GREY;
-    uint64_t msg[7] = {VIEW_MSG + PF_MSG + (uint64_t)(plugin * PF_MAX_ITEMS + item)};   // a SystemMsg's 0x38 bytes
+    uint64_t msg[7] = {VIEW_MSG + PF_MSG + (uint64_t)(plugin * PF_MAX_ITEMS + item)};
     CALL_OUT((button_click_fn)at(BUTTON_CLICK), c, b, msg);
     return ((node_id_fn)at(NODE_ID))(((button_render_fn)at(BUTTON_RENDER))(c, style), kid, strlen(kid));
 }
 
-// A row without a picture gets a tile with its first letter, as Discord's servers do.
+// A tile with the name's first letter, as Discord's servers without a picture.
 static void *pf_initial(const char *name, uint32_t rgba) {
     char first[8];
     size_t n = 1;
@@ -185,12 +186,71 @@ static void *pf_initial(const char *name, uint32_t rgba) {
     return ADD(tile, pf_text(first, 1, PF_NAME_STYLE, rgba));
 }
 
-// buttons 0: the view doesn't know our messages, so every item shows and none is a button.
+// Rows with a command are clicked with the mouse itself (mouse.h), which works in every view.
+
+static int pf_over = -1, pf_pressed = -1;
+static uint32_t pf_tint;
+
+// The window whose full profile a click opened a channel from. Drawn once more, it's still there
+// and is closed (cp_close_popovers).
+static void *pf_done_with;
+
+static void pf_command(size_t i, size_t item, void *window, void *app) {
+    struct pf_line l;
+    struct pf_item it;
+    if (i >= pf_n || !native_on(pf_plugins[i].name) || !pf_find(i, pf_shown_user, pf_shown_guild, &l)) return;
+    LOG("profile: %s item %zu\n", pf_plugins[i].name, item);
+    const char *s = l.items;
+    for (size_t k = 0; s && k <= item; k++) s = pf_item(&it, s);
+    if (!it.command[0]) return;
+    struct pc_click go = {.window = window};
+    if (!strncmp(it.command, "channel ", 8)) go.channel = strtoull(it.command + 8, NULL, 10);
+    if (!go.channel) panel_request(pf_plugins[i].name, it.command);
+    else if (window && pc_opens_channels() && pc_run(&go, app)) {
+        pf_done_with = window;
+        rd_redraw(pf_shown_view);
+    }
+}
+
+static void pf_row_heard(int which, const struct ms_event *e) {
+    int over = e->over ? which : pf_over == which ? -1
+                                                  : pf_over;
+    if (over != pf_over) pf_over = over, rd_redraw(pf_shown_view);
+    if (e->kind == MS_DOWN) pf_pressed = which;
+    if (e->kind != MS_UP || pf_pressed != which) return;
+    pf_pressed = -1;
+    if (e->over) pf_command((size_t)which / PF_MAX_ITEMS, (size_t)which % PF_MAX_ITEMS, e->window, e->app);
+}
+
+static void pf_row_box(bx_box box, int which) {
+    uint8_t *s = bx_new(box);
+    if (!s) return;
+    cr_put(s, BX_SIZE, 2, 1);
+    cr_put(s, BX_SIZE + 8, 2, 1);
+    for (int c = 0; c < 4; c++) bx_side(s, BX_RADIUS, c, 8);
+    if (pf_over == which) bx_fill(s, pf_tint);
+    s[MS_CURSOR] = MS_HAND;
+    ms_listen(box, pf_row_heard, which);
+}
+
+static void *pf_clickable(void *row, size_t i, size_t item) {
+    void *over = ms_is_over && bx_text_new ? NEW() : NULL;
+    uint8_t *s = over ? cr_node_style(&over) : NULL;
+    if (!s) return row;
+    s[CR_S_POSITION] = 1;
+    for (int k = 0; k < 4; k++) cr_put(s, CR_S_INSET + 8 * (size_t)k, 0, ZOOMED(-4));
+    ms_node(over, pf_row_box, (int)(i * PF_MAX_ITEMS + item));
+    return ADD_FIXED(row, over);
+}
+
+// buttons 0: the view doesn't know our messages, so every item shows and none is a button. Rows can
+// still be clicked.
 static void *pf_section(size_t i, const struct pf_line *l, int buttons, void *style) {
     uint32_t strong = *(uint32_t *)((uint8_t *)style + STYLE_TITLE), faint = (strong & ~0xffu) | 0xb0;
     size_t total = 1;
     for (const char *s = l->items; (s = strchr(s, '\t')); s++) total++;
     if (total > PF_TOGGLE) total = PF_TOGGLE;
+    pf_tint = (strong & ~0xffu) | 0x14;
     int open = pf_open_user == l->user && pf_open_plugin == i;
     size_t show = buttons && l->first && total > (size_t)l->first && !open ? (size_t)l->first : total;
 
@@ -200,7 +260,7 @@ static void *pf_section(size_t i, const struct pf_line *l, int buttons, void *st
         struct pf_item it;
         at_ = pf_item(&it, at_);
         void *n;
-        void *picture = it.image[0] ? view_picture(kept(it.image), l->look == 'r' ? 32 : 14, 0) : NULL;   // zoomed by Phoenix
+        void *picture = it.image[0] ? view_picture(kept(it.image), l->look == 'r' ? 32 : 14, 0) : NULL;
         if (l->look == 'p') {
             n = DO(ITEMS_CENTER, GAP(ROW(F(ROUNDED, U(BG, NEW(), (strong & ~0xffu) | 0x14), ZOOMED(4))), ZOOMED(4)));
             uint32_t rgba = cr_rgb(it.colour);
@@ -208,7 +268,7 @@ static void *pf_section(size_t i, const struct pf_line *l, int buttons, void *st
             n = F(PAD, ADD(n, pf_text(it.text, 40, PF_TEXT_STYLE, strong)), ZOOMED(4));
         } else {
             n = DO(ITEMS_CENTER, GAP(ROW(NEW()), ZOOMED(l->look == 'r' ? 12 : 4)));
-            if (picture && l->look == 'b')   // the platforms' pictures are for a white tile, as in the full profile
+            if (picture && l->look == 'b')   // the platforms' pictures are for a white tile
                 picture = F(PAD, F(ROUNDED, U(BG, ADD_FIXED(NEW(), picture), 0xffffffff), ZOOMED(4)), ZOOMED(3));
             else if (picture) picture = F(ROUNDED, picture, ZOOMED(8));
             else if (l->look == 'r') picture = pf_initial(it.text, strong);
@@ -218,6 +278,7 @@ static void *pf_section(size_t i, const struct pf_line *l, int buttons, void *st
                 words = ADD(words, DO(OVERFLOW_HIDDEN, pf_text(it.text, 60, PF_NAME_STYLE, strong)));
                 if (it.sub[0]) words = ADD(words, pf_text(it.sub, 60, PF_TEXT_STYLE, faint));
                 n = ADD(n, DO(OVERFLOW_HIDDEN, DO(FLEX_1, words)));
+                if (it.command[0] && (strncmp(it.command, "channel ", 8) || pc_opens_channels())) n = pf_clickable(n, i, k);
             } else if (it.command[0] && buttons) {
                 n = ADD_FIXED(n, pf_button(i, k, it.text, style));
             } else {
@@ -236,7 +297,6 @@ static void *pf_section(size_t i, const struct pf_line *l, int buttons, void *st
     return ADD(s, list);
 }
 
-// Every section for this person, or NULL.
 static void *pf_sections(int where, uint64_t user, uint64_t guild, int buttons, void *style) {
     void *all = NULL;
     for (size_t i = 0; i < pf_n; i++) {
@@ -247,11 +307,6 @@ static void *pf_sections(int where, uint64_t user, uint64_t guild, int buttons, 
     }
     return all;
 }
-
-// Clicks
-
-static int pf_shown_view;   // redraw.h's slot of the view drawn last
-static uint64_t pf_shown_user, pf_shown_guild;
 
 static void pf_show(int slot, uint64_t user, uint64_t guild, void **cx) {
     pf_shown_view = slot, pf_shown_user = user, pf_shown_guild = guild;
@@ -265,7 +320,6 @@ static void pf_clicked(uint32_t button) {
     size_t i = idx / PF_MAX_ITEMS, item = idx % PF_MAX_ITEMS;
     struct pf_line l;
     if (!native_on(pf_plugins[i].name) || !pf_find(i, pf_shown_user, pf_shown_guild, &l)) return;
-    LOG("profile: %s item %zu\n", pf_plugins[i].name, item);
     if (item == PF_TOGGLE) {
         int open = pf_open_user == l.user && pf_open_plugin == i;
         pf_open_user = open ? 0 : l.user;
@@ -273,15 +327,8 @@ static void pf_clicked(uint32_t button) {
         rd_redraw(pf_shown_view);
         return;
     }
-    struct pf_item it;
-    const char *s = l.items;
-    for (size_t k = 0; s && k <= item; k++) {
-        s = pf_item(&it, s);
-        if (k == item && it.command[0]) panel_request(pf_plugins[i].name, it.command);
-    }
+    pf_command(i, item, NULL, NULL);
 }
-
-// The hooks
 
 #define PF_ANY 0x20   // sizeof(AnyElement); its first word is 0 in a None
 typedef void *(*pf_popout_fn)(void *out, uint8_t *self, void *person, void *window, void **cx);
@@ -292,13 +339,12 @@ static pf_last_fn pf_orig_last;
 static struct {
     void **cx;
     uint8_t *self;
-} pf_now;   // the popout being built
+} pf_now;
 
 static uint64_t pf_guild(const uint8_t *self) {
     return *(const uint64_t *)(self + PF_SELF_GUILD) == 1 ? *(const uint64_t *)(self + PF_SELF_GUILD + 8) : 0;
 }
 
-// Our sections as an element. 0: nothing to show.
 static int pf_element(void *out, int slot, uint8_t *self, void **cx) {
     uint64_t user = *(uint64_t *)(self + PF_SELF_USER), guild = pf_guild(self);
     if (!pf_can_draw() || !user || !cx) return 0;
@@ -330,11 +376,16 @@ typedef void *(*pf_view_fn)(uint8_t *model, void **cx, void *b, void *c);
 typedef void *(*pf_column_fn)(void *out, void *parts, void *style);
 static pf_view_fn pf_orig_view;
 static pf_column_fn pf_orig_column;
-static uint64_t pf_full_user;   // the full profile being built
+static uint64_t pf_full_user;
 
 static void *pf_view(uint8_t *model, void **cx, void *b, void *c) {
     pf_full_user = *(uint64_t *)(model + PF_MODEL_USER);
     pf_show(PF_VIEW + 2, pf_full_user, 0, cx);
+    if (pf_done_with) {
+        cp_close_popovers(pf_done_with);
+        cp_only_next = 1;
+        pf_done_with = NULL;
+    }
     void *r = pf_orig_view(model, cx, b, c);
     pf_full_user = 0;
     return r;
@@ -353,7 +404,7 @@ static void *pf_column(void *out, void *parts, void *style) {
     return r;
 }
 
-// Each tick: draw the last profile again if a file of ours changed.
+// Draws the last profile again if a file of ours changed.
 static void pf_tick(void) {
     static const struct nf_data *seen[PF_MAX];
     int changed = 0;
@@ -402,8 +453,8 @@ static int pf_install(const struct native_build *b) {
     return pf_orig_last || pf_orig_column ? 0 : -1;
 }
 
-// Shows oncord's file native-profile-<file>.txt in profiles while the plugin is on. where: PF_SMALL,
-// PF_FULL or both; the sections go by order, top to bottom. 0 when in.
+// Shows native-profile-<file>.txt while the plugin is on. where: PF_SMALL, PF_FULL or both. 0 when
+// in.
 static int pf_add(const struct native_build *b, const char *name, const char *file, int where, int order) {
     if (!pf_state) pf_state = pf_install(b) ? -1 : 1;
     if (pf_state < 0 || pf_n == PF_MAX) return -1;
@@ -412,7 +463,7 @@ static int pf_add(const struct native_build *b, const char *name, const char *fi
     struct pf_plugin *p = &pf_plugins[at_];
     *p = (struct pf_plugin){.name = name, .where = where, .order = order, .file = {.parse = pf_parse}};
     snprintf(p->file_name, sizeof p->file_name, "%s", file);
-    for (size_t i = 0; i < pf_n; i++) {   // the paths moved too
+    for (size_t i = 0; i < pf_n; i++) {
         cr_path(pf_plugins[i].path, sizeof pf_plugins[i].path, pf_plugins[i].file_name);
         pf_plugins[i].file.path = pf_plugins[i].path;
     }

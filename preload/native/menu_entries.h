@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The plugins' entries in right-click menus, shared by MessageMenuAPI and ContextMenuAPI.
-// The files it reads and the click lines it writes: docs/native-ipc.md.
+// The plugins' entries in right-click menus. The files it reads and the click lines it writes:
+// docs/native-ipc.md.
 
-// Most rows go in the submenu of one "oncord" row, made when it opens with that menu's constructors.
-// The few that Vencord has in the menu itself stand above that row (`top`), and those with a `group`
-// go in a submenu of that name. A message's menu also has rows about what was right-clicked in it: a
-// picture, an emoji or the marked text (me_target).
-// Every (menu, plugin, action) keeps its slot number for good: a server menu's row carries only a
-// number, and has to find its entry after the file changed.
+// Most rows go in the submenu of one "oncord" row, made when it opens. The few that Vencord has in
+// the menu itself stand above that row (`top`), and those with a `group` go in a submenu of that
+// name. Every (menu, plugin, action) keeps its slot number for good: a server menu's row carries
+// only a number, and has to find its entry after the file changed.
 
 #ifndef ONCORD_MENU_ENTRIES_H
 #define ONCORD_MENU_ENTRIES_H
@@ -31,7 +29,7 @@ enum {
 static const char *const ME_KIND[ME_KINDS] = {"message", "picture", "emoji", "text", "user", "server", "role", "group",
     "button", "hover"};
 
-#define ME_MAX 224                // entries read at most, for all menus together
+#define ME_MAX 224
 #define ME_SLOTS 224
 
 enum {
@@ -44,16 +42,16 @@ struct me_entry {
     const char *plugin, *action, *label, *id, *icon_name, *unless;
     uint16_t icon;                // 0xffff: none, or not looked up yet
     int kind, slot, when;
-    int needs_send;               // a button that shows only where you may write
-    int own_label;                // a button whose label is the message's line in native-button-names.txt
+    int needs_send;               // only where you may write
+    int own_label;                // the label is the message's line in native-button-names.txt
     int top;                      // 0 under "oncord", 1 in the menu itself, 2 there and below `by`
-    const char *group;            // the submenu it's in there, or NULL
+    const char *group;
     const char *by;               // the id of Phoenix's row it goes below, or NULL (a server's menu)
     int picture;                  // a click opens a picture in Phoenix's viewer, where we have that
     int custom;                   // for a server's own emojis only
     int manage;                   // for a server whose menu has Phoenix's Server Settings (me_manage)
 };
-static int me_manage, me_custom;  // UI thread only
+static int me_manage, me_custom;
 static struct me_entry me_list[ME_MAX];
 static size_t me_n;
 static char me_path[512];
@@ -75,7 +73,7 @@ static int me_slot(const char *plugin, const char *action, int kind) {
     return me_nslots++;
 }
 
-// Re-reads the entries if they changed. Texts are keep()'s: a menu built from old ones may be open.
+// Texts are keep()'s: a menu built from old ones may be open.
 static void me_reload(void) {
     if (!me_path[0]) cr_path(me_path, sizeof me_path, "native-message-menu.txt");
     int gone;
@@ -102,7 +100,7 @@ static void me_reload(void) {
         int kind = ME_MESSAGE;
         if (field[4] && *field[4]) {
             for (kind = 0; kind < ME_KINDS && strcmp(field[4], ME_KIND[kind]); kind++) {}
-            if (kind == ME_KINDS) continue;   // a menu this build doesn't know
+            if (kind == ME_KINDS) continue;
         }
         struct me_entry *e = &me_list[me_n];
         char id[128];
@@ -126,7 +124,7 @@ static void me_reload(void) {
         } else if (field[8] && !strncmp(field[8], "by/", 3)) {
             e->by = kept(field[8] + 3);
         }
-        e->icon = 0xffff;   // looked up when first shown (the icon list is made late)
+        e->icon = 0xffff;   // looked up when first shown: the icon list is made late
         e->kind = kind;
         e->when = !field[5] ? ME_ALWAYS : !strcmp(field[5], "hide") ? ME_WHEN_HIDE
             : !strcmp(field[5], "show")                             ? ME_WHEN_SHOW
@@ -140,10 +138,7 @@ static void me_reload(void) {
     LOG("menu entries: %zu\n", me_n);
 }
 
-// When an entry applies
-
-// native-menu-when.txt as a set of keys, one per (entry, id) line.
-static uint64_t *me_when_keys;    // open addressing, 0 = empty
+static uint64_t *me_when_keys;
 static size_t me_when_mask;
 static char me_when_path[512];
 static struct timespec me_when_mtime;
@@ -160,7 +155,6 @@ static uint64_t me_when_key(int kind, const char *plugin, const char *action, ui
     return h ? h : 1;
 }
 
-// Re-reads the file if it changed. The old table is freed: only the UI thread reads it.
 static void me_when_reload(void) {
     if (!me_when_path[0]) cr_path(me_when_path, sizeof me_when_path, "native-menu-when.txt");
     struct stat st;
@@ -223,13 +217,12 @@ static int me_when_listed(const struct me_entry *e, uint64_t id) {
 
 static int me_same(const char *a, const char *b) { return a == b || (a && b && !strcmp(a, b)); }
 
-// What a message's menu was opened on, for the last one built: the picture's address, the emoji (a
-// server's own: its id) and the marked text. Phoenix builds an open menu again each frame, so that's
-// the open one. UI thread only.
+// What the last built message menu was opened on: the picture's address, the emoji (a server's own:
+// its id) and the marked text. Phoenix builds an open menu again each frame. UI thread only.
 #define ME_TARGET 2048
 static struct {
     uint64_t message;
-    char text[3][ME_TARGET];      // ME_PICTURE and on; empty: not on one
+    char text[3][ME_TARGET];
 } me_target;
 
 static int me_in_message(int kind) { return kind >= ME_MESSAGE && kind <= ME_TEXT; }
@@ -239,8 +232,7 @@ static const char *me_target_of(int kind, uint64_t message) {
     return me_target.text[kind - ME_PICTURE];
 }
 
-// Is there a submenu of the same name about the picture the menu was opened on? Then the entry for the
-// whole message stays away.
+// A submenu of the same name about the picture? Then the entry for the whole message stays away.
 static int me_doubled(const struct me_entry *e, uint64_t message) {
     if (e->kind != ME_MESSAGE || !*me_target_of(ME_PICTURE, message)) return 0;
     for (size_t i = 0; i < me_n; i++)
@@ -249,7 +241,6 @@ static int me_doubled(const struct me_entry *e, uint64_t message) {
     return 0;
 }
 
-// Does entry e show for `id`? Call me_when_reload() first.
 static int me_applies(const struct me_entry *e, uint64_t id) {
     if (!native_on(e->plugin) || (e->unless && native_on(e->unless))) return 0;
     if (e->manage && !me_manage) return 0;
@@ -260,8 +251,7 @@ static int me_applies(const struct me_entry *e, uint64_t id) {
     return 1;
 }
 
-// How many entries of `kind` show for `id`, in the menu itself (top) or under "oncord". Re-reads both
-// files if they changed.
+// top: in the menu itself, else under "oncord". Re-reads both files if they changed.
 static size_t me_count(int kind, uint64_t id, int top) {
     me_reload();
     me_when_reload();
@@ -271,7 +261,6 @@ static size_t me_count(int kind, uint64_t id, int top) {
     return n;
 }
 
-// Keeps the n bytes at s, whole characters only.
 __attribute__((unused)) static void me_target_set(int kind, const void *s, size_t n) {
     char *to = me_target.text[kind - ME_PICTURE];
     if (n >= ME_TARGET) {
@@ -282,10 +271,6 @@ __attribute__((unused)) static void me_target_set(int kind, const void *s, size_
     to[n] = 0;
 }
 
-// Clicks
-
-// What a click needs, inside its handler's Rc (nothing in it needs dropping). `gate`: the API
-// plugin's switch.
 struct me_click {
     const char *plugin, *action, *gate;
     uint64_t a, b;
@@ -299,8 +284,8 @@ struct me_rc {
 static viewer_open_fn me_viewer;  // NULL: not on this build, so the proxy opens the picture another way
 static viewer_map_fn me_viewer_map;
 
-// Opens the entry's picture. The proxy answers its address itself (core/menus.py); the number at the end keeps
-// Phoenix from showing an earlier one.
+// The proxy answers the address itself (core/menus.py); the number at its end keeps Phoenix from
+// showing an earlier picture.
 static void me_show_picture(const struct me_click *d, void *window, void *app) {
     static unsigned count;
     char url[256];
@@ -350,15 +335,13 @@ static const struct {
     (void *)me_clicked,
 };
 
-// A click handler's Rc, from Rust's allocator (Rust frees it). NULL: no memory.
+// From Rust's allocator, as Rust frees it.
 static struct me_rc *me_rc_new(const char *plugin, const char *action, const char *gate, int kind,
     uint64_t a, uint64_t b) {
     struct me_rc *rc = ((alloc_fn)at(RUST_ALLOC))(sizeof *rc, _Alignof(struct me_rc));
     if (rc) *rc = (struct me_rc){1, 1, {plugin, action, gate, a, b, kind, 0}};
     return rc;
 }
-
-// MenuItem rows
 
 #define ME_ITEM 0x220             // sizeof(MenuItem)
 #define ME_PROPS_AT 0x20          // MenuItem::Action: its props
@@ -367,14 +350,13 @@ static struct me_rc *me_rc_new(const char *plugin, const char *action, const cha
 #define ME_CLICK_AT 0x10          // the Rc<dyn Fn> click handler (data, vtable); the word before it is 0
 #define ME_TAG_ACTION 2
 #define ME_TAG_SEPARATOR 4
-#define ME_ROW_MAX 0x500         // fits both row types
+#define ME_ROW_MAX 0x500
 
-// That menu's constructors (from each plugin's own table).
 struct me_item_fns {
     void *(*props)(void *out, const void *label, uint32_t a, uint32_t b);   // MenuItemProps::new
     void *(*with_id)(void *out, const void *item, const char *id, size_t len);
     void *(*with_icon)(void *out, const void *item, uint32_t icon);
-    void (*grow)(void *vec);                                                // RawVec<MenuItem>::grow_one
+    void (*grow)(void *vec);
 };
 struct me_vec {
     size_t cap;
@@ -384,12 +366,12 @@ struct me_vec {
 
 static void me_push(struct me_vec *v, const uint8_t *item, size_t size, void (*grow)(void *)) {
     if (v->len == v->cap) grow(v);
-    if (v->len >= v->cap) return;   // couldn't grow (Rust aborts first, in practice)
+    if (v->len >= v->cap) return;
     memcpy(v->ptr + v->len * size, item, size);
     v->len++;
 }
 
-// The place below the row with this id (up to 23 letters), 0 if Phoenix has put none in the menu
+// id: up to 23 letters. 0 if Phoenix has put no such row in the menu.
 __attribute__((unused)) static size_t me_has(const struct me_vec *v, const char *id) {
     uint8_t want[24];
     size_t n = strlen(id);
@@ -407,9 +389,9 @@ static int me_line_at(const struct me_vec *v, size_t i, size_t size) {
     return *(const uint64_t *)(v->ptr + i * size) == ME_TAG_SEPARATOR;
 }
 
-// Moves the rows from `before` on up to place `to`, one by one
+// Moves the rows from `before` on up to place `to`.
 static void me_move(struct me_vec *v, size_t before, size_t to, size_t size) {
-    static uint8_t row[ME_ROW_MAX];   // UI thread only
+    static uint8_t row[ME_ROW_MAX];
     if (size > sizeof row) return;
     for (; before < v->len && to < before; before++, to++) {
         memcpy(row, v->ptr + before * size, size);
@@ -418,23 +400,23 @@ static void me_move(struct me_vec *v, size_t before, size_t to, size_t size) {
     }
 }
 
-// Moves our rows, from `before` on (a line, then at least one more), up to below the menu's first group
+// Moves our rows, from `before` on (a line, then at least one more), up to below the menu's first
+// group.
 static void me_raise(struct me_vec *v, size_t before, size_t size) {
-    if (v->len < before + 2) return;   // a row didn't fit
+    if (v->len < before + 2) return;
     size_t to = 1;
     while (to < before && !me_line_at(v, to, size)) to++;
     me_move(v, before, to, size);
 }
 
-// Moves our rows, from `before` on, up to below Phoenix's "Search with Google". With marked text the
-// menu starts with "Copy" and that, each a group of its own.
+// Moves our rows up to below "Search with Google". With marked text the menu starts with "Copy" and
+// that, each a group of its own.
 __attribute__((unused)) static void me_raise_search(struct me_vec *v, size_t before, size_t size) {
     size_t to = 1;
     while (to < before && !me_line_at(v, to, size)) to++;
     if (to + 2 < before && me_line_at(v, to + 2, size)) me_move(v, before, to + 2, size);
 }
 
-// Writes one entry into `out` as Phoenix's MenuItem::new makes an Action. 0: out of memory.
 static int me_menu_item(uint8_t *out, const struct me_item_fns *f, const struct me_entry *e,
     const char *gate, uint64_t a, uint64_t b) {
     struct me_rc *rc = me_rc_new(e->plugin, e->action, gate, e->kind, a, b);
@@ -458,8 +440,6 @@ static int me_menu_item(uint8_t *out, const struct me_item_fns *f, const struct 
     return 1;
 }
 
-// The "oncord" submenu
-
 // MenuItem::Submenu, as Phoenix's constructor lays it out: tag 1; at +0x08 the Rc<dyn Fn() ->
 // Vec<MenuItem>> that makes its rows (vtable +0x10), 2 at +0x18, the props at +0x30
 #define ME_TAG_SUBMENU 1
@@ -468,7 +448,7 @@ static int me_menu_item(uint8_t *out, const struct me_item_fns *f, const struct 
 #define ME_SUB_KIND 2
 #define ME_SUB_PROPS_AT 0x30
 #define ME_GROUP_LABEL "oncord"
-#define ME_GROUP_ICON "PuzzlePiece"   // the icon of oncord's settings page
+#define ME_GROUP_ICON "PuzzlePiece"
 #define ME_VEC_EMPTY ((uint8_t *)16)  // an empty Vec's pointer (aligned, never freed)
 
 struct me_sub {
@@ -476,7 +456,7 @@ struct me_sub {
     const char *gate;
     uint64_t a, b;
     int kind;
-    const char *group;            // the entries of that group, or NULL: those under "oncord"
+    const char *group;
 };
 struct me_sub_rc {
     size_t strong, weak;
@@ -485,13 +465,13 @@ struct me_sub_rc {
 
 static uint64_t me_id_of(int kind, uint64_t a, uint64_t b) { return me_in_message(kind) || kind >= ME_BUTTON ? b : a; }
 
-// Pushes `kind`'s entries of one level (top) and group that show for these ids onto v (items of `size`
-// bytes, made by make()). Returns how many.
+// Pushes the entries of one level (top) and group that show for these ids. Items are `size` bytes,
+// made by make().
 static size_t me_rows(struct me_vec *v, int kind, uint64_t a, uint64_t b, int top, const char *group,
     size_t size, void (*grow)(void *), int (*make)(uint8_t *out, const struct me_entry *e, const void *ctx), const void *ctx) {
     uint64_t id = me_id_of(kind, a, b);
     if (!me_count(kind, id, top)) return 0;
-    static uint8_t item[ME_ROW_MAX] __attribute__((aligned(16)));   // UI thread only
+    static uint8_t item[ME_ROW_MAX] __attribute__((aligned(16)));
     size_t n = 0;
     for (size_t i = 0; i < me_n; i++) {
         struct me_entry *e = &me_list[i];
@@ -552,8 +532,7 @@ static const struct {
     ME_SUB_CALL,
 };
 
-// Writes a row with a submenu into `out`: "oncord" (group NULL), or a group's with its first entry's
-// icon. 0 if no memory.
+// "oncord" (group NULL), or a group's with its first entry's icon
 static int me_group_item(uint8_t *out, const struct me_item_fns *f, int kind, const char *gate, uint64_t a,
     uint64_t b, const char *group, uint16_t icon) {
     struct me_sub_rc *rc = ((alloc_fn)at(RUST_ALLOC))(sizeof *rc, _Alignof(struct me_sub_rc));
@@ -584,8 +563,6 @@ static int me_group_item(uint8_t *out, const struct me_item_fns *f, int kind, co
     return 1;
 }
 
-// Adds a row for each entry of `kind` that belongs in the menu itself. A group's entries share one row
-// with a submenu, where the first of them is. Returns how many rows.
 static size_t me_top_rows(struct me_vec *v, const struct me_item_fns *f, int kind, const char *gate, uint64_t a,
     uint64_t b) {
     uint64_t id = me_id_of(kind, a, b);
@@ -611,9 +588,7 @@ static size_t me_top_rows(struct me_vec *v, const struct me_item_fns *f, int kin
     return n;
 }
 
-// Call after Phoenix built a menu of `kind` (its rows in `v`): adds a line, the entries that belong in
-// the menu itself and the "oncord" row, if there are any and the menu isn't empty. a, b: what clicks
-// hand the plugin.
+// Call after Phoenix built a menu of `kind` (its rows in `v`). a, b: what clicks hand the plugin.
 static void me_add_menu_items(struct me_vec *v, const struct me_item_fns *f, int kind, const char *gate,
     uint64_t a, uint64_t b) {
     if (!v || !v->len || !native_on(gate)) return;
@@ -627,12 +602,12 @@ static void me_add_menu_items(struct me_vec *v, const struct me_item_fns *f, int
     me_push(v, line, ME_ITEM, f->grow);
     me_top_rows(v, f, kind, gate, a, b);
     if (under && me_group_item(item, f, kind, gate, a, b, NULL, 0xffff)) me_push(v, item, ME_ITEM, f->grow);
-    if (v->len == before + 1) v->len--;   // no memory for a row
+    if (v->len == before + 1) v->len--;
     me_raise(v, before, ME_ITEM);
 }
 
-// The rows about what a message's menu was opened on (me_target). Phoenix's own about a picture or an
-// emoji are the menu's last ones, and ours go below them. Call before me_add_menu_items().
+// The rows about what a message's menu was opened on (me_target), below Phoenix's own, which are
+// the menu's last ones. Call before me_add_menu_items().
 __attribute__((unused)) static void me_add_target_items(struct me_vec *v, const struct me_item_fns *f,
     const char *gate, uint64_t channel, uint64_t message) {
     if (!v || !v->len || !native_on(gate)) return;

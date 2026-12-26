@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The macOS side of preload/oncord_native.c: finding Phoenix, hooking arm64 code, and the stubs for
-// its calls. A hook is a 16-byte jump (ldr x16, #8; br x16; .quad target) over 4 instructions.
+// The macOS side of preload/oncord_native.c. A hook is a 16-byte jump (ldr x16, #8; br x16; .quad
+// target) over 4 instructions.
 
 // Code pages are read+execute, so a patch gets a private copy (VM_PROT_COPY). That's allowed
 // because oncord's copy of Phoenix is signed without the hardened runtime (macos/oncord).
@@ -19,14 +19,12 @@
 extern kern_return_t mach_vm_protect(vm_map_t task, mach_vm_address_t address, mach_vm_size_t size,
     boolean_t set_maximum, vm_prot_t new_protection);
 
-// ldr x16, #8; br x16; .quad target
 static void put_jump(uint8_t *p, const void *target) {
     static const uint32_t ins[2] = {0x58000050, 0xd61f0200};
     memcpy(p, ins, sizeof ins);
     memcpy(p + 8, &target, 8);
 }
 
-// Writes n bytes into Phoenix's code.
 static int write_code(void *at_, const void *bytes, size_t n) {
     mach_vm_address_t page = (uintptr_t)at_ & ~(uintptr_t)(vm_page_size - 1);
     mach_vm_size_t len = ((uintptr_t)at_ + n - page + vm_page_size - 1) & ~(uintptr_t)(vm_page_size - 1);
@@ -42,7 +40,7 @@ static int write_code(void *at_, const void *bytes, size_t n) {
     return kr == KERN_SUCCESS ? 0 : -1;
 }
 
-// Trampolines: one page of JIT memory (allowed outside the hardened runtime).
+// One page of JIT memory (allowed outside the hardened runtime).
 static uint8_t *tramps;
 static size_t tramps_used;
 #define TRAMPS_SIZE 0x4000
@@ -78,7 +76,7 @@ static void *hook(uint8_t *fn, const uint8_t *expect, size_t n, void *detour) {
     return CODE(t);
 }
 
-// Replaces a whole function (at least 16 bytes long) with a jump to ours.
+// fn must be at least 16 bytes long.
 static int replace(uint8_t *fn, size_t len, void *with) {
     fn = RAW(fn);
     if (len < 16) return -1;
@@ -87,8 +85,8 @@ static int replace(uint8_t *fn, size_t len, void *with) {
     return write_code(fn, jump, sizeof jump);
 }
 
-// The svg renderer: render(out: x8, self: x0, params: x1, svg: x2, svg_len: x3). With svg = NULL it
-// loads the file at the params' path.
+// render(out: x8, self: x0, params: x1, svg: x2, svg_len: x3). With svg = NULL it loads the file at
+// the params' path.
 __attribute__((used, visibility("hidden"))) struct str oncord_svg_bytes(const void *params) {
     struct str path = ((str_of_fn)at(STR_OF))(params);
     const struct str *ours = our_svg(path.p, path.n);
@@ -222,7 +220,7 @@ __attribute__((used, visibility("hidden"))) void *oncord_slot_render(void *out, 
     return slot_hook(out, arg, window, cx);
 }
 
-// The other vtable of the text input's message (INPUT_MSG_TWINS), or 0.
+// INPUT_MSG_TWINS, or 0.
 static uintptr_t input_msg_twin(void) {
     for (size_t i = 0; i < sizeof INPUT_MSG_TWINS / sizeof *INPUT_MSG_TWINS; i++) {
         struct fn f = INPUT_MSG_TWINS[i].after_drop;
@@ -232,8 +230,8 @@ static uintptr_t input_msg_twin(void) {
     return 0;
 }
 
-// The title above oncord's page, as in preload/ui/page_title.c: the site builds {text, length} and
-// the hash of key PHOENIX. With another hash no translation matches.
+// As in preload/ui/page_title.c: the site builds {text, length} and the hash of key PHOENIX. With
+// another hash no translation matches.
 static void rename_page(void) {
     struct fn site = {0}, *s = &site;
     for (size_t i = 0; i < sizeof PAGE_NAMES / sizeof *PAGE_NAMES; i++)
@@ -244,7 +242,7 @@ static void rename_page(void) {
         return;
     }
     uint32_t *p = (uint32_t *)(base + s->addr), w[12];
-    // the text must be within adrp's reach (4 GB) of the code: ours, or a page near Phoenix
+    // within adrp's reach (4 GB) of the code: ours, or a page near Phoenix
     static char ours[] = "Phoenix";
     char *name = ours;
     intptr_t pages = (intptr_t)(((uintptr_t)name >> 12) - ((uintptr_t)p >> 12));
@@ -266,9 +264,9 @@ static void rename_page(void) {
     LOG("page title: oncord's\n");
 }
 
-// CI only (tests/macos/smoke.sh, ONCORD_NATIVE_SELFTEST=1), as Settings can't open signed out:
-// clicks the first plugin's switch the way Phoenix delivers it (an Rc<dyn Any> to our PhoenixPage
-// handler hook), waits for the proxy's new state, and clicks it back.
+// CI only (tests/macos/smoke.sh, ONCORD_NATIVE_SELFTEST=1): clicks the first plugin's switch the
+// way Phoenix delivers it (an Rc<dyn Any> to our PhoenixPage handler hook), waits for the proxy's
+// new state, and clicks it back.
 static int selftest_click(const char *name, int on) {
     size_t i = 0;
     while (i < nplugins && strcmp(plugins[i].name, name)) i++;
@@ -284,7 +282,7 @@ static int selftest_click(const char *name, int on) {
     struct stat st;
     struct timespec before = stat(state_path, &st) == 0 ? st.st_mtimespec : (struct timespec){0, 0};
     phx_msg_hook(NULL, msg, NULL, NULL);
-    for (int t = 0; t < 100; t++) {   // 10 s
+    for (int t = 0; t < 100; t++) {
         usleep(100000);
         if (stat(state_path, &st) || (st.st_mtimespec.tv_sec == before.tv_sec && st.st_mtimespec.tv_nsec == before.tv_nsec))
             continue;
@@ -349,9 +347,8 @@ void *oncord_sret(void *out, const void *fn, const void *a, const void *b, const
     return out;
 }
 
-#endif  // __aarch64__
+#endif
 
-// Is this Phoenix's main process, not a helper or a child process of its own?
 static int is_phoenix(void) {
     char exe[PATH_MAX], real[PATH_MAX], parent[PROC_PIDPATHINFO_MAXSIZE];
     uint32_t n = sizeof exe;
@@ -365,13 +362,12 @@ static int is_phoenix(void) {
         app |= len > t && !strcmp(real + len - t, tails[i]);
     }
     if (!app) return 0;
-    // Phoenix starts helpers (crash reports) from its own program; they draw no settings
+    // Phoenix starts helpers (crash reports) from its own program
     if (proc_pidpath(getppid(), parent, sizeof parent) > 0 && !strcmp(parent, real)) return 0;
     return 1;
 }
 
 #if defined(__aarch64__)
-// The program's __TEXT,__text section: where its code is.
 static const struct section_64 *text_section(const struct mach_header_64 *mh) {
     const struct load_command *lc = (const void *)(mh + 1);
     for (uint32_t i = 0; i < mh->ncmds; i++, lc = (const void *)((const char *)lc + lc->cmdsize)) {
@@ -393,7 +389,7 @@ __attribute__((constructor)) static void oncord_native_mac_init(void) {
     (void)PLUG_SVG;
     (void)name_render_hook;
 #else
-    // Phoenix's own image: the one program (MH_EXECUTE) dyld loaded
+    // the one program (MH_EXECUTE) dyld loaded
     for (uint32_t i = 0; i < _dyld_image_count(); i++) {
         const struct mach_header_64 *mh = (const struct mach_header_64 *)_dyld_get_image_header(i);
         if (!mh || mh->filetype != MH_EXECUTE) continue;

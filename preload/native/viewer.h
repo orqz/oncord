@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Phoenix's own picture viewer, for one picture by its address. A plugin's table finds the two functions;
-// everything here runs in a click handler, on the UI thread.
+// Phoenix's own picture viewer, for one picture by its address. UI thread, in a click handler.
 #pragma once
 
 // VIEWER_OPEN: open(target, launch, has_from, from, window, app) -> bool takes both structs over. The target
@@ -20,7 +19,7 @@ struct viewer_picture {
 };
 _Static_assert(sizeof(struct viewer_picture) == 0x48, "as Phoenix reads it");
 struct viewer_vec {
-    size_t cap;                   // 0: Rust never frees the list
+    size_t cap;
     void *ptr;
     size_t len;
 };
@@ -46,6 +45,6 @@ static void viewer_open(viewer_open_fn open, viewer_map_fn map, const char *url,
     if (!picture) return;
     *picture = (struct viewer_picture){{0, url, strlen(url)}, {0, name, strlen(name)}, 1, w, 1, h, 0};
     struct viewer_target target = {.kind = VIEWER_PICTURES, .pictures = {0, picture, 1}, .map = map(), .source = SOURCE, .source_len = sizeof SOURCE - 1};
-    struct viewer_vec launch = {0, (void *)8, 0};   // none
+    struct viewer_vec launch = {0, (void *)8, 0};
     open(&target, &launch, 0, 0, window, app);
 }

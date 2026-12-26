@@ -1,12 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""One click updates for a git checkout, on Linux (core/updater.py calls apply()).
-
-It never loses anyone's work: it only moves a branch without changed files, forward to the release's commit, or from one
-published commit to another. Otherwise it raises Refused before anything changes.
-
-The new version is set up beside the checkout first. The change itself is noted in NOTE, so that one that was cut short is
-undone, by the launcher: python3 core/git_update.py FOLDER, run from that new copy.
-"""
+"""One click updates for a git checkout, on Linux. The new version is set up beside it first. NOTE lets the launcher
+undo a cut one: python3 core/git_update.py FOLDER, run from that copy."""
 
 import json
 import os
@@ -24,7 +18,7 @@ OURS = re.compile(
     re.I,
 )
 NOTE = "git-update.json"
-# refs of our own: the commit the last update installed, and the one from before it
+# the commit the last update installed, and the one from before it
 INSTALLED, BEFORE = "refs/oncord/installed", "refs/oncord/before"
 MOVED = "The branch moved meanwhile, so nothing was changed"
 
@@ -33,7 +27,6 @@ class Refused(Exception):
     """Nothing was changed. The text says why and what to do."""
 
 
-# No hooks, no questions, nothing in the background.
 _CONFIG = {
     "core.hooksPath": "/dev/null",
     "core.fsmonitor": "false",
@@ -64,7 +57,7 @@ def _run(root, args, config, timeout, lock):
 
 
 def _git(root, *args, timeout=120, lock=None):
-    """Its output, as bytes. CalledProcessError if it fails."""
+    """Its output, as bytes."""
     config = dict(_CONFIG)
     if args[0] in ("fetch", "read-tree", "update-ref"):  # hooks can be in the configuration too
         for line in _run(
@@ -79,7 +72,6 @@ def _git(root, *args, timeout=120, lock=None):
 
 
 def _line(root, *args):
-    """What git answers in one line, or None."""
     try:
         return os.fsdecode(_git(root, *args)).rstrip("\n")
     except subprocess.CalledProcessError:
@@ -102,7 +94,7 @@ def published():
 
 
 def _contains(root, commit, other):
-    """Is `other` in the history of `commit`? False if this checkout doesn't have it."""
+    """False if this checkout doesn't have it."""
     return _line(root, "merge-base", "--is-ancestor", other, commit) is not None
 
 
@@ -111,8 +103,8 @@ def _installed(root):
 
 
 def is_new(root, version):
-    """Is this release something else than what is checked out? A beta's VERSION is that of the coming release, so with
-    the same number only the commits tell. An older release is only for leaving a beta that an update brought."""
+    """A beta's VERSION is that of the coming release, so with the same number only the commits tell. An older release
+    is only for leaving a beta."""
     if updater.newer(updater.current_version(), re.sub("-.*", "", version)):
         return _installed(root) is not None and _installed(root) == _line(root, "rev-parse", "HEAD")
     tags = published()
@@ -120,7 +112,6 @@ def is_new(root, version):
     if not commit or _contains(root, "HEAD", commit):
         return False
     if _line(root, "rev-parse", "--is-shallow-repository") == "true":
-        # HEAD may well have it in the history that isn't here, unless it's a version of its own
         return head in (_installed(root), *tags.values())
     return True
 
@@ -184,7 +175,7 @@ def _fetch(root, version, commit, lock):
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
             updater._log("git fetch: %s", _why(e))
             raise Refused("The download didn't work. Check your internet connection, then try again") from e
-    # git checks what it gets against its names, so this commit is the published one
+    # git checks what it gets, so this commit is the published one
     says = _line(root, "show", f"{commit}:VERSION")
     beta = updater.BETA.fullmatch(version)
     if says is None or says.strip() != (beta[1] if beta else version):
@@ -210,7 +201,7 @@ def _install_sh(folder, *options, lock):
 
 
 def _prepare(root, work, commit, lock):
-    """The whole new version in work/oncord, with its packages and its library."""
+    """The whole new version, in work/oncord."""
     work.mkdir()
     new = work / "oncord"
     _git(root, "archive", "--format=tar", "--prefix=oncord/", "-o", str(work / "oncord.tar"), commit, lock=lock)
@@ -227,15 +218,13 @@ def _prepare(root, work, commit, lock):
 
 
 def _is_the_installed_one(root):
-    """Do `oncord` and the app entry open this checkout? Then install.sh keeps them up to date. Otherwise they
-    belong to another oncord."""
+    """Do `oncord` and the app entry open this checkout? Else they belong to another oncord."""
     bin_ = Path(os.environ.get("XDG_BIN_HOME") or Path.home() / ".local/bin")
     return (bin_ / "oncord").resolve() == root / "oncord"
 
 
 def _move(root, old, new, lock):
-    """Files, index and branch from one commit to the other. git refuses if a file differs from `old`, or the
-    branch isn't there any more."""
+    """git refuses if a file differs from `old`, or the branch isn't there any more."""
     _git(root, "read-tree", "-m", "-u", old, new, lock=lock)
     _git(root, "update-ref", "-m", "oncord: update", "HEAD", new, old, lock=lock)
 
@@ -248,7 +237,6 @@ def _swap_venv(root, new, work):
 
 
 def apply(version):
-    """Update the checkout to this release. Refused, or another exception: it is as it was."""
     root, work = updater.ROOT, updater._work_folder()
     try:
         tags = published()
@@ -268,7 +256,7 @@ def apply(version):
             raise Refused(f"Your branch has commits that v{version} doesn't have. Update it with git")
         if yours := _in_the_way(root, old, commit):
             raise Refused(f"Your file {yours} is in the way. Move it, then try again")
-        updater._set(percent=100)  # "Installing"
+        updater._set(percent=100)  # shows "Installing"
         try:
             new = _prepare(root, work, commit, lock)
             if _look(root) != (branch, old) or _in_the_way(root, old, commit):
@@ -306,7 +294,7 @@ def _switch(root, work, new, old, commit, lock):
 
 
 def undo(root, work, lock):
-    """Puts back what an update that failed or was cut short has changed. True if there was one."""
+    """True if there was something to undo."""
     try:
         note = json.loads((work / NOTE).read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -327,8 +315,8 @@ def undo(root, work, lock):
 
 
 def _undo_files(root, copy, old, new, lock):
-    """The cut came while git wrote the files: each is the old one, the new one or the start of it. Any other is
-    someone's work."""
+    """The cut came while git wrote: each file is the old one, the new one or the start of it. Any other is someone's
+    work."""
 
     def content(path):
         try:
@@ -347,7 +335,6 @@ def _undo_files(root, copy, old, new, lock):
             back.append(name)
         elif is_now is not None and (content(copy / name) or b"").startswith(is_now):
             added.append(root / name)
-    # ours: every git of the update holds the lock we have now
     (root / _line(root, "rev-parse", "--git-path", "index.lock")).unlink(missing_ok=True)
     for path in added:
         path.unlink()

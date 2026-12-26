@@ -5,7 +5,7 @@
 #include <wincred.h>
 
 // ONCORD_TEST_LOCKFILE=path: Phoenix takes the Electron client's single-instance lockfile
-// (%APPDATA%\\discord\\lockfile), and a copy that can't quits. This points it elsewhere.
+// (%APPDATA%\\discord\\lockfile), and a copy that can't quits.
 typedef HANDLE(WINAPI *createfile_fn)(LPCWSTR, DWORD, DWORD, LPSECURITY_ATTRIBUTES, DWORD, DWORD, HANDLE);
 static createfile_fn real_createfile;
 static wchar_t test_lockfile[MAX_PATH];

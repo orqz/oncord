@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Windows: Phoenix's window, for a window of ours that has to be in front of it.
-
-Windows lets only the program you're using put a window in front; another one's just blinks in the taskbar, topmost or
-not. But a window that belongs to Phoenix's always is in front of it."""
+"""Windows: Phoenix's window. Only one that belongs to it is sure to be in front: Windows lets no other program put a
+window there."""
 
 import contextlib
 
-# the keys that answer a message box: Tab, Enter, Escape, the arrows, F4 (with Alt it closes)
+# Tab, Enter, Escape, the arrows, F4: the keys that answer a message box
 ANSWERS = {0x09, 0x0D, 0x1B, 0x25, 0x26, 0x27, 0x28, 0x73}
 
 
@@ -38,7 +36,7 @@ def user32():
 
 
 def _program(u, window):
-    """The file name of the program this window belongs to, or "" if Windows doesn't say."""
+    """The file name of the window's program, or ""."""
     import ctypes
     from ctypes import wintypes
 
@@ -65,8 +63,8 @@ def _program(u, window):
 
 
 def find(u, program=None):
-    """Phoenix's window, the one in front if it has several. None if there is none to be seen, or it hangs.
-    program: only this one's, such as DiscordCanary.exe, as the normal Discord can be open beside it."""
+    """None if there is none to be seen, or it hangs. program: only this one's, as another Discord can be open beside
+    it."""
     import ctypes
 
     found = [u.GetForegroundWindow()]  # a click that asks for files was just made there
@@ -75,7 +73,7 @@ def find(u, program=None):
     for h in found:
         if not h or not u.IsWindowVisible(h) or not u.IsWindowEnabled(h) or u.IsIconic(h) or u.IsHungAppWindow(h):
             continue
-        # gpui's name for its windows; the old Discord's is another
+        # gpui's name for its windows
         if u.GetClassNameW(h, name, 64) and name.value == "Zed::Window":
             if program is None or u.program(h).lower() in ("", program.lower()):
                 return h
@@ -85,16 +83,16 @@ def find(u, program=None):
 def is_typing(message, key):
     if message in (0x100, 0x104):  # WM_KEYDOWN, WM_SYSKEYDOWN
         return key not in ANSWERS
-    return 0x100 < message <= 0x109 and message not in (0x101, 0x105)  # the characters; not a key that goes up
+    return 0x100 < message <= 0x109 and message not in (0x101, 0x105)  # characters, but not a key that goes up
 
 
 @contextlib.contextmanager
 def no_typing(u):
-    """Message boxes of this thread ignore letters and Space meanwhile. A button like &Yes takes a plain Y, and someone
-    may be writing a message when the box opens."""
+    """Message boxes of this thread ignore letters and Space meanwhile: someone may be writing a message when one
+    opens, and &Yes takes a plain Y."""
 
     def check(code, wparam, lparam):
-        if code == 0:  # MSGF_DIALOGBOX: before the box sees the message
+        if code == 0:  # MSGF_DIALOGBOX
             m = u.message(lparam)
             if is_typing(m.message, m.wParam):
                 return 1
@@ -110,8 +108,8 @@ def no_typing(u):
 
 
 def wake(u, window, done):
-    """While our window is open and Phoenix still has the keyboard: a message that does nothing, on which oncord.dll
-    hands the keyboard over (hold_typing in windows/oncord_win.c)."""
+    """A message that does nothing, on which oncord.dll hands the keyboard over (hold_typing in
+    windows/oncord_win.c)."""
     while not done.wait(0.1):
         if not u.IsWindowEnabled(window) and u.GetForegroundWindow() == window:
             u.PostMessageW(window, 0, 0, 0)

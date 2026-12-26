@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The colour picker on oncord's page, made of buttons: Phoenix's own needs state our nodes can't
-// hold.
-// Our px don't grow with Phoenix's zoom, its buttons and text do, so a colour's height comes from
-// its button.
+// hold. Our px don't grow with Phoenix's zoom, its buttons and text do, so a colour's height comes
+// from its button.
 
-// Page parts used here, from page.c
 static long editing;   // the setting whose field or picker is open
 static const char *edit_text;
 static void *view_input(const char *id, const char *value, const char *placeholder, void *style);
@@ -17,17 +15,14 @@ static long palette_token(const char *name, size_t n);   // plugins/quick_css/na
 #define COLOUR_COLUMNS 12
 #define COLOUR_SHADES 7
 #define COLOUR_GRID (COLOUR_COLUMNS * (COLOUR_SHADES + 1))   // the last row is greys
-#define COLOUR_LEVELS 16                                     // places on the bar of a red, green or blue
+#define COLOUR_LEVELS 16                                     // on the bar of a red, green or blue
 static const int COLOUR_STEPS[] = {-10, -1, 1, 10};
 #define NCOLOUR_STEPS 4
 
-// The last pick in the open picker, or -1. It wins over the setting's value, which may still be
-// older.
 static long colour_picked = -1;
-static long colour_drawn;              // the colour the open picker shows
-static long long colour_changed_at;    // the last pick, see colours_settling
+static long colour_drawn;
+static long long colour_changed_at;
 
-// "#2a1f3d" or "2a1f3d", or -1. No short codes: "#abc" is also half of a longer one being typed.
 static long colour_read(const char *s) {
     while (*s == ' ') s++;
     if (*s == '#') s++;
@@ -48,7 +43,7 @@ static const char *colour_code(long rgb) {
     return keep(s);
 }
 
-// A setting's value, else the colour of its "token=...", else its "default=...".
+// The value, else the colour of its "token=...", else its "default=...".
 static long colour_now(const struct setting *s, const uint32_t *theme) {
     long rgb = colour_read(s->value);
     if (rgb >= 0) return rgb;
@@ -63,17 +58,15 @@ static long colour_now(const struct setting *s, const uint32_t *theme) {
     return rgb < 0 ? 0x808080 : rgb;
 }
 
-// One channel of a hue (0 to 11, 30 degrees apart) at this lightness and saturation, in percent: HSL's own formula.
 static int colour_channel(int hue, int light, int sat, int offset) {
     int k = (offset + hue) % 12;
     int up = k - 3 < 9 - k ? k - 3 : 9 - k;
     if (up > 1) up = 1;
     if (up < -1) up = -1;
-    int a = sat * (light < 50 ? light : 100 - light);   // of 100 * 100
+    int a = sat * (light < 50 ? light : 100 - light);
     return ((light * 100 - a * up) * 255 + 5000) / 10000;
 }
 
-// The grid's colours: a hue per column, light to dark, then the greys.
 static long colour_in_grid(int n) {
     static const uint8_t light[COLOUR_SHADES] = {88, 72, 58, 45, 32, 21, 13}, sat[COLOUR_SHADES] = {75, 80, 75, 70, 55, 42, 36};
     static const uint8_t grey[COLOUR_COLUMNS] = {255, 224, 196, 164, 132, 102, 77, 58, 43, 32, 20, 0};
@@ -83,7 +76,6 @@ static long colour_in_grid(int n) {
     return (long)colour_channel(hue, l, s, 0) << 16 | (long)colour_channel(hue, l, s, 8) << 8 | colour_channel(hue, l, s, 4);
 }
 
-// rgb with its channel (0 red, 1 green, 2 blue) at level.
 static long colour_with(long rgb, int channel, int level) {
     int at_ = 16 - 8 * channel;
     level = level < 0 ? 0 : level > 255 ? 255
@@ -94,7 +86,7 @@ static int colour_level(long rgb, int channel) { return (int)(rgb >> (16 - 8 * c
 
 // Contrast below 3 to 1, with squares for the eye's curve
 static int colour_hard_to_read(long a, long b) {
-    static const int eye[3] = {213, 715, 72};   // of 1000
+    static const int eye[3] = {213, 715, 72};
     long light[2] = {0, 0};
     for (int c = 0; c < 3; c++) {
         light[0] += eye[c] * (long)(colour_level(a, c) * colour_level(a, c));
@@ -106,7 +98,7 @@ static int colour_hard_to_read(long a, long b) {
 
 static void colour_set(size_t i, long rgb) {
     colour_picked = rgb;
-    edit_text = NULL;   // the field shows the colour until something is typed
+    edit_text = NULL;
     colour_changed_at = oncord_now_ms();
     set_setting(i, colour_code(rgb));
 }
@@ -116,14 +108,12 @@ static void colour_open(void) {
     edit_text = NULL;
 }
 
-// Text typed in the code field. A whole code counts right away.
 static void colour_typed(size_t i, const char *t) {
     long rgb = colour_read(t);
     if (rgb >= 0) colour_set(i, rgb);
     edit_text = t;
 }
 
-// A click in the open picker (setting i). 0: not one of its buttons.
 static int colour_click(size_t i, size_t act) {
     long now = colour_picked >= 0 ? colour_picked : colour_drawn, rgb;
     if (act >= ACT_SWATCH && act < ACT_SWATCH + COLOUR_GRID) rgb = colour_in_grid((int)(act - ACT_SWATCH));
@@ -146,14 +136,12 @@ static void colour_follow(void) {
     colour_changed_at = oncord_now_ms();
 }
 
-// Back to Discord's own (a set: all of them).
 static void colour_reset(size_t i) {
     colour_follow();
     set_setting(i, "");
 }
 
-// Is a pick still on its way through the proxy and back? Then the page is drawn again until it
-// shows.
+// A pick on its way through the proxy and back: the page is drawn again until it shows.
 static int colours_settling(void) { return colour_changed_at && oncord_now_ms() - colour_changed_at < 3000; }
 
 static long colour_shown(size_t i, const uint32_t *theme) {
@@ -161,7 +149,6 @@ static long colour_shown(size_t i, const uint32_t *theme) {
     return colour_now(&state_ui()->set[i], theme);
 }
 
-// What to say under a colour someone picked that makes text hard to read, or NULL.
 static const char *colour_hint(size_t i, const uint32_t *theme) {
     static const struct {
         const char *text, *behind;
@@ -185,7 +172,7 @@ static const char *colour_hint(size_t i, const uint32_t *theme) {
     return NULL;
 }
 
-// A colour to click: a see-through button on a square. ring: a line around it, for the one in use.
+// A see-through button on a square. ring: a line around it, for the one in use.
 static void *view_colour_button(int size, const char *id, long rgb, int ring, int action, void *style) {
     void *box = F(ROUNDED, U(BG, COL(NEW()), (uint32_t)rgb << 8 | 0xff), size == LARGE ? 8 : 4);
     uint32_t edge = *(uint32_t *)((uint8_t *)style + (ring ? STYLE_TITLE : STYLE_DIVIDER));
@@ -251,10 +238,9 @@ static void *view_colour_picker(size_t i, long now, void *style) {
     last = ADD(last, DO(FLEX_NONE, view_button("oncord-colour-done", "Done", BLUE, NULL, ACT_EDIT + (int)i, style)));
     void *code = GAP(COL(NEW()), 6);
     code = ADD(code, view_heading_as("Colour code", SUBHEADING_STYLE, style));
-    return ADD(ADD(p, ADD(code, last)), NEW());   // the empty node: a step down to the row below
+    return ADD(ADD(p, ADD(code, last)), NEW());
 }
 
-// A setting of type "color": its square, its name, Reset, and the picker while it's open.
 static void *view_colour_setting(size_t i, void *style) {
     const struct setting *s = &state_ui()->set[i];
     int open = editing == (long)i;
@@ -277,8 +263,6 @@ static void *view_colour_setting(size_t i, void *style) {
     return ADD(ADD(GAP(COL(NEW()), 16), top), view_colour_picker(i, now, style));
 }
 
-// Themes: the sets, a small picture of a chat, a row per part (core/colours.py),
-// Reset all.
 #define COLOURS_PART "~colours"
 static long colours_find(const char *key) {
     const struct state_table *t = state_ui();
@@ -287,7 +271,6 @@ static long colours_find(const char *key) {
     return -1;
 }
 
-// The first four aren't on the page while a gradient is: what Discord has then
 static uint32_t colour_of_part(const char *key, void *style) {
     long i = colours_find(key);
 #ifdef HAVE_THEME_START
@@ -300,7 +283,6 @@ static uint32_t colour_of_part(const char *key, void *style) {
     return i < 0 ? 0x808080ff : (uint32_t)colour_shown((size_t)i, style) << 8 | 0xff;
 }
 
-// Settings covers the chat, so this shows what a pick does to it.
 static void *view_colours_sample(void *style) {
 #define PART(key) colour_of_part(key, style)
 #define SAID(s, key) view_coloured(DESC_TEXT, s, PART(key), style)
@@ -315,7 +297,6 @@ static void *view_colours_sample(void *style) {
     void *more = GAP(DO(FLEX_WRAP, ROW(NEW())), 8);
     more = ADD(ADD(more, SAID("www.example.com", "links")), SAID("@you", "mentions"));
     chat = ADD(ADD(chat, more), F(ROUNDED, ADD(PATCH("bar", 6), SAID("Message Anna", "faded")), 6));
-    // no room for both: the chat goes below
     void *all = U(BG, DO(FLEX_WRAP, ROW(NEW())), PART("lists"));
     all = ADD_FIXED(ADD(all, DO(FLEX_NONE, lists)), chat);
     return DO(OVERFLOW_HIDDEN, F(ROUNDED, U(BORDER_COLOR, DO(BORDER_1, all), *(uint32_t *)((uint8_t *)style + STYLE_DIVIDER)), 8));
@@ -324,7 +305,6 @@ static void *view_colours_sample(void *style) {
 #undef PART
 }
 
-// A setting of type "select" as a row of buttons, the current one in blue. head: a word before them, or NULL.
 static void *view_colour_choices(long set, const char *head, void *style) {
     const struct setting *s = &state_ui()->set[set];
     void *b[12];
@@ -341,7 +321,7 @@ static void *view_colour_choices(long set, const char *head, void *style) {
     return ADD(ADD(GAP(COL(NEW()), 6), view_heading_as(head, SUBHEADING_STYLE, style)), row);
 }
 
-// The colours of the page whose keys do (or don't) start with "gradient"
+// The colours whose keys do (or don't) start with "gradient"
 static size_t view_colour_rows(void **rows, size_t n, size_t most, int gradient, void *style) {
     const struct state_table *t = state_ui();
     for (size_t i = 0; i < t->nset && n < most; i++)
@@ -350,7 +330,6 @@ static size_t view_colour_rows(void **rows, size_t n, size_t most, int gradient,
     return n;
 }
 
-// The gradients: ready-made ones, and for the one that's on its direction and colours
 static void *view_gradient(void *page, void *style) {
     long set = colours_find("gradient"), angle = colours_find("gradient_angle"), count = colours_find("gradient_count");
     if (set < 0) return page;
@@ -362,7 +341,7 @@ static void *view_gradient(void *page, void *style) {
     return view_next(page, view_section("Gradient", "Colours that blend into each other, behind all of Discord. Only you see it.", sec, style), style);
 }
 
-// Adds the sets and the single colours to the page. An older proxy doesn't send them.
+// An older proxy doesn't send them.
 static void *view_colours(void *page, void *style) {
     long set = colours_find("set"), on = colours_find("on");
     if (set < 0) return page;

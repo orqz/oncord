@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Types and struct offsets of the Phoenix (GPUI) functions the page calls.
 
 typedef void *(*div_new_fn)(void *out, const void *location);
 typedef void *(*into_any_fn)(void *out, void *div);
@@ -22,6 +21,8 @@ typedef void *(*node2_fn)(void *parent, void *child);
 typedef void *(*gap_fn)(void *node, float gap);
 typedef float (*rem_fn)(uint8_t n);
 typedef void *(*node_text_fn)(void *text, void *style);
+typedef void *(*switch_row_text_fn)(const char *id, size_t id_len, const char *label, size_t label_len, uint16_t icon,
+    void *desc, uint32_t checked, void *style);   // layout.h: switch_row_text. icon 0xffff: none
 typedef void *(*switch_row_fn)(const char *id, size_t id_len, void *label, void *desc,
     uint32_t checked, uint32_t disabled, void *style);
 typedef void *(*wrap_node_fn)(const char *key, size_t key_len, void *row);
@@ -40,26 +41,24 @@ typedef void *(*svg_new_fn)(void *out, const char *path, size_t len, float size)
 typedef void *(*svg_child_fn)(void *node, void *svg);
 typedef uint8_t *(*theme_fn)(void *cx);
 
-// Offsets in Phoenix's structs, from what its own code writes there (macOS draws its own page)
-#define STYLE_DIVIDER 0x1b4        // style: the divider's colour (u32)
-#define STYLE_TITLE 0xaec          // style: TITLE_TEXT's colour (u32)
-#define BUTTON_ICON 0x23a          // button: its icon's index (u16), 0xffff none
-#define BUTTON_ONLY_ICON 0x240     // button: a square with just this icon (u16), 0xfffe: it has a label
-#define BUTTON_SIZE 0x255          // button: 0, 1, 2 are 24, 32, 40 px high (u8)
-#define BUTTON_VARIANT 0x25d       // button: 0 blue, 1 grey, 3 red, 8 no background until you point at it (u8)
-#define IMAGE_MOVES 0x9b           // image leaf: play its frames (u8); +0x50 may name a still for meanwhile
-#define INPUT_PLACEHOLDER 0x150    // text input: the text shown while it's empty
-#define INPUT_FLAGS 0x266          // text input: 4 flags in a row, and one more at +0x271
-#define INPUT_FLAG5 0x271
-#define INPUT_MODE 0x279           // text input: 2, as the sign-in form's email field
-#define INPUT_MODE2 0x27b          //   and 0 here
-#define INPUT_KIND 0x280           // text input: 2 (u64), then 0x18 bytes of zeros
-#define INPUT_RENDERED 0x280       // rendered input: its first part; its id follows,
-#define INPUT_ID 0x280             //   0x18 bytes, then the rest (0x1d8 bytes)
-#define INPUT_NODE_ID 0x458        // the node's copy: the id after both parts
-#define INPUT_NODE_STYLE 0x470     //   and the style after that
+// From what Phoenix's own code writes there
+#define STYLE_DIVIDER (layout->style_divider)          // style: the divider's colour (u32)
+#define STYLE_TITLE (layout->style_title)              // style: TITLE_TEXT's colour (u32)
+#define BUTTON_ICON (layout->button_icon)              // button: its icon's index (u16), 0xffff none
+#define BUTTON_ONLY_ICON (layout->button_only_icon)    // button: a square with just this icon (u16), 0xfffe: it has a label
+#define BUTTON_SIZE (layout->button_size)              // button: 0, 1, 2 are 24, 32, 40 px high (u8)
+#define BUTTON_VARIANT (layout->button_variant)        // button: 0 blue, 1 grey, 3 red, 8 no background until you point at it (u8)
+#define IMAGE_MOVES (layout->image_moves)              // image leaf: play its frames (u8); +0x50 may name a still for meanwhile
+#define INPUT_PLACEHOLDER (layout->input_placeholder)  // text input: the text shown while it's empty
+#define INPUT_FLAGS (layout->input_flags)              // text input: 5 flags
+#define INPUT_MODE (layout->input_mode)                // text input: 2, as the sign-in form's email field
+#define INPUT_MODE2 (layout->input_mode2)              //   and 0 here
+#define INPUT_KIND (layout->input_kind)                // text input: 2 (u64), then 0x18 bytes of zeros
+#define INPUT_RENDERED (layout->input_rendered)        // rendered input: its first part; its id follows,
+#define INPUT_ID (layout->input_id)                    //   0x18 bytes, then the rest (0x1d8 bytes)
+#define INPUT_NODE_ID (layout->input_node_id)          // the node's copy: the id after both parts
+#define INPUT_NODE_STYLE (layout->input_node_style)    //   and the style after that
 
-// The style Phoenix's views draw with: the theme's colours.
 static uint8_t *theme_style(void *cx) {
     return (uint8_t *)theme_colours(((theme_fn)at(THEME))(cx) + THEME_COLOURS);
 }

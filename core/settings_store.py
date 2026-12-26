@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Reads and writes settings.json: {"plugins": {name: on}, "config": {plugin: its settings}, "ui": {...},
-"debug": ...}
-The settings window, the native page and the user all change it, so call settings() each time instead of keeping a copy.
-"""
+"""settings.json. The settings window, the native page and the user all change it, so call settings() each time
+instead of keeping a copy."""
 
 import json
 import locale
@@ -24,7 +22,7 @@ def read_settings():
     except FileNotFoundError:
         return {"plugins": {}}
     try:
-        data = json.loads(raw)  # UTF-8
+        data = json.loads(raw)
     except UnicodeDecodeError:  # written by an older oncord in Windows' ANSI code page
         data = json.loads(raw.decode(locale.getpreferredencoding(False)))
     if not isinstance(data, dict):
@@ -44,8 +42,8 @@ _write_lock = threading.Lock()
 
 
 def edit_settings(change):
-    """change(data) edits the dict in place, under a lock. A broken file is kept as settings.broken.json;
-    one that can't be read at all is left alone (OSError)."""
+    """change(data) edits the dict in place, under a lock. A broken file is kept as settings.broken.json; one that
+    can't be read at all is left alone (OSError)."""
     with _write_lock:
         try:
             data = read_settings()
@@ -62,9 +60,9 @@ def save_config(plugin, cfg):
     edit_settings(lambda data: data.setdefault("config", {}).update({plugin: cfg}))
 
 
-# The file is read again only when its mtime, size or file id changed. Two writes in one clock tick (16 ms on
-# Windows) have the same mtime, so one changed in the last 2 seconds is always re-read.
-FRESH = 2 * 10**9  # nanoseconds
+# Two writes in one clock tick (16 ms on Windows) have the same mtime, so a file changed in the last 2 seconds is
+# always re-read.
+FRESH = 2 * 10**9
 _NEVER = object()
 _cache = {"stamp": _NEVER, "data": {"plugins": {}}}
 _on_change = []
@@ -72,13 +70,13 @@ _read_lock = threading.RLock()  # so a slow reader can't put older settings back
 
 
 def on_change(fn):
-    """Decorator: call fn(data) each time settings() finds different settings."""
+    """Calls fn(data) each time settings() finds different settings."""
     _on_change.append(fn)
     return fn
 
 
 def settings():
-    """The current settings; the same dict until they change."""
+    """The same dict until they change."""
     with _read_lock:
         try:
             st = CONFIG.stat()
@@ -105,5 +103,5 @@ def settings_mtime():
 
 
 def debug():
-    """Is debug logging on (every request and gateway event name)?"""
+    """Logs every request and gateway event name."""
     return bool(settings().get("debug"))

@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""oncord.log: one logger for the whole proxy.
-
-People paste it into public bug reports: no setting values, message text or names. Log a request with where() and
-an error with what().
-"""
+"""oncord.log. People paste it into public bug reports: no setting values, message text or names. Log a request with
+where() and an error with what()."""
 
 import logging
 import os
@@ -15,16 +12,16 @@ from logging.handlers import RotatingFileHandler
 import paths
 
 LOG_FILE = paths.log_dir() / "oncord.log"
-MAX_BYTES = 5_000_000  # then it becomes oncord.log.1, in place of the one before
+MAX_BYTES = 5_000_000
 log = logging.getLogger("oncord")
 
-# errors whose text is about the code; that of others can quote the data ("invalid literal: 'hi mum'")
+# the text of others can quote the data ("invalid literal: 'hi mum'")
 _ABOUT_CODE = (AttributeError, ImportError, NameError, SyntaxError, TypeError)
 _TOKENS = re.compile(r"(/(?:webhooks|interactions)/\d+/)[^/]+")
 
 
 def what(error):
-    """Its type, and its text if that can't have private data in it."""
+    """The error's type, and its text if that can't have private data in it."""
     name = type(error).__name__
     if isinstance(error, OSError):
         return f"{name}: {error.strerror}" if error.strerror else name
@@ -32,7 +29,7 @@ def what(error):
 
 
 def where(path):
-    """A path for the log, without tokens or the query (a search has its text there)."""
+    """Without tokens or the query (a search has its text there)."""
     return _TOKENS.sub(r"\1...", path.split("?")[0])
 
 
@@ -74,7 +71,7 @@ class _LogFile(RotatingFileHandler):
             self.stream.close()
         try:
             os.replace(self.baseFilename, self.baseFilename + ".1")
-        except OSError:  # open in another program on Windows: go on in this file
+        except OSError:  # open in another program on Windows
             pass
         self.stream = self._open()
 
@@ -90,7 +87,7 @@ def _open_log():
 
 
 def _thread_failed(args):
-    """Log the error that ended a background thread; it would be lost otherwise."""
+    """It would be lost otherwise."""
     if args.exc_type is not SystemExit:
         log.error(
             "%s stopped",

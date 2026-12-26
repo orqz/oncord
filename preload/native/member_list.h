@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The place above the member list, for native plugins. How to use it: docs/native-plugins.md,
-// "Member list".
+// The place above the member list: docs/native-plugins.md, "Member list".
 
 // ML_ROUTE  route(out, server, channel, app): called by the list's render first. Two Options each
 //           (u64 tag, id) go in, and {server, channel, thread} come out, a thread's channel its own.
@@ -18,17 +17,16 @@
 #define ML_VIEW 6         // redraw.h's slot: the view that draws the member list
 #define ML_MAX_TOPS 4
 
-// Where the list is: 0 for none
 struct ml_place {
     uint64_t server, channel;
-    int thread;   // channel is a thread
+    int thread;
 };
-// Makes a line for above the list (bx_done(box, any)). Returns 1, or 0 for no line.
+// Makes a line for above the list (bx_done(box, any)), or returns 0.
 typedef int (*ml_top_fn)(void *any, const struct ml_place *place, void **cx);
 
 static ml_top_fn ml_tops[ML_MAX_TOPS];
 static size_t ml_ntops;
-static struct ml_place ml_now;   // the list being drawn; UI thread only
+static struct ml_place ml_now;
 
 typedef void *(*ml_route_fn)(uint64_t *out, uint64_t gtag, uint64_t guild, uint64_t ctag, uint64_t channel, void *app);
 typedef void *(*ml_slot_fn)(uint64_t *out, uint64_t *props, void *window, void **cx);
@@ -98,8 +96,6 @@ __attribute__((used, visibility("hidden"))) void *oncord_ml_slot(uint64_t *out, 
 #define ML_SLOT_DETOUR ((void *)ml_slot_hook)
 #endif
 
-// Adds fn's line above the list. i_route, i_top: ML_ROUTE's and ML_TOP's rows in the plugin's
-// table, which also has the patch. Call bx_use first. 0 when in.
 static int ml_on_top(const struct native_build *b, int i_route, int i_top, ml_top_fn fn) {
     if (!ml_orig_slot) {
         ml_orig_route = (ml_route_fn)native_hook(b, i_route, ML_ROUTE_DETOUR);
@@ -113,8 +109,6 @@ static int ml_on_top(const struct native_build *b, int i_route, int i_top, ml_to
     return 0;
 }
 
-// After the names
-
 // MLR_ROW, MLR_ROW2  row(out, &props, &theme, app, _): draw a member's row, in two forms. No other
 //                    function calls MLR_NAME. On arm64 out is x8.
 // MLR_NAME           a step of both, tag(name's line, &tag) -> line: puts one more thing after the name
@@ -125,33 +119,32 @@ static int ml_on_top(const struct native_build *b, int i_route, int i_top, ml_to
 #define ML_ROW_USER 0x278
 #define ML_ROW_COLOUR 0x280 // the name's: an Option<Hsla>, u32 tag and four floats
 
-// What a member's mark says now, 0: no mark. server is 0 in a group chat. Asked for every row that was
-// drawn, twice a second, so only read what's ready.
+// What a member's mark says now, 0: no mark. server is 0 in a group chat. Asked for every drawn
+// row, twice a second, so only read what's ready.
 typedef uint64_t (*ml_value_fn)(uint64_t server, uint64_t user);
-typedef void *(*ml_draw_fn)(uint64_t value, void **cx);   // makes that mark (ml_icon). NULL: only make the row again
+typedef void *(*ml_draw_fn)(uint64_t value, void **cx);   // NULL: only make the row again
 static struct ml_mark {
     ml_value_fn value;
     ml_draw_fn draw;
     int order;
 } ml_marks[ML_MAX_MARKS];
 static size_t ml_nmarks;
-// The rows as last drawn, by user id; two that need the same place push each other out.
+// As last drawn, by user id; two that need the same place push each other out.
 static struct ml_drawn {
     uint64_t server, user, marks;
 } ml_drawn[512];
 static struct {
     uint64_t server, user;
     void *app;
-} ml_row;   // the row being drawn; UI thread only
+} ml_row;   // UI thread only
 
 typedef void *(*ml_row_fn)(void *out, const uint8_t *props, void *theme, void *app, void *more);
 typedef uint8_t *(*ml_name_fn)(uint8_t *line, void *tag);
 static ml_row_fn ml_orig_row[2];
 static ml_name_fn ml_orig_name;
-// Told of each row (0: MLR_ROW, 1: MLR_ROW2) before Phoenix reads its props, for ForceOwnerCrown: a function
-// is hooked only once.
+// For ForceOwnerCrown: told of each row before Phoenix reads its props.
 static void (*ml_before_row)(int k, uint8_t *props);
-// IrcColors: another colour for this name? `coloured`: it has one from a role.
+// IrcColors. `coloured`: the name has a colour from a role.
 static int (*ml_name_colour)(uint64_t server, uint64_t user, int coloured, float hsla[4]);
 
 static void *ml_row_any(int k, void *out, const uint8_t *props, void *theme, void *app, void *more) {
@@ -168,7 +161,7 @@ static void *ml_row_any(int k, void *out, const uint8_t *props, void *theme, voi
     } own, ours = {.tag = 1};
     memcpy(&own, props + ML_ROW_COLOUR, sizeof own);
     int recolour = ml_name_colour && own.tag <= 1 && ml_name_colour(ml_row.server, ml_row.user, own.tag != 0, ours.hsla);
-    uint32_t chosen = recolour && cr_chosen_colour ? cr_chosen_colour(ml_row.user) : 0;   // EditUsers' goes first
+    uint32_t chosen = recolour && cr_chosen_colour ? cr_chosen_colour(ml_row.user) : 0;
     if (chosen) cr_hsla(chosen, ours.hsla);
     if (recolour) memcpy((uint8_t *)props + ML_ROW_COLOUR, &ours, sizeof ours);
     void *r = CALL_OUT(ml_orig_row[k], out, props, theme, app, more);
@@ -177,7 +170,7 @@ static void *ml_row_any(int k, void *out, const uint8_t *props, void *theme, voi
     return r;
 }
 
-// One of Phoenix's icons ("icons/ClockX.svg"). The line leaves room between things. px: at 100 %, Phoenix zooms it
+// px: at 100 %, Phoenix zooms it
 static void *ml_icon(const char *path, uint32_t rgba, float px) {
     _Alignas(16) uint8_t svg[0x80];
     memset(svg, 0, sizeof svg);
@@ -220,13 +213,13 @@ enum {
     MLR_TEXT_HSLA,
     MLR_NFN,
     MLR_WAIT = MLR_NFN
-};   // Linux only, for redraw.h's tick
+};
 
-// Phoenix keeps finished rows. It makes a member's again when it hears something new about them. When a
-// mark changed and it didn't, the theme gets a new number, which makes all of them again (as QuickCSS).
+// Phoenix keeps a finished row until it hears something new about the member. When only a mark
+// changed, the theme gets a new number, which makes all rows again (as QuickCSS).
 static void ml_marks_tick(void) {
     int old = 0;
-    if (!ml_row.app) return;   // no row drawn yet
+    if (!ml_row.app) return;
     for (size_t i = 0; i < sizeof ml_drawn / sizeof *ml_drawn; i++) {
         struct ml_drawn *d = &ml_drawn[i];
         if (!d->user || d->server != ml_row.server) continue;   // another server's list is made anew when it opens
@@ -237,11 +230,10 @@ static void ml_marks_tick(void) {
     if (!old) return;
     ((uint32_t (*)(void *, void *))at(SYNC_THEMES))(NULL, ml_row.app);
     ((void (*)(void *))at(REFRESH))(ml_row.app);
-    for (int i = 0; i < RD_MAX_VIEWS; i++) rd_redraw(i);   // wakes Phoenix
+    for (int i = 0; i < RD_MAX_VIEWS; i++) rd_redraw(i);
 }
 
 #if NATIVE_MAC
-// As above
 __asm__(
     ".text\n"
     ".p2align 2\n"
@@ -278,9 +270,9 @@ static void *ml_row2_hook(void *out, const uint8_t *props, void *theme, void *ap
 #define ML_ROW2_DETOUR ((void *)ml_row2_hook)
 #endif
 
-// Adds a mark after the members' names; lower orders come first. 0 when in.
+// Lower orders come first. 0 when in.
 static int ml_after_names(const struct native_build *b, int order, ml_value_fn value, ml_draw_fn draw) {
-    static int state;   // 1: hooked, -1: couldn't
+    static int state;
     if (!state) {
         state = -1;
         static const int need[] = {APP_NOTIFY, SYNC_THEMES, REFRESH, THEME, NODE_NEW, SVG_NEW_STR, SVG_CHILD};
@@ -305,7 +297,6 @@ static int ml_after_names(const struct native_build *b, int order, ml_value_fn v
     return 0;
 }
 
-// Draws the list again. UI thread, from a tick.
 static void ml_redraw(void) { rd_redraw(ML_VIEW); }
 
 #endif

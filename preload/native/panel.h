@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Rows for native plugins in the user panel, right above the account row. How to use it:
-// docs/native-plugins.md, "User panel rows".
+// Rows for native plugins in the user panel, above the account row: docs/native-plugins.md, "User
+// panel rows".
 
 // PANEL_ACCOUNT   account(&state, style, &args) -> the account row's node. The hook returns a
 //                 column of our rows with that node last.
@@ -9,8 +9,7 @@
 // PANEL_DISPATCH  the view's message handler. It panics on any type but UserPanelMsg, and our
 //                 buttons send SystemMsg, so the hook takes those first.
 
-// A plugin's callback fills its row when the panel is built and on every tick; the panel is drawn
-// again only if the row differs.
+// A callback fills its row on every tick; the panel is drawn again only if the row differs.
 #ifndef ONCORD_PANEL_H
 #define ONCORD_PANEL_H
 
@@ -35,24 +34,23 @@ enum {
     PANEL_BUTTON_CLICK,
     PANEL_BUTTON_RENDER,
     PANEL_NFN,
-    // Linux only: Poller::wait, for redraw.h's tick
     PANEL_WAIT = PANEL_NFN
 };
 
 #define PANEL_MAX_ROWS 4
 #define PANEL_MAX_BUTTONS 6
-#define PANEL_VIEW 0                 // redraw.h's slot for UserPanelView
-#define PANEL_MSG 0x9000             // our buttons' messages: VIEW_MSG + PANEL_MSG + row * PANEL_MAX_BUTTONS + button
+#define PANEL_VIEW 0
+#define PANEL_MSG 0x9000             // VIEW_MSG + PANEL_MSG + row * PANEL_MAX_BUTTONS + button
 
-// What a row shows. The callback gets it zeroed; without text the row is hidden.
+// The callback gets it zeroed; without text the row is hidden.
 struct panel_row {
-    char text[160];                          // one line, UTF-8 (panel_fit shortens)
-    uint32_t rgba;                           // its colour, 0xRRGGBBAA; 0: the panel's
-    int nbuttons;                            // up to PANEL_MAX_BUTTONS, after the text
-    const char *label[PANEL_MAX_BUTTONS];    // a button's text (kept: give literals)
+    char text[160];                          // UTF-8 (panel_fit shortens)
+    uint32_t rgba;                           // 0xRRGGBBAA; 0: the panel's
+    int nbuttons;
+    const char *label[PANEL_MAX_BUTTONS];
     const char *icon[PANEL_MAX_BUTTONS];     // or a Phoenix icon by name ("Play"), NULL: the label
-    int small[PANEL_MAX_BUTTONS];            // 24 px instead of 32
-    int on[PANEL_MAX_BUTTONS];               // a button that's switched on: green behind it
+    int small[PANEL_MAX_BUTTONS];
+    int on[PANEL_MAX_BUTTONS];
     void *(*draw)(size_t row, const struct panel_row *r, void *style);   // makes the row's node itself, or NULL
     uint64_t stamp;                          // with draw: changes when what it draws does
 };
@@ -64,29 +62,30 @@ struct panel_plugin {
     panel_fill_fn fill;
     panel_click_fn click;
 };
-// One button left of the microphone, with a tooltip. With a narrow channel list it's in a thin row above your account.
+// One button left of the microphone. With a narrow channel list it's in a thin row above your
+// account.
 struct panel_button {
     const char *icon;                        // a Phoenix icon by name; NULL: no button
-    const char *tip;                         // kept: give a literal
-    const char *text;                        // beside it in the row of its own: a literal too
+    const char *tip;
+    const char *text;
     int off;                                 // in red, like the microphone while you're muted
-    int small;                               // (panel.h's own) 24 px instead of 32
+    int small;
 };
 typedef void (*panel_button_fn)(struct panel_button *now);
 static struct {
     const char *name;
     panel_button_fn fill;
     void (*click)(void);
-    struct panel_button shown, own_row;      // what the last build drew: beside the microphone, and above
+    struct panel_button shown, own_row;
 } pn_beside;
 #define PANEL_BESIDE (PANEL_MAX_ROWS * PANEL_MAX_BUTTONS)   // its message, after the rows'
 #define GREY_RED 3                                          // BUTTON_VARIANT: a red icon on grey
 
 static struct panel_plugin pn_rows[PANEL_MAX_ROWS];
 static size_t pn_nrows;
-static struct panel_row pn_shown[PANEL_MAX_ROWS];   // what the last build drew
-static int pn_state;                                 // 0 not hooked yet, 1 hooked, -1 failed
-static int pn_buttons;                               // the message handler is hooked, so buttons work
+static struct panel_row pn_shown[PANEL_MAX_ROWS];
+static int pn_state;
+static int pn_buttons;
 
 typedef void *(*pn_node0_fn)(void);
 typedef void *(*pn_node1_fn)(void *node);
@@ -113,10 +112,8 @@ static pn_render_fn pn_orig_render;
 static pn_account_fn pn_orig_account;
 static pn_dispatch_fn pn_orig_dispatch;
 
-// For plugins
-
-// Shortens src to at most `max` characters that fit in n bytes, ending in "…" if cut. Never cuts
-// inside a character: Phoenix takes the text as valid UTF-8.
+// At most `max` characters, ending in "…" if cut. Never cuts inside a character: Phoenix takes the
+// text as valid UTF-8.
 static void panel_fit(char *out, size_t n, const char *src, size_t max) {
     size_t i = 0, chars = 0;
     while (src[i] && chars < max) {
@@ -130,20 +127,17 @@ static void panel_fit(char *out, size_t n, const char *src, size_t max) {
         snprintf(out, n, "%s", src);
         return;
     }
-    while (i && src[i - 1] == ' ') i--;   // "word…", not "word …"
+    while (i && src[i - 1] == ' ') i--;
     snprintf(out, n, "%.*s\xe2\x80\xa6", (int)i, src);
 }
 
-// Asks the plugin's Python half to run `command` ("!Name command" in native-requests.txt, for
-// on_command)
+// For the plugin's on_command ("!Name command" in native-requests.txt).
 static void panel_request(const char *name, const char *command) {
     FILE *f = fopen(requests_path, "a");
     if (!f) return;
     fprintf(f, "!%s\t%s\n", name, command);
     fclose(f);
 }
-
-// Building the rows
 
 static void pn_fill(size_t i, struct panel_row *r) {
     memset(r, 0, sizeof *r);
@@ -181,10 +175,9 @@ static void *pn_row_node(size_t row, const struct panel_row *r, void *style) {
     return n;
 }
 
-// The button beside the microphone. Your name gets what the buttons leave, down to nothing. Of the panel's width
-// Phoenix needs PN_TAKEN itself (the avatar, its own buttons, the margins). Ours is smaller before the name has less
-// than PN_NAME, and moves to a thin row above before it has less than PN_NAME_SMALL. The channel list goes from 264
-// (as Discord starts with) to 374 px and more.
+// Your name gets what the buttons leave. Of the panel's width Phoenix needs PN_TAKEN itself. Our
+// button gets smaller before the name has less than PN_NAME, and moves to a thin row above before
+// it has less than PN_NAME_SMALL. The channel list goes from 264 to 374 px and more.
 #define PN_TAKEN 228
 #define PN_NAME 72
 #define PN_NAME_SMALL 56
@@ -192,7 +185,7 @@ static void *pn_row_node(size_t row, const struct panel_row *r, void *style) {
 #define PN_BESIDE_SMALL (24 + 4)
 #define PN_BOUNDS_AT 0x2c08                  // window: x, y, width, height of the view being drawn
 #define PN_SMALL_TEXT 15                     // TEXT_STYLE's
-static float pn_width;                       // the panel's, at 100 %; 0: not known
+static float pn_width;
 
 static void pn_measure(const uint8_t *window) {
     float at_[4];
@@ -205,7 +198,7 @@ static void pn_measure(const uint8_t *window) {
 
 static int pn_narrow(void) { return pn_width > 0 && pn_width < PN_TAKEN + PN_BESIDE_SMALL + PN_NAME_SMALL; }
 
-// What the button shows beside the microphone (row 0) or in the row of its own (row 1); no icon: it isn't there
+// row 0: beside the microphone, 1: the row of its own. No icon: it isn't there.
 static void pn_beside_fill(struct panel_button *now, int row) {
     memset(now, 0, sizeof *now);
     if (!pn_beside.name || !native_on(pn_beside.name) || pn_narrow() != row) return;
@@ -266,11 +259,10 @@ static void *pn_pair_hook(uint32_t which, void *state, void *style, void *menu) 
     const struct panel_button *now = &pn_beside.shown;
     void *button = pn_beside_button(now, style);
     if (!button) return pair;
-    void *row = pn_gap(pn_flex(pn_new()), (now->small ? 4 : 8) * ((rem_fn)at(REM))(1));   // 8 as the others have
+    void *row = pn_gap(pn_flex(pn_new()), (now->small ? 4 : 8) * ((rem_fn)at(REM))(1));
     return cr_add(cr_add(pn_centred(row), button), pair);
 }
 
-// Each tick: redraw the panel if any row would look different.
 static void pn_tick(void) {
     int changed = 0;
     for (size_t i = 0; i < pn_nrows; i++) {
@@ -288,8 +280,6 @@ static void pn_tick(void) {
     if (changed) rd_redraw(PANEL_VIEW);
 }
 
-// The view
-
 static void *pn_render(void *out, void *self, void *window, void **cx) {
     rd_view(PANEL_VIEW, cx);
     pn_measure(window);
@@ -298,7 +288,7 @@ static void *pn_render(void *out, void *self, void *window, void **cx) {
 }
 
 #if NATIVE_MAC
-// arm64: the result goes where x8 says; the stub passes that to pn_render first
+// The result goes where x8 says; the stub passes that to pn_render first.
 __asm__(
     ".text\n"
     ".p2align 2\n"
@@ -318,7 +308,7 @@ __attribute__((used, visibility("hidden"))) void *oncord_panel_render(void *out,
 #define PN_RENDER_DETOUR ((void *)pn_render)
 #endif
 
-// One of our buttons: run its plugin's click and redraw. Anything else is Phoenix's.
+// Anything but our buttons is Phoenix's.
 static void *pn_dispatch_hook(void *a, void *b, void *handler, void **msg) {
     uint64_t *m = msg ? our_msg(msg) : NULL;
     uint32_t idx = m ? (uint32_t)m[0] - VIEW_MSG - PANEL_MSG : (uint32_t)-1;
@@ -338,8 +328,6 @@ static void *pn_dispatch_hook(void *a, void *b, void *handler, void **msg) {
     }
     return pn_orig_dispatch(a, b, handler, msg);
 }
-
-// Joining
 
 static int pn_install(const struct native_build *b) {
     cr_nodes(b, PANEL_NODE_NEW, PANEL_NODE_ADD, PANEL_TEXT_SET, PANEL_TEXT_HSLA);
@@ -367,7 +355,7 @@ static int pn_install(const struct native_build *b) {
     return 0;
 }
 
-// Adds a plugin's row. Rows show top to bottom by name. 0 when in.
+// Rows show top to bottom by name. 0 when in.
 static int panel_add(const struct native_build *b, const char *name, panel_fill_fn fill, panel_click_fn click) {
     if (!pn_state) pn_state = pn_install(b) ? -1 : 1;
     if (pn_state < 0 || pn_nrows == PANEL_MAX_ROWS) return -1;
@@ -381,11 +369,10 @@ static int panel_add(const struct native_build *b, const char *name, panel_fill_
     return 0;
 }
 
-// Puts a plugin's button left of the microphone (room for one). i_pair, i_tip: the plugin's own
-// entries for these. 0 when in.
-//   pair(which: 0 microphone, 1 headphones, state, style, &menu) -> node, a button and its arrow
-//   tip(node, &text, 0, 0, 0) -> node, takes the text
-// The plugin's table also needs GAT_BOUNDS: its bytes prove PN_BOUNDS_AT.
+// Room for one button. i_pair, i_tip: the plugin's own entries for
+// pair(which: 0 microphone, 1 headphones, state, style, &menu) -> node, a button and its arrow
+// tip(node, &text, 0, 0, 0) -> node, takes the text
+// The table also needs GAT_BOUNDS: its bytes prove PN_BOUNDS_AT. 0 when in.
 static int panel_beside(const struct native_build *b, int i_pair, int i_tip, const char *name, panel_button_fn fill, void (*click)(void)) {
     if (!pn_state) pn_state = pn_install(b) ? -1 : 1;
     if (pn_state < 0 || !pn_buttons || pn_orig_pair || !fits(B, REM)) return -1;

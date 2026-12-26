@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A shared view of your servers, channels, roles and voice states, built from gateway events.
-
-READY is partial: Phoenix caches servers, so it only has `partial_updates` and `channel_updates`; the rest comes in
-pieces. The functions under "reading" return copies and are safe from any thread. ask=True asks Discord for what is
-unknown, at most once a minute per thing. That blocks: never use it on the gateway thread.
-"""
+"""A shared view of your servers, channels, roles and voice states. READY is partial, as Phoenix caches servers, so
+the rest comes in pieces. ask=True asks Discord for what is unknown and blocks: never use it on the gateway thread."""
 
 import threading
 import time
@@ -14,7 +10,7 @@ from discord_data import OBFUSCATED
 
 THREAD_TYPES = (10, 11, 12)
 ADMINISTRATOR = 1 << 3
-ASK_AGAIN = 60.0  # seconds before the same thing is asked for again
+ASK_AGAIN = 60.0  # seconds
 
 _lock = threading.RLock()
 guilds = {}  # guild id -> {"id", "name", "owner_id", "default_notifications", "roles": {role id: role},
@@ -26,7 +22,7 @@ voice = {}  # user id -> (guild id, or None for a DM call, channel id)
 voice_off = {}  # user id -> "deaf" or "muted", also after they left
 me = {"id": None}
 role_homes = {}  # role id -> guild id
-gone = set()  # servers you left or lost: late events for them are ignored
+gone = set()  # servers you left: late events for them are ignored
 _asked = {}  # what was asked for -> monotonic time
 
 
@@ -115,7 +111,7 @@ def _role(gid, r):
 
 
 def _homes(gid, role_ids):
-    """Note which server these roles belong to; nothing else about them is known."""
+    """Which server these roles belong to; nothing else about them is known."""
     gid = _id(gid)
     if gid and gid not in gone and isinstance(role_ids, list):
         for rid in role_ids[:250]:
@@ -124,7 +120,7 @@ def _homes(gid, role_ids):
 
 
 def _guild(g):
-    """A server object, full or partial (only what changed since Phoenix's copy)."""
+    """Full or partial (only what changed since Phoenix's copy)."""
     if not isinstance(g, dict) or not _id(g.get("id")):
         return
     gid = _id(g["id"])
@@ -172,7 +168,7 @@ def _guild(g):
     updates = g.get("channel_updates")
     for c in updates if isinstance(updates, list) else []:
         _channel(c, gid)
-    if isinstance(g.get("voice_states"), list):  # the full list
+    if isinstance(g.get("voice_states"), list):
         _voice_list(gid, g["voice_states"])
 
 
@@ -199,7 +195,7 @@ def _voice_list(gid, states):
 
 
 def _members(gs, merged):
-    """merged_members of READY / READY_SUPPLEMENTAL: one list per server, in the order of gs."""
+    """One list per server, in the order of gs."""
     for g, members in zip(gs or [], merged or [], strict=False):
         for m in members or []:
             if isinstance(m, dict) and isinstance(g, dict) and _id(m.get("user_id")) == me["id"]:
@@ -207,7 +203,7 @@ def _members(gs, merged):
 
 
 def on_dispatch(event, d):
-    """Called by core/gateway.py for every event from Discord. Never changes d."""
+    """Never changes d."""
     if not isinstance(d, dict):
         return
     with _lock:
@@ -215,8 +211,7 @@ def on_dispatch(event, d):
 
 
 def on_send(op, d):
-    """Op 37 names the channels you open and their servers, which READY leaves out when nothing changed
-    there."""
+    """Op 37 names the channels you open and their servers, which READY leaves out when nothing changed there."""
     servers = d.get("subscriptions") if op == 37 else None
     if not isinstance(servers, dict):
         return
@@ -315,9 +310,6 @@ def _forget_guild(gid):
         del voice[uid]
 
 
-# asking Discord (only with ask=True)
-
-
 def _may_ask(key):
     with _lock:
         now = time.monotonic()
@@ -351,9 +343,6 @@ def _fetch_channel(cid):
                 _channel(data)
 
 
-# reading
-
-
 def _copy_guild(g):
     return dict(g, roles={k: dict(v) for k, v in g["roles"].items()}) if g else None
 
@@ -364,7 +353,7 @@ def guild_ids():
 
 
 def guild(gid, ask=False):
-    """{"id", "name", "default_notifications", "roles", ...} or None. ask: GET /guilds/<id>."""
+    """{"id", "name", "default_notifications", "roles", ...} or None."""
     gid = _id(gid)
     if gid is None:
         return None
@@ -400,7 +389,7 @@ def roles(gid, ask=False):
 
 
 def role_guild(role_id):
-    """The id of the server a role belongs to, or None if not seen. Never asks Discord."""
+    """None if not seen. Never asks Discord."""
     rid = _id(role_id)
     with _lock:
         if rid in role_homes:
@@ -418,19 +407,20 @@ def note_roles(gid, role_ids):
 
 
 def member_roles(gid):
-    """The ids of your own roles in a server, as a set."""
+    """Your own."""
     with _lock:
         return set(my_roles.get(_id(gid)) or ())
 
 
 def may(gid, permission):
-    """Whether you have a permission (its bit) in the whole server. None: not known, as READY leaves out the roles
-    of a server that didn't change."""
+    """None: not known, as READY leaves out the roles of a server that didn't change."""
     gid = _id(gid)
+    told = oncord_api.my_permissions(gid)
+    otherwise = None if told is None else bool(told & (permission | ADMINISTRATOR))
     with _lock:
         g = guilds.get(gid)
         if g is None or not me["id"]:
-            return None
+            return otherwise
         if g["owner_id"] == me["id"]:
             return True
         mine = my_roles.get(gid)
@@ -438,12 +428,12 @@ def may(gid, permission):
         for r in known:
             if r and int(r.get("permissions") or 0) & (permission | ADMINISTRATOR):
                 return True
-        return None if mine is None or g["owner_id"] is None or None in known else False
+        return otherwise if mine is None or g["owner_id"] is None or None in known else False
 
 
 def channel(cid, ask=False):
-    """{"id", "type", "name", "guild_id", "parent_id", "last_message_id", "recipients", ...} or None. ask:
-    GET /channels/<id>, also for a server channel without a name so far."""
+    """{"id", "type", "name", "guild_id", "parent_id", "last_message_id", "recipients", ...} or None. ask also gets a
+    missing name."""
     cid = _id(cid)
     if cid is None:
         return None
@@ -462,7 +452,7 @@ def channel_name(cid, ask=False):
 
 
 def channels_in(gid, ask=False):
-    """The channels and threads oncord knows. ask: GET /guilds/<id>/channels if the list hasn't been seen."""
+    """Channels and threads. ask: only if the list hasn't been seen."""
     gid = _id(gid)
     with _lock:
         known = (guilds.get(gid) or {}).get("channels_known")
@@ -478,7 +468,7 @@ def all_channels():
 
 
 def private_channels():
-    """DMs and group DMs (types 1 and 3)."""
+    """DMs and group DMs."""
     with _lock:
         return [
             dict(c, recipients=list(c["recipients"]))
@@ -494,7 +484,7 @@ def voice_of(uid):
 
 
 def voice_marks():
-    """{user id: "on", "muted" or "deaf"}: everyone in a voice channel that you can open, or in a DM call"""
+    """{user id: "on", "muted" or "deaf"}, in voice channels that you can open and DM calls."""
     with _lock:
         return {
             uid: voice_off.get(uid, "on")
@@ -514,6 +504,5 @@ def voice_counts():
 
 
 def voice_servers():
-    """{user id: server id} of everyone in a server's voice channels."""
     with _lock:
         return {uid: gid for uid, (gid, _channel_id) in voice.items() if gid}

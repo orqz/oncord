@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// oncord.dll, loaded into Phoenix by oncord-inject.exe: the Windows oncord_preload.c. It swaps
-// getaddrinfo() and connect() in Phoenix's import table.
+// oncord.dll, loaded into Phoenix by oncord-inject.exe. It swaps getaddrinfo() and connect() in
+// Phoenix's import table.
 
 // Part of Phoenix asks Windows about certificates (rustls-platform-verifier), so the two checks are
 // wrapped too: a chain signed by oncord's CA (ONCORD_CA) counts as trusted, inside Phoenix only.
@@ -60,7 +60,7 @@ static int same(const BYTE *a, const BYTE *b, DWORD n) {   // memcmp; there is n
 
 #define HOST_EQ(a, b) ieq(a, b)
 #define HOST_PREFIX(a, b, n) (CompareStringA(LOCALE_INVARIANT, NORM_IGNORECASE, a, n, b, n) == CSTR_EQUAL)
-#define HOST_CDN_ON 1   // always (the oncord logo)
+#define HOST_CDN_ON 1
 #include "../preload/core/hosts.h"
 
 static int WINAPI my_getaddrinfo(const char *node, const char *service, const struct addrinfo *hints,
@@ -87,10 +87,7 @@ static int WINAPI my_connect(SOCKET s, const struct sockaddr *addr, int len) {
     return real_connect(s, addr, len);
 }
 
-// Certificates
-
-// Is this the end of a chain oncord's proxy made: oncord's CA, or a certificate really signed by
-// it?
+// oncord's CA, or a certificate really signed by it
 static int ours(PCCERT_CONTEXT c) {
     if (!ca || !c) return 0;
     if (c->cbCertEncoded == ca->cbCertEncoded && same(c->pbCertEncoded, ca->pbCertEncoded, c->cbCertEncoded)) return 1;
@@ -138,8 +135,7 @@ static BOOL WINAPI my_policy(LPCSTR oid, PCCERT_CHAIN_CONTEXT chain, PCERT_CHAIN
     return ok;
 }
 
-// A variable's value into out (n bytes). 0 if it isn't set or doesn't fit; out may then hold
-// anything.
+// 0 if it isn't set or doesn't fit; out may then hold anything.
 static int env(const char *name, char *out, DWORD n) {
     DWORD got = GetEnvironmentVariableA(name, out, n);
     return got && got < n;
@@ -165,9 +161,7 @@ static void load_ca(void) {
     say(ca ? "[oncord] trusting oncord's CA from %s\n" : "[oncord] bad CA file %s\n", path, 0);
 }
 
-// Import table
-
-// Points Phoenix's import of dll!name at ours; returns what it pointed at.
+// Returns what the import pointed at.
 static void *patch(HMODULE mod, const char *dll, const char *name, void *mine) {
     BYTE *base = (BYTE *)mod;
     IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
@@ -192,11 +186,10 @@ static void *patch(HMODULE mod, const char *dll, const char *name, void *mine) {
     return NULL;
 }
 
-// Typing beside an open file window
-
-// oncord's file window (core/file_picker.py) is another program's, which Windows may leave without the keyboard. It
-// switches Phoenix's window off while it's open. Then keys are dropped here, or a file name and Enter would be sent as
-// a message, and the file window gets the keyboard: only the program in front may give it away.
+// oncord's file window (core/file_picker.py) is another program's, which Windows may leave without
+// the keyboard. While it's open Phoenix's window is off and keys are dropped here, or a file name
+// and Enter would be sent as a message. The file window gets the keyboard: only the program in
+// front may give it away.
 typedef BOOL(WINAPI *get_fn)(LPMSG, HWND, UINT, UINT);
 typedef BOOL(WINAPI *peek_fn)(LPMSG, HWND, UINT, UINT, UINT);
 static get_fn real_get;
@@ -225,8 +218,6 @@ static BOOL WINAPI my_peek(LPMSG m, HWND h, UINT from, UINT to, UINT remove) {
     return got;
 }
 
-// Restarts
-
 // Phoenix restarts itself (Ctrl+R, its own updates) by starting a new Discord.exe. We start that
 // one suspended and load this DLL into it, as oncord-inject.exe does. It inherits our environment.
 typedef BOOL(WINAPI *create_fn)(LPCWSTR, LPWSTR, LPSECURITY_ATTRIBUTES, LPSECURITY_ATTRIBUTES, BOOL, DWORD,
@@ -234,13 +225,13 @@ typedef BOOL(WINAPI *create_fn)(LPCWSTR, LPWSTR, LPSECURITY_ATTRIBUTES, LPSECURI
 static create_fn real_create;
 static wchar_t self_path[MAX_PATH];
 
-// Does this start Discord, or Discord PTB or Canary, which oncord can use too?
+// or Discord PTB or Canary, which oncord can use too
 static int is_discord(LPCWSTR app, LPCWSTR cmd) {
     static const wchar_t *const names[] = {L"Discord.exe", L"DiscordPTB.exe", L"DiscordCanary.exe"};
     wchar_t exe[MAX_PATH];
     int n = 0;
     if (app && *app) lstrcpynW(exe, app, MAX_PATH), n = lstrlenW(exe);
-    else if (cmd) {   // the first word of the command line, quoted or not
+    else if (cmd) {
         const wchar_t *c = cmd;
         wchar_t end = L' ';
         if (*c == L'"') {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Runs our code with one of Phoenix's views borrowed, from its handle (chat_pane.h says what that is).
+// Runs our code with one of Phoenix's views borrowed, from its handle (see chat_pane.h).
 
 // Phoenix does this with
 //     upgrade(out: Option<entity>, &weak) and update(app, &entity, type name, its length, &mut closure, vtable)
@@ -17,7 +17,7 @@ struct view_rows {
     const struct native_build *b;
     int upgrade, drop, update;
 };
-// `cx`: a gpui Context for the view: the App, then the handle.
+// `cx`: the App, then the handle
 typedef void (*view_fn)(void *data, uint8_t *view, void **cx);
 struct view_job {
     view_fn fn;
@@ -41,8 +41,8 @@ static void CP_ABI view_call(void *closure, uint8_t *view, const uintptr_t *any,
     job->fn(job->data, view, cx);
 }
 
-// Runs fn(data, view, cx) now. `type`: the view's TypeId, `name`: the type's name. 1 if it ran, 0 when
-// the view is gone. Not while Phoenix has the view borrowed itself (when it draws it).
+// `type`: the view's TypeId. 0 when the view is gone. Not while Phoenix has the view borrowed
+// itself (when it draws it).
 static int view_update(const struct view_rows *r, void *app, const uint8_t *handle, const uint8_t *type,
     const char *name, size_t name_len, view_fn fn, void *data) {
     // the closure's vtable: drop, size, align, then the call at +0x20, a plain blr
@@ -60,7 +60,7 @@ static int view_update(const struct view_rows *r, void *app, const uint8_t *hand
     return job.ran;
 }
 
-// An id a view names, or 0: what fn(view, app) -> Option<u64> returns, in two registers.
+// What fn(view, app) -> Option<u64> returns in two registers, or 0.
 #if NATIVE_WINDOWS
 __asm__(
     ".text\n"

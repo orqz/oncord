@@ -223,6 +223,7 @@ static const struct build BUILDS[] = {
 static const struct { const char *version; struct fn after_drop; } INPUT_MSG_TWINS[] = {
     {"2.0.101989", {0x11a197ea0, 0x10, 0xa0339eff55d6ad4d}},
     {"2.0.102170", {0x11a197ea0, 0x10, 0xa0339eff55d6ad4d}},
+    {"2.0.102217", {0x11afcca28, 0x10, 0xa0339eff55d6ad4d}},   // Canary
 };
 static uintptr_t input_msg_twin(void);   // the running build's (native_mac.c)
 #define INPUT_MSG_VTABLE_TWIN input_msg_twin()
@@ -232,6 +233,7 @@ static uintptr_t input_msg_twin(void);   // the running build's (native_mac.c)
 static const struct { const char *version; struct fn site; } PAGE_NAMES[] = {
     {"2.0.101989", {0x1090c858c, 0x34, 0x3a6bf8435a4a5498}},
     {"2.0.102170", {0x1090c858c, 0x34, 0x35d6d3ac4639f5f8}},
+    {"2.0.102217", {0x1096ffdc0, 0x34, 0x3a869cf5b5fc4964}},   // Canary
 };
 
 // The first 4 instructions of each hooked function, which move to a trampoline: no adr, adrp,

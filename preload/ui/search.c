@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// How the Plugins search matches (tests/test_native_page_state.py).
 
-// Does text contain want? Ignores case, spaces, '-' and '_': "who reacted" finds WhoReacted.
+// Ignores case, spaces, '-' and '_': "who reacted" finds WhoReacted.
 static int matches(const char *text, const char *want) {
 #define SKIP(c) ((c) == ' ' || (c) == '-' || (c) == '_')
     while (SKIP(*want)) want++;

@@ -1,9 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The bridge between the proxy and the native oncord page (preload/oncord_native.c).
-
-They trade text files in oncord's config folder (docs/native-ipc.md): the proxy writes what the page shows, the
-page appends clicks to native-requests.txt, which a thread here polls and applies through `hooks`.
-"""
+"""The bridge to the native oncord page: they trade text files in oncord's config folder (docs/native-ipc.md)."""
 
 import os
 import threading
@@ -15,45 +11,44 @@ import paths
 from files import write_atomic
 from logs import log, what
 
-# The first character of a line in either file says what it is about; without one it's a plugin's switch.
-OPTION, SETTING, ABOUT = "@", "%", "#"  # oncord's option, a plugin's setting, About text
+# the first character of a line; without one it's a plugin's switch
+OPTION, SETTING, ABOUT = "@", "%", "#"
 BUTTON, MENU_CLICK, PLUGIN_ACTION = "*", "?", "!"  # requests only
-# How a plugin is shown is sent as a made-up setting: older native sides skip settings they don't know.
+# sent as a made-up setting: older native sides skip settings they don't know
 INFO_KEY, INFO_TYPE = "*", "plugin"  # or "own", "locked": core/own_plugins.py shown()
 
-# set by wire() in core/oncord.py
 hooks = {
     "plugins": list,  # -> [(name, description, on)]
     "plugin_info": list,  # -> [(name, label, category, restart[, partly[, kind, note]])]
     "set_plugin": lambda name, on: None,
-    "options": list,  # -> [(key, label, description, on)]: oncord's own settings
+    "options": list,  # -> [(key, label, description, on)]
     "set_option": lambda key, on: None,
-    "about": list,  # -> [line]: version and update status, for the About tab
-    # -> [(plugin, key, type, value, label, description, [(value, label)])]
+    "about": list,  # -> [line]
     "plugin_settings": list,
     "set_plugin_setting": lambda plugin, key, value: None,
     "plugin_action": lambda plugin, command: None,
-    "action": lambda name: None,  # a button on the page: "*name"
+    "action": lambda name: None,
     "menu_entries": list,  # -> [(plugin, action, label, icon[, menu[, when[, unless[, needs, place]]]])]
     "menu_when_lines": list,  # -> [(plugin, action, menu, id)]: native-menu-when.txt
-    "menu_click": lambda plugin, action, a, b, menu="message", target="": None,  # "?..." lines
+    "menu_click": lambda plugin, action, a, b, menu="message", target="": None,
 }
 
 DIR = paths.config_dir()
 STATE = DIR / "native-state.txt"
-# This proxy's pid, written once native-state.txt is its own. mitmproxy opens the port before it loads the
-# addon, so the launchers wait for this file; otherwise Phoenix would first read the old state.
+# mitmproxy opens the port before it loads the addon, so the launchers wait for this file; otherwise Phoenix would
+# first read the old state
 READY = DIR / "native-ready"
-ACTIVE = DIR / "native-active"  # the page writes Phoenix's pid here when its hooks are in
-FIT_FILE = "native-fit.txt"  # in DIR: what fits the running Phoenix, written at its start
+ACTIVE = DIR / "native-active"  # Phoenix's pid, once the page's hooks are in
+FIT_FILE = "native-fit.txt"  # what fits the running Phoenix, written at its start
 REQUESTS = DIR / "native-requests.txt"
 NOTICES = DIR / "native-notices.txt"
-MENU_FILE = "native-message-menu.txt"  # beside STATE (menu_path())
-WHEN_FILE = "native-menu-when.txt"  # also beside STATE
+MENU_FILE = "native-message-menu.txt"
+WHEN_FILE = "native-menu-when.txt"
 WHEN_DELAY = 0.5  # seconds; a burst of updates writes once
 NOTICES_ACTIVE = DIR / "native-notices-active"  # plugins/in_app_notices/native.c writes Phoenix's pid here
 NOTICES_MAX = 64 * 1024  # past this the file starts again
-NOTICE_CHARS = 300  # longer texts are cut
+NOTICE_CHARS = 300
+NOTICE_KEPT = 10  # seconds; Phoenix reads it within one
 
 
 class Fit(NamedTuple):
@@ -61,6 +56,7 @@ class Fit(NamedTuple):
     version: str
     page: bool  # is oncord's page in?
     off: frozenset  # NAMEs of the plugins whose native part doesn't fit
+    again: bool = False  # nothing is in yet: the search for oncord's places wasn't done in time for this start
 
 
 _last_fit = {"fit": None}
@@ -71,7 +67,7 @@ def fit():
     try:
         first, *off = (DIR / FIT_FILE).read_text(encoding="utf-8").splitlines()
         pid, version, page = first.split("\t")
-        now = Fit(int(pid), version, page == "1", frozenset(off))
+        now = Fit(int(pid), version, page == "1", frozenset(off), page == "again")
     except (OSError, ValueError):
         return None
     # a second Discord writes its own and quits: the first one's still counts
@@ -88,20 +84,18 @@ def active():
 
 
 def notices_active():
-    """Is a Phoenix running that draws notices inside itself (InAppNotices)?"""
+    """Is a Phoenix running that draws them itself (InAppNotices)?"""
     known = fit()
     return not (known and "InAppNotices" in known.off) and _alive(NOTICES_ACTIVE)
 
 
 def plugin_active(name):
-    """Does a running Phoenix draw this plugin's native part? native-<name>-active has its pid (0 once it
-    can't)."""
+    """Does a running Phoenix draw this plugin's native part?"""
     return _alive(DIR / f"native-{name}-active")
 
 
 def notice(title, body="", wait=0.0):
-    """Hand a notice to the Phoenix that draws them. wait: seconds to give one that is still starting.
-    False if none does."""
+    """False if no Phoenix draws them. wait: seconds to give one that is still starting."""
     end = time.monotonic() + wait
     while not notices_active():
         if time.monotonic() >= end:
@@ -114,18 +108,41 @@ def notice(title, body="", wait=0.0):
     try:
         DIR.mkdir(parents=True, exist_ok=True)
         big = NOTICES.exists() and NOTICES.stat().st_size > NOTICES_MAX
-        with open(NOTICES, "w" if big else "a", encoding="utf-8", newline="\n") as f:
-            f.write(line)
+        with open(NOTICES, "wb" if big else "ab") as f:
+            start = f.tell()
+            f.write(line.encode())
+        _later(_blank, start, line.encode())
         return True
     except OSError:
         return False
 
 
-def trim_notices():
-    """Empty native-notices.txt when no Phoenix is reading it. One that starts later reads only new lines."""
+def _later(fn, *args):
+    timer = threading.Timer(NOTICE_KEPT, fn, args)
+    timer.daemon = True
+    timer.start()
+
+
+def _blank(start, text):
+    """It can have somebody's message in it. Empty lines take its place, as Phoenix goes by the file's size."""
     try:
-        if not notices_active() and NOTICES.exists() and NOTICES.stat().st_size:
-            NOTICES.write_text("", encoding="utf-8")
+        with open(NOTICES, "r+b") as f:
+            f.seek(start)
+            if f.read(len(text)) == text:  # else the file was started again
+                f.seek(start)
+                f.write(b"\n" * len(text))
+    except OSError:
+        pass
+
+
+def trim_notices():
+    """For what a proxy that crashed left there."""
+    try:
+        left = NOTICES.read_bytes() if NOTICES.exists() else b""
+        if left and notices_active():
+            _later(_blank, 0, left)
+        elif left:
+            NOTICES.write_bytes(b"")
     except OSError:
         pass
 
@@ -139,7 +156,7 @@ def _alive(path):
 
 
 def _running(pid):
-    if pid >> 32:  # no system has such pids: a broken file
+    if pid >> 32:  # a broken file
         return False
     if os.name == "nt":  # os.kill would end the process there
         return _alive_nt(pid)
@@ -167,7 +184,7 @@ def _alive_nt(pid):
 
 
 def clean(text):
-    # one line, no tabs: the C side splits on them
+    # the C side splits on tabs and lines
     return " ".join(str(text).split())
 
 
@@ -185,8 +202,7 @@ _state_turn = {"started": 0, "written": 0}
 
 
 def write_state():
-    """native-state.txt: everything the page shows. Several threads call this: what one gathered before a newer call
-    began isn't written after it."""
+    """Several threads call this: what one gathered before a newer call began isn't written after it."""
     with _state_lock:
         _state_turn["started"] += 1
         turn = _state_turn["started"]
@@ -219,8 +235,7 @@ _menu_written = {"text": None}
 
 
 def write_menu():
-    """native-message-menu.txt: the entries of every menu. Only written when changed: the native side goes
-    by its mtime."""
+    """Only written when changed: the native side goes by its mtime."""
     lines = []
     for entry in hooks["menu_entries"]():
         plugin, action, label, icon = entry[:4]
@@ -252,7 +267,7 @@ _when_lock = threading.Lock()
 
 
 def write_when_now():
-    """native-menu-when.txt: the entries' when() answers. Written only when it changed."""
+    """Only written when changed."""
     with _when_lock:
         _when_written["timer"] = None
     text = "".join("\t".join(clean(str(x)) for x in line) + "\n" for line in hooks["menu_when_lines"]())
@@ -264,7 +279,6 @@ def write_when_now():
 
 
 def write_when():
-    """Call write_when_now() after WHEN_DELAY, once for a burst of updates."""
     with _when_lock:
         if _when_written["timer"] is not None:
             return
@@ -280,7 +294,6 @@ def menu_path():
 
 
 def apply_requests():
-    """True if anything changed."""
     try:
         # rename first, so a click made meanwhile goes to a new file
         work = REQUESTS.with_suffix(".work")
@@ -301,7 +314,6 @@ def apply_requests():
 
 
 def _apply(line, names, options):
-    """Apply one line of native-requests.txt. True if the state has to be rewritten."""
     kind, fields = line[:1], line[1:].split("\t")
     if kind == SETTING and len(fields) == 3:
         hooks["set_plugin_setting"](*fields)
@@ -336,7 +348,7 @@ def _apply(line, names, options):
 
 
 def watch(settings_mtime, interval=0.25):
-    """The polling loop; runs forever in a daemon thread."""
+    """Forever, in a daemon thread."""
     last = None
     while True:
         try:

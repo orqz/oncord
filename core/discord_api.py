@@ -1,17 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Plugin requests to Discord's API. They all go through api(), which makes them look like Phoenix's own
-and keeps them few. docs/discord-requests.md lists who asks for what.
-
-"Automatic" requests, which no command or click started, are read-only, capped at AUTO_PER_MINUTE, cached for
-AUTO_CACHE seconds, and refused while the plugin is off. The user's own run in user_context(); threads they
-start need user_action(fn) to stay the user's.
-"""
+"""Plugin requests to Discord's API: they look like Phoenix's own and are kept few (docs/discord-requests.md).
+Automatic ones, which no click or setting started, are also read-only, capped and cached."""
 
 import collections
 import contextlib
 import http.client as _httpclient
 import json
 import re
+import secrets
 import selectors
 import ssl
 import sys
@@ -29,7 +25,7 @@ except Exception:  # pragma: no cover
 API_HEADERS = {}
 API_BASE = {"host": "discord.com", "path": "/api/v9"}  # as Phoenix last called it
 
-# headers that belong to a single request; the others Phoenix sends are copied
+# headers that belong to a single request
 _PER_REQUEST = {
     "host",
     "content-length",
@@ -53,24 +49,22 @@ _PER_REQUEST = {
 }
 _API_PATH = re.compile(r"^(/api/v\d+)(/|$)")
 
-RATE = 1.0  # requests per second, on average
-BURST = 3  # requests that may go out back to back
+RATE = 1.0  # a second
+BURST = 3  # back to back
 ROUTE_GAP = 1.0  # seconds between two requests to the same route
-AUTO_PER_MINUTE = 20  # automatic requests (all plugins together)
+AUTO_PER_MINUTE = 20  # all plugins together
 AUTO_CACHE = 60.0  # seconds
-MAX_WAIT = {True: 10.0, False: 30.0}  # seconds, by "automatic"; a longer wait is refused
-ERROR_PAUSE = 60.0  # longest pause after errors, in seconds
+MAX_WAIT = {True: 10.0, False: 30.0}  # seconds, by "automatic"
+ERROR_PAUSE = 60.0  # seconds
 # seconds the connection may have been quiet to be used again, by "only reads"
 IDLE = {True: 60.0, False: 5.0}
-# POSTs that only look something up (image ids for an activity), so presence plugins may send them
-# automatically
+# POSTs that only look something up, so automatic ones are fine
 READ_ONLY_POSTS = (re.compile(r"^/applications/\d+/external-assets$"),)
 
 _state = threading.local()
 
 
 def user_triggered():
-    """Did a command, a click or a setting start the current request?"""
     return getattr(_state, "user", 0) > 0
 
 
@@ -85,7 +79,7 @@ def user_context():
 
 
 def user_action(fn):
-    """Wrap fn for a thread the user's command or click started, so its requests still count as theirs."""
+    """For a thread the user's click started, so its requests still count as theirs."""
 
     def run(*args, **kwargs):
         with user_context():
@@ -95,12 +89,12 @@ def user_action(fn):
 
 
 def remember_headers(req):
-    """Copy the headers, host and API version of a request Phoenix sends with its login."""
+    """Of a request Phoenix sends with its login."""
     if not req.headers.get("authorization"):
         return
     fresh = {}
     try:
-        pairs = list(req.headers.items(multi=True))  # mitmproxy: keeps repeated headers
+        pairs = list(req.headers.items(multi=True))  # keeps repeated headers
     except TypeError:
         pairs = list(req.headers.items())
     for k, v in pairs:
@@ -121,8 +115,7 @@ def remember_headers(req):
 
 
 def route_of(method, path):
-    """Discord's rate-limit route: channel, server and webhook ids have limits of their own, other ids are
-    replaced."""
+    """Channel, server and webhook ids have limits of their own, other ids are replaced."""
     p = path.split("?")[0]
     p = re.sub(r"/reactions/[^/]+", "/reactions/:emoji", p)
     p = re.sub(r"(?<!/channels)(?<!/guilds)(?<!/webhooks)/\d{15,22}", "/:id", p)
@@ -141,8 +134,7 @@ def _calling_plugin():
 
 
 class Limiter:
-    """A token bucket (BURST, then RATE per second), ROUTE_GAP seconds between requests to one route,
-    Discord's retry_after and X-RateLimit-* headers, and a growing pause after errors."""
+    """A token bucket, Discord's retry_after and X-RateLimit-* headers, and a growing pause after errors."""
 
     def __init__(self, clock=time.monotonic, sleep=time.sleep):
         self.clock, self.sleep = clock, sleep
@@ -153,15 +145,14 @@ class Limiter:
         self.tokens = float(BURST)
         self.filled = self.clock()
         self.route_next = {}  # route -> earliest next send
-        self.blocked = 0.0  # no request at all until then (a global 429)
+        self.blocked = 0.0  # a global 429
         self.fails = collections.Counter()
         self.auto_sent = collections.deque()
         self.cache = {}  # path -> (time, status, data)
-        self.inflight = {}  # path -> threading.Event
+        self.inflight = {}
         self.auth_bad = None
 
     def auto_room(self):
-        """Seconds until an automatic request may go."""
         now = self.clock()
         while self.auto_sent and now - self.auto_sent[0] >= 60:
             self.auto_sent.popleft()
@@ -182,7 +173,7 @@ class Limiter:
                 wait = max(wait, self.auto_room())
             if wait > MAX_WAIT[auto]:
                 return None, wait
-            # take the token at the moment the request will go out
+            # taken at the moment the request will go out
             self.tokens += wait * RATE
             self.tokens = min(float(BURST), self.tokens) - 1
             self.filled = now + wait
@@ -192,7 +183,7 @@ class Limiter:
             return wait, None
 
     def answered(self, route, status, headers, data):
-        """Update the limits from Discord's answer (header names in lower case)."""
+        """Header names are in lower case."""
         with self.lock:
             now = self.clock()
             if status == 429:
@@ -250,8 +241,7 @@ def _refused(why, retry_after=None):
 
 
 def _connection(host, timeout, idle):
-    """The kept-alive connection, or a new one if it wasn't used for `idle` seconds: (connection, is it new).
-    Discord closes a quiet one, and what is sent into it then is lost without a word."""
+    """(connection, is it new). Discord closes a quiet one, and what is sent into it then is lost without a word."""
     c = _conn["c"]
     # both clocks: the steady one stands still while the computer sleeps
     quiet = max(abs(now - used) for now, used in zip(_clocks(), _conn["used"], strict=True))
@@ -287,11 +277,8 @@ def _hang_up():
 
 
 def _send(method, url_path, data, headers, timeout):
-    """One request over the kept-alive connection: (status, lower-case headers, body).
-
-    If the kept connection turns out to be closed, it's sent once more over a new one, but only a request that
-    changes nothing, or one that didn't leave whole: Discord never gets a message twice.
-    """
+    """Sent once more over a new connection only if it changes nothing or didn't leave whole: Discord never gets a
+    message twice."""
     host = API_BASE["host"]
     reads = method in ("GET", "HEAD")
     with _conn_lock:
@@ -335,13 +322,8 @@ def _decode(hdrs, raw):
 
 
 def api(method, path, body=None, timeout=10):
-    """Call Discord's API as Phoenix; path is like "/users/@me/invites". Returns (status, parsed JSON or
-    None).
-
-    Status 0: the network failed, or it wasn't sent (no login seen yet, plugin off, automatic write). Status 429 with
-    {"oncord": True, "retry_after": seconds}: held back by our own limit. It blocks, so use a thread when handling a
-    gateway event, and never retry in a loop.
-    """
+    """(status, parsed JSON or None). Blocks. Status 0: the network failed or it wasn't sent. 429 with {"oncord":
+    True, "retry_after": seconds}: held back by our own limit, so never retry in a loop."""
     method = method.upper()
     if "authorization" not in API_HEADERS:
         return 0, None
@@ -368,7 +350,7 @@ def _copy(data):
 
 
 def _ask_once(path, body, timeout):
-    """An automatic GET: from the cache, or one request shared by every thread that wants it."""
+    """From the cache, or one request shared by every thread that wants it."""
     with _limiter.lock:
         hit = _limiter.cache.get(path)
         if hit and _limiter.clock() - hit[0] < AUTO_CACHE:
@@ -377,7 +359,7 @@ def _ask_once(path, body, timeout):
         if asking is None:
             _limiter.inflight[path] = threading.Event()
     if asking is not None:
-        asking.wait(timeout + MAX_WAIT[True])  # another thread is asking: use its answer
+        asking.wait(timeout + MAX_WAIT[True])
         with _limiter.lock:
             hit = _limiter.cache.get(path)
         if hit is None:
@@ -400,17 +382,36 @@ def _ask_once(path, body, timeout):
             asking.set()
 
 
+class WithFile(dict):
+    """A body for api() with a file: (its name, its type, its bytes)."""
+
+    def __init__(self, fields, file):
+        super().__init__(fields)
+        self.file = file
+
+    def encoded(self):
+        """(bytes, content type)"""
+        name, kind, raw = self.file
+        edge = f"oncord-{secrets.token_hex(16)}"
+        part = f"--{edge}\r\ncontent-disposition: "
+        fields = "".join(f'{part}form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in self.items())
+        file = f'{part}form-data; name="file"; filename="{name}"\r\ncontent-type: {kind}\r\n\r\n'
+        return (fields + file).encode() + raw + f"\r\n--{edge}--\r\n".encode(), f"multipart/form-data; boundary={edge}"
+
+
 def _request(method, path, body, timeout, auto):
-    """Wait for a turn, send, and pass the answer to the limiter."""
     route = route_of(method, path)
     wait, too_long = _limiter.reserve(route, auto)
     if wait is None:
         return _refused(f"rate limit ({route})", too_long)
     if wait > 0:
         _limiter.sleep(wait)
-    data = None if body is None else json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode()
     headers = dict(API_HEADERS)
-    if data is not None:
+    data = None
+    if isinstance(body, WithFile):
+        data, headers["content-type"] = body.encoded()
+    elif body is not None:
+        data = json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode()
         headers["content-type"] = "application/json"
     try:
         status, answer_headers, raw = _send(method, API_BASE["path"] + path, data, headers, timeout)
@@ -425,21 +426,27 @@ def _request(method, path, body, timeout, auto):
     return status, parsed
 
 
-_guild_names = {"at": -1e9, "names": {}}
+_guild_names = {"at": -1e9, "names": {}, "may": {}}
 
 
 def guild_names(max_age=600, ask=True):
-    """{server id: name} for every server you're in, asked again after max_age seconds. READY usually lacks
-    the names, because Phoenix has them cached.
-
-    Blocks like api(); {} if Discord can't be asked. ask=False only returns what is known and never blocks.
-    """
+    """{server id: name}. READY usually lacks the names, because Phoenix has them cached. Blocks, unless ask=False."""
     age = time.monotonic() - _guild_names["at"]
     if ask and (age > max_age or (not _guild_names["names"] and age > 60)):
         _guild_names["at"] = time.monotonic()  # set first: a failed request isn't repeated for 60 s
         status, data = api("GET", "/users/@me/guilds")
         if status == 200 and isinstance(data, list):
+            _guild_names["may"] = {
+                str(g["id"]): int(g["permissions"]) | (1 << 3 if g.get("owner") else 0)  # an owner is an administrator
+                for g in data
+                if isinstance(g, dict) and g.get("id") and str(g.get("permissions", "")).isdigit()
+            }
             _guild_names["names"] = {
                 str(g["id"]): g.get("name") or str(g["id"]) for g in data if isinstance(g, dict) and g.get("id")
             }
     return dict(_guild_names["names"])
+
+
+def my_permissions(gid):
+    """Yours in a whole server, as guild_names() was last told, or None."""
+    return _guild_names["may"].get(gid)

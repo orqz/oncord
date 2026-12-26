@@ -2,8 +2,8 @@
 // Native plugins: plugins/<plugin>/native.c and native.addr.h, listed in plugins.list. Adding one:
 // docs/native-plugins.md.
 
-// A plugin runs only if it has a table for the running build and every function, data entry and
-// patch in it has the expected bytes, checked before any hook goes in.
+// A plugin runs only if it has a table for the running build and everything in it has the expected
+// bytes, checked before any hook goes in.
 
 #if defined(ONCORD_NO_TABLES)   // no OS at all, as on an Intel Mac (tests/test_native_no_tables.py)
 #define NATIVE_LINUX 0
@@ -31,8 +31,6 @@
 #define NATIVE_OS "Linux"
 #endif
 
-// Tables
-
 #define NATIVE_MAX_FNS 28
 #define NATIVE_MAX_DATA 8
 #define NATIVE_MAX_PATCHES 16
@@ -50,7 +48,7 @@ struct native_start {
     const uint8_t *p;
     size_t n;
 };
-// A fixed rewrite of a few bytes: FROM(...) must be there, TO(...) goes there.
+// FROM(...) must be there, TO(...) goes there.
 struct native_patch {
     uintptr_t addr;
     const uint8_t *from;
@@ -60,13 +58,13 @@ struct native_patch {
 };
 struct native_build {
     const char *version;                      // as BUILDS has it ("2.0.101989"); {0} ends the list
-    struct native_fn fn[NATIVE_MAX_FNS];      // code, indexed by the plugin's own enum
-    struct native_start start[NATIVE_MAX_FNS];// for each function it hooks
-    struct native_fn data[NATIVE_MAX_DATA];   // constants it relies on, in Phoenix's read-only data
+    struct native_fn fn[NATIVE_MAX_FNS];
+    struct native_start start[NATIVE_MAX_FNS];
+    struct native_fn data[NATIVE_MAX_DATA];   // constants in Phoenix's read-only data
     struct native_patch patch[NATIVE_MAX_PATCHES];
 };
-// A function this OS doesn't need, in the middle of the others: [DL_WAIT] = NOT_HERE. A row that is just missing
-// keeps the plugin off.
+// A function this OS doesn't need: [DL_WAIT] = NOT_HERE. A row that is just missing keeps the
+// plugin off.
 #define NATIVE_AWAY 1
 #define NOT_HERE {0, 0, NATIVE_AWAY}
 #define NATIVE_BYTES(...) (const uint8_t[]){__VA_ARGS__}, sizeof((const uint8_t[]){__VA_ARGS__})
@@ -77,17 +75,17 @@ struct native_build {
 #define A64(x) (x) & 0xff, ((x) >> 8) & 0xff, ((x) >> 16) & 0xff, (uint32_t)(x) >> 24
 
 struct native_plugin {
-    const char *name;                    // NAME in plugins/<plugin>/plugin.py: its switch in native-state.txt
-    const struct native_build *builds;   // this OS's table, ended by {NULL}
-    // fn[0..nfn) and data[0..ndata) must be in every build entry, or say NOT_HERE. Entries past those are optional:
-    // checked where present, and install has to look whether they are.
+    const char *name;                    // NAME in plugin.py: its switch in native-state.txt
+    const struct native_build *builds;
+    // fn[0..nfn) and data[0..ndata) must be in every build entry, or say NOT_HERE. Entries past
+    // those are optional: install has to look whether they are there.
     int nfn, ndata;
-    // Called once at start, if the build fits, even when the plugin is off: a hook that checks
-    // native_on() each time makes the switch work live. A plugin read only at start does nothing
-    // then (RESTART_NEEDED in its plugin.py).
+    // Called once at start, even when the plugin is off: a hook that checks native_on() each time
+    // makes the switch work live. A plugin read only at start does nothing then (RESTART_NEEDED in
+    // its plugin.py).
     void (*install)(const struct native_build *b);
-    struct native_plugin *prev;          // the list (see NATIVE_PLUGIN)
-    const struct native_build *b;        // the entry for the running build, once checked
+    struct native_plugin *prev;
+    const struct native_build *b;
 };
 
 // Registers a plugin, at the end of its native.c. Each links to the one before it:
@@ -98,8 +96,8 @@ struct native_plugin {
     static struct native_plugin var = {name_, builds_, nfn_, ndata_, install_, NATIVE_PLUGINS, NULL}
 #define NATIVE_PLUGINS NULL
 
-// The same for a plugin that is only byte patches (FROM/TO in its native.addr.h), written at start
-// if it's on. what_ says what they do, for the log. Its install is var##_install.
+// For a plugin that is only byte patches, written at start if it's on. what_: for the log. Its
+// install is var##_install.
 #define NATIVE_PATCH_PLUGIN(var, name_, builds_, nfn_, ndata_, what_) \
     static void var##_install(const struct native_build *b) { \
         if (!native_on(name_)) return; \
@@ -108,24 +106,18 @@ struct native_plugin {
     } \
     NATIVE_PLUGIN(var, name_, builds_, nfn_, ndata_, var##_install)
 
-// What plugins call
-
-// Is the plugin on? Cheap enough to call per frame.
 static int native_on(const char *name) { return plugin_on(name); }
 
-// Function i of the plugin's build (cast it to its type to call it).
 #define NATIVE_AT(b, i) CODE(base + (b)->fn[i].addr)
-// A data entry: its address in memory.
 #define NATIVE_DATA(b, i) ((const void *)(base + (b)->data[i].addr))
 
-// Hooks function i with its START bytes. Returns the trampoline, or NULL if it couldn't.
+// Returns the trampoline, or NULL if it couldn't.
 __attribute__((unused)) static void *native_hook(const struct native_build *b, int i, void *detour) {
     const struct native_start *s = &b->start[i];
     if (!s->p) return NULL;
     return hook(NATIVE_AT(b, i), s->p, s->n, detour);
 }
 
-// Writes bytes into Phoenix's code.
 #if NATIVE_MAC
 static int native_poke(uint8_t *at_, const uint8_t *bytes, size_t n) {
     return write_code(RAW(at_), bytes, n);
@@ -152,7 +144,6 @@ static int native_patch_fits(const struct native_patch *p) {
         !memcmp((const uint8_t *)(base + p->addr), p->from, p->nfrom);
 }
 
-// Applies every patch of the build, all or none. 0 when done.
 static int native_patch_all(const struct native_build *b) {
     size_t n = 0;
     while (n < NATIVE_MAX_PATCHES && b->patch[n].addr) n++;
@@ -166,13 +157,11 @@ static int native_patch_all(const struct native_build *b) {
     return 0;
 }
 
-// The plugins
-
 #include "plugins.list"
 
 static struct native_plugin *const native_plugin_list = NATIVE_PLUGINS;
 
-// The index of the first entry that doesn't fit (data: 100 + index, a patch: 200 + index), or -1
+// The first entry that doesn't fit (data: 100 + index, a patch: 200 + index), or -1
 static int native_misfit(const struct native_plugin *p, const struct native_build *b) {
     for (int i = 0; i < NATIVE_MAX_FNS; i++) {
         const struct native_fn *f = &b->fn[i];
@@ -195,7 +184,7 @@ static int native_misfit(const struct native_plugin *p, const struct native_buil
     return -1;
 }
 
-// The entry of the running build. In a Phoenix without tables, FIND_BASE's with the places that core/found.c found: a
+// In a Phoenix without tables: the search's base's entry with the places that core/found.c found. A
 // row that isn't there is empty, so it keeps the plugin off if the plugin needs it.
 static const struct native_build *native_entry(const struct native_build *builds) {
     const struct native_build *b = builds;
@@ -224,16 +213,26 @@ static const struct native_build *native_entry(const struct native_build *builds
         memcpy(bytes + p->nfrom, p->to, p->nto);
         p->from = bytes;
         p->to = bytes + p->nfrom;
-        if (!patch_here(&p->addr, bytes, bytes + p->nfrom, p->nfrom)) return NULL;   // all or none
+        if (!patch_here(&p->addr, bytes, bytes + p->nfrom, p->nfrom)) return NULL;
     }
     return n;
 }
 
-// Finds and checks each plugin's entry for the running build. Must run before any hook goes in: a
-// hook changes the bytes a later check would read.
+// The same in a Phoenix whose structs changed: for a plugin that is ported to them, or doesn't need
+// any.
+static const struct native_build *native_entry_few(const struct native_plugin *p) {
+    const struct native_build *b = layout != &USUAL ? native_entry(p->builds) : NULL;
+    if (b || !on_its_own(p->name)) return b;
+    use_set(0);
+    b = native_entry(p->builds);
+    use_set(layout != &USUAL);
+    return b;
+}
+
+// Must run before any hook goes in: a hook changes the bytes a later check would read.
 static void native_plugins_check(void) {
     for (struct native_plugin *p = native_plugin_list; p; p = p->prev) {
-        const struct native_build *b = native_entry(p->builds);
+        const struct native_build *b = found_few ? native_entry_few(p) : native_entry(p->builds);
         p->b = NULL;
         if (!b) {
             if (native_on(p->name)) fprintf(stderr, "[oncord] %s: not ported to Phoenix %s on " NATIVE_OS " yet, off\n", p->name, B->version);
@@ -254,7 +253,6 @@ static void native_plugins_check(void) {
     }
 }
 
-// After oncord's own hooks: installs each plugin that fits.
 static void native_plugins_install(void) {
     for (struct native_plugin *p = native_plugin_list; p; p = p->prev)
         if (p->b) p->install(p->b);

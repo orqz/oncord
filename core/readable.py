@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Text that can be read on a theme's colours: mentions, code, reactions, warnings and so on.
-
-Most themes set only the backgrounds and the plain text. The rest would be made for the look that is on in Discord, so a
-dark theme in light mode got dark blue mentions on dark blue. Here they go with the theme's own chat: Discord's colours
-for dark or light, moved as far as it takes to read them on every background they can be on.
-"""
+"""Text that can be read on a theme's colours. Most themes set only the backgrounds and the plain text, so mentions,
+code and warnings start as Discord's colours and are moved as far as it takes."""
 
 import colorsys
 
@@ -100,13 +96,12 @@ TEXTS = [(int(d, 16), int(li, 16), least, mid, tuple(_names(names))) for d, li, 
 
 
 def over(rgb, rgba):
-    """0xRRGGBB with a see-through 0xRRGGBBAA on it."""
     part = (rgba & 0xFF) / 255
     return sum(round((rgba >> k + 8 & 0xFF) * part + (rgb >> k & 0xFF) * (1 - part)) << k for k in (16, 8, 0))
 
 
 def moved(rgb, behind, dark, least):
-    """The colour, lighter (or darker, on light) until its contrast to all of `behind` is enough."""
+    """Lighter (or darker, on light) until its contrast to all of `behind` is enough."""
     # only the lightest can be too close on dark, the darkest on light
     near = (max if dark else min)(behind, key=brightness)
     h, light, s = colorsys.rgb_to_hls(*((rgb >> k & 0xFF) / 255 for k in (16, 8, 0)))
@@ -123,8 +118,7 @@ def _goes_with_light(rgb):
 
 
 def _backgrounds(palette, dark):
-    """The colours of the chat, the lists and what is drawn over the chat, with a gradient all of them. A part that is
-    light where the chat is dark has no text that shows on both: it doesn't count."""
+    """A part that is light where the chat is dark has no text that shows on both: it doesn't count."""
     out = {palette[CHAT] >> 8}
     for token in (*BEHIND, *LISTS):
         piece = palette.get("@" + token)
@@ -136,15 +130,13 @@ def _backgrounds(palette, dark):
 
 
 def is_dark(palette):
-    """Does the palette go with light text?"""
     if "text-default" in palette:
         return brightness(palette["text-default"] >> 8) > 0.2
     return _goes_with_light(palette[CHAT] >> 8)
 
 
 def fill_in(palette):
-    """Gives the texts the palette doesn't set colours that can be read on it. Without a chat colour of its own
-    everything is as Discord made it."""
+    """Without a chat colour of its own everything is as Discord made it."""
     if palette.get(CHAT, 0) & 0xFF < 0x80:
         return palette
     dark = is_dark(palette)

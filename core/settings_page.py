@@ -23,7 +23,7 @@ from logs import LOG_FILE, log, what
 
 
 def options():
-    """The switches in Settings -> oncord -> Settings: [(key, label, description, on)]."""
+    """[(key, label, description, on)]"""
     data = settings_store.settings()
     return [
         (
@@ -112,8 +112,8 @@ def restart_discord():
 
 
 def open_css():
-    """Open quickcss.css in an editor, and turn QuickCSS on, as the file does nothing without it."""
-    import plugin_switch  # circular: it imports this module
+    """Turns QuickCSS on too, as the file does nothing without it."""
+    import plugin_switch  # circular
 
     plugin = plugin_loader.find("QuickCSS")
     path = plugin.open_file()
@@ -122,13 +122,13 @@ def open_css():
     edit_text(path)
 
 
-# Sent to the page as the settings of made-up plugins; a native side that doesn't know them skips them.
+# sent to the page as made-up plugins; a native side that doesn't know them skips them
 THEMES, COLOURS, BACKUP = "~themes", "~colours", "~backup"
 _backup_status = {"text": ""}
 
 
 def page_rows():
-    """[(part, key, type, value, label, description, choices)], in the form of plugin settings."""
+    """[(part, key, type, value, label, description, choices)], as plugin settings."""
     rows = [(THEMES, name, "bool", on, title, text, ()) for name, title, text, on in themes.listing()]
     rows += colours.rows(COLOURS)
     rows += own_plugins.page_rows()
@@ -138,7 +138,7 @@ def page_rows():
 
 
 def set_page_value(part, key, value):
-    """Set a value from page_rows(). False if part is a real plugin instead."""
+    """False if part is a real plugin instead."""
     if part == THEMES:
         themes.set_on(key, value == "1")
     elif part == COLOURS:
@@ -185,7 +185,7 @@ PAGE_ACTIONS = {
     "open_source": lambda: open_path("https://github.com/orqz/oncord"),
     "open_releases": lambda: open_path("https://github.com/orqz/oncord/releases"),
     "open_chat": lambda: open_path("https://oncord.dev/discord"),
-    # from the native side, not a button (check_rows in preload/ui/sidebar.c)
+    # from check_rows in preload/ui/sidebar.c, not a button
     "no_page_rows": lambda: phoenix_fit.rows_missing("no row there opens a page the way oncord knows"),
     "no_last_row": lambda: phoenix_fit.rows_missing("the Log Out row never came"),
     "check_updates": lambda: threading.Thread(target=updater.check_now, daemon=True).start(),
@@ -203,7 +203,7 @@ PAGE_ACTIONS = {
 
 
 def page_action(name):
-    """Run a button of the oncord page ("*name" lines in core/oncord_native.py)."""
+    """The "*name" lines in core/oncord_native.py."""
     run = PAGE_ACTIONS.get(name)
     if not run:
         return

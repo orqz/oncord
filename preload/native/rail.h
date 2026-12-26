@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The place under the Home button in the server list, for native plugins. How to use it:
-// docs/native-plugins.md, "Server list".
+// The place under the Home button in the server list: docs/native-plugins.md, "Server list".
 
-// The list has fixed heights: Phoenix asks RAIL_HEIGHT for each tile's and keeps the answers. Home
-// is the first tile. Ours goes into the same tile, below the button, and Home's height grows by it.
+// The list has fixed heights: Phoenix asks RAIL_HEIGHT for each tile's and keeps the answers. Ours
+// goes into Home's tile, the first, below the button, and Home's height grows by it.
 
 // RAIL_RENDER  GuildRailView::render(out, &self, window, cx): the one function loading "rail-list".
 //              When Home grows (Phoenix has a reason of its own, a tile dragged over it) it does this:
@@ -33,18 +32,18 @@ enum {
     RAIL_STYLE,
     RAIL_NFN,
     RAIL_WAIT = RAIL_NFN
-};   // Linux only, for redraw.h's tick
+};
 
-#define RAIL_VIEW 7            // redraw.h's slot
+#define RAIL_VIEW 7
 #define RAIL_MAX_LINES 4
 #define RAIL_SIZES_AT 0x358    // in the view
 #define RAIL_ITEMS_AT 0x380    // its tiles: pointer, number; 16 bytes each, the kind first (0: Home)
 
 struct rail_line {
-    // What the line needs now: its height in px at 100 % (0: nothing) and a number that changes with
-    // what it shows. Called on every tick, so only read what's ready.
+    // The line's height in px at 100 % (0: nothing) and a number that changes with what it shows.
+    // Called on every tick, so only read what's ready.
     float (*measure)(uint64_t *stamp);
-    int (*build)(void *any, void **cx);   // makes it (bx_done(box, any)); 0: nothing
+    int (*build)(void *any, void **cx);   // bx_done(box, any); 0: nothing
     int order;
 };
 static struct rail_line rl_lines[RAIL_MAX_LINES];
@@ -53,17 +52,18 @@ static struct {
     const uint8_t *view;
     float height;
     uint64_t stamp;
-} rl_drawn, rl_asked;   // what Home was last drawn with, and what a redraw was asked for
+} rl_drawn, rl_asked;
 
 // BetterFolders' second bar. While `folded`, the list draws every folder as a closed one.
 #define RAIL_OPEN_AT 0x8a8     // in the view: the open folders, a HashSet (hashbrown); their number at +0x18
 #define RAIL_OPEN_SIZE 0x30
 static struct {
     int folded;
-    int drawing;               // the list draws a tile, all folders closed
+    int drawing;
     int (*wanted)(void);       // what `folded` has to be now; NULL: no such bar
     void (*measure)(uint8_t *self, void **cx);   // draws the folders again and sets their heights (rl_resize)
-    void (*beside)(void *out, uint8_t *self, void *window, void **cx);   // puts the bar beside the drawn list
+    void (*selected)(uint8_t *self, void **cx);
+    void (*beside)(void *out, uint8_t *self, void *window, void **cx);
 } rl_bar;
 
 typedef void *(*rl_render_fn)(void *out, uint8_t *self, void *window, void **cx);
@@ -89,7 +89,6 @@ static float rl_measure(uint64_t *stamp) {
     return h;
 }
 
-// Tile i is `height` px high at 100 %
 static void rl_resize(uint8_t *self, uint64_t i, float height) {
     struct {
         uint64_t zero;
@@ -113,6 +112,7 @@ static float rl_height_hook(uint64_t i, const uint32_t *item, const void *folder
 static void *rl_render_hook(void *out, uint8_t *self, void *window, void **cx) {
     rd_start();
     rd_view(RAIL_VIEW, cx);
+    if (rl_bar.selected) rl_bar.selected(self, cx);
     if (rl_bar.wanted && rl_bar.wanted() != rl_bar.folded) {
         rl_bar.folded = !rl_bar.folded;
         rl_bar.measure(self, cx);
@@ -172,7 +172,7 @@ static void rl_tick(void) {
         rl_asked = rl_drawn;
         return;
     }
-    if (h == rl_asked.height && stamp == rl_asked.stamp) return;   // asked already: nothing draws a hidden list
+    if (h == rl_asked.height && stamp == rl_asked.stamp) return;
     rl_asked.height = h, rl_asked.stamp = stamp;
     rd_redraw(RAIL_VIEW);
 }
@@ -216,9 +216,8 @@ __attribute__((used, visibility("hidden"))) void *oncord_rl_render(void *out, ui
 #define RL_RENDER_DETOUR ((void *)rl_render_hook)
 #endif
 
-// Hooks the list, once for all plugins here. wait: the plugin's row for RAIL_WAIT. 0 when it's hooked.
 static int rail_use(const struct native_build *b, int wait) {
-    static int state;   // 1: hooked, -1: couldn't
+    static int state;
     (void)wait;
     if (state) return state > 0 ? 0 : -1;
     state = -1;
@@ -239,7 +238,7 @@ static int rail_use(const struct native_build *b, int wait) {
     return 0;
 }
 
-// Adds a line under Home; lower orders are higher up. 0 when in.
+// Lower orders are higher up. 0 when in.
 static int rail_add(const struct native_build *b, int order, float (*measure)(uint64_t *), int (*build)(void *, void **)) {
     if (rail_use(b, RAIL_WAIT) || rl_nlines == RAIL_MAX_LINES) return -1;
     size_t i = rl_nlines++;

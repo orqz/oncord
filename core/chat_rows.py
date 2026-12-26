@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The messages the proxy has seen (MODEL), and the native-<name>.txt files of the chat-row plugins.
-
-Phoenix draws a chat row once and keeps it until the message changes, so write the text while handling the
-event or answer that brings the message. File format: docs/native-plugins.md, "Chat rows".
-"""
+"""The messages the proxy has seen (MODEL), and the native-<name>.txt files of the chat-row plugins. Phoenix draws a
+row once, so write the text while handling the event or answer that brings the message."""
 
 import collections
 import re
@@ -16,10 +13,10 @@ from discord_data import created_ms  # noqa: F401
 from files import LineFile
 
 DIR = paths.config_dir()
-KEEP = 5000  # messages remembered, and lines per file
+KEEP = 5000
 MESSAGES = ("MESSAGE_CREATE", "MESSAGE_UPDATE")
 CHANNELS = ("CHANNEL_CREATE", "CHANNEL_UPDATE", "THREAD_CREATE", "THREAD_UPDATE")
-EVENTS = ("READY", "GUILD_CREATE") + CHANNELS + MESSAGES  # what Model.on_dispatch reads
+EVENTS = ("READY", "GUILD_CREATE") + CHANNELS + MESSAGES
 HISTORY = re.compile(r"^/channels/(\d+)/messages$")
 
 lock = threading.RLock()
@@ -33,8 +30,6 @@ class Message:
 
 
 class Model:
-    """The messages seen, the server of each channel, and the channels whose history Phoenix has loaded."""
-
     def __init__(self):
         self.messages = collections.OrderedDict()
         self.guild_of = {}
@@ -47,7 +42,7 @@ class Model:
                     self.guild_of[str(c["id"])] = str(g["id"])
 
     def note(self, msg):
-        """Remember a message and the one it replies to. Returns the Message, or None if msg isn't one."""
+        """Returns the Message, or None if msg isn't one."""
         if not isinstance(msg, dict) or not msg.get("id"):
             return None
         mid = str(msg["id"])
@@ -109,11 +104,11 @@ class ChatFile:
         self.lines = collections.OrderedDict()
         self.options = {}
         self._file = LineFile()
-        self._new = set()  # the lines set since the last write
-        self._whole = True  # a line or option changed that can't just be added at the end
+        self._new = set()
+        self._whole = True
 
     def set(self, mid, text):
-        """Set a message's text (None removes it). True if it changed."""
+        """True if it changed. None removes it."""
         mid = str(mid)
         with lock:
             old = self.lines.pop(mid, None)
@@ -154,12 +149,12 @@ class ChatFile:
             self._new.clear()
 
     def write_when_ready(self, write):
-        """Call write() now, and again once the settings are wired up: plugins are imported before that."""
+        """Now, and again once the settings are wired up: plugins are imported before that."""
         stub = host.api_hooks["settings"]
         write()
 
         def wait():
-            for _ in range(400):  # up to 20 s
+            for _ in range(400):
                 if host.api_hooks["settings"] is not stub:
                     write()
                     return

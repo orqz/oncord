@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Our nodes as an element, to go where Phoenix builds elements, with buttons that work there. For
-// profile.h and dialog.h.
+// Our nodes as an element where Phoenix builds elements, with buttons that work there.
 
 // NH_TO_ANY    to_any(out, element id, node, click handler, its vtable) -> element. The handler is
 //              an Rc<dyn Fn(&(), window, app)>.
@@ -15,9 +14,9 @@ typedef void *(*nh_call_fn)(void **handler, void **msg, void *window, void *app)
 static nh_to_any_fn nh_to_any;
 static nh_call_fn nh_orig_call;
 
-// Told which button of ours was clicked: what follows VIEW_MSG in its message.
+// button: what follows VIEW_MSG in its message
 typedef void (*nh_click_fn)(uint32_t button);
-// Told of any other message for an element of ours, and which handler it has: a text field's (edit_users).
+// Any other message for an element of ours: a text field's (edit_users).
 typedef void (*nh_other_fn)(nh_click_fn click, void **msg);
 #define NH_MAX_OTHERS 8
 static nh_other_fn nh_others[NH_MAX_OTHERS];
@@ -55,7 +54,7 @@ static void *nh_call(void **handler, void **msg, void *window, void *app) {
     return NULL;
 }
 
-// i_to_any, i_call: the two functions in the plugin's table. 0 when in.
+// i_to_any, i_call: rows in the plugin's table. 0 when in.
 static int nh_install(const struct native_build *b, int i_to_any, int i_call) {
     if (!nh_orig_call) nh_orig_call = (nh_call_fn)native_hook(b, i_call, (void *)nh_call);
     if (!nh_orig_call) return -1;
@@ -63,7 +62,7 @@ static int nh_install(const struct native_build *b, int i_to_any, int i_call) {
     return 0;
 }
 
-// Turns the node into an element (0x20 bytes at out). id: a literal. 0 when made.
+// 0x20 bytes at out. id: a literal. 0 when made.
 static int nh_element(void *out, const char *id, void *node, nh_click_fn click) {
     struct nh_rc *rc = nh_to_any ? ((alloc_fn)at(RUST_ALLOC))(sizeof *rc, _Alignof(struct nh_rc)) : NULL;
     if (!rc) return -1;

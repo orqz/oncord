@@ -1,19 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A plugin's own settings, stored in settings.json -> "config" -> NAME.
+"""A plugin's own settings, in settings.json -> "config" -> NAME.
 
-    SETTINGS = define_settings(NAME, {
-        "showCount": {"type": "bool", "description": "Put the number next to the name", "default": True},
-        "colour": {"type": "select", "description": "Which red to use", "default": "soft",
-                   "options": [("soft", "A soft red"), ("loud", "A loud red")]},
-    })
+SETTINGS = define_settings(NAME, {"showCount": {"type": "bool", "description": "...", "default": True}}), then
+SETTINGS.store.showCount. "options" of a select, or buttons beside a string: [(value, label)] or a function.
+"on_change": fn gets the new value.
 
-Read them with SETTINGS.store.showCount or SETTINGS.get("showCount"). Other types: "string", and "color" (six hex
-digits; "" puts the default back). "on_change": fn is called with the new value.
-
-Two types save nothing: "button", whose options are buttons and "on_click": fn gets the clicked one's value, "info", only a label
-and a text, and "add", a field for something new that "set": fn gets. define_settings(NAME, defs, more=fn) adds fn()'s settings after the others each time the page is
-written, for a list that changes. Those have "get": fn() -> value and "set": fn(value) instead of a place in the config. A
-"string" may have options too: buttons beside its Edit that set that value. "options" may be a function.
+"button" ("on_click"), "info" (a text) and "add" ("set") save nothing. more=fn adds fn()'s settings each time the page
+is written; those have "get" and "set" instead of a place in the config.
 """
 
 import math
@@ -80,8 +73,7 @@ class PluginSettings:
             return d.get("default")
 
     def parse(self, key, value):
-        """Convert a value, also typed text like "on", to this setting's type. ValueError if it doesn't
-        fit."""
+        """Also typed text like "on". ValueError if it doesn't fit."""
         return self._parse(self.definition(key), value)
 
     def _parse(self, d, value):

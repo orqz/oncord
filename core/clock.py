@@ -1,9 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""How Discord writes times and dates, so that ours beside them look the same: 13:12 or 1:12 PM, 24 Dec or 12/24.
-
-Both come from the synced settings, which pass by here: the time format chosen in Settings > Language & Time and, while
-that is on Auto, the language. native-clock.txt tells the native side.
-"""
+"""How Discord writes times and dates (13:12 or 1:12 PM, 24 Dec or 12/24), read from the synced settings."""
 
 import base64
 
@@ -15,7 +11,7 @@ APPEARANCE, HOUR_CYCLE = 13, 9  # field numbers
 LOCALIZATION, LOCALE, TEXT = 12, 1, 1
 AUTO, HOURS_12, HOURS_24 = 0, 1, 2
 AMERICAN = "en-US"
-# Languages in which Phoenix writes 12 hours by itself
+# languages in which Phoenix writes 12 hours by itself
 TWELVE = {AMERICAN, "el", "es-419", "hi", "ko", "zh-TW"}
 
 FILE = chat_rows.ChatFile("clock")
@@ -27,18 +23,17 @@ def hours_24():
 
 
 def american():
-    """Month before day?"""
     return _now["locale"] == AMERICAN
 
 
 def _last(message, number, kind):
-    """The last value of a field, which is the one that counts, or None."""
+    """The last value of a field is the one that counts."""
     found = [value for n, k, value, _at in settings_proto.placed(message) if n == number and k == kind]
     return found[-1] if found else None
 
 
 def learn(packed):
-    """Read synced settings, all or a part: what isn't in them stays as it was. True if something changed."""
+    """True if something changed. What isn't in a partial update stays as it was."""
     data = base64.b64decode(packed + "=" * (-len(packed) % 4))
     new = dict(_now)
     look = _last(data, APPEARANCE, settings_proto.BYTES)
@@ -61,7 +56,6 @@ def write():
 
 
 def on_answer(path, data):
-    """Discord's answer to a settings request."""
     if volumes.PATH.fullmatch(path) and isinstance(data, dict) and isinstance(data.get("settings"), str):
         learn(data["settings"])
 

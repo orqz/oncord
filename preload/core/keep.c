@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What several of Phoenix's threads use, without locks: thread variables, and texts kept for good.
 
 // THREAD_VAR(int, depth): `*depth()` is this thread's own int, 0 at first.
-#ifdef ONCORD_NATIVE_LIBC_H   // Windows: __thread needs a C runtime, which oncord.dll has none of
+#ifdef ONCORD_NATIVE_LIBC_H   // no C runtime, so no __thread
 #define THREAD_VAR(type, name) \
     static type *name(void) { \
         static unsigned long slot; \

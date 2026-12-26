@@ -1,28 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Adds small things to chat messages (a colour, a text, an icon) for native plugins. How to use it,
-// and why it changes Phoenix's own nodes: docs/native-plugins.md.
+// Adds a colour, a text or an icon to chat messages. How to use it, and why it changes Phoenix's
+// own nodes: docs/native-plugins.md.
 
 // A row is painted from a cached copy until the message changes, so what a hook adds must be known
 // at its first build. Each hook goes in once; every plugin's callback checks its own switch.
 #ifndef ONCORD_CHAT_ROWS_H
 #define ONCORD_CHAT_ROWS_H
 
-// Message data files
-
 #define CR_MAX_TABLES 32
 #define CR_MAX_OPTS 16
+#define CR_NAME_MAX 200          // bytes; Discord allows 32 characters
 
 struct cr_entry {
     uint64_t id;
     const char *text;
 };
-// What a file says (struct nf_file). The texts are keep()'s: a node made of one may stay in
-// Phoenix's tree.
+// One of the files (struct nf_file). The texts are keep()'s: a node may stay in Phoenix's tree.
 struct cr_data {
     struct nf_data file;
     size_t mask, nopts;
     const char *opt_key[CR_MAX_OPTS], *opt_val[CR_MAX_OPTS];
-    struct cr_entry slots[];         // open addressing, mask + 1 of them, id 0 = empty
+    struct cr_entry slots[];         // open addressing, id 0 = empty
 };
 struct cr_table {
     char path[512];
@@ -31,15 +29,12 @@ struct cr_table {
 static struct cr_table cr_tables[CR_MAX_TABLES];
 static size_t cr_ntables;
 
-// Path of oncord's file `file` (path_of in core/paths.c, under the name chat-row plugins use).
 static void cr_path(char *out, size_t n, const char *file) {
     path_of(out, n, file);
 }
 
 static struct nf_data *cr_parse(FILE *f, const struct nf_data *was);
 
-// The table read from oncord's file `file`, made on first use. NULL when all CR_MAX_TABLES are in
-// use.
 static struct cr_table *cr_table(const char *file) {
     char path[512];
     cr_path(path, sizeof path, file);
@@ -90,7 +85,6 @@ static struct nf_data *cr_parse(FILE *f, const struct nf_data *was) {
     return &d->file;
 }
 
-// Re-reads the table if its file changed, for one that's only asked for options.
 static void cr_reload(struct cr_table *t) {
     if (!t) return;
     nf_enter();
@@ -98,7 +92,19 @@ static void cr_reload(struct cr_table *t) {
     nf_leave();
 }
 
-// The text for message `id`, or NULL. The text stays valid for good. Any thread.
+// 1 if the file isn't the one *seen says (0 at first) any more.
+static __attribute__((unused)) int cr_news(struct cr_table *t, uint64_t *seen) {
+    if (!t) return 0;
+    nf_enter();
+    const struct nf_data *d = nf_get(&t->file);
+    uint64_t now = d ? (uint64_t)d->mtime.tv_sec * 1000000000u + (uint64_t)d->mtime.tv_nsec : 1;
+    nf_leave();
+    int news = now != *seen;
+    *seen = now;
+    return news;
+}
+
+// The text stays valid for good. Any thread.
 static const char *cr_get(struct cr_table *t, uint64_t id) {
     if (!t || !id) return NULL;
     const char *text = NULL;
@@ -111,7 +117,7 @@ static const char *cr_get(struct cr_table *t, uint64_t id) {
     return text;
 }
 
-// An option ("@key<TAB>value" line) as of the last cr_get or cr_reload, or NULL. Any thread.
+// An option is a "@key<TAB>value" line. Any thread.
 static const char *cr_opt(struct cr_table *t, const char *key) {
     if (!t) return NULL;
     const char *value = NULL;
@@ -123,8 +129,6 @@ static const char *cr_opt(struct cr_table *t, const char *key) {
     return value;
 }
 
-// Reads one option from `file` right now ("@key<TAB>value"), without a table slot, for a plugin
-// that looks only at start. NULL if it's missing.
 __attribute__((unused)) static const char *cr_read_opt(const char *file, const char *key, char *out, size_t n) {
     char path[512];
     cr_path(path, sizeof path, file);
@@ -146,9 +150,6 @@ __attribute__((unused)) static const char *cr_read_opt(const char *file, const c
     return found;
 }
 
-// Colours
-
-// "RRGGBB" (or "#RRGGBB") to 0xRRGGBBff. 0 if it isn't one.
 static uint32_t cr_rgb(const char *s) {
     if (!s) return 0;
     if (*s == '#') s++;
@@ -164,7 +165,7 @@ static uint32_t cr_rgb(const char *s) {
     return v << 8 | 0xff;
 }
 
-// gpui's Hsla (h, s, l, a, each 0..1) from 0xRRGGBBAA, as gpui converts it.
+// gpui's Hsla (h, s, l, a, each 0..1), as gpui converts it.
 static void cr_hsla(uint32_t rgba, float out[4]) {
     float r = (float)(rgba >> 24) / 255.0f, g = (float)(rgba >> 16 & 0xff) / 255.0f;
     float b = (float)(rgba >> 8 & 0xff) / 255.0f, a = (float)(rgba & 0xff) / 255.0f;
@@ -183,9 +184,7 @@ static void cr_hsla(uint32_t rgba, float out[4]) {
     out[3] = a;
 }
 
-// Nodes
-
-// Phoenix's node functions, the same in every plugin's table; the first plugin sets them
+// The same in every plugin's table; the first plugin sets them.
 typedef void *(*cr_node0_fn)(void);
 typedef void *(*cr_node2_fn)(void *node, void *child);
 typedef void *(*cr_text_fn)(void *node, void *smol);
@@ -205,8 +204,8 @@ static void cr_nodes(const struct native_build *b, int i_new, int i_add, int i_t
     cr_node_new = (cr_node0_fn)NATIVE_AT(b, i_new);
 }
 
-// A SmolStr (24 bytes) that owns nothing: up to 23 bytes inline (the first byte is their length),
-// longer text as a &'static str that is kept for good
+// A SmolStr (24 bytes) that owns nothing: up to 23 bytes inline (their length first), longer text
+// as a &'static str kept for good
 static void cr_smol(uint8_t out[24], const char *s) {
     size_t n = strlen(s);
     memset(out, 0, 24);
@@ -218,7 +217,6 @@ static void cr_smol(uint8_t out[24], const char *s) {
     smol_static(out, intern(s, n));
 }
 
-// A node holding `text` in `rgba` (0: inherited). NULL if the node functions aren't known.
 static void *cr_text_node(const char *text, uint32_t rgba) {
     if (!cr_node_new) return NULL;
     void *n = cr_node_new();
@@ -233,32 +231,85 @@ static void *cr_text_node(const char *text, uint32_t rgba) {
     return cr_text_set(n, smol);
 }
 
-// Adds child to node and returns the node (Phoenix's handle may change).
+// Returns the node, as Phoenix's handle may change.
 static void *cr_add(void *node, void *child) {
     return node && child && cr_node_add ? cr_node_add(node, child) : node;
 }
 
-// Labels on the name's line
+// For oncord_native.plugin_active: Phoenix's pid in this file means the hooks are in.
+static __attribute__((unused)) void cr_say_active(const char *file, int in) {
+    char path[512];
+    cr_path(path, sizeof path, file);
+    FILE *f = fopen(path, "w");
+    if (!f) return;
+    fprintf(f, "%d\n", in ? (int)getpid() : 0);
+    fclose(f);
+}
+
+// A node is an Rc: {strong, weak, node}. When it has one child, that is inside: a u32 kind and, at +8, 0 a node's
+// address or 10 a box's, which draws something. An author's name in their own font is such a box in a node.
+#define CR_N_CHILD 0xc0         // from the Rc's address
+#define CR_N_CHILDREN 0xe0
+#define CR_B_DRAWN 0x8          // in the box: an Rc of what it draws, here the person's id and
+#define CR_D_NAME 0x38
+
+static uint64_t cr_u64(const void *p) {
+    uint64_t v;
+    memcpy(&v, p, sizeof v);
+    return v;
+}
+
+// Drops one reference, but not the last: that one is Phoenix's to free, so it stays.
+static void cr_let_go(uint64_t *arc) {
+    uint64_t had = __atomic_load_n(arc, __ATOMIC_RELAXED);
+    while (had > 1 && !__atomic_compare_exchange_n(arc, &had, had - 1, 0, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {}
+}
+
+// Changes the name `was` in a new node. 0 if it isn't there, then nothing is changed.
+static int cr_rename(const uint8_t *node, const char *was, size_t n, const char *text) {
+    uint32_t kind = 0;
+    for (int i = 0; i < 4 && kind == 0; i++) {
+        if (i) node = (const uint8_t *)(uintptr_t)cr_u64(node + CR_N_CHILD + 8);
+        if (cr_u64(node + CR_N_CHILDREN) != 1) return 0;
+        memcpy(&kind, node + CR_N_CHILD, sizeof kind);
+    }
+    if (kind != 10) return 0;
+    const uint8_t *box = (const uint8_t *)(uintptr_t)cr_u64(node + CR_N_CHILD + 8);
+    uint8_t *drawn = (uint8_t *)(uintptr_t)cr_u64(box + CR_B_DRAWN), in[CR_D_NAME + 24], *smol = in + CR_D_NAME;
+    if (!mem_read(in, drawn, sizeof in) || cr_u64(in) != 1) return 0;
+    char now[CR_NAME_MAX];
+    uint64_t *arc = smol[0] == 0x19 ? (uint64_t *)(uintptr_t)cr_u64(smol + 8) : NULL;
+    if (arc ? cr_u64(smol + 16) != n || !mem_read(now, arc + 2, n) || memcmp(now, was, n)
+            : smol[0] >= 0x18 || smol[0] != n || memcmp(smol + 1, was, n))
+        return 0;
+    cr_smol(smol, text);
+    memcpy(drawn + CR_D_NAME, smol, 24);
+    if (arc) cr_let_go(arc);
+    return 1;
+}
 
 // line(&metrics, lead, name, &extras) -> node lays out `lead`, the name and the extras
-// (Option<node>s, NULL is none) as a run of inline text. The name is as wide as its text whatever
-// it holds, so labels go in the first extra, in a row of ours: [icons..., labels..., the extra that
-// was there].
+// (Option<node>s, NULL is none) as inline text. The name is as wide as its text whatever it holds,
+// so labels go in the first extra, in a row of ours: [icons..., labels..., the extra that was
+// there].
 
-// An svg has no baseline, so the row starts with a zero-width space in the labels' font.
+// An svg has no baseline, so the row starts with a zero-width space.
 
 // StyleRefinement offsets, the same on every OS:
 #define CR_S_GROW 0xf0          // Option<f32>: u32 tag 1, then the f32
 #define CR_S_SHRINK 0xf8
 #define CR_S_GAP 0x1b8          // column gap: Option<DefiniteLength>, u32 tag 0 = px, then the f32
 #define CR_S_MARGIN_RIGHT 0x220 // margins (0x218): Option<Length> top, right, bottom, left; tag 0 = px
+#define CR_S_INSET 0x1c8        // as the margins
+#define CR_S_POSITION 0x275     // u8: 1 absolute
 #define CR_S_WRAP 0x276         // u8: 0 no wrap
 #define CR_S_DISPLAY 0x277      // u8: 1 flex
 #define CR_S_DIRECTION 0x278    // u8: 0 row
 #define CR_S_ALIGN_ITEMS 0x279  // u8: 5 baseline
+#define CR_S_ALIGN_SELF 0x27a   // u8: 4 centre
 #define CR_LABEL_GAP 4.0f
 
-// node_style(&node) -> &mut StyleRefinement, from the first plugin that gives it.
+// node_style(&node) -> &mut StyleRefinement
 typedef uint8_t *(*cr_style_fn)(void **node);
 static cr_style_fn cr_node_style;
 static void cr_styles(const struct native_build *b, int i_style) {
@@ -270,11 +321,10 @@ static void cr_put(uint8_t *s, size_t at, uint32_t tag, float v) {
     memcpy(s + at + 4, &v, 4);
 }
 
-static char cr_line_token;   // what the label callbacks are given (cr_label_fn)
-THREAD_VAR(void *, cr_row)   // our row, once a label went in
+static char cr_line_token;
+THREAD_VAR(void *, cr_row)
 
-// Puts label after the name, on its line, and returns the row it went in. `line` is &cr_line_token
-// or what this returned before. No label without the style function.
+// `line` is &cr_line_token or what this returned before. Returns the row the label went in.
 static void *cr_after_name(void *line, void *label) {
     if (!line || !label || !cr_node_style || !cr_node_new) return line;
     if (line != *cr_row()) {
@@ -289,7 +339,7 @@ static void *cr_after_name(void *line, void *label) {
         cr_put(s, CR_S_GROW, 1, 0.0f);
         cr_put(s, CR_S_SHRINK, 1, 0.0f);
         cr_put(s, CR_S_GAP, 0, CR_LABEL_GAP);
-        void *strut = cr_text_node("\xe2\x80\x8b", 0);   // U+200B
+        void *strut = cr_text_node("\xe2\x80\x8b", 0);
         uint8_t *z = strut ? cr_node_style(&strut) : NULL;
         if (!z) return line;
         cr_put(z, CR_S_MARGIN_RIGHT, 0, -CR_LABEL_GAP);
@@ -302,11 +352,9 @@ static void *cr_after_name(void *line, void *label) {
     return *cr_row() = cr_add(*cr_row(), label);
 }
 
-// Hooks with many arguments
-
-// These functions take more arguments than fit in registers, all words (no floats). The detours
-// pass on CR_ARGS words; those past Phoenix's own are its caller's stack, never read. arm64: x0-x7,
-// then the stack's words.
+// More arguments than fit in registers, all words (no floats). The detours pass on CR_ARGS words;
+// those past Phoenix's own are its caller's stack, never read. arm64: x0-x7, then the stack's
+// words.
 #define CR_ARGS 14
 #define CR_PARAMS void *a0, void *a1, void *a2, void *a3, void *a4, void *a5, void *a6, void *a7, \
                   void *a8, void *a9, void *a10, void *a11, void *a12, void *a13
@@ -317,32 +365,57 @@ typedef void *(*cr_fwd_fn)(CR_PARAMS);
 
 // Each display mode's header builder (they load "header-app-tag-{id}") first calls
 //     producer(message id, ?, ?, &Option<Hsla>, ...) -> node
-// The fourth argument is the name's role colour: a u32 tag, 0 for none, then the Hsla.
+// The second and third are the name, an Arc<str> that becomes the producer's: {strong, weak, text}, and its length.
+// The fourth is the name's role colour: a u32 tag, 0 for none, then the Hsla. The sixth is a node that shows the name
+// already, in the person's own font, or NULL.
 
-// A callback returns 1 and sets *rgba, or 0 to leave the colour. `coloured`: there is a role
-// colour.
 typedef int (*cr_name_fn)(uint64_t message, int coloured, uint32_t *rgba);
 #define CR_MAX_CALLBACKS 16
 static cr_name_fn cr_name_cbs[CR_MAX_CALLBACKS];
 static size_t cr_nname;
 static cr_fwd_fn cr_orig_name;
-// EditUsers: the colour you chose for a person, or 0. A choice goes before every other plugin's colour,
-// whichever was installed first: cr_chosen_name in chat, cr_chosen_colour(user) where there is no message.
+// EditUsers: the colour you chose for a person, or 0. It goes before every other plugin's:
+// cr_chosen_name in chat, cr_chosen_colour(user) where there is no message.
 static cr_name_fn cr_chosen_name;
 static uint32_t (*cr_chosen_colour)(uint64_t user);
 
-// A header label is a node after the name. The producer's hook notes the message, the line
-// builder's runs the callbacks, icons first, with &cr_line_token. A callback returns what
-// cr_after_name returned, or the line it was given.
+// The producer's hook notes the message, the line builder's runs the callbacks with &cr_line_token.
+// A callback returns what cr_after_name returned, or the line it was given.
 typedef void *(*cr_label_fn)(void *line, uint64_t message);
 static cr_label_fn cr_label_cbs[CR_MAX_CALLBACKS];
 static size_t cr_nlabel;
-// Icons (cr_hook_icons) are labels that go right after the name, before the others.
+// Right after the name, before the other labels.
 static cr_label_fn cr_icon_cbs[CR_MAX_CALLBACKS];
 static size_t cr_nicon;
-// The message whose name was just made, or 0. A header is built on one thread, maybe not always the
-// same.
+// The message whose name was just made, or 0. Headers aren't always built on the same thread.
 THREAD_VAR(uint64_t, cr_line_message)
+
+// ShowMeYourName: the name to show instead of `name`, kept for good, or NULL. It's told whether that worked.
+static const char *(*cr_first_name)(uint64_t message, const char *name, size_t n);
+static void (*cr_first_shown)(int shown);
+
+// In the node that shows the name already, else a new Arc<str>, which Phoenix frees.
+static void cr_swap_name(uint64_t id, void **name, void **len, void *node) {
+    size_t n = (size_t)*len;
+    uint64_t *arc = *name;
+    if (!cr_first_name || !id || !arc || !n || n > CR_NAME_MAX) return;
+    const char *was = (const char *)(arc + 2), *text = cr_first_name(id, was, n);
+    if (!text) return;
+    size_t now = strlen(text);
+    int in = (now == n && !memcmp(was, text, n)) || (node && cr_rename(node, was, n, text));
+    if (!in && !node && fits(B, RUST_ALLOC)) {
+        uint64_t *ours = ((alloc_fn)at(RUST_ALLOC))((16 + now + 7) & ~(size_t)7, 8);
+        if (ours) {
+            ours[0] = ours[1] = 1;
+            memcpy(ours + 2, text, now);
+            *name = ours;
+            *len = (void *)now;
+            cr_let_go(arc);
+            in = 1;
+        }
+    }
+    cr_first_shown(in);
+}
 
 static void *cr_name_hook(CR_PARAMS) {
     uint64_t id = (uint64_t)(uintptr_t)a0;
@@ -360,12 +433,13 @@ static void *cr_name_hook(CR_PARAMS) {
         cr_hsla(rgba, ours.hsla);
         a3 = &ours;
     }
+    cr_swap_name(id, &a1, &a2, a5);
     void *r = cr_orig_name(CR_PASS);
     *cr_line_message() = r ? id : 0;
     return r;
 }
 
-// The line builders' hook. A header builder calls the producer first and its line builder last.
+// A header builder calls the producer first and its line builder last.
 typedef void *(*cr_line_fn)(void *metrics, void *lead, void *name, void **extras);
 static cr_line_fn cr_orig_line[2];
 
@@ -377,7 +451,11 @@ static void cr_line_extras(void **extras) {
     void *r = &cr_line_token;
     for (size_t i = 0; i < cr_nicon; i++) r = cr_icon_cbs[i](r, id);
     for (size_t i = 0; i < cr_nlabel; i++) r = cr_label_cbs[i](r, id);
-    if (r && r == *cr_row()) extras[0] = extras[0] ? cr_add(r, extras[0]) : r;
+    if (r && r == *cr_row()) {
+        uint8_t *s = extras[0] ? cr_node_style(&extras[0]) : NULL;
+        if (s) s[CR_S_ALIGN_SELF] = 4;   // a server's tag would stand on the bottom of its picture
+        extras[0] = extras[0] ? cr_add(r, extras[0]) : r;
+    }
     *cr_row() = NULL;
 }
 static void *cr_line_hook0(void *metrics, void *lead, void *name, void **extras) {
@@ -389,7 +467,6 @@ static void *cr_line_hook1(void *metrics, void *lead, void *name, void **extras)
     return cr_orig_line[1](metrics, lead, name, extras);
 }
 
-// Hook the name producer (function i_name of the plugin's build) once. 0 when in.
 static int cr_hook_producer(const struct native_build *b, int i_name) {
     if (!cr_orig_name) {
         cr_orig_name = (cr_fwd_fn)native_hook(b, i_name, (void *)cr_name_hook);
@@ -398,14 +475,12 @@ static int cr_hook_producer(const struct native_build *b, int i_name) {
     return cr_orig_name ? 0 : -1;
 }
 
-// Add the plugin's colour of names. 0 when in.
 static int cr_hook_names(const struct native_build *b, int i_name, cr_name_fn f) {
     if (cr_hook_producer(b, i_name) || cr_nname == CR_MAX_CALLBACKS) return -1;
     cr_name_cbs[cr_nname++] = f;
     return 0;
 }
 
-// Hook the name producer and both line builders once, and add f to `list`. 0 when in.
 static int cr_hook_line(const struct native_build *b, int i_name, int i_line, int i_line2,
     cr_label_fn *list, size_t *n, cr_label_fn f) {
     if (cr_hook_producer(b, i_name)) return -1;
@@ -417,21 +492,18 @@ static int cr_hook_line(const struct native_build *b, int i_name, int i_line, in
     return 0;
 }
 
-// A label after the name of each message header. 0 when in.
 static int cr_hook_labels(const struct native_build *b, int i_name, int i_line, int i_line2, cr_label_fn f) {
     return cr_hook_line(b, i_name, i_line, i_line2, cr_label_cbs, &cr_nlabel, f);
 }
 
-// Icons: labels that go before every other label. 0 when in.
 static int cr_hook_icons(const struct native_build *b, int i_name, int i_line, int i_line2, cr_label_fn f) {
     return cr_hook_line(b, i_name, i_line, i_line2, cr_icon_cbs, &cr_nicon, f);
 }
 
-// Phoenix's icon at `path` ("icons/Screen.svg") in rgba, about the name's text height, for
-// cr_after_name. Needs NODE_NEW, SVG_NEW_STR and SVG_CHILD (fits()).
+// Phoenix's icon at `path` ("icons/Screen.svg"), about the name's height, for cr_after_name. Needs
+// NODE_NEW, SVG_NEW_STR and SVG_CHILD (fits()).
 #define CR_ICON_PX 16.0f
 #define CR_SVG_COLOUR 0x8        // Svg: u32 1 when it has a colour, then the colour (0xRRGGBBAA)
-#define CR_S_ALIGN_SELF 0x27a    // StyleRefinement: u8, 4 centre
 static void *cr_icon(const char *path, uint32_t rgba) {
     _Alignas(16) uint8_t svg[0x80];
     memset(svg, 0, sizeof svg);
@@ -446,19 +518,15 @@ static void *cr_icon(const char *path, uint32_t rgba) {
     *(uint32_t *)(svg + CR_SVG_COLOUR + 4) = rgba;
     void *node = ((svg_child_fn)at(SVG_CHILD))(((node0_fn)at(NODE_NEW))(), svg);
     uint8_t *s = node && cr_node_style ? cr_node_style(&node) : NULL;
-    // The labels' row is as tall as the name's line
     if (s) s[CR_S_ALIGN_SELF] = 4;
     return node;
 }
 
-// A label plugin's text for a message, after the name, in its "@color" option (none: the name's)
 static void *cr_label(void *line, uint64_t message, struct cr_table *t) {
     const char *text = cr_get(t, message);
     if (!text || !*text || !cr_node_style) return line;
     return cr_after_name(line, cr_text_node(text, cr_rgb(cr_opt(t, "color"))));
 }
-
-// Reply previews
 
 // The builder of the preview above a reply (it loads "reply-name-{id}"):
 //     reply(node, &preview, message id, &cx, ...) -> node
@@ -467,23 +535,144 @@ typedef void *(*cr_reply_fn)(void *node, uint64_t message);
 static cr_reply_fn cr_reply_cbs[CR_MAX_CALLBACKS];
 static size_t cr_nreply;
 static cr_fwd_fn cr_orig_reply;
+// ShowMeYourName: the author's name above the reply `message`, kept for good, or NULL
+static const char *(*cr_reply_name)(uint64_t message, const char *name, size_t n);
+
+// A server tag is an Option of {text, badge address, server}: the first 8 bytes all ones for none.
+#define CR_NO_TAG (~(uint64_t)0)
+#define CR_P_AUTHOR 0x0         // the author's id: Option<u64>, u64 tag 0 for none
+#define CR_P_NAME 0x78          // the name, an Option<String> {capacity, text, length}, capacity all ones for none
+#define CR_P_TAG 0x270          // their server tag
+// NoServerTags: hide this author's tag (0: unknown)?
+static int (*cr_no_tag)(uint64_t author);
 
 static void *cr_reply_hook(CR_PARAMS) {
-    uint64_t id = (uint64_t)(uintptr_t)a2;
+    uint64_t id = (uint64_t)(uintptr_t)a2, author[2] = {0}, *tag = NULL, kept = CR_NO_TAG;
+    if (cr_no_tag && a1) {
+        tag = (uint64_t *)((uint8_t *)a1 + CR_P_TAG);
+        kept = *tag;
+        memcpy(author, (uint8_t *)a1 + CR_P_AUTHOR, sizeof author);
+    }
+    int hide = kept != CR_NO_TAG && cr_no_tag(author[0] ? author[1] : 0);
+    if (hide) *tag = CR_NO_TAG;
+    uint64_t *name = cr_reply_name && a1 && id ? (uint64_t *)((uint8_t *)a1 + CR_P_NAME) : NULL, was[2] = {0};
+    const char *text = NULL;
+    if (name && name[0] != ~(uint64_t)0 && name[2] && name[2] <= CR_NAME_MAX)
+        text = cr_reply_name(id, (const char *)(uintptr_t)name[1], name[2]);
+    if (text) {
+        memcpy(was, name + 1, sizeof was);
+        name[1] = (uint64_t)(uintptr_t)text;
+        name[2] = strlen(text);
+    }
     void *node = cr_orig_reply(CR_PASS);
+    if (text) memcpy(name + 1, was, sizeof was);
+    if (hide) *tag = kept;
     for (size_t i = 0; i < cr_nreply && node && id; i++) node = cr_reply_cbs[i](node, id);
     return node;
 }
 
-static int cr_hook_replies(const struct native_build *b, int i_reply, cr_reply_fn f) {
+static int cr_hook_previews(const struct native_build *b, int i_reply) {
     if (!cr_orig_reply) {
         cr_orig_reply = (cr_fwd_fn)native_hook(b, i_reply, (void *)cr_reply_hook);
         LOG("chat rows: %s\n", cr_orig_reply ? "hooked reply previews" : "couldn't hook reply previews");
-        if (!cr_orig_reply) return -1;
     }
+    return cr_orig_reply ? 0 : -1;
+}
+
+static int cr_hook_replies(const struct native_build *b, int i_reply, cr_reply_fn f) {
+    if (cr_hook_previews(b, i_reply)) return -1;
     if (cr_nreply == CR_MAX_CALLBACKS) return -1;
     cr_reply_cbs[cr_nreply++] = f;
     return 0;
+}
+
+// The builder of a message's header, also in search results and pins:
+//     head(out, &row, ...)
+// On arm64 out is x8 and the row x0.
+
+#define CR_H_TAG 0x780          // the author's server tag
+#define CR_H_MESSAGE 0x7e0      // Rc of the stored message, whose +0x1e0 points at the author, id at +0x38.
+#define CR_H_AUTHOR 0x1e0       // The row has an author's id too, but not before Phoenix has loaded the person.
+#define CR_H_AUTHOR_ID 0x38
+
+// Hides the tag of a row about to be drawn. Returns what cr_head_after puts back.
+__attribute__((unused)) static uint64_t cr_head_before(uint8_t *row) {
+    uint64_t kept = row ? *(uint64_t *)(row + CR_H_TAG) : CR_NO_TAG;
+    if (kept == CR_NO_TAG || !cr_no_tag) return CR_NO_TAG;
+    if (!cr_no_tag(0)) return CR_NO_TAG;
+    const uint8_t *message = *(uint8_t **)(row + CR_H_MESSAGE);
+    const uint8_t *person = message ? *(uint8_t **)(message + CR_H_AUTHOR) : NULL;
+    uint64_t author = 0;
+    if (person && mem_read(&author, person + CR_H_AUTHOR_ID, sizeof author) && !cr_no_tag(author)) return CR_NO_TAG;
+    *(uint64_t *)(row + CR_H_TAG) = CR_NO_TAG;
+    return kept;
+}
+
+__attribute__((unused)) static void cr_head_after(uint8_t *row, uint64_t kept) {
+    if (kept != CR_NO_TAG) *(uint64_t *)(row + CR_H_TAG) = kept;
+}
+
+#if NATIVE_MAC
+// Phoenix's function takes eight registers and x8, so the stub keeps them all.
+__attribute__((used, visibility("hidden"))) void *oncord_cr_orig_head;
+__attribute__((used, visibility("hidden"))) uint64_t oncord_cr_head_before(uint8_t *row) { return cr_head_before(row); }
+__attribute__((used, visibility("hidden"))) void oncord_cr_head_after(uint8_t *row, uint64_t kept) {
+    cr_head_after(row, kept);
+}
+// clang-format off: the #if inside the string list would push every line after it right
+__asm__(
+    ".text\n"
+    ".p2align 2\n"
+    ".private_extern _oncord_cr_head_stub\n"
+    "_oncord_cr_head_stub:\n"
+    "    .cfi_startproc\n"
+    "    stp x29, x30, [sp, #-0x60]!\n"
+    "    mov x29, sp\n"
+    "    .cfi_def_cfa w29, 0x60\n"
+    "    .cfi_offset w30, -0x58\n"
+    "    .cfi_offset w29, -0x60\n"
+    "    stp x0, x1, [sp, #0x10]\n"
+    "    stp x2, x3, [sp, #0x20]\n"
+    "    stp x4, x5, [sp, #0x30]\n"
+    "    stp x6, x7, [sp, #0x40]\n"
+    "    str x8, [sp, #0x50]\n"
+    "    bl _oncord_cr_head_before\n"
+    "    str x0, [sp, #0x58]\n"
+    "    ldp x0, x1, [sp, #0x10]\n"
+    "    ldp x2, x3, [sp, #0x20]\n"
+    "    ldp x4, x5, [sp, #0x30]\n"
+    "    ldp x6, x7, [sp, #0x40]\n"
+    "    ldr x8, [sp, #0x50]\n"
+    "    adrp x16, _oncord_cr_orig_head@PAGE\n"
+    "    ldr x16, [x16, _oncord_cr_orig_head@PAGEOFF]\n"
+#if defined(__arm64e__)
+    "    blraaz x16\n"   // the trampoline is a signed pointer there (CODE)
+#else
+    "    blr x16\n"
+#endif
+    "    ldr x0, [sp, #0x10]\n"
+    "    ldr x1, [sp, #0x58]\n"
+    "    bl _oncord_cr_head_after\n"
+    "    ldp x29, x30, [sp], #0x60\n"
+    "    ret\n"
+    "    .cfi_endproc\n");
+// clang-format on
+void oncord_cr_head_stub(void);
+#define CR_HEAD_DETOUR ((void *)oncord_cr_head_stub)
+#else
+static void *oncord_cr_orig_head;
+__attribute__((unused)) static void *cr_head_hook(CR_PARAMS) {
+    uint64_t kept = cr_head_before(a1);
+    void *r = ((cr_fwd_fn)oncord_cr_orig_head)(CR_PASS);
+    cr_head_after(a1, kept);
+    return r;
+}
+#define CR_HEAD_DETOUR ((void *)cr_head_hook)
+#endif
+
+__attribute__((unused)) static int cr_hook_head(const struct native_build *b, int i_head) {
+    oncord_cr_orig_head = native_hook(b, i_head, CR_HEAD_DETOUR);
+    return oncord_cr_orig_head ? 0 : -1;
 }
 
 #endif

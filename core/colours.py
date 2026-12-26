@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The colours picked under Your Colours on the Themes page.
-
-Kept in settings.json: config -> QuickCSS -> "colours": {"chat": "2a1f3d"}. They win over quickcss.css, which
-wins over themes, which win over ClientTheme. A gradient (core/gradients.py) is drawn instead of the first four.
-"""
+"""The colours picked under Your Colours on the Themes page. They win over quickcss.css, which wins over themes, which
+win over ClientTheme."""
 
 import functools
 
@@ -140,7 +137,6 @@ def _saved(key):
 
 
 def picked():
-    """{part: "2a1f3d"} as saved, without anything that isn't a part or a colour."""
     saved = _saved(KEY)
     out = {}
     for part in PARTS if isinstance(saved, dict) else ():
@@ -152,7 +148,6 @@ def picked():
 
 
 def gradient():
-    """The picked gradient, as saved, or None."""
     saved = _saved(GRADIENT)
     try:
         angle, codes = str(saved["angle"]), [read_colour(code) for code in saved["colours"]]
@@ -181,7 +176,7 @@ def _shade(rgb, light):
 
 
 @functools.lru_cache(maxsize=1)
-def _gradient_tokens(angle, codes, own):  # QuickCSS asks twice a second
+def _gradient_tokens(angle, codes, own):  # cached: QuickCSS asks twice a second
     return gradients.layer(angle, gradients.spread([[int(code, 16), None] for code in codes]), dict(own))
 
 
@@ -190,10 +185,10 @@ def tokens():
     out, under = {}, gradient()
     for part, code in picked().items():
         if under and part in BEHIND:
-            continue  # kept for when the gradient is off
+            continue
         rgb = int(code, 16)
         out.update({token: rgb << 8 | alpha for token, alpha in PARTS[part][3].items()})
-        if part == "buttons":  # darker under the mouse, and words that show on it
+        if part == "buttons":  # darker under the mouse
             on_it = 0xFFFFFF if contrast(rgb, 0xFFFFFF) >= 3 else 0x111111
             for state, light in (("default", 1), ("hover", 0.85), ("active", 0.75)):
                 out[f"control-primary-background-{state}"] = _shade(rgb, light) << 8 | _SOLID
@@ -222,7 +217,7 @@ def rows(part):
     """The section's lines for native-state.txt, as settings of `part` (core/settings_page.py)."""
     colours, on = picked(), plugin_loader.is_on(PLUGIN)
     under = gradient()
-    shown = colours if on else {}  # a square shows the colour Discord has now
+    shown = colours if on else {}
     current = next((name for name in SETS if set_colours(name) == shown and not under), "")
     out = [(part, "set", "select", current, "Ready-made colours", "", [(k, v[0]) for k, v in SETS.items()])]
     out += _gradient_rows(part, under if on else None)
@@ -236,9 +231,8 @@ def rows(part):
 
 
 def change(key, value):
-    """A click in the section: a part's new colour or a ready-made set ("" for neither), or the switch.
-    Picking one switches QuickCSS on.
-    """
+    """A click in the section. An empty value goes back to neither colour nor set. Picking one switches QuickCSS
+    on."""
     on = plugin_loader.is_on(PLUGIN)
     if key == "on":
         _switch(value == "1")
@@ -266,8 +260,7 @@ def change(key, value):
 
 
 def _change_gradient(key, value):
-    """The set ("" for no gradient), "gradient_angle", "gradient_count", or "gradient1" and so on: a colour, "" for the
-    set's own."""
+    """key: the set, "gradient_angle", "gradient_count", or "gradient1" and so on."""
 
     def of_set(name):
         _label, angle, codes = gradients.SETS.get(name) or gradients.SETS["aurora"]
@@ -295,14 +288,14 @@ def _change_gradient(key, value):
 
 
 def _switch(on):
-    import plugin_switch  # circular: it imports settings_page, which imports this
+    import plugin_switch  # circular
 
     plugin_switch.set_plugin(PLUGIN, on)
     _apply()
 
 
 def _apply():
-    """Hand Discord the colours now, not at QuickCSS's next look."""
+    """Now, not at QuickCSS's next look."""
     plugin = plugin_loader.find(PLUGIN)
     if plugin is not None:
         plugin.sync()

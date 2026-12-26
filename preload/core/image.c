@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Phoenix's image in memory: where it is loaded, which functions have the bytes we expect
-// (fits), and safe reads (mem_read).
 
-// Copies n bytes from p; 0 if p isn't readable. write() fails with EFAULT where a read would crash.
+// 0 if p isn't readable: write() fails with EFAULT where a read would crash.
 #ifdef _WIN32
 struct mem_info {
     void *base, *alloc_base;
@@ -45,9 +43,9 @@ static uint64_t fnv1a(const uint8_t *p, size_t n) {
     return h;
 }
 
-static uintptr_t code_start, code_end;   // Phoenix's code, as its own addresses
+static uintptr_t code_start, code_end;
 
-#if !defined(__APPLE__) && !defined(_WIN32)   // Windows: find_image (native_win.h)
+#if !defined(__APPLE__) && !defined(_WIN32)
 static int find_base(struct dl_phdr_info *info, size_t size, void *data) {
     (void)size;
     (void)data;
@@ -63,12 +61,10 @@ static int find_base(struct dl_phdr_info *info, size_t size, void *data) {
 }
 #endif
 
-// Which of B's functions fit, recorded before oncord hooks anything: a hook changes the bytes a
-// later check would read.
+// recorded before oncord hooks anything: a hook changes the bytes a later check would read
 static uint8_t b_fits[NALL];
 static int b_fits_known;
 
-// Does build b have function i, with the bytes we expect?
 static int fits(const struct build *b, int i) {
     if (b == B && b_fits_known) return b_fits[i];
     const struct fn *f = &b->fn[i];
@@ -76,17 +72,15 @@ static int fits(const struct build *b, int i) {
     return fnv1a((const uint8_t *)(base + f->addr), f->len) == f->fnv;
 }
 
-// The first function of build b that doesn't fit, or -1 if this is the build.
 static int misfit(const struct build *b) {
     int any = 0;
     for (int i = 0; i < NALL; i++) {
         if (b->fn[i].addr && !fits(b, i)) return i;
         any |= b->fn[i].addr != 0;
     }
-    return any ? -1 : 0;   // a build with no functions never matches
+    return any ? -1 : 0;
 }
 
-// Does build b have every function in [from, to)?
 static int has(const struct build *b, int from, int to) {
     for (int i = from; i < to; i++)
         if (!b->fn[i].addr) return 0;

@@ -1,20 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Exports the settings to one file and imports it again, here or on another PC.
-
-{"oncord_backup": 1, "version": "0.1.6", "settings": {...}, "quickcss": "..." or null, "themes": {name: text}}
-
-Secrets and account data (LEFT_OUT, _looks_secret) are never exported; importing keeps this PC's.
-"""
+"""Exports the settings to one file and imports it again. Secrets and account data are never exported."""
 
 import datetime
 import json
 import math
 import os
 import re
-import sys
 import threading
 from pathlib import Path
 
+import downloads
 import file_picker
 import paths
 import settings_store
@@ -33,8 +28,6 @@ class BadBackup(ValueError):
     """The message is shown to the user."""
 
 
-# what stays on this PC
-
 # (plugin, setting) -> what it is
 LEFT_OUT = {
     ("GifProviderSwitcher", "giphyKey"): "Giphy API key",
@@ -49,7 +42,7 @@ LEFT_OUT_TEXT = (
     "Leaves out API keys and other secrets you gave to plugins, your list of logins, "
     "the games you played lately, and your saved list of friends and servers."
 )
-# secrets of any other plugin, custom ones too
+# secrets of any other plugin
 _SECRET_NAME = re.compile(
     r"token|secret|passw(or)?d|webhook|api[_-]?key|(?<!hot)(?<!shortcut)key$|credential|cookie"
     r"|bearer|auth(?!or)|session|login",
@@ -118,9 +111,6 @@ SHAPES = {
 }
 
 
-# saving
-
-
 def _text(path):
     """Bytes that aren't UTF-8 survive the way there and back."""
     return retry(path.read_bytes).decode("utf-8", errors="surrogateescape")
@@ -131,7 +121,7 @@ def _css():
 
 
 def _snapshot(settings, everything=False):
-    """The backup's text. everything: include theme files over themes.MAX_BYTES."""
+    """everything: include theme files over themes.MAX_BYTES."""
     settings = {key: settings[key] for key, fits in SHAPES.items() if key in settings and fits(settings[key])}
     folder = themes.folder()
     data = {
@@ -149,7 +139,7 @@ def _snapshot(settings, everything=False):
 
 
 def _write_new(folder, stem, text):
-    """Write folder/stem.json, or "stem (2).json" and so on. Never overwrites."""
+    """Never overwrites: "stem (2).json" and so on."""
     folder.mkdir(parents=True, exist_ok=True)
     for number in range(1, 10000):
         path = folder / (f"{stem}.json" if number == 1 else f"{stem} ({number}).json")
@@ -167,58 +157,24 @@ def _write_new(folder, stem, text):
     raise OSError("too many backups in that folder")
 
 
-def _system_downloads():
-    """The Downloads folder as set in the system (it can be moved), or None."""
-    try:
-        if os.name == "nt":
-            import winreg
-
-            with winreg.OpenKey(
-                winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
-            ) as key:
-                value = winreg.QueryValueEx(key, "{374DE290-123F-4565-9164-39C4925E476B}")[0]
-            return Path(os.path.expandvars(value))
-        if sys.platform != "darwin":
-            dirs = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "user-dirs.dirs"
-            line = re.search(r'^XDG_DOWNLOAD_DIR="(.+)"', dirs.read_text(encoding="utf-8"), re.M)
-            if line:
-                return Path(line.group(1).replace("$HOME", str(Path.home())))
-    except (OSError, ValueError, TypeError):
-        pass
-    return None
-
-
-def _downloads():
-    """The Downloads folder, or home if there is none."""
-    moved = None if paths.under_test() else _system_downloads()  # tests never touch the real one
-    for folder in (moved, Path.home() / "Downloads"):
-        if folder and folder.is_absolute() and folder.is_dir():
-            return folder
-    return Path.home()
-
-
 def _today():
     return datetime.date.today().isoformat()
 
 
 def export_settings():
-    """Write oncord-backup-<date>.json to Downloads; returns its path. Raises OSError."""
     try:
         text = _snapshot(settings_store.read_settings())
     except ValueError as e:
         raise OSError(f"settings.json can't be saved: {e}") from e
-    if len(text) > MAX_BYTES:  # all ASCII, so characters are bytes
+    if len(text) > MAX_BYTES:
         raise OSError("the themes are too big for one backup")
-    return _write_new(_downloads(), f"oncord-backup-{_today()}", text)
+    return _write_new(downloads.folder(), f"oncord-backup-{_today()}", text)
 
 
 def pick_file():
-    """The .json picked in the system's file dialog, or None. Blocks: call it on its own thread."""
-    files = file_picker.pick("Choose an oncord backup", ending=".json", about="oncord backup", start=_downloads())
+    """Blocks: call it on its own thread."""
+    files = file_picker.pick("Choose an oncord backup", ending=".json", about="oncord backup", start=downloads.folder())
     return files[0] if files else None
-
-
-# loading
 
 
 def _number(text):
@@ -276,7 +232,7 @@ def _load(path):
         texts[_css()] = css
     try:
         settings = _split(settings)[0]
-        json.dumps(settings, ensure_ascii=False).encode("utf-8")  # it must be writable to settings.json
+        json.dumps(settings, ensure_ascii=False).encode("utf-8")  # must be writable to settings.json
         return settings, {p: text.encode("utf-8", errors="surrogateescape") for p, text in texts.items()}
     except (ValueError, RecursionError) as e:
         raise BadBackup(damaged) from e
@@ -326,9 +282,7 @@ _importing = threading.Lock()
 
 
 def import_settings(path):
-    """(worked, message for the user). The current settings are saved beside settings.json first.
-    Themes that aren't in the backup stay in the folder, switched off.
-    """
+    """(worked, message for the user). The current settings are saved beside settings.json first."""
     with _importing:
         try:
             settings, contents = _load(path)
@@ -339,7 +293,7 @@ def import_settings(path):
         try:
             try:
                 now = settings_store.read_settings()
-            except ValueError:  # broken; edit_settings keeps a copy
+            except ValueError:
                 now = {}
             kept = _write_new(
                 settings_store.CONFIG.parent, f"before-import-{_today()}", _snapshot(now, everything=True)

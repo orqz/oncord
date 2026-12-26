@@ -1,11 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""oncord's auto-updater: checks GitHub soon after Discord is opened (at most every 10 minutes), else every 6 hours.
-
-Linux and macOS build a new copy beside the old one and swap the two; on Windows windows/oncord.py runs the setup at the
-next start. A git checkout on Linux waits for a click (git_update.py), on other systems it's only told. With "Get beta
-versions" off, a beta goes back to the newest full release.
-A download has to match SHA256SUMS. The check is an anonymous GET; nothing about the user is sent.
-"""
+"""oncord's auto-updater. Linux and macOS build a new copy beside the old one and swap the two; on Windows
+windows/oncord.py runs the setup at the next start. A git checkout waits for a click (git_update.py). A download has
+to match SHA256SUMS."""
 
 import contextlib
 import hashlib
@@ -29,34 +25,33 @@ REPO = "orqz/oncord"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"  # never a pre-release
 API_ALL = f"https://api.github.com/repos/{REPO}/releases?per_page=30"
 CHECK_EVERY = 6 * 3600
-SOON = 600  # the shortest time between two checks nobody asked for
+SOON = 600  # seconds between two checks nobody asked for
 
 FROZEN = getattr(sys, "frozen", False)
-# the install folder; on Windows the proxy runs from its proxy\ subfolder
+# on Windows the proxy runs from the install folder's proxy\ subfolder
 _EXE_DIR = Path(sys.executable).resolve().parent
 ROOT = (_EXE_DIR.parent if _EXE_DIR.name == "proxy" else _EXE_DIR) if FROZEN else Path(__file__).resolve().parent.parent
 BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))  # holds VERSION in a PyInstaller build
 
 DATA = paths.program_data_dir()
 UPDATE_DIR = DATA / "update"
-BLOCKED = UPDATE_DIR / "blocked.txt"  # Windows: the version whose setup Windows refused to start
+BLOCKED = UPDATE_DIR / "blocked.txt"  # the version whose setup Windows refused to start
 PENDING = UPDATE_DIR / "pending.json"  # Windows: {"version": "0.1.3", "installer": "..."}
-REPAIRED = UPDATE_DIR / "repaired.txt"  # Windows: the version whose setup ran again, see start_repair()
+REPAIRED = UPDATE_DIR / "repaired.txt"  # the version whose setup ran again, see start_repair()
 OPENED = UPDATE_DIR / "opened"  # the launchers touch it each time someone opens Discord
 LAST_CHECK = UPDATE_DIR / "last-check.json"  # {"at": seconds, "latest": "0.1.3"}
 
 hooks = {
-    "enabled": lambda: True,  # the "Update automatically" setting
-    "test_versions": lambda: False,  # the "Get beta versions" setting
-    "notify": lambda text, *button: None,  # tell the user; button: ((label, function), what to do without it)
-    "restart": lambda: None,  # restart Discord through oncord
-    "changed": lambda: None,  # status changed: redraw the About tab
+    "enabled": lambda: True,
+    "test_versions": lambda: False,
+    "notify": lambda text, *button: None,  # button: ((label, function), what to do without it)
+    "restart": lambda: None,
+    "changed": lambda: None,  # redraws the About tab
     "log": None,
 }
 
 RUNNING = None  # the version this process started with
 
-# shown on the About tab
 status = {"state": "checking", "latest": None, "error": None}
 
 
@@ -81,7 +76,7 @@ BETA = re.compile(r"[vV]?(\d+(?:\.\d+)*)-beta\.(\d+)")
 
 
 def order(v):
-    """Sorts as 0.2.1, 0.2.2-beta.1, 0.2.2-beta.2, 0.2.2."""
+    """0.2.1, 0.2.2-beta.1, 0.2.2-beta.2, 0.2.2."""
     beta = BETA.fullmatch(str(v).strip())
     return (parse(beta[1]), 0, int(beta[2])) if beta else (parse(v), 1, 0)
 
@@ -111,18 +106,20 @@ def install_kind():
     return "linux"
 
 
-# The release files to install, best first. "oncord-update-" keeps people from taking them for the installer;
-# releases up to v0.1.4 used the second names.
+# best first. "oncord-update-" keeps people from taking them for the installer; releases up to v0.1.4 used the second
+# names
 ASSETS = {
     "linux": ("oncord-update-linux.tar.gz", "oncord-linux.tar.gz"),
     "macos": ("oncord-update-macos.zip", "oncord-macos.zip"),
     "windows": ("oncord-update-windows.exe", "oncord-setup.exe"),
 }
-# The setup with an ARM64 proxy. Older releases don't have it; there the x64 one runs emulated.
+# with a Python in it, by processor. Releases up to v0.2.5 don't have them
+OWN_PYTHON = {"linux": "oncord-update-linux-{}.tar.gz", "macos": "oncord-update-macos-{}.zip"}
+# older releases don't have it; there the x64 one runs emulated
 WINDOWS_ARM64_ASSET = "oncord-update-windows-arm64.exe"
 
 
-SUMS = "SHA256SUMS"  # in each release: "<sha256>  <file name>" per line
+SUMS = "SHA256SUMS"  # "<sha256>  <file name>" per line
 LAST_WITHOUT_SUMS = "0.2.1"
 
 
@@ -148,11 +145,21 @@ def windows_arm64():
     return arch.upper() == "ARM64"
 
 
+def processor():
+    """A program for Intel can run on an Apple Silicon Mac, and is told it's one."""
+    machine = os.uname().machine
+    if sys.platform == "darwin" and machine == "x86_64":
+        ask = ["/usr/sbin/sysctl", "-n", "hw.optional.arm64"]
+        if subprocess.run(ask, capture_output=True, text=True).stdout.strip() == "1":
+            return "arm64"
+    return {"aarch64": "arm64", "amd64": "x86_64"}.get(machine, machine)
+
+
 def asset_names(kind):
-    """The release files for this install, best first."""
-    if kind == "windows" and windows_arm64():
-        return (WINDOWS_ARM64_ASSET,) + ASSETS[kind]
-    return ASSETS[kind]
+    """Best first."""
+    if kind == "windows":
+        return ((WINDOWS_ARM64_ASSET,) if windows_arm64() else ()) + ASSETS[kind]
+    return (OWN_PYTHON[kind].format(processor()), *ASSETS[kind])
 
 
 def _log(msg, *args):
@@ -166,12 +173,12 @@ def _get(url, timeout=15):
 
 
 def newest(releases):
-    """The newest of GitHub's releases, betas too, or None."""
+    """Betas too, or None."""
     fit = [r for r in releases if not r.get("draft") and (is_beta(r["tag_name"]) or not r.get("prerelease"))]
     return max(fit, key=lambda r: order(r["tag_name"]), default=None)
 
 
-release_notes = {}  # version -> [change], from the answers of latest_release()
+release_notes = {}  # version -> [change]
 
 
 def listed(text):
@@ -182,7 +189,7 @@ def listed(text):
 
 
 def latest_release():
-    """-> (version, {asset name: download url})"""
+    """(version, {asset name: download url})"""
     data = None
     if hooks["test_versions"]():
         with _get(API_ALL) as r:
@@ -201,15 +208,25 @@ def latest_release():
 
 
 def latest_from_page():
-    """Without GitHub's API, which allows 60 requests an hour per address (shared by everyone behind one
-    VPN): github.com's "latest release" page leads to the version."""
+    """Without GitHub's API, which allows 60 requests an hour per address (shared by everyone behind one VPN)."""
     with _get(f"https://github.com/{REPO}/releases/latest") as r:
         found = re.search(r"/releases/tag/v([^/?#]+)$", r.geturl())
     if not found:
         raise ValueError("no release on that page")
     files = f"https://github.com/{REPO}/releases/download/v{found[1]}/"
     kind = install_kind()
-    return found[1], {name: files + name for name in ((*asset_names(kind), SUMS) if kind in ASSETS else ())}
+    names = asset_names(kind) if kind in ASSETS else ()
+    if names and len(there := _listed_files(files + SUMS)) > 1:
+        names = [name for name in names if name in there]
+    return found[1], {name: files + name for name in ((*names, SUMS) if names else ())}
+
+
+def _listed_files(url):
+    try:
+        with _get(url) as r:
+            return {line.partition("  ")[2] for line in r.read().decode("utf-8").splitlines()}
+    except (OSError, ValueError):
+        return set()
 
 
 def published_sha256(assets, name, version):
@@ -218,7 +235,7 @@ def published_sha256(assets, name, version):
         with _get(assets[SUMS]) as r:
             lines = r.read().decode("utf-8").splitlines()
     except (KeyError, urllib.error.HTTPError) as e:
-        if getattr(e, "code", 404) != 404:  # (404: latest_from_page() can't know which files there are)
+        if getattr(e, "code", 404) != 404:  # 404: latest_from_page() can't know which files there are
             raise
         if newer(version, LAST_WITHOUT_SUMS):
             raise BadDownload(f"v{version} has no {SUMS}") from e
@@ -253,19 +270,19 @@ def _download(url, dest, sha256=None):
 
 
 def _progress(got, size):
-    """For the page, in steps of 5 %."""
+    """In steps of 5 %."""
     percent = got * 20 // size * 5 if size else 0
     if status["state"] == "updating" and percent > (status.get("percent") or 0):
         _set(percent=percent)
 
 
 def _fail(title, hint, error, install=True):
-    """title and hint: for the page. install: Try Again also installs, whatever "Update automatically" says."""
+    """install: Try Again also installs, whatever "Update automatically" says."""
     _set(state="error", title=title, hint=hint, error=error, install=install, clicked=False)
 
 
 def check_now(force=False):
-    """The page's button: shows at once that it's looking."""
+    """Shows at once that it's looking."""
     if status["state"] in ("current", "available", "error"):
         _set(state="checking")
     check_once(force)
@@ -286,13 +303,9 @@ def _set(**kw):
         _log("couldn't redraw the Updater page: %s", e)
 
 
-# Linux and macOS
-
-
 @contextlib.contextmanager
 def _update_lock():
-    """One update at a time. The programs an update starts hold the lock too: they go on when the proxy
-    stops."""
+    """The programs an update starts hold the lock too: they go on when the proxy stops."""
     import fcntl
 
     DATA.mkdir(parents=True, exist_ok=True)
@@ -302,7 +315,7 @@ def _update_lock():
 
 
 def swap(installed, new, spare):
-    """Exchanges two folders in one step, so there is a whole oncord at any moment."""
+    """In one step, so there is a whole oncord at any moment."""
     import ctypes
 
     libc = ctypes.CDLL(None)
@@ -325,7 +338,7 @@ def swap(installed, new, spare):
 
 
 def _unpack(archive, folder):
-    if archive.suffix == ".zip":  # macOS: ditto keeps file permissions, zipfile doesn't
+    if archive.suffix == ".zip":  # ditto keeps file permissions, zipfile doesn't
         subprocess.run(["ditto", "-x", "-k", str(archive), str(folder)], check=True, timeout=120)
     else:
         with tarfile.open(archive) as t:
@@ -333,15 +346,15 @@ def _unpack(archive, folder):
 
 
 def _work_folder():
-    """Beside the install: only a folder on the same file system can be swapped with it."""
+    """Only a folder on the same file system can be swapped with the install."""
     return ROOT.with_name(ROOT.name + ".oncord-update")
 
 
 def clear_interrupted():
-    """Deletes what an update that was cut short left behind."""
+    """What an update that was cut short left behind."""
     if os.name != "nt" and _work_folder().exists():
         with _update_lock():
-            if not (_work_folder() / "git-update.json").exists():  # (the launcher undoes that one)
+            if not (_work_folder() / "git-update.json").exists():  # the launcher undoes that one
                 shutil.rmtree(_work_folder(), ignore_errors=True)
 
 
@@ -371,7 +384,8 @@ def apply_linux(url, version, sha256=None):
                 raise RuntimeError("the download doesn't look like an oncord release")
             install_sh(new, "--prepare", str(ROOT))
             # whatever else is in the folder isn't ours to delete
-            others = [str(p) for p in ROOT.iterdir() if p.name != ".venv" and not os.path.lexists(new / p.name)]
+            ours = (".venv", "python")
+            others = [str(p) for p in ROOT.iterdir() if p.name not in ours and not os.path.lexists(new / p.name)]
             if others:
                 subprocess.run(["cp", "-a", *others, str(new)], check=True, timeout=600)
             os.sync()  # a power cut must not leave the new names with empty files
@@ -383,9 +397,6 @@ def apply_linux(url, version, sha256=None):
                 raise
         finally:
             shutil.rmtree(work, ignore_errors=True)
-
-
-# Windows
 
 
 def apply_windows(url, version, sha256=None):
@@ -402,7 +413,7 @@ def apply_windows(url, version, sha256=None):
 
 
 def drop_pending():
-    """Forgets a waiting setup that the "Get beta versions" switch no longer allows."""
+    """A waiting setup that the "Get beta versions" switch no longer allows."""
     try:
         p = json.loads(PENDING.read_text(encoding="utf-8"))
         unwanted = p.get("back") if hooks["test_versions"]() else is_beta(p["version"])
@@ -413,7 +424,7 @@ def drop_pending():
 
 
 def pending_windows_update():
-    """The installer the Windows launcher should run before starting, or None."""
+    """For the launcher to run before starting, or None."""
     try:
         p = json.loads(PENDING.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -427,8 +438,7 @@ def pending_windows_update():
 
 
 def start_pending(options):
-    """Starts the waiting setup. False if there is none or Windows won't start it; then oncord goes on as
-    it is."""
+    """False if there is none or Windows won't start it; then oncord goes on as it is."""
     exe = pending_windows_update()
     if not exe:
         return False
@@ -444,8 +454,8 @@ def start_pending(options):
 
 
 def start_repair(options):
-    """Runs this version's own setup again, because its files don't belong together. False if it isn't here any more,
-    or did that before and it didn't help."""
+    """This version's own setup again, because its files don't belong together. False if it isn't here any more, or
+    that didn't help before."""
     version = current_version()
     exe = UPDATE_DIR / f"oncord-setup-{version}.exe"
     try:
@@ -459,7 +469,7 @@ def start_repair(options):
 
 
 def blocked(version):
-    """Did Windows refuse this version's setup within a day? After that it's worth another try."""
+    """Did Windows refuse it within a day? After that it's worth another try."""
     try:
         return BLOCKED.read_text(encoding="utf-8") == version and time.time() - BLOCKED.stat().st_mtime < 86400
     except OSError:
@@ -477,8 +487,7 @@ BETA_WARNING_GIT = (
 
 
 def test_versions_changed(on):
-    """The "Get beta versions" switch: gets the newest beta, or the newest full release again, for the next
-    start."""
+    """Gets the newest beta, or the newest full release again, for the next start."""
     if on:
         hooks["notify"](BETA_WARNING_GIT if install_kind() == "git" else BETA_WARNING)
     drop_pending()  # now, as check_once() may have to wait for a download
@@ -525,7 +534,7 @@ def _check(force, again=False):
             _set(state="available", latest=latest)
             _offer(latest)
         return
-    if not hooks["enabled"]() and not force and not back:  # (back: switching betas off asked for it)
+    if not hooks["enabled"]() and not force and not back:  # back: switching betas off asked for it
         _set(state="available", latest=latest)
         return
     if status.get("state") == "ready" and status.get("latest") == latest:
@@ -616,13 +625,13 @@ def can_apply():
 
 
 def apply_now():
-    """Install the newest version if needed, then restart Discord through oncord."""
+    """Installs the newest version if needed, then restarts Discord."""
     if can_apply():
         _install_and_restart()
 
 
 def apply_from_notification():
-    """Its button: works whatever a later check found, and tells what went wrong without the page."""
+    """Works whatever a later check found, and tells what went wrong without the page."""
     if status["state"] in ("updating", "restarting"):
         return
     _install_and_restart()
@@ -636,7 +645,7 @@ def _install_and_restart():
     if status["state"] != "ready":
         check_now(force=True)
     if status["state"] == "current" and RUNNING not in (None, current_version()):
-        _set(state="ready")  # it was installed in another way meanwhile
+        _set(state="ready")  # installed in another way meanwhile
     if status["state"] == "error":
         _set(clicked=True)  # Try Again finishes this
     if status["state"] == "ready":
@@ -650,7 +659,7 @@ AGAIN = ("try_again", "Try Again")
 
 
 def strip():
-    """The top of the Updater page: (bunny, headline, small line, the button's action, its label)."""
+    """(bunny, headline, small line, the button's action, its label)"""
     s, latest = status["state"], f"v{status.get('latest')}"
     if s == "checking":
         return "think", "Looking for updates\u2026", "", "", ""
@@ -679,7 +688,7 @@ def strip():
 
 
 def about_lines():
-    """The Updater page's lines: the version, the status in one sentence, then what the page is made of."""
+    """The version, the status in one sentence, then what the page is made of."""
     v = current_version()
     s, latest = status["state"], status.get("latest")
     kind = install_kind()
@@ -705,7 +714,7 @@ def about_lines():
     else:
         lines.append(f"{status.get('error')}.")
     if can_apply():
-        lines.append("!apply")  # an update waits: the button in the strip gets it
+        lines.append("!apply")
     lines += [
         f"!{key} {text}" for key, text in zip(("bunny", "title", "line", "do", "button"), strip(), strict=True) if text
     ]
@@ -721,7 +730,7 @@ def about_lines():
 
 
 def _changelog():
-    """core/changelog.txt as [(version, [change])], newest first."""
+    """[(version, [change])], newest first."""
     for d in (Path(__file__).resolve().parent, BUNDLE / "core", ROOT / "core"):
         try:
             text = (d / "changelog.txt").read_text(encoding="utf-8")
@@ -738,7 +747,7 @@ def _changelog():
 
 
 def news(version, most=2):
-    """[(version, its changes)], this one and the one before. A beta has the changes of the release it's for."""
+    """This version and the one before. A beta has the changes of the release it's for."""
     log, beta = _changelog(), BETA.fullmatch(version)
     release = beta[1] if beta else version
     at = next((i for i, (v, _) in enumerate(log) if v == release), len(log))
@@ -746,8 +755,8 @@ def news(version, most=2):
 
 
 def coming(version):
-    """As news(), for the version a restart brings. On Linux and macOS its changelog.txt is already in place. A Windows
-    setup can't be read, so there it's the release's own text; [] without one."""
+    """For the version a restart brings. On Linux and macOS its changelog.txt is already in place. A Windows setup
+    can't be read, so there it's the release's own text."""
     if install_kind() != "windows":
         return news(version, most=1)
     return [(version, release_notes[version])] if release_notes.get(version) else []
@@ -764,8 +773,8 @@ def _opened():
 
 
 def _known():
-    """The proxy ends with Discord, so it may have looked a moment ago. If this version was the newest then, that still
-    counts and GitHub isn't asked again."""
+    """The proxy ends with Discord, so it may have looked a moment ago. If this version was the newest then, that
+    still counts."""
     global _checked_at
     try:
         last = json.loads(LAST_CHECK.read_text(encoding="utf-8"))
@@ -781,17 +790,17 @@ def _known():
 
 
 def _due(seen):
-    """Time to look again? seen: _opened() at the last look."""
+    """seen: _opened() at the last look."""
     passed = time.time() - _checked_at
     offline = status["state"] == "error" and not status.get("install")
     wait = SOON if offline or _opened() != seen else CHECK_EVERY
-    return passed >= wait or passed < 0  # (below 0: the clock was set back)
+    return passed >= wait or passed < 0  # below 0: the clock was set back
 
 
 def _loop():
     seen = 0 if _known() else _opened()  # 0: this start still gets its look, once SOON is over
     while True:
-        time.sleep(5)  # at first: let Discord connect
+        time.sleep(5)  # let Discord connect
         if not _due(seen):
             continue
         seen = _opened()

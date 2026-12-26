@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The mitmproxy addon between Discord Phoenix and Discord. mitmdump loads this file (core/proxy_args.py).
-
-HTTP requests go through http_traffic.py to plugin.on_request(req), gateway events through gateway.py to
-plugin.on_dispatch(event, data). docs/how-it-works.md lists what each module does.
-"""
+"""The mitmproxy addon between Discord Phoenix and Discord; mitmdump loads this file. docs/how-it-works.md has the big
+picture."""
 
 import sys
 from pathlib import Path
@@ -12,8 +9,8 @@ CORE = Path(__file__).resolve().parent
 ROOT = CORE.parent
 
 
-# The updater swaps files while the proxy runs, and mitmproxy then loads this file again. The other modules
-# are imported anew here, and what they learned from Phoenix is carried over: Discord won't send it again.
+# After an update mitmproxy loads this file again. The other modules are imported anew here, and what they learned
+# from Phoenix is carried over: Discord won't send it again.
 LEARNED = {
     "oncord_api": ("API_HEADERS", "API_BASE"),
     "account": ("me",),
@@ -23,10 +20,10 @@ LEARNED = {
 
 
 def _forget_older_modules():
-    """Remove oncord's modules from sys.modules and return them: {name: module}."""
+    """Returns them: {name: module}."""
     ours = {path.stem for path in CORE.glob("*.py")}
     old = {name: m for name, m in list(sys.modules.items()) if name in ours or name.startswith("oncord_")}
-    # makes their threads exit on their next round
+    # their threads exit on their next round
     for name, step in (
         ("oncord_native", "apply_requests"),
         ("updater", "check_once"),
@@ -103,7 +100,7 @@ _call = plugin_loader.call
 
 
 def wire():
-    """Give each module the functions of others that it can't import itself."""
+    """Gives modules the functions of others that they can't import themselves."""
     log = logs.log
     settings = settings_store.settings
 
@@ -134,7 +131,6 @@ def wire():
             plugin_commands.set_plugin_setting(name, key, value)
 
     plugin_loader.hooks.update(stopped=plugin_switch.plugin_stopped)
-    # Settings -> Connections, without the native page
     connections_page.hooks.update(
         plugins=lambda: plugin_rows() + own_plugins.switchable(),
         label=own_plugins.label,
@@ -184,7 +180,7 @@ def wire():
 
 
 def start():
-    """Start the background threads: the native page's files, themes and the updater."""
+    """The background threads: the native page's files, themes and the updater."""
     paths.keep_private()
     oncord_api.hooks.update(menu_changed=oncord_native.write_menu, menu_when_changed=oncord_native.write_when)
     message_notes.start()

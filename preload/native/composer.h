@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Puts text into the message box, for native plugins. Nothing is sent.
+// Puts text into the message box. Nothing is sent.
 
 // The chat pane has its box as an Entity<RichTextState>. Phoenix types into it with
 //     update(app, &entity, type name, type name length, &mut closure, vtable)
@@ -24,7 +24,7 @@ struct composer_string {
     size_t cap;
     const char *ptr;
     size_t len;
-};   // Rust's String
+};
 typedef void (*composer_update_fn)(void *app, void *entity, const char *name, size_t name_len,
     void *closure, const void *vtable);
 
@@ -47,8 +47,8 @@ static size_t composer_offset(const uint8_t *instruction) {
 #endif
 }
 
-// Types text at the caret of the message box of `pane` (ChatPaneView, borrowed by the caller).
-// `app`: the App the caller runs with. 1 when Phoenix ran the insert.
+// Types at the caret of the message box of `pane` (ChatPaneView, borrowed by the caller). `app`:
+// the App the caller runs with. 1 when Phoenix ran the insert.
 static int composer_insert(const struct native_build *b, int i_update, int i_insert, int i_name,
     int i_vtable, int i_editor, void *app, uint8_t *pane,
     const char *text, size_t len) {
@@ -68,12 +68,12 @@ static int composer_insert(const struct native_build *b, int i_update, int i_ins
     return done;
 }
 
-// The same, for who has the pane's handle and not the pane. Needs the rows
-// of view.h too (copy them from quick_mention/native.addr.h):
+// The same, for who has only the pane's handle. Needs the rows of view.h too (copy them from
+// quick_mention/native.addr.h).
 struct composer_rows {
     struct view_rows view;
-    int insert;                                       // fn
-    int pane_type, pane_name, editor_name, vtable, editor;   // data
+    int insert;
+    int pane_type, pane_name, editor_name, vtable, editor;
 };
 struct composer_job {
     const struct composer_rows *r;
@@ -87,7 +87,6 @@ static void composer_job_run(void *data, uint8_t *pane, void **cx) {
         cx[0], pane, job->text, strlen(job->text));
 }
 
-// Types `text` into the chat pane. 1 if Phoenix ran the insert.
 static int composer_type(const struct composer_rows *r, void *app, const uint8_t *pane, const char *text) {
     struct composer_job job = {r, text, 0};
     const struct native_build *b = r->view.b;

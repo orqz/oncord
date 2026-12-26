@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// oncord's page in Phoenix's Settings, drawn with Phoenix's own builders in place of its
-// PhoenixPage (PHX_RENDER). How it works: docs/how-it-works.md and docs/native-ipc.md.
-// Every function called or hooked is checked first; if one differs, nothing is changed.
+// oncord's page in Phoenix's Settings, in place of its PhoenixPage (docs/how-it-works.md,
+// docs/native-ipc.md). Every function called or hooked is checked first; if one differs, nothing is
+// changed.
 
-// The tables and asm are for x86-64 and Apple's arm64. Elsewhere this builds to a stub, and the
-// proxy, finding no native-active file, keeps the oncord DM and the Connections switches.
+// The tables and asm are for x86-64 and Apple's arm64. Elsewhere this builds to a stub.
 #if !defined(__x86_64__) && !(defined(__APPLE__) && defined(__aarch64__))
 #ifdef _WIN32
-void oncord_native_init(void) {}   // oncord_win.c logs that native is off
+void oncord_native_init(void) {}
 #else
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,7 +15,7 @@ __attribute__((constructor)) static void oncord_native_off(void) {
         fprintf(stderr, "[oncord] native: not an x86-64 Phoenix, Settings page and native plugins off\n");
 }
 #endif
-#else  // x86-64 (and macOS arm64): the rest of the file
+#else
 
 #ifdef _WIN32
 #include "../windows/native_libc.h"
@@ -78,24 +77,21 @@ __attribute__((constructor)) static void oncord_native_off(void) {
 #include "ui/showcase.c"
 #include "ui/page_title.c"
 
-// Startup
-
 static int oncord_native_start(void);
 
 #ifdef _WIN32
-// called by oncord.dll's DllMain, in Phoenix only (oncord-inject.exe starts it)
+// by oncord.dll's DllMain, in Phoenix only
 void oncord_native_init(void) {
     find_image();
     oncord_native_start();
 }
-#elif !defined(__APPLE__)   // macOS: macos/native_mac.c finds Phoenix there
+#elif !defined(__APPLE__)
 __attribute__((constructor)) static void oncord_native_init(void) {
     char exe[256] = {0};
-    // Phoenix itself, not its helpers (which live in lib/discord-phoenix/)
     if (readlink("/proc/self/exe", exe, sizeof exe - 1) < 0) return;
     const char *name = strrchr(exe, '/');
     if (strcmp(name ? name + 1 : exe, "discord-phoenix")) return;
-    // Phoenix starts helpers (its crash handler) from the same program: only the main process hooks
+    // Phoenix starts helpers (its crash handler) from the same program
     char parent[256] = {0}, ppath[64];
     snprintf(ppath, sizeof ppath, "/proc/%d/exe", (int)getppid());
     if (readlink(ppath, parent, sizeof parent - 1) > 0 && !strcmp(parent, exe)) return;
@@ -106,18 +102,16 @@ __attribute__((constructor)) static void oncord_native_init(void) {
 #include "../macos/native_mac.c"
 #endif
 
-// Native plugins: plugins/<plugin>/native.c, all in native/plugins.list (docs/native-plugins.md)
+// plugins/<plugin>/native.c, all in native/plugins.list (docs/native-plugins.md)
 #include "native/plugins.h"
-#include "ui/drift.c"   // after plugins.h: it uses redraw.h
+#include "ui/drift.c"   // after plugins.h, like the three below: they use its headers
 #include "../plugins/quick_css/native.gradient.c"
-#include "../plugins/quick_css/native.c"      // after plugins.h: it uses redraw.h
-#include "../plugins/who_reacted/native.c"    // after plugins.h: it uses redraw.h
-#include "../plugins/platform_indicators/native.chat.c"   // after plugins.h: it uses chat_rows.h
+#include "../plugins/quick_css/native.c"
+#include "../plugins/who_reacted/native.c"
+#include "../plugins/platform_indicators/native.chat.c"
 
-// Hooks what fits build B. Returns 1 if the oncord page is in.
 static int start_known_build(void);
 
-// Finds which build this is and hooks what fits. Returns 1 if the oncord page is in.
 static int oncord_native_start(void) {
     const char *off = getenv("ONCORD_NATIVE");
     if (off && !strcmp(off, "0")) return 0;
@@ -131,13 +125,13 @@ static int oncord_native_start(void) {
     if (!B) B = build_found();
     if (!B) {
         fprintf(stderr, "[oncord] native: no Phoenix build oncord knows (");
-        for (size_t k = 0; k < NBUILDS; k++)   // where each known build differs
+        for (size_t k = 0; k < NBUILDS; k++)
             fprintf(stderr, "%s%s: function %d", k ? ", " : "", BUILDS[k].version, misfit(&BUILDS[k]));
         fprintf(stderr, "), native features off\n");
         for (struct native_plugin *p = native_plugin_list; p; p = p->prev) set_unfit(p->name);
     }
     int in = B && start_known_build();
-    // the three that aren't in plugins.list
+    // not in plugins.list
     if (!orig_name_render) set_unfit("PlatformIndicators");
 #ifdef HAVE_REACTION_SLOT_START
     if (!orig_slot)
@@ -147,7 +141,7 @@ static int oncord_native_start(void) {
     if (!orig_theme)
 #endif
     {
-        set_unfit("QuickCSS");   // themes and ClientTheme colour Discord through it
+        set_unfit("QuickCSS");
         set_unfit("ClientTheme");
     }
     fit_write(in);
@@ -165,7 +159,7 @@ static int start_known_build(void) {
     path_of(reactor_requests_path, sizeof reactor_requests_path, "native-reactor-requests.txt");
     path_of(palette_path, sizeof palette_path, "native-palette.txt");
     LOG("Phoenix %s\n", B->version);
-    native_plugins_check();   // before any hook, like b_fits
+    native_plugins_check();
     install_platforms();
     install_reactors();
     install_palette();
@@ -192,10 +186,10 @@ static int start_known_build(void) {
     }
     LOG("hooked settings (oncord page = %d)\n", our_page);
 #ifndef __APPLE__
-    rename_page();   // Linux: ui/page_title.c, Windows: native_win.h, macOS: native_mac.c
+    rename_page();
 #endif
     install_showcase();
     return 1;
 }
 
-#endif  // x86-64
+#endif

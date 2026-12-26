@@ -22,6 +22,7 @@ import oncord_api
 import open_channel
 import phoenix_access
 import plugin_loader
+import slash_commands
 import volumes
 from injector import running_loop
 from logs import log, where
@@ -30,14 +31,13 @@ from settings_store import debug
 
 API_RE = re.compile(r"^/api/v\d+")
 
-# The hosts Phoenix is sent here for (preload/core/hosts.h). Other programs can reach the proxy, but nothing
-# else through it.
+# as in preload/core/hosts.h. Other programs can reach the proxy, but nothing else through it
 API_HOSTS = {"discord.com", "ptb.discord.com", "canary.discord.com"}
 CDN_HOST = "cdn.discordapp.com"
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 
 # A bug of Phoenix's (2.0.101989, 2.0.102170): its sticker window puts a server icon's whole address where only the
-# icon's name belongs, and the picture server answers 404.
+# icon's name belongs.
 DOUBLED_ICON = re.compile(
     r"/icons/(\d+)/https://cdn\.discordapp\.com(/icons/\1/(?:a_)?[0-9a-f]+\.(?:webp|png|gif|jpg))"
     r"\?(size=\d+)\.(?:webp|png|gif|jpg)(?:\?(size=\d+(?:&(?:animated|quality)=\w+)*))?",
@@ -46,7 +46,6 @@ DOUBLED_ICON = re.compile(
 
 
 def request(flow):
-    """mitmproxy hook: a request from Phoenix, before it is sent."""
     _send_to_asked_host(flow)
     if gateway.is_gateway(flow):
         gateway.connect(flow)
@@ -65,7 +64,7 @@ def request(flow):
             return
         # without an answer from a plugin, an image is streamed (see responseheaders)
         refusal = None if req.host == CDN_HOST else http.Response.make(403, b"")
-        if ours:  # an address of a plugin's: Discord is never asked for it
+        if ours:
             refusal = http.Response.make(404, b"")
         flow.response = refusal
         waits = request_plugins(flow, req, plugin_loader.active().with_hook("on_cdn"), "on_cdn")
@@ -82,7 +81,7 @@ def request(flow):
         log.exception("the switches on Connections crashed on %s %s", req.method, where(req.path))
         res = None
     if res is None:
-        res = _keep_home(req)
+        res = slash_commands.on_request(req) or _keep_home(req)
     if res is not None:
         flow.response = res
         return
@@ -92,8 +91,7 @@ def request(flow):
 
 
 def _keep_home(req):
-    """An answer to requests about our own messages or hidden channels. If a check fails, the request isn't
-    sent either."""
+    """About our own messages or hidden channels. If a check fails, the request isn't sent either."""
     try:
         res = local_only.keep_home(req)
     except Exception:
@@ -117,7 +115,7 @@ def _send_to_asked_host(flow):
 
 
 def _repair_icon(req):
-    """Asks for the address inside a doubled one, in the size that Phoenix wants."""
+    """The address inside a doubled one, in the size that Phoenix wants."""
     doubled = DOUBLED_ICON.fullmatch(req.path)
     if doubled:
         _, icon, size, wanted = doubled.groups()
@@ -125,10 +123,9 @@ def _repair_icon(req):
 
 
 def _own_picture(req):
-    """The pictures that Discord doesn't have: oncord's avatar, and those on its page
-    (preload/ui/widgets.c)."""
+    """oncord's avatar, and those on its page."""
     folder, _, file = req.path.split("?")[0].rpartition("/")
-    if folder != f"/avatars/{host.ONCORD_USER_ID}":
+    if folder not in (f"/avatars/{host.ONCORD_USER_ID}", f"/app-icons/{host.ONCORD_USER_ID}"):
         return None
     number = re.match(r"a_\d0{29}(\d\d)\.", file)
     if number and int(number[1]) < len(host.ONCORD_PICTURES):
@@ -138,7 +135,7 @@ def _own_picture(req):
 
 
 def _menu_picture(flow, req):
-    """The picture a menu entry opened in Discord's viewer. Discord is never asked for it here."""
+    """The picture a menu entry opened in Discord's viewer."""
     flow.response = http.Response.make(404, b"")
     asked = menus.menu_picture(req.path)
     if not asked or not plugin_loader.is_on(asked[0]):
@@ -153,8 +150,7 @@ def _menu_picture(flow, req):
 
 
 def request_plugins(flow, req, plugins, hook="on_request"):
-    """Run the plugins' on_request (or on_cdn) in turn. True if one returned later(work): this flow then
-    waits while work() runs in a thread, and the remaining plugins run afterwards."""
+    """True if one returned later(work): this flow then waits, and the remaining plugins run afterwards."""
     for i, p in enumerate(plugins):
         res = plugin_loader.call(p, hook, req)
         if isinstance(res, oncord_api.Later):
@@ -188,32 +184,31 @@ def _later(flow, req, plugin, work, rest, hook):
         flow.resume()
 
     loop = running_loop()
-    if loop is None:  # no event loop (tests calling request() directly): just wait
+    if loop is None:  # tests calling request() directly
         res = run()
         if res is not None:
             flow.response = res
             return False
         return request_plugins(flow, req, rest, hook)
-    flow.intercept()  # only this flow waits, until resume()
+    flow.intercept()  # only this flow, until resume()
     threading.Thread(target=lambda: loop.call_soon_threadsafe(done, run()), daemon=True, name="oncord-later").start()
     return True
 
 
 def responseheaders(flow):
-    """mitmproxy hook: the headers are in, the body isn't yet."""
     # with alt-svc Phoenix could switch to HTTP/3 (UDP), which would skip the proxy
     if flow.response:
         flow.response.headers.pop("alt-svc", None)
         if not flow.request.host.endswith("discord.com"):
-            flow.response.stream = True  # images: don't buffer them
+            flow.response.stream = True
 
 
 def response(flow):
-    """mitmproxy hook: a complete answer, before Phoenix gets it."""
     _add_connection_switches(flow)
     _open_phoenix(flow)
     _learn_people(flow)
     _own_volumes(flow)
+    _add_commands(flow)
     _response_plugins(flow)
 
 
@@ -239,7 +234,7 @@ def _learn_people(flow):
 
 
 def _add_connection_switches(flow):
-    """Plugin cards in Settings -> Connections, without the native page."""
+    """For when the native page isn't there."""
     req = flow.request
     if (
         req.method == "GET"
@@ -255,7 +250,6 @@ def _add_connection_switches(flow):
 
 
 def _own_volumes(flow):
-    """The synced settings: the time format, and volumes above 200% (core/clock.py, core/volumes.py)."""
     path = getattr(flow.request, "oncord_path", None)
     if path and volumes.PATH.fullmatch(path) and flow.response and flow.response.status_code < 300:
         try:
@@ -267,8 +261,17 @@ def _own_volumes(flow):
             log.exception("could not read your settings")
 
 
+def _add_commands(flow):
+    if getattr(flow.request, "oncord_path", None) == slash_commands.INDEX and flow.response.status_code == 200:
+        try:
+            data = flow.response.json()
+            if slash_commands.on_answer(flow.request.oncord_path, data):
+                _write_answer(flow.response, data)
+        except Exception:
+            log.exception("could not add the plugins' commands")
+
+
 def _open_phoenix(flow):
-    """The account's experiments, which READY has too."""
     if getattr(flow.request, "oncord_path", None) == "/apex/experiments" and flow.response.status_code == 200:
         try:
             data = flow.response.json()
@@ -294,7 +297,7 @@ def _response_plugins(flow):
         data = res.json()
     except (TypeError, ValueError):
         return
-    changed, works, people = False, [], nested_people.find(data, where(req.path))
+    changed, works, people = False, [], nested_people.find(data)
     with menus.updates_together():
         for p in plugins:
             out = plugin_loader.call(p, "on_response", req, data)
@@ -314,12 +317,11 @@ def _write_answer(res, data):
     res.text = json.dumps(data, separators=(",", ":"), ensure_ascii=False)
 
 
-HOLD_LIMIT = 5.0  # seconds at most
+HOLD_LIMIT = 5.0  # seconds
 
 
 def _hold_answer(flow, data, changed, works, people=()):
-    """For on_response returning later(work): only this answer waits while the works run, each in its own
-    thread."""
+    """Only this answer waits while the works run, each in its own thread."""
 
     def finish(p, work, out):
         try:
@@ -352,10 +354,10 @@ def _hold_answer(flow, data, changed, works, people=()):
         flow.resume()
 
     loop = running_loop()
-    if loop is None:  # no event loop (tests calling response() directly): just wait
+    if loop is None:  # tests calling response() directly
         done(run())
         return
-    flow.intercept()  # only this answer waits, until resume()
+    flow.intercept()  # only this answer, until resume()
     threading.Thread(
         target=lambda: loop.call_soon_threadsafe(done, run()), daemon=True, name="oncord-answer-later"
     ).start()

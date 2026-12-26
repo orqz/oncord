@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Makes Phoenix draw a view again, regularly or right away. How to use it: docs/native-plugins.md,
-// "Redraw".
+// Makes Phoenix draw a view again, regularly or right away: docs/native-plugins.md, "Redraw".
 
 // The tick runs on the UI thread (the one of the render hooks), with no App borrowed:
 //   Windows  a thread timer, SetTimer(NULL, ...)
@@ -22,24 +21,24 @@ typedef void (*rd_notify_fn)(void *app, uint32_t id_lo, uint32_t id_hi);
 
 static rd_tick_fn rd_ticks[RD_MAX_TICKS];
 static size_t rd_nticks;
-static rd_notify_fn rd_notify;   // App::notify, from the first plugin that gave it (rd_set_notify)
+static rd_notify_fn rd_notify;
 static struct {
     void *app;
     uint32_t lo, hi;
 } rd_views[RD_MAX_VIEWS];
 static int rd_started;
-// Pending rd_after calls: run fn at oncord_now_ms() `at` (fn NULL: a free slot)
+// Pending rd_after calls, `at` as oncord_now_ms(). fn NULL: a free slot
 static struct {
     rd_tick_fn fn;
     long long at;
 } rd_later[RD_MAX_AFTER];
 
-// Unix time in milliseconds (the proxy writes Unix times).
+// Unix time, as the proxy writes
 #if NATIVE_WINDOWS
 extern void __attribute__((ms_abi)) GetSystemTimeAsFileTime(uint64_t *filetime);
 static long long rd_wall_ms(void) {
     uint64_t t = 0;
-    GetSystemTimeAsFileTime(&t);                        // 100 ns steps from 1601
+    GetSystemTimeAsFileTime(&t);
     return (long long)((t - 116444736000000000ull) / 10000);
 }
 #else
@@ -50,12 +49,12 @@ static long long rd_wall_ms(void) {
 }
 #endif
 
-// App::notify(app, entity id low, high), the same address in every plugin's table
+// App::notify(app, entity id low, high), the same in every plugin's table
 static void rd_set_notify(void *fn) {
     if (!rd_notify) rd_notify = (rd_notify_fn)fn;
 }
 
-// Adds fn to what runs about every RD_TICK_MS on the UI thread. 0 when added.
+// Runs fn about every RD_TICK_MS on the UI thread. 0 when added.
 static int rd_on_tick(rd_tick_fn fn) {
     for (size_t i = 0; i < rd_nticks; i++)
         if (rd_ticks[i] == fn) return 0;
@@ -73,9 +72,9 @@ static void rd_view(int slot, void **cx) {
     rd_views[slot].hi = ((uint32_t *)cx)[3];
 }
 
-// How wide the view that is being drawn is, at 100 %; 0 if it can't be told. The plugin's table needs a row for
-// the code that writes it, as GAT_BOUNDS in game_activity_toggle/native.addr.h.
-#define RD_BOUNDS_AT 0x2c08     // window: its x, y, width and height (panel.h's PN_BOUNDS_AT)
+// In px at 100 %; 0 if it can't be told. The plugin's table needs a row for the code that writes
+// it, as GAT_BOUNDS in game_activity_toggle/native.addr.h.
+#define RD_BOUNDS_AT NUMBER(0x2c08, 0x3d48)   // window: its x, y, width and height (panel.h's PN_BOUNDS_AT)
 __attribute__((unused)) static float rd_width(const uint8_t *window) {
     float at_[4], zoom = ((rem_fn)at(REM))(1);
     if (!window || !(zoom > 0) || !mem_read(at_, window + RD_BOUNDS_AT, sizeof at_)) return 0;
@@ -83,7 +82,6 @@ __attribute__((unused)) static float rd_width(const uint8_t *window) {
     return width > 200 && width < 20000 ? width : 0;
 }
 
-// Redraws that view (UI thread only: a tick, a hook, a message handler).
 static void rd_redraw(int slot) {
     if (slot < 0 || slot >= RD_MAX_VIEWS || !rd_views[slot].app || !rd_notify) return;
     rd_notify(rd_views[slot].app, rd_views[slot].lo, rd_views[slot].hi);
@@ -93,8 +91,7 @@ static __attribute__((unused)) void rd_run(void) {
     for (size_t i = 0; i < rd_nticks; i++) rd_ticks[i]();
 }
 
-// Runs the rd_after calls that are due. A slot is freed before its call, so a call may ask again.
-// Returns when the next one is due, or 0.
+// A slot is freed before its call, so a call may ask again. Returns when the next one is due, or 0.
 static __attribute__((unused)) long long rd_run_later(long long now) {
     long long next = 0;
     for (int i = 0; i < RD_MAX_AFTER; i++)
@@ -108,7 +105,7 @@ static __attribute__((unused)) long long rd_run_later(long long now) {
     return next;
 }
 
-// Notes fn to run ms from now; if it's already noted, the sooner time stays. -1 when full.
+// If fn is already noted, the sooner time stays. -1 when full.
 static __attribute__((unused)) int rd_note_later(int ms, rd_tick_fn fn) {
     long long at = oncord_now_ms() + ms;
     int free_slot = -1;
@@ -124,8 +121,6 @@ static __attribute__((unused)) int rd_note_later(int ms, rd_tick_fn fn) {
     return 0;
 }
 
-// The tick, per OS
-
 #if NATIVE_WINDOWS
 static void __attribute__((ms_abi)) rd_win_tick(HWND_ h, uint32_t msg, uintptr_t id, uint32_t ms) {
     (void)h;
@@ -137,7 +132,6 @@ static void __attribute__((ms_abi)) rd_win_tick(HWND_ h, uint32_t msg, uintptr_t
 static int rd_begin(void) {
     return SetTimer(NULL, 0, RD_TICK_MS, rd_win_tick) != 0;
 }
-// rd_after: a one-shot thread timer (killed when it fires).
 static void __attribute__((ms_abi)) rd_win_later(HWND_ h, uint32_t msg, uintptr_t id, uint32_t ms) {
     (void)h;
     (void)msg;
@@ -151,9 +145,9 @@ static __attribute__((unused)) int rd_after(int ms, rd_tick_fn fn) {
 }
 
 #elif NATIVE_MAC
-// libdispatch, part of libSystem; declared here to avoid its header
+// part of libSystem; declared here to avoid its header
 struct dispatch_queue_s;
-extern struct dispatch_queue_s _dispatch_main_q;   // dispatch_get_main_queue()
+extern struct dispatch_queue_s _dispatch_main_q;
 extern uint64_t dispatch_time(uint64_t when, int64_t delta_ns);
 extern void dispatch_after_f(uint64_t when, struct dispatch_queue_s *queue, void *context, void (*work)(void *));
 static void rd_mac_tick(void *unused) {
@@ -169,10 +163,10 @@ static int rd_begin(void) {
 #elif NATIVE_LINUX
 #include <errno.h>
 #include <pthread.h>
-static pthread_t rd_ui;              // the UI thread, from rd_start
+static pthread_t rd_ui;
 static int rd_ui_known;              // set last: other threads come through the wait hook too
 static long long rd_next;            // oncord_now_ms() of the next tick (CLOCK_MONOTONIC, as Rust's Instant)
-static int rd_waiting;               // Poller::wait is hooked
+static int rd_waiting;
 static int rd_begin(void) {
     rd_ui = pthread_self();
     rd_next = oncord_now_ms() + RD_TICK_MS;
@@ -189,16 +183,16 @@ struct rd_result {
 typedef struct rd_result (*rd_wait_fn)(void *poller, void *events, uint64_t secs, uint32_t nanos);
 static rd_wait_fn rd_orig_wait;
 
-// Shortens the timeout to at most `left` ms.
+// to at most `left` ms
 static void rd_clamp(uint64_t *secs, uint32_t *nanos, long long left) {
     if (left < 0) left = 0;
     if (*nanos != RD_NO_TIMEOUT && (*secs < (uint64_t)left / 1000 || (*secs == (uint64_t)left / 1000 && *nanos <= (uint32_t)(left % 1000) * 1000000u)))
-        return;   // it wakes up sooner anyway
+        return;
     *secs = (uint64_t)left / 1000;
     *nanos = (uint32_t)(left % 1000) * 1000000u;
 }
 
-static long long rd_next_later;      // the earliest rd_after call, 0: none
+static long long rd_next_later;
 
 static struct rd_result rd_wait_hook(void *poller, void *events, uint64_t secs, uint32_t nanos) {
     if (!__atomic_load_n(&rd_ui_known, __ATOMIC_ACQUIRE) || !pthread_equal(pthread_self(), rd_ui)) return rd_orig_wait(poller, events, secs, nanos);
@@ -216,7 +210,7 @@ static struct rd_result rd_wait_hook(void *poller, void *events, uint64_t secs, 
     return r;
 }
 
-// rd_after: noted here; the wait above wakes for it (UI thread only, as it runs there).
+// The wait above wakes for it. UI thread only.
 static __attribute__((unused)) int rd_after(int ms, rd_tick_fn fn) {
     if (!rd_waiting || rd_note_later(ms, fn)) return -1;
     long long at = oncord_now_ms() + ms;
@@ -224,18 +218,16 @@ static __attribute__((unused)) int rd_after(int ms, rd_tick_fn fn) {
     return 0;
 }
 
-// Hooks Poller::wait (function i of the plugin's table). Call from install.
 static void rd_set_wait(const struct native_build *b, int i) {
     if (rd_orig_wait) return;
     rd_orig_wait = (rd_wait_fn)native_hook(b, i, (void *)rd_wait_hook);
     rd_waiting = rd_orig_wait != NULL;
 }
 
-#else   // Intel Macs: nothing native runs
+#else
 static int rd_begin(void) { return 0; }
 #endif
 #if NATIVE_MAC
-// rd_after: dispatch_after_f on the main queue, once.
 static void rd_mac_later(void *unused) {
     (void)unused;
     rd_run_later(oncord_now_ms());
@@ -250,10 +242,10 @@ static __attribute__((unused)) int rd_after(int ms, rd_tick_fn fn) {
     (void)ms;
     (void)fn;
     return -1;
-}   // Intel Macs: nothing native runs
+}
 #endif
 
-// Starts the tick (once). Call from a render hook, on Phoenix's UI thread.
+// Call from a render hook, on Phoenix's UI thread.
 static void rd_start(void) {
     if (rd_started) return;
     rd_started = 1;

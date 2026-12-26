@@ -1,5 +1,4 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Desktop notifications, opening files and links, and the clipboard, on every OS."""
 
 import atexit
 import os
@@ -27,7 +26,6 @@ def open_path(target):
 
 
 def edit_text(path):
-    """Open a text file in the editor for its type, else Notepad or TextEdit."""
     path = str(path)
     if os.name != "nt":
         cmd = ["open", "-t", path] if sys.platform == "darwin" else ["xdg-open", path]
@@ -39,8 +37,8 @@ def edit_text(path):
         subprocess.Popen(["notepad.exe", path])
 
 
-# A toast needs a registered app id; every Windows has PowerShell's own. The texts come in as environment
-# variables and become XML text nodes, so they can't inject anything into the script.
+# A toast needs a registered app id; every Windows has PowerShell's own. The texts come in as environment variables,
+# so they can't inject anything into the script.
 _TOAST_PS = r"""
 $ErrorActionPreference = 'Stop'
 [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
@@ -62,7 +60,7 @@ _ASK = (
 
 
 def buttons_work():
-    """Would desktop_notify's action show as a button? Asks notify-send and the desktop."""
+    """Would desktop_notify's action show as a button?"""
     if not sys.platform.startswith("linux") or not shutil.which("notify-send"):
         return False
     asks = [("notify-send", "--help"), next((a for a in _ASK if shutil.which(a[0])), None)]
@@ -78,10 +76,7 @@ def buttons_work():
 
 
 def desktop_notify(text, title="oncord", action=None):
-    """Show a desktop notification without waiting for it. False if it can't.
-
-    action: (label, function) for a button, on Linux only.
-    """
+    """Doesn't wait. action: (label, function) for a button, on Linux only."""
     plain = re.sub(r"[*`]", "", text)
     if action and os.name != "nt" and shutil.which("notify-send"):
         threading.Thread(
@@ -119,7 +114,7 @@ def desktop_notify(text, title="oncord", action=None):
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
-        elif shutil.which("osascript"):  # macOS
+        elif shutil.which("osascript"):
             # passed as arguments, never put into the script
             subprocess.Popen(
                 [
@@ -149,14 +144,13 @@ _open = []  # notify-send processes whose notification still has its button
 
 @atexit.register
 def _close_open():
-    """Nobody would answer their buttons any more. (On SIGINT notify-send takes its notification away.)"""
+    """Nobody would answer their buttons any more."""
     for p in list(_open):
         p.send_signal(signal.SIGINT)
 
 
 def _notify_send_action(title, plain, action):
-    """notify-send with a button. Blocks until the notification closes. libnotify before 0.7.10 has no
-    --action: then a plain notification."""
+    """Blocks until the notification closes. libnotify before 0.7.10 has no --action."""
     label, run = action
     try:
         p = subprocess.Popen(

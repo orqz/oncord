@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Boxes, texts and icons for places Phoenix builds from gpui elements (the member list, the server
-// list), in Discord's colours and at its zoom. How to use it: docs/native-plugins.md, "Boxes".
+// Boxes, texts and icons where Phoenix builds from gpui elements (member list, server list), in
+// Discord's colours and zoom: docs/native-plugins.md, "Boxes".
 
 // UI thread only. A bx_box is a gpui Div. Its boxed Interactivity is at +8, the StyleRefinement at
 // +0x448 there, its children at +0x40, on every OS.
@@ -11,17 +11,17 @@
 #include "redraw.h"
 #include "text_colour.h"
 
-typedef uint8_t bx_box[0x400] __attribute__((aligned(16)));   // more than a Div (0x88) or a Text (0x328)
+typedef uint8_t bx_box[0x400] __attribute__((aligned(16)));
 typedef uint8_t bx_any[32] __attribute__((aligned(16)));      // an AnyElement; its first word is never 0
 
 // StyleRefinement's fields. bx_use() takes the row of its Debug, which has them all in its code.
 enum {
     BX_BORDER_WIDTH = 0x110,   // four Option<AbsoluteLength>, as the paddings and margins: top, right, bottom, left
-    BX_RADIUS = 0x130,         // four
+    BX_RADIUS = 0x130,
     BX_BACKGROUND = 0x150,     // Option<Fill>: tag 0 (Solid), the Hsla at +8
     BX_PADDING = 0x198,
-    BX_GAP = 0x1b8,            // between columns, between rows
-    BX_SIZE = 0x1e8,           // width, height
+    BX_GAP = 0x1b8,
+    BX_SIZE = 0x1e8,
     BX_MARGIN = 0x218,
     BX_BORDER_COLOUR = 0x250,  // Option<Hsla>: tag 1
     BX_WRAP = 0x276,           // u8: 1 wraps
@@ -39,11 +39,11 @@ enum {
 };
 
 typedef void *(*bx_text_new_fn)(void *out, uint32_t style, void *text, const void *location);
-static bx_text_new_fn bx_text_new;   // NULL: nothing can be built
+static bx_text_new_fn bx_text_new;
 static into_any_fn bx_text_any;
 
-// i_text, i_text_any, i_style: InAppNotices' TEXT_NEW, TEXT_INTO_ANY and STYLE_DEBUG rows, copied to
-// the plugin's table. 0 when boxes can be built.
+// i_text, i_text_any, i_style: InAppNotices' TEXT_NEW, TEXT_INTO_ANY and STYLE_DEBUG rows. 0 when
+// boxes can be built.
 static int bx_use(const struct native_build *b, int i_text, int i_text_any, int i_style) {
     static const int need[] = {DIV_NEW, DIV_INTO_ANY, CHILDREN_PUSH, ICON_RENDER, THEME, REM, RUST_ALLOC};
     for (size_t i = 0; i < sizeof need / sizeof *need; i++)
@@ -64,8 +64,6 @@ static void bx_view(int slot, const uint8_t *window, void **cx) {
     rd_views[slot].app = cx[0], rd_views[slot].lo = (uint32_t)view, rd_views[slot].hi = (uint32_t)(view >> 32);
 }
 
-// Lengths, in px at 100 %
-
 static float bx_zoomed(float px) { return px * ((rem_fn)at(REM))(1); }
 
 static void bx_len(uint8_t *style, int field, float px) {
@@ -79,11 +77,9 @@ static void bx_sides(uint8_t *style, int field, float px) {
     for (int k = 0; k < 4; k++) bx_side(style, field, k, px);
 }
 
-// Colours
-
-// The theme's colour called `token`, 0xRRGGBBAA, or `otherwise`. cx: what the render hook got.
+// The theme's colour called `token`, 0xRRGGBBAA. cx: what the render hook got.
 static uint32_t bx_colour(void **cx, const char *token, uint32_t otherwise) {
-    static int known;   // 1: the names are this build's, -1: they aren't
+    static int known;
     static struct {
         const char *token;
         uint32_t at;
@@ -91,7 +87,7 @@ static uint32_t bx_colour(void **cx, const char *token, uint32_t otherwise) {
     static size_t nseen;
     if (!B->token_names || !B->ntokens || !cx || !*cx) return otherwise;
     const struct str *names = (const struct str *)(base + B->token_names);
-    if (!known) {   // as QuickCSS checks them
+    if (!known) {
         uint64_t h = 0xcbf29ce484222325ull;
         known = 1;
         for (uint32_t i = 0; i < B->ntokens && known > 0; i++) {
@@ -125,16 +121,14 @@ static void bx_border(uint8_t *style, float px, uint32_t rgba) {
     cr_hsla(rgba, (float *)(void *)(style + BX_BORDER_COLOUR + 4));
 }
 
-// Building. A box, text or icon that was added or finished is Phoenix's: don't use it again.
+// A box, text or icon that was added or finished is Phoenix's: don't use it again.
 
-// An empty box. Returns its style, or NULL.
 static uint8_t *bx_new(uint8_t *box) {
     CALL_OUT((div_new_fn)at(DIV_NEW), box, (void *)(base + B->div_location));
     uint8_t *inter = *(uint8_t **)(box + 0x8);
     return inter ? *(uint8_t **)(inter + 0x448) : NULL;
 }
 
-// A box whose children stand in a row, centred on its line, or in a column.
 static uint8_t *bx_row(uint8_t *box, float gap) {
     uint8_t *s = bx_new(box);
     if (!s) return NULL;
@@ -145,7 +139,7 @@ static uint8_t *bx_row(uint8_t *box, float gap) {
 }
 static uint8_t *bx_column(uint8_t *box, float gap) {
     uint8_t *s = bx_row(box, gap);
-    if (s) s[BX_DIRECTION] = 1, s[BX_ALIGN] = 6;   // stretch
+    if (s) s[BX_DIRECTION] = 1, s[BX_ALIGN] = 6;
     return s;
 }
 
@@ -157,7 +151,7 @@ static void bx_add(uint8_t *box, uint8_t *child) {
     bx_push(box, any);
 }
 
-// Adds a text in one of Mana's styles (15: a description's, 3: a switch label's) and a colour.
+// style: one of Mana's (15: a description's, 3: a switch label's)
 static void bx_text(uint8_t *box, const char *s, uint32_t style, uint32_t rgba) {
     static bx_box t;
     uint8_t text[24] __attribute__((aligned(8)));
@@ -170,8 +164,6 @@ static void bx_text(uint8_t *box, const char *s, uint32_t style, uint32_t rgba) 
     bx_push(box, any);
 }
 
-// Adds one of Phoenix's icons by name; size 0 tiny, 1, 2 about a name's height. Nothing if there's
-// no such icon.
 static void bx_icon(uint8_t *box, const char *name, uint32_t rgba, uint32_t size, void **cx) {
     uint16_t k = icon_named(name, 0xffff);
     if (k == 0xffff) return;
@@ -183,8 +175,6 @@ static void bx_icon(uint8_t *box, const char *name, uint32_t rgba, uint32_t size
     CALL_OUT((icon_render_fn)at(ICON_RENDER), any, icon, theme_style(*cx), *cx);
     bx_push(box, any);
 }
-
-// Clicks
 
 // The Interactivity's click listeners are a Vec<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>
 // (Phoenix fills it for the server list's tiles). They're only called when the element has an
@@ -209,14 +199,13 @@ static const struct {
     void *call_once, *call_mut, *call;
 } BX_LISTENER = {NULL, sizeof(bx_click_fn), _Alignof(bx_click_fn), (void *)bx_clicked, (void *)bx_clicked, (void *)bx_clicked};
 
-// Calls fn on a click on the box, which shows a hand. id: a literal, its own in the window.
+// id: a literal, its own in the window
 static void bx_click(uint8_t *box, const char *id, bx_click_fn fn) {
     uint8_t *inter = *(uint8_t **)(box + 0x8), *style = inter ? *(uint8_t **)(inter + 0x448) : NULL;
     uint64_t now[3];
     if (!style) return;
     memcpy(now, inter + BX_CLICKS_AT, sizeof now);
     if (now[0] || now[1] != 8 || now[2] || inter[BX_ID_AT] != 0xff) return;   // not a new element
-    // From Rust's allocator, which frees them
     struct bx_listener *rc = ((alloc_fn)at(RUST_ALLOC))(sizeof *rc, _Alignof(struct bx_listener));
     const void **entry = ((alloc_fn)at(RUST_ALLOC))(2 * sizeof *entry, _Alignof(void *));
     if (!rc || !entry) return;

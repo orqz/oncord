@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Windows parts of oncord: oncord.dll (the hooks) and oncord-inject.exe. Builds with MinGW (`make
-# CC=x86_64-w64-mingw32-gcc`), or on Linux with clang + Wine's headers and import libraries
-# (`make`).
+# Builds with MinGW (`make CC=x86_64-w64-mingw32-gcc`), or on Linux with clang + Wine's headers and import
+# libraries (`make`).
 #
 # ARCH=aarch64 builds oncord-arm64.dll and oncord-inject-arm64.exe for the ARM64 Phoenix: both must match its CPU, as the
 # injector hands Phoenix its own LoadLibraryW address. With llvm-mingw: `make ARCH=aarch64 CC=aarch64-w64-mingw32-clang`.
@@ -57,9 +56,7 @@ endif
 
 all: $(DLL) $(INJECT)
 
-# oncord_win.c: networking and certificates; oncord_native.c: the Settings page, shared with Linux
 NATIVE = ../preload/oncord_native.c native_libc.c
-# ../plugins/*/native.*: native plugins, built into oncord_native.c (docs/native-plugins.md)
 $(DLL): oncord_win.c $(if $(TEST_HOOKS),test_hooks.h) $(NATIVE) native_libc.h native_builds.h native_prints.h native_win.h $(wildcard ../preload/core/* ../preload/ui/* ../preload/native/* ../plugins/*/native.*) $(IMPLIBS)
 	$(CC) $(CFLAGS) $(TEST_DEF) $(DLLFLAGS) -o $@ oncord_win.c $(NATIVE) $(LIBS_DLL)
 

@@ -1,31 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// native-state.txt: what the proxy tells the page (plugins, options, the About lines), and
-// sending a switch's click back.
+// native-state.txt (docs/native-ipc.md): what the proxy tells the page, and sending a switch's
+// click back.
 
-// Plugins and options
-
-// A plugin's lines: name, on, description; then "%Name<TAB>*" with label, category, needs a
-// restart, partly (still does its main job without its native part), and note (what is wrong with
-// one of the user's own). locked: that one can't be switched on.
-// hash: of name. was_on: its state when this Phoenix started.
+// "partly": still does its main job without its native part. locked: can't be switched on. was_on:
+// its state when this Phoenix started.
 struct plugin {
     const char *name, *desc, *id, *label, *category, *note;
     int on, restart, was_on, partly, locked;
     uint32_t hash;
 };
-// A plugin setting: "%Plugin<TAB>key<TAB>type<TAB>value<TAB>label<TAB>description<TAB>choices"
 struct setting {
     const char *plugin, *key, *type, *value, *label, *desc, *choices;
 };
 
-// native-state.txt, parsed: one block with its arrays after it, freed whole (see struct nf_file).
-// Its texts are keep()'s, as Phoenix may still draw one.
+// One block with its arrays after it, freed whole (see struct nf_file). Its texts are keep()'s, as
+// Phoenix may still draw one.
 struct state_table {
     struct nf_data file;
-    unsigned gen;             // + 1 with each table
+    unsigned gen;
     struct plugin *pl, *op;   // the plugins; oncord's own settings ("@key" lines)
     size_t npl, nop;
-    const char **ab;          // the About tab's lines ("#" lines: version, update status)
+    const char **ab;          // the About tab's lines
     size_t nab;
     struct setting *set;
     size_t nset;
@@ -35,9 +30,8 @@ static char state_path[512], requests_path[512], active_path[512];
 static struct nf_data *state_parse(FILE *f, const struct nf_data *was);
 static struct nf_file state_file = {.path = state_path, .parse = state_parse, .keep = 1};
 
-// The table from this thread's last load_state(), so that another thread publishing a new one can't
-// change it in the middle of a frame. Only the page calls load_state(); plugins ask plugin_on()
-// and native_setting().
+// This thread's table, so another thread publishing a new one can't change it in the middle of a
+// frame. Only the page calls load_state(); plugins ask plugin_on() and native_setting().
 THREAD_VAR(const struct state_table *, state_mine)
 
 static void load_state(void);
@@ -51,13 +45,12 @@ static const struct state_table *state_ui(void) {
 #define about (state_ui()->ab)
 #define nabout (state_ui()->nab)
 
-static uint32_t name_hash(const char *s) {   // fnv-1a, 32 bits
+static uint32_t name_hash(const char *s) {
     uint32_t h = 2166136261u;
     while (*s) h = (h ^ (uint8_t)*s++) * 16777619u;
     return h;
 }
 
-// Cuts s at its tabs into at most max fields (empty ones count). Returns how many.
 static int split_tabs(char *s, char **field, int max) {
     int n = 0;
     while (n < max) {
@@ -74,13 +67,12 @@ static const char *field_or(char **field, int n, int i, const char *otherwise) {
     return keep(i < n && field[i][0] ? field[i] : otherwise);
 }
 
-// The newest table. Between nf_enter and nf_leave. Any thread.
+// Between nf_enter and nf_leave. Any thread.
 static const struct state_table *state_get(void) {
     const struct nf_data *d = nf_get(&state_file);
     return d ? (const struct state_table *)d : &state_empty;
 }
 
-// Takes the newest table as this thread's (state_mine).
 static void load_state(void) {
     const struct state_table **mine = state_mine(), *was = *mine;
     nf_enter();
@@ -93,7 +85,6 @@ static void load_state(void) {
     if (t != was && was && was != &state_empty) nf_unpin(&was->file);
 }
 
-// Changes when the file was read again, for what a plugin works out from its settings.
 static unsigned state_gen(void) {
     nf_enter();
     unsigned gen = state_get()->gen;
@@ -101,7 +92,6 @@ static unsigned state_gen(void) {
     return gen;
 }
 
-// Room for one more of n in *list. 0: no memory, and the list stays as it is.
 static int state_room(void **list, size_t *cap, size_t n, size_t size) {
     if (n < *cap) return 1;
     size_t more = *cap ? *cap * 2 : 32;
@@ -121,7 +111,7 @@ static void *state_put(char **at_, const void *from, size_t size) {
 }
 
 static struct nf_data *state_parse(FILE *f, const struct nf_data *was_) {
-    struct plugin *list = NULL, *opts = NULL, *info = NULL;   // info: the "%Name<TAB>*" lines, copied to their plugins at the end
+    struct plugin *list = NULL, *opts = NULL, *info = NULL;
     const char **ab = NULL;
     struct setting *set = NULL;
     size_t n = 0, cap = 0, no = 0, ocap = 0, ni = 0, icap = 0, na = 0, acap = 0, ns = 0, scap = 0;
@@ -137,10 +127,10 @@ static struct nf_data *state_parse(FILE *f, const struct nf_data *was_) {
             continue;
         }
         char *field[8];
-        if (line[0] == '%') {   // a plugin setting: plugin, key, type, value, label, description, choices
+        if (line[0] == '%') {   // plugin, key, type, value, label, description, choices
             int k = split_tabs(line + 1, field, 8);
             if (k < 4) continue;
-            // "%Name * plugin|own|locked label category 1|0 1|0 note": how to show a plugin (needs a restart; partly)
+            // "%Name * plugin|own|locked label category 1|0 1|0 note" (needs a restart; partly)
             if (!strcmp(field[1], "*")) {
                 if (!ROOM(info, icap, ni)) goto out;
                 info[ni++] = (struct plugin){.name = keep(field[0]), .label = keep(field[3]), .category = field_or(field, k, 4, ""), .restart = k > 5 && field[5][0] == '1', .partly = k > 6 && field[6][0] == '1', .note = field_or(field, k, 7, ""), .locked = !strcmp(field[2], "locked")};
@@ -193,7 +183,7 @@ static struct nf_data *state_parse(FILE *f, const struct nf_data *was_) {
     t->set = state_put(&end, set, ns * sizeof *set);
     t->ab = state_put(&end, ab, na * sizeof *ab);
     LOG("%zu plugins\n", n);
-out:   // without memory for all of it: NULL, and the old table stays
+out:
     free(line);
     free(list);
     free(opts);
@@ -203,7 +193,6 @@ out:   // without memory for all of it: NULL, and the old table stays
     return t ? &t->file : NULL;
 }
 
-// How many switches were flipped since start on plugins that need a restart.
 static size_t restart_pending(void) {
     const struct state_table *t = state_ui();
     size_t n = 0;
@@ -211,7 +200,7 @@ static size_t restart_pending(void) {
     return n;
 }
 
-// Is this plugin on? Asked for every name drawn, so hashes are compared first. Any thread.
+// Asked for every name drawn, so hashes are compared first. Any thread.
 static int plugin_on(const char *name) {
     uint32_t h = name_hash(name);
     int on = 0;
@@ -226,8 +215,7 @@ static int plugin_on(const char *name) {
     return on;
 }
 
-// A plugin's setting as the proxy wrote it ("5", "1", "#ff0000"), or NULL. type: as in its "%"
-// line, NULL for any. The text stays valid for good. Any thread.
+// Or NULL. type: as in its "%" line, NULL for any. The text stays valid for good. Any thread.
 static const char *native_setting(const char *plugin, const char *key, const char *type) {
     const char *value = NULL;
     nf_enter();
@@ -241,13 +229,12 @@ static const char *native_setting(const char *plugin, const char *key, const cha
     return value;
 }
 
-// A "bool" setting, or def if there is none.
 static int native_setting_on(const char *plugin, const char *key, int def) {
     const char *v = native_setting(plugin, key, NULL);
     return v ? v[0] != '0' : def;
 }
 
-// A "number" setting's leading digits ("8.0" is 8), or def, kept within lo..hi
+// The leading digits ("8.0" is 8), or def, kept within lo..hi
 __attribute__((unused)) static int native_setting_int(const char *plugin, const char *key, int def, int lo, int hi) {
     int n = def;
     const char *p = native_setting(plugin, key, "number");
@@ -263,10 +250,8 @@ __attribute__((unused)) static int native_setting_int(const char *plugin, const 
                                 : n;
 }
 
-// Click handler
-
-// A switch's click: (closure, new value, window, app). The closure is the switch's index: plugins
-// from 0, options from OPTION.
+// (closure, new value, window, app). The closure is the switch's index: plugins from 0, options
+// from OPTION.
 #define OPTION 0x10000
 static void on_toggle(size_t *index, uint32_t checked, void *window, void *app) {
     (void)window;
@@ -276,7 +261,7 @@ static void on_toggle(size_t *index, uint32_t checked, void *window, void *app) 
     const struct state_table *t = state_ui();
     if (i >= (option ? t->nop : t->npl)) return;
     struct plugin *p = option ? &t->op[i] : &t->pl[i];
-    __atomic_store_n(&p->on, (int)(checked & 1), __ATOMIC_RELAXED);   // show the new state right away; the proxy confirms it
+    __atomic_store_n(&p->on, (int)(checked & 1), __ATOMIC_RELAXED);   // right away; the proxy confirms it
     FILE *f = fopen(requests_path, "a");
     if (f) {
         fprintf(f, "%s%s\t%d\n", option ? "@" : "", p->name, p->on);
@@ -285,7 +270,6 @@ static void on_toggle(size_t *index, uint32_t checked, void *window, void *app) 
     LOG("%s -> %s\n", p->name, p->on ? "on" : "off");
 }
 
-// A setting changed on the page: shown right away, the proxy confirms it.
 static void set_setting(size_t i, const char *value) {
     const struct state_table *t = state_ui();
     if (i >= t->nset) return;

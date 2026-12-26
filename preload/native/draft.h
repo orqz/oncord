@@ -19,12 +19,12 @@
 #define DR_ENTITIES 0x28        // in the App
 #define DR_TEXT_PTR 0x38        // in RichTextState
 #define DR_TEXT_LEN 0x40
-#define DR_LONGEST (1 << 20)    // more than that isn't a message
+#define DR_LONGEST (1 << 20)
 
 struct draft_rows {
     const struct native_build *b;
-    int read;                   // fn
-    int type, editor;           // data
+    int read;
+    int type, editor;
 };
 
 // An entity's value if it has this type, else NULL. `id`: the 8 bytes a handle or an Entity starts with.
@@ -47,7 +47,7 @@ static const uint8_t *draft_entity(const struct draft_rows *r, uint8_t *app, con
     return memcmp(is, type, sizeof is) ? NULL : any[0];
 }
 
-// What is typed in this pane's box: its text (borrowed, not ended by a 0) and length. NULL if it can't be read.
+// The text is borrowed and not ended by a 0. NULL if it can't be read.
 static const char *draft_text(const struct draft_rows *r, void *app, const uint8_t *pane, size_t *len) {
     const uint8_t *state = draft_entity(r, app, pane + composer_offset(NATIVE_DATA(r->b, r->editor)), NATIVE_DATA(r->b, r->type));
     if (!state) return NULL;

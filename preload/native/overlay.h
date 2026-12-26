@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Drawing over Discord's window, for InAppNotices and Oneko. The hooked functions are described in
-// plugins/in_app_notices/native.addr.h. Each hook goes in once and runs every plugin's callback.
+// Drawing over Discord's window. The hooked functions: plugins/in_app_notices/native.addr.h.
 
 // OVERLAYS   the workspace's overlay list: (sret Vec<AnyElement>, ?, ?, scope, window, cx), scope
 //            0xff for the main window. Elements a callback adds at the Vec's end draw over
@@ -73,7 +72,7 @@ __attribute__((used, visibility("hidden"))) void *oncord_ov_overlays(void *sret,
 #define OV_DETOUR ((void *)ov_overlays_hook)
 #endif
 
-// Hooks function i (OVERLAYS) of the plugin's table once, and adds cb. 0 when cb will run.
+// i: OVERLAYS in the plugin's table. 0 when cb will run.
 static int ov_on_list(const struct native_build *b, int i, ov_list_cb cb) {
     if (!ov_orig) ov_orig = (ov_overlays_fn)native_hook(b, i, OV_DETOUR);
     if (!ov_orig || ov_nlist == OV_MAX_CBS) return -1;

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Calls the functions of the user's own plugins (own_plugins.py), so that a mistake in one harms nothing else: their
-time is limited, what they change is taken over only when it's whole, and wrong return values are errors."""
+"""Calls the functions of the user's own plugins, so that a mistake in one harms nothing else: their time is limited,
+and what they change is taken over only when it's whole."""
 
 import ctypes
 import json
@@ -35,14 +35,12 @@ def is_own(plugin):
     return str(getattr(plugin, "__name__", "")).startswith(PREFIX)
 
 
-# time limits
-
 _running = {}  # thread id -> [the time its call has to end, was it stopped]
 _watching = threading.Lock()
 
 
 def _stop_in(thread, error):
-    """Raise error in that thread at its next step. None takes one back that wasn't raised yet."""
+    """Raises error in that thread at its next step. None takes one back that wasn't raised yet."""
     ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(thread), ctypes.py_object(error) if error else None)
 
 
@@ -79,11 +77,7 @@ def timed(seconds, fn, *args):
     return result
 
 
-# calls
-
-
 def _put_back(data, changed):
-    """Make data what the plugin made of its copy."""
     try:
         json.dumps(changed)
     except (TypeError, ValueError, RecursionError) as error:
@@ -105,7 +99,7 @@ def _answer(result):
 
 
 def run(hook, fn, args, crashed):
-    """Call a plugin's hook. crashed(hook, error) gets what goes wrong, now or in its later(work)."""
+    """crashed(hook, error) gets what goes wrong, now or in its later(work)."""
 
     def safely(do, *what):
         try:
@@ -115,8 +109,6 @@ def run(hook, fn, args, crashed):
             return None
 
     def finish(work, *then):
-        """later(work), with what its result means."""
-
         def do():
             result = timed(WORK_SECONDS, work)
             return then[0](result) if then else result
@@ -146,11 +138,8 @@ def run(hook, fn, args, crashed):
     return safely(timed, WORK_SECONDS if hook in _CLICKED else HOOK_SECONDS, fn, *args)
 
 
-# what went wrong, in one line
-
-
 def describe(error, file, hook=""):
-    """ "Line 12: KeyError: 'content'", for the Plugins tab. Its text may be private, so it isn't for the log."""
+    """ "Line 12: KeyError: 'content'", for the Plugins tab. It may be private, so it isn't for the log."""
     line = None
     if isinstance(error, SyntaxError) and error.filename == file:
         line, text = error.lineno, error.msg
@@ -161,7 +150,7 @@ def describe(error, file, hook=""):
     else:
         try:
             text = f"{type(error).__name__}: {error}".rstrip(": ")
-        except Exception:  # its own __str__ is broken
+        except Exception:
             text = type(error).__name__
     step = error.__traceback__
     while step is not None:

@@ -6,7 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-# the folder with core/, plugins/ and VERSION; __file__ is no help in a PyInstaller build
+# __file__ is no help in a PyInstaller build
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 
 
@@ -15,28 +15,25 @@ def _dir_from_env(variable, *default):
 
 
 def config_dir():
-    """~/.config/oncord: settings.json and the native-*.txt files."""
     return _dir_from_env("XDG_CONFIG_HOME", ".config")
 
 
 def data_dir():
-    """Where plugins keep files: $XDG_DATA_HOME/oncord, else ~/.local/share/oncord, on every OS."""
+    """On every OS, for plugins' files."""
     return _dir_from_env("XDG_DATA_HOME", ".local", "share")
 
 
 def cache_dir():
-    """Where plugins keep caches: $XDG_CACHE_HOME/oncord, else ~/.cache/oncord."""
     return _dir_from_env("XDG_CACHE_HOME", ".cache")
 
 
 def program_data_dir():
-    """For downloaded updates: %LOCALAPPDATA%\\oncord on Windows, else data_dir()."""
+    """For downloaded updates."""
     return _dir_from_env("LOCALAPPDATA") if os.name == "nt" else data_dir()
 
 
 def keep_private():
-    """Let only this user into oncord's folders: they hold API keys and messages. On Windows they already
-    are private."""
+    """They hold API keys and messages. On Windows they already are private."""
     if os.name == "nt":
         return
     for folder in {config_dir(), data_dir(), cache_dir(), Path.home() / ".local/share/oncord"}:
@@ -55,15 +52,13 @@ def keep_private():
 
 
 def log_dir():
-    """ONCORD_DATA_DIR if set, else ~/.local/share/oncord (%USERPROFILE%\\.local\\share\\oncord on
-    Windows)."""
+    """On Windows %USERPROFILE%\\.local\\share\\oncord, unless ONCORD_DATA_DIR is set."""
     if not os.environ.get("ONCORD_DATA_DIR") and under_test():
         os.environ["ONCORD_DATA_DIR"] = tempfile.mkdtemp(prefix="oncord-test-")
     return Path(os.environ.get("ONCORD_DATA_DIR") or Path.home() / ".local/share/oncord")
 
 
 def under_test():
-    """Is this a script in tests/, a plugin's test.py, or pytest?"""
     script = Path(sys.argv[0] if sys.argv and sys.argv[0] else ".").resolve()
     return (
         "pytest" in sys.modules
@@ -78,7 +73,7 @@ def background_work():
 
 
 def _use_temp_folders():
-    """Keep tests out of the real folders. A temp folder the test already chose stays."""
+    """Keeps tests out of the real folders. One the test already chose stays."""
     temp = Path(tempfile.gettempdir()).resolve()
     variables = ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"] + ["LOCALAPPDATA"] * (os.name == "nt")
     for variable in variables:

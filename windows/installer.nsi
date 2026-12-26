@@ -1,14 +1,12 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; oncord installer for Windows (NSIS). It never modifies Discord's files; "Open oncord when I start
-; Discord" repoints Discord's shortcuts at oncord.exe, and `oncord.exe uninject` or uninstalling
-; puts them back (core/launcher.py).
+; oncord installer for Windows (NSIS). It never modifies Discord's files.
 Unicode true
 Name "oncord"
 !ifndef VERSION
   !define VERSION "0.0.0"
 !endif
-; One setup per proxy build: oncord-setup.exe (x64), and for Windows on ARM makensis
-; /DOUTFILE=oncord-setup-arm64.exe with the ARM64 proxy in proxy\. Both carry both hook pairs.
+; for Windows on ARM: makensis /DOUTFILE=oncord-setup-arm64.exe with the ARM64 proxy in proxy\. Both
+; carry both hook pairs.
 !ifndef OUTFILE
   !define OUTFILE "oncord-setup.exe"
 !endif
@@ -37,8 +35,7 @@ SetCompressor /SOLID lzma
 
 ; Discord keeps oncord.dll loaded, maybe with its window closed. Such a file can't be overwritten or
 ; deleted, but it can be renamed: the old files move to NAME.$Old.old, and move back if anything
-; can't be replaced, so there is never a new version with old files. oncord.exe deletes what is
-; left of them later (windows/oncord.py).
+; can't be replaced. oncord.exe deletes what is left of them later (windows/oncord.py).
 Var Old
 Var Failed
 
@@ -82,14 +79,13 @@ Var Failed
   !insertmacro ${STEP} "oncord-arm64.dll"
 !macroend
 
-; started by the launcher for an update: open Discord with oncord again
+; the launcher started us for an update
 Function Relaunch
   ${GetParameters} $R0
   ClearErrors
   ${GetOptions} $R0 "/RELAUNCH" $R1
-  ; The launcher that started us is a PyInstaller program too and has exited. Without this,
-  ; oncord.exe inherits its settings and looks for its deleted temp folder: "Failed to load Python
-  ; DLL".
+  ; The launcher that started us is a PyInstaller program too and has exited. With its settings
+  ; oncord.exe looks for its deleted temp folder: "Failed to load Python DLL".
   ${IfNot} ${Errors}
     System::Call 'kernel32::SetEnvironmentVariable(t "PYINSTALLER_RESET_ENVIRONMENT", t "1")'
     Exec '"$INSTDIR\oncord.exe"'
@@ -101,7 +97,7 @@ Section "oncord" SecMain
   SetOutPath "$INSTDIR"
   SetOverwrite try   ; a file that can't be written sets the error flag
   install_again:
-  ; an update (core/updater.py): the old proxy must let go of its files
+  ; the old proxy must let go of its files
   nsExec::Exec 'taskkill /F /IM oncord-proxy.exe'
   Pop $R9
   StrCpy $Failed 0
@@ -160,7 +156,7 @@ Section "Open oncord when I start Discord" SecLauncher
   ${EndIf}
 SectionEnd
 
-; unticked on a reinstall: put Discord's shortcuts back
+; unticked on a reinstall
 Section "-launcher off"
   ${IfNot} ${Silent}
   ${AndIfNot} ${SectionIsSelected} ${SecLauncher}
@@ -173,7 +169,7 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SecLauncher} "Discord's own shortcuts and $\"Open Discord on startup$\" open Discord with oncord. Undo any time in oncord's settings, with 'oncord.exe uninject', or by uninstalling."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
-; one of core/paths.py's folders: under %VARIABLE% if that is set, else in the user's folder
+; under %VARIABLE% if that is set, else in the user's folder (core/paths.py)
 !macro UserFolder OUT VARIABLE DEFAULT
   ReadEnvStr ${OUT} ${VARIABLE}
   ${If} ${OUT} == ""
@@ -182,10 +178,10 @@ SectionEnd
   StrCpy ${OUT} "${OUT}\oncord"
 !macroend
 
-; Settings go only if the user says so. What people made always stays: petpet's GIFs, the plugins they
-; wrote, and launcher-backup, the shortcuts that uninject couldn't put back.
+; What people made always stays: petpet's GIFs, the plugins they wrote, and launcher-backup, the
+; shortcuts that uninject couldn't put back.
 Section "Uninstall"
-  ; Discord has oncord.dll loaded and needs the proxy. oncord.exe asks, then closes it.
+  ; Discord has oncord.dll loaded and needs the proxy: oncord.exe asks, then closes it.
   StrCpy $R8 ""
   ${If} ${Silent}
     StrCpy $R8 "quiet"
@@ -195,7 +191,7 @@ Section "Uninstall"
   ${If} $R9 = 2
     Abort "oncord is still installed."
   ${EndIf}
-  ; put Discord's own shortcuts back first, while oncord.exe is still here
+  ; while oncord.exe is still here
   nsExec::ExecToLog '"$INSTDIR\oncord.exe" uninject'
   Delete "$INSTDIR\VERSION"
   Delete "$INSTDIR\oncord.exe"
@@ -223,8 +219,8 @@ Section "Uninstall"
   !insertmacro UserFolder $R1 XDG_CONFIG_HOME ".config"
   !insertmacro UserFolder $R2 XDG_DATA_HOME ".local\share"
   !insertmacro UserFolder $R3 XDG_CACHE_HOME ".cache"
-  ; the private key of the proxy's certificate, and the logs. The stopped proxy can hold its files a
-  ; moment longer (at most 5 s).
+  ; The private key of the proxy's certificate, and the logs. The stopped proxy can hold its files a
+  ; moment longer.
   StrCpy $R9 0
   data_clear:
     RMDir /r "$LOCALAPPDATA\oncord\mitmproxy"

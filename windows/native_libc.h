@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Just enough of the C library for preload/oncord_native.c in oncord.dll, which has no C runtime
-// (-nostdlib). stderr is the file named by ONCORD_LOG, else the debugger output.
+// Just enough of the C library for oncord.dll, which has no C runtime (-nostdlib). stderr is the
+// file named by ONCORD_LOG, else the debugger output.
 #ifndef ONCORD_NATIVE_LIBC_H
 #define ONCORD_NATIVE_LIBC_H
 
@@ -36,7 +36,7 @@ size_t strcspn(const char *s, const char *reject);
 char *strdup(const char *s);
 unsigned long long strtoull(const char *s, char **end, int base);
 int atoi(const char *s);
-long long oncord_now_ms(void);   // a clock for timeouts (GetTickCount64)
+long long oncord_now_ms(void);   // GetTickCount64
 
 void *malloc(size_t n);
 void *calloc(size_t n, size_t size);
@@ -62,12 +62,10 @@ int remove(const char *path);
 
 int getpid(void);
 
-// This thread's own zeroed block of n bytes, freed when the thread ends (there is no __thread
-// without a C runtime). *slot: 0 before the first call. shared: returned if Windows has no slot or
-// memory left.
+// This thread's own zeroed block of n bytes, freed when the thread ends. *slot: 0 before the first
+// call. shared: returned if Windows has no slot or memory left.
 void *oncord_thread_var(unsigned long *slot, size_t n, void *shared);
 
-// what oncord_native.c's inline hooks use
 #define PROT_READ 1
 #define PROT_WRITE 2
 #define PROT_EXEC 4

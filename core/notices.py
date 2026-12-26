@@ -21,10 +21,8 @@ DESKTOP_ALERTS = paths.background_work()
 
 
 def show_notice(title, body="", in_app_only=False, wait=0.0):
-    """Show a banner inside Discord if the running Phoenix draws them, else a desktop notification. True if
-    shown.
-    in_app_only: no desktop notification. wait: seconds to give a Phoenix that is still starting.
-    """
+    """A banner in Discord, else a desktop notification. True if shown. wait: seconds to give a Phoenix that is still
+    starting."""
     if plugin_loader.is_on("InAppNotices") and oncord_native.notice(title, body, wait=wait):
         log.info("in-app notice shown")
         return True
@@ -65,7 +63,7 @@ def _clock(m):
         return _from_now(round(int(m.group(1)) - time.time()))
     try:
         return _CLOCKS[m.group(2) or "f"].format(datetime.fromtimestamp(int(m.group(1))))
-    except (ValueError, OverflowError, OSError):  # not a date
+    except (ValueError, OverflowError, OSError):
         return m.group()
 
 
@@ -77,7 +75,7 @@ def _from_now(seconds):
 
 
 def plain(text):
-    """text without chat formatting, with links, mentions and times written out."""
+    """Without chat formatting, with links, mentions and times written out."""
     text = _TIME.sub(_clock, text)
     return _MENTION.sub(_named, _LINK.sub(r"\1", _FORMATTING.sub("", text))).strip()
 
@@ -90,8 +88,7 @@ def listed(names, most=None):
 
 
 def notify(text, button=None, otherwise=""):
-    """Show a message from oncord or a plugin (oncord_api.notify).
-    button: (label, function). Only a desktop notification can have one, so it is one even with InAppNotices.
+    """button: (label, function). Only a desktop notification can have one, so it is one even with InAppNotices.
     otherwise: added to the text where buttons don't work."""
     if button and DESKTOP_ALERTS and buttons_work():
         return desktop_notify(plain(text), action=button)
@@ -103,14 +100,14 @@ _loaded_lock = threading.Lock()
 
 
 def _show_loaded(text):
-    # READY can come before Phoenix's first frame, when the native side can't draw banners yet
+    # READY can come before Phoenix's first frame, when it can't draw banners yet
     wait = 5.0 if oncord_native.active() else 0.0
     if not show_notice("oncord", text[len("oncord ") :], in_app_only=True, wait=wait):
         desktop_notify(text)
 
 
 def loaded_notification():
-    """ "oncord vX loaded · N plugins on", at the first READY of this proxy run. Returns the text, or None."""
+    """At the first READY of this proxy run. Returns the text, or None."""
     with _loaded_lock:
         if _loaded["done"]:
             return None

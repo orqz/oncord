@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Looking up people by id. Plugins import this from oncord_api.
-
-Discord refuses GET /users/{id} to user accounts (403), so find_user() uses what the proxy has seen and asks for
-the rest as Phoenix opens a profile: GET /users/{id}/profile.
-"""
+"""Looking up people by id. Discord refuses GET /users/{id} to user accounts (403), so find_user() uses what the proxy
+has seen, else the profile, as Phoenix does."""
 
 import collections
 import re
@@ -11,7 +8,7 @@ import threading
 
 import discord_api
 
-KEEP = 5000  # people remembered, the most recent ones
+KEEP = 5000  # people
 FIELDS = ("id", "username", "global_name", "discriminator", "avatar", "banner", "bot", "avatar_decoration_data")
 ANSWERS = re.compile(
     r"^/users/(\d+|@me)/profile$|^/channels/\d+/messages(/\d+|/pins)?$"
@@ -37,7 +34,7 @@ def _keep(u):
 
 
 def learn(node):
-    """Remember every user anywhere inside node."""
+    """Every user anywhere inside node."""
     stack = [node]
     while stack:
         n = stack.pop()
@@ -50,7 +47,6 @@ def learn(node):
 
 
 def on_dispatch(event, d):
-    """Called by core/gateway.py for every gateway event."""
     if event == "READY" and isinstance(d, dict) and isinstance(d.get("user"), dict):
         _me.clear()
         _me.update(d["user"])
@@ -64,7 +60,7 @@ def on_answer(path, data):
 
 
 def known_user(uid):
-    """The user if the proxy has seen them, else None. Never asks Discord."""
+    """Never asks Discord."""
     uid = str(uid)
     if _me.get("id") == uid:
         return {k: _me[k] for k in FIELDS if k in _me}
@@ -74,7 +70,7 @@ def known_user(uid):
 
 
 def fetch_profile(uid, guild_id=None):
-    """(status, answer) of GET /users/{uid}/profile."""
+    """(status, answer)"""
     path = f"/users/{uid}/profile" + (f"?guild_id={guild_id}" if guild_id else "")
     status, data = discord_api.api("GET", path)
     if status == 200 and isinstance(data, dict):
@@ -83,8 +79,7 @@ def fetch_profile(uid, guild_id=None):
 
 
 def find_user(uid, guild_id=None):
-    """(user or None, status, answer). Someone already seen gives (user, 200, None). 403 or 404: Discord
-    won't show them to you."""
+    """(user or None, status, answer). 403 or 404: Discord won't show them to you."""
     rec = known_user(uid)
     if rec:
         return rec, 200, None

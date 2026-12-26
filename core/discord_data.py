@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Helpers for Discord's data: ids, links, flags, message lists, server names."""
+"""Discord's data: ids, links, flags, message lists, server names."""
 
 import re
 import time
@@ -9,7 +9,6 @@ import discord_api
 CDN = "https://cdn.discordapp.com"
 EPOCH_MS = 1420070400000  # ids count milliseconds from 2015-01-01
 
-# message flags
 EPHEMERAL = 1 << 6  # "Only you can see this"
 SUPPRESS_NOTIFICATIONS = 1 << 12  # sent with @silent
 IS_VOICE_MESSAGE = 1 << 13
@@ -17,8 +16,7 @@ IS_VOICE_MESSAGE = 1 << 13
 OBFUSCATED = 1 << 17  # channel flag: you can't open it, so Discord left out the name and the roles
 
 MESSAGE_LISTS = re.compile(r"^/channels/(\d+)/messages(?:/pins|/search)?$|^/guilds/\d+/messages/search$")
-# Phoenix keeps pins and search results apart from the channel's history, and a MESSAGE_UPDATE doesn't reach
-# them: change their messages before the answer is passed on.
+# a MESSAGE_UPDATE doesn't reach pins and search results: change these before the answer is passed on
 APART_LISTS = re.compile(r"^/channels/\d+/messages/(?:pins|search)$|^/guilds/\d+/messages/search$")
 
 
@@ -27,12 +25,12 @@ def created_ms(snowflake):
 
 
 def new_id(count=0):
-    """An id for the current time. count (0 to 4095) keeps ids of one millisecond apart."""
+    """count (0 to 4095) keeps ids of one millisecond apart."""
     return str(((int(time.time() * 1000) - EPOCH_MS) << 22) | count)
 
 
 def id_number(value):
-    """An id as an int, to compare ages; 0 for anything that isn't one."""
+    """For comparing ages; 0 for anything that isn't an id."""
     try:
         return int(value)
     except (TypeError, ValueError):
@@ -40,7 +38,7 @@ def id_number(value):
 
 
 def fetch_message(channel_id, message_id):
-    """Ask Discord for one message: (message, None) or (None, what went wrong)."""
+    """(message, None) or (None, what went wrong)."""
     status, data = discord_api.api("GET", f"/channels/{channel_id}/messages?limit=1&around={message_id}")
     if status != 200:
         return None, f"Discord said {status or 'nothing'}."
@@ -58,8 +56,8 @@ def is_message(d):
 
 
 def top_messages(node, is_message=is_message):
-    """The messages in an event or API answer, without those nested inside other messages. Takes a list,
-    search's list of lists, or pins' {"items": [{"message": ...}]}."""
+    """Without those nested inside other messages. Takes a list, search's list of lists, or pins' {"items":
+    [{"message": ...}]}."""
     if isinstance(node, dict):
         if is_message(node):
             return [node]
@@ -74,7 +72,7 @@ def top_messages(node, is_message=is_message):
 
 
 class OpenedChannel:
-    """Tracks the channel opened last. Call note(req) from on_request."""
+    """The channel opened last. Call note(req) from on_request."""
 
     HISTORY = re.compile(r"^/channels/(\d+)/messages$")
     HISTORY_OR_TYPING = re.compile(r"^/channels/(\d+)/(?:messages|typing)$")
@@ -85,7 +83,6 @@ class OpenedChannel:
         self._path = self.HISTORY_OR_TYPING if typing else self.HISTORY
 
     def note(self, req):
-        """True if this request means another channel was opened."""
         m = self._path.match(req.oncord_path)
         if not m or m.group(1) == self.id:
             return False
@@ -102,6 +99,12 @@ def default_avatar(user_id, discriminator=None):
     return f"{CDN}/embed/avatars/{n}.png"
 
 
+def avatar_url(user, size=80):
+    if user.get("avatar"):
+        return f"{CDN}/avatars/{user['id']}/{user['avatar']}.webp?size={size}&quality=lossless"
+    return default_avatar(user.get("id") or 0, user.get("discriminator"))
+
+
 def server_name(guild):
-    """The name in a READY guild, GUILD_CREATE or GUILD_UPDATE, or None."""
+    """From a READY guild, GUILD_CREATE or GUILD_UPDATE."""
     return (guild.get("properties") or {}).get("name") or guild.get("name")

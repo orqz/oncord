@@ -1,14 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What oncord plugins import. A plugin is plugins/<name>/plugin.py with NAME, DESCRIPTION and any of
-these; more in docs/writing-plugins.md.
-
-    def on_request(req):          # an HTTP request to discord.com: edit it, or return block() to stop it
-    def on_response(req, data):   # a JSON answer: edit data in place and return True
-    def on_dispatch(event, data): # a gateway event: edit data and return True, or return DROP
-    def on_send(op, d):           # a gateway message from Phoenix (3 = presence): edit d and return True
-    def on_cdn(req):              # an image request: return an http.Response to answer it
-    def on_command(args):         # a click on the plugin's own panel (panel_request in native/panel.h)
-"""
+"""What oncord's plugins import. docs/writing-plugins.md explains the hooks and helpers."""
 
 import copy
 import itertools
@@ -31,8 +22,10 @@ import plugin_tools
 from data_shapes import fits  # noqa: F401
 from desktop import copy_text  # noqa: F401
 from discord_api import (  # noqa: F401
+    WithFile,
     api,
     guild_names,
+    my_permissions,
     remember_headers,
     user_action,
     user_context,
@@ -46,6 +39,7 @@ from discord_data import (  # noqa: F401
     MESSAGE_LISTS,
     SUPPRESS_NOTIFICATIONS,
     OpenedChannel,
+    avatar_url,
     created_ms,
     default_avatar,
     fetch_message,
@@ -83,7 +77,16 @@ from message_notes import button_name, message_note  # noqa: F401
 from open_channel import MessageCopies, OpenLookups  # noqa: F401
 from paths import cache_dir, data_dir  # noqa: F401
 from plugin_settings import PluginSettings, define_settings  # noqa: F401
-from plugin_tools import Lookups, Recent, download, hold, upload  # noqa: F401
+from plugin_tools import (  # noqa: F401
+    Lookups,
+    Recent,
+    Send,
+    SlashCommand,
+    download,
+    hold,
+    slash_option,
+    upload,
+)
 
 facade.join(__name__, discord_api, discord_data, discord_users, plugin_tools, menus, plugin_settings, desktop, host)
 
@@ -95,23 +98,19 @@ EDIT_MESSAGE = re.compile(r"^/channels/(\d+)/messages/(\d+)$")
 PLAYING, STREAMING, LISTENING, WATCHING, CUSTOM, COMPETING = 0, 1, 2, 3, 4, 5
 
 
-# Plugins that recolour Discord: plugin name -> a function returning {phoenix token: 0xRRGGBBAA}.
-# plugins/quick_css/plugin.py merges them into native-palette.txt, also while QuickCSS is off.
+# plugin name -> a function returning {phoenix token: 0xRRGGBBAA}; QuickCSS merges them, also while it is off
 palette_layers = {}
 
 
-# requests
-
-
 def block(status=204, body=None):
-    """Return this from on_request to answer the request; it never reaches Discord."""
+    """For on_request: answers the request, so it never reaches Discord."""
     if body is None:
         return http.Response.make(status, b"")
     return http.Response.make(status, json.dumps(body).encode(), {"content-type": "application/json"})
 
 
 def json_body(req):
-    """A dict or list, or None (empty, multipart, broken)."""
+    """None if empty, multipart or broken."""
     if "json" not in req.headers.get("content-type", ""):
         return None
     try:
@@ -137,8 +136,8 @@ TYPED_COMMAND = re.compile(r"^\s*[./]([\w-]+)(?:\s+(.*?))?\s*$", re.S)
 
 
 def typed_command(content, is_word):
-    """(word as typed, rest or "") if content is `.word` or `.word rest` and is_word(word), else None. "/"
-    works too, but opens Discord's own command picker, so tell people to type the dot."""
+    """(word as typed, rest or "") for `.word rest`, else None. "/" works too, but opens Discord's own command picker,
+    so tell people to type the dot."""
     m = TYPED_COMMAND.match(content) if isinstance(content, str) else None
     if not m or not is_word(m.group(1)):
         return None
@@ -146,42 +145,34 @@ def typed_command(content, is_word):
 
 
 class Later:
-    """Handled in core/http_traffic.py and core/gateway.py."""
-
     def __init__(self, work):
         self.work = work
 
 
 def later(work):
-    """For something slow: work() runs in a thread while only this request, answer or event waits.
+    """work() runs in a thread while only this request, answer or event waits.
 
-    From on_request or on_cdn: work() may return an http.Response as the answer; it should give up after a few seconds.
-    From on_response: work() changes the data and returns True if it did. 1.5 s at most (hold()), and rarely for a
-    channel's history: people see the wait.
-    From on_dispatch: 2 s at most. The channel's later events wait behind it, other channels don't.
+    From on_request or on_cdn it may return an http.Response. From on_response it changes the data and returns True if
+    it did, 1.5 s at most. From on_dispatch 2 s at most; the channel's later events wait behind it.
     """
     return Later(work)
-
-
-# events and presence
 
 
 def send_event(event, data):
     hooks["send_event"](event, data)
 
 
-NO_SERVER = "1"  # the id of a server that can't exist
+NO_SERVER = "1"  # a server that can't exist
 
 
 def introduce(users):
-    """Make Phoenix know these users (as Discord's API gives them), for their name and avatar on a profile card."""
+    """Makes Phoenix know these users, for their name and avatar on a profile card."""
     for event, data in member_events(users):
         send_event(event, data)
 
 
 def member_events(users):
-    """[(event, data)] that bring Phoenix these users. Nothing shows: they come as members of a server that doesn't
-    exist and goes away again."""
+    """[(event, data)]. Nothing shows: they come as members of a server that doesn't exist and goes away again."""
     members = [{"user": dict(u), "roles": [], "nick": None, "flags": 0} for u in users]
     if not members:
         return []
@@ -190,8 +181,7 @@ def member_events(users):
 
 
 def presence_of(op, d):
-    """The presence in a gateway message from Phoenix, or None: op 3 updates it, op 2 (identify) has the
-    first one."""
+    """Op 3 updates the presence, op 2 (identify) has the first one."""
     if op == 3 and isinstance(d, dict):
         return d
     if op == 2 and isinstance(d, dict) and isinstance(d.get("presence"), dict):
@@ -203,11 +193,8 @@ def resend_presence():
     hooks["resend_presence"]()
 
 
-# telling you something
-
-
 def notice(title, body=""):
-    """A banner in Discord's window, or a desktop notification where that isn't possible. True if shown."""
+    """A banner in Discord, else a desktop notification. True if shown."""
     return bool(hooks["notice"](title, body))
 
 
@@ -251,7 +238,7 @@ def local_message(channel_id, content, nonce=None):
 
 
 def local_file(msg, name, text):
-    """Attach a text file to a local_message(). Phoenix shows it in its viewer and loads it from oncord."""
+    """Phoenix shows it in its viewer and loads it from oncord."""
     fid = new_id(next(_counter) & 0xFFF)
     body = text.encode()
     url = f"{CDN}/attachments/{msg['channel_id']}/{fid}/{name}"
@@ -269,13 +256,10 @@ def local_file(msg, name, text):
 
 
 def open_link(url):
-    """True if it was handed over; http(s) only."""
+    """http(s) only. True if it was handed over."""
     if not re.match(r"^https?://[^\s]+$", str(url or "")):
         return False
     return bool(hooks["open_link"](url))
-
-
-# reading what Discord sends
 
 
 def my_id():
@@ -283,15 +267,15 @@ def my_id():
 
 
 def someone_else(uid):
-    """False also while the user's own id isn't known. Check it before changing a user, member or message
-    in a way its edit screen would show and save."""
+    """False also while your own id isn't known. Check it before changing a user, member or message in a way an edit
+    screen would show and save."""
     me = my_id()
     return bool(me and uid) and str(uid) != str(me)
 
 
 def drop_ours(req, ours):
-    """Take values a plugin only showed out of a change Phoenix is about to save: a form sends back
-    whatever it was filled with. ours: {field: the values shown}."""
+    """Takes values a plugin only showed out of a change Phoenix is about to save: a form sends back whatever it was
+    filled with. ours: {field: the values shown}."""
     body = json_body(req)
     if not isinstance(body, dict):
         return
@@ -306,7 +290,7 @@ MEMBER_PATH = re.compile(r"^/guilds/\d+/members/(\d+)$")  # a PATCH of it change
 
 
 def walk(node, fn):
-    """Call fn(d) on every dict inside node; fn returns True if it changed d. True if any did."""
+    """fn(d) on every dict inside node; it returns True if it changed d. True if any did."""
     changed = False
     stack = [node]
     while stack:  # READY has 50,000 dicts, so no function call for each value
@@ -321,11 +305,6 @@ def walk(node, fn):
 
 
 def clear_keys(node, keys, empty=None):
-    """Set every `keys` field inside node to None, or to a copy of `empty`. Your own user is left alone, so profile
-    settings still show the real values.
-
-    Phoenix keeps what it cached about a user, also from before a restart, when a field is None or missing. With
-    `empty`, users that come without a value for the first of the keys get it too."""
     me = my_id()
 
     def fn(d):
@@ -345,7 +324,7 @@ def clear_keys(node, keys, empty=None):
 
 
 def users_in(node):
-    """Every dict inside node with an id and a username."""
+    """Every dict with an id and a username."""
     found = []
     walk(node, lambda d: found.append(d) if "username" in d and "id" in d else None)
     return found
@@ -355,8 +334,7 @@ _MESSAGES_PATH = re.compile(r"^/channels/\d+/(?:messages(?:/\d+)?|pins|messages/
 
 
 def messages_in(event=None, data=None, path=None):
-    """The messages in a gateway event (event, data) or an API answer (path, data): MESSAGE_CREATE,
-    MESSAGE_UPDATE with content, a channel's messages, a single one, pins and search results."""
+    """In a gateway event (event, data) or an API answer (path, data)."""
     found = []
 
     def add(m):
@@ -382,8 +360,7 @@ def messages_in(event=None, data=None, path=None):
 
 
 def watch_messages(note):
-    """Hooks that show every message to note(message): EVENTS, on_dispatch, on_response =
-    watch_messages(note)"""
+    """EVENTS, on_dispatch, on_response = watch_messages(note)"""
 
     def on_dispatch(event, data):
         for msg in messages_in(event, data):
@@ -397,9 +374,8 @@ def watch_messages(note):
 
 
 def hide_fields(*keys, empty=None):
-    """Hooks that empty these fields in everything Discord sends: on_dispatch, on_response =
-    hide_fields("clan"). empty: a value that shows nothing, for fields where None leaves Phoenix's
-    cached one (see clear_keys)."""
+    """on_dispatch, on_response = hide_fields("clan"). empty: a value that shows nothing, for fields where None leaves
+    Phoenix's cached one."""
     return lambda event, data: clear_keys(data, keys, empty), lambda req, data: clear_keys(data, keys, empty)
 
 
@@ -418,5 +394,5 @@ def who(user):
 
 
 def id_list(text):
-    """The ids in a setting, separated by commas or spaces, as a set."""
+    """The ids in a setting, with commas or spaces between them."""
     return {p for p in re.split(r"[\s,]+", text or "") if p}

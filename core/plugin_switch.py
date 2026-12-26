@@ -27,21 +27,17 @@ def set_plugin(name, on):
         with user_context():
             plugin_loader.call(plugin, "on_switch", bool(on))
     if hasattr(plugin, "on_send"):
-        resend_presence()  # it may change your presence: apply it now
+        resend_presence()  # it may change your presence
 
 
-# Hooks that only affect what comes next: a plugin with only these works the moment it's switched (set_plugin
-# resends your presence for on_send).
+# hooks that only affect what comes next
 LIVE_HOOKS = ("on_command", "on_request", "on_send")
 ALL_HOOKS = LIVE_HOOKS + ("on_dispatch", "on_response", "on_cdn")
 
 
 def restart_needed(name):
-    """Does switching this plugin need a Discord restart to fully apply?
-
-    RESTART_NEEDED in the plugin decides. Without it: yes for anything beyond LIVE_HOOKS, since Phoenix may have loaded
-    the events, answers or images already, and yes for a plugin without hooks (a native one).
-    """
+    """RESTART_NEEDED decides. Without it: yes for anything beyond LIVE_HOOKS, since Phoenix may have loaded the data
+    already, and yes for a plugin without hooks (a native one)."""
     mine = own_plugins.entry(name)
     if mine:
         return mine.restart
@@ -66,7 +62,6 @@ def _is_on(name, data):
 
 
 def page_flipped(name, now=None):
-    """Schedule the restart prompt if this plugin needs one."""
     if not notices.DESKTOP_ALERTS or not restart_needed(name):
         return
     if now is None:
@@ -86,7 +81,7 @@ def send_restart_prompt():
         before = _restart_prompt["before"]
         _restart_prompt.update(before={}, timer=None)
     data = settings_store.load_settings()
-    # skip the ones that were switched back in the meantime
+    # without those switched back in the meantime
     names = sorted(own_plugins.label(name) for name in before if _is_on(name, data) != before[name])
     if not names:
         return None
@@ -101,7 +96,7 @@ _stop_notice = {"names": set(), "timer": None}
 
 
 def plugin_stopped(name):
-    """plugin_loader stopped a failing plugin: one notice for all that stop within RESTART_DELAY."""
+    """One notice for all that stop within RESTART_DELAY."""
     if not notices.DESKTOP_ALERTS:
         return
     with _restart_lock:
@@ -118,7 +113,7 @@ def send_stop_notice():
         _stop_notice.update(names=set(), timer=None)
     if not stopped:
         return None
-    oncord_native.write_state()  # the page shows them as off
+    oncord_native.write_state()
     own = sorted(own_plugins.label(n) for n in stopped if own_plugins.entry(n))
     names = sorted(own_plugins.label(n) for n in stopped if not own_plugins.entry(n))
     if own:
@@ -134,6 +129,6 @@ def send_stop_notice():
 
 
 def set_plugin_from_page(name, on):
-    """Used by oncord's page in Discord's settings."""
+    """From oncord's page in Discord's settings."""
     set_plugin(name, on)
     page_flipped(name, bool(on))

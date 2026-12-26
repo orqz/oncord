@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Plugins' buttons on the bar over a message, and their notes under a message (MessageButtonsAPI).
-// What a plugin does to get one: docs/writing-plugins.md. The files: docs/native-ipc.md.
+// Plugins' buttons on the bar over a message, and their notes under it. What a plugin does:
+// docs/writing-plugins.md. The files: docs/native-ipc.md.
 
-// A button is one of Phoenix's own, made by the function that makes Edit and Reply, so its size,
-// colours, hover look and tooltip are Discord's. The bar is built only for the row under the mouse.
+// A button is made by the function that makes Edit and Reply, so its look is Discord's. The bar is
+// built only for the row under the mouse.
 
 // MB_FIRST  the bar's first step, "Add Reaction": step(node, &shown, &&ctx) -> node. Ours go in
 //           before it. ctx: {&props, &colours, &message id, &the open button's kind}
@@ -33,7 +33,7 @@ enum {
     MB_NODE_ADD,
     MB_TEXT_SET,
     MB_TEXT_HSLA,
-    MB_BOUNDS,                 // redraw.h's RD_BOUNDS_AT
+    MB_BOUNDS,
     MB_NFN
 };
 enum {
@@ -42,13 +42,13 @@ enum {
 
 // A click's message: {0xab, the command, message id, the button's kind (u8)}. The kinds are Phoenix's
 // numbers of its own buttons, below 0x20; it only compares and keeps them.
-#define MB_MSG_TAG 0xabu
-#define MB_MSG_BAR 0x800000000000003eull
-#define MB_KIND 0x40               // ours: MB_KIND + the entry's slot
-#define MB_MAX 12                  // buttons on one bar at most
+#define MB_MSG_TAG NUMBER(0xabu, 0x8bu)
+#define MB_MSG_BAR NUMBER(0x800000000000003eull, 0x8000000000000043ull)
+#define MB_KIND 0x40
+#define MB_MAX 12
 
-#define MB_ROW_MESSAGE 0x1f8       // MessageRow: the message id
-#define MB_MUTED 0xd38             // colours: the grey of "Forwarded"
+#define MB_ROW_MESSAGE 0x1f8
+#define MB_MUTED NUMBER(0xd38, 0xdc0)   // colours: the grey of "Forwarded"
 
 typedef void *(*mb_step_fn)(void *node, const uint8_t *shown, void *const **ctx);
 typedef void *(*mb_button_fn)(void *const *ctx, const char *id, size_t len, uint32_t icon, void *label, uint32_t kind,
@@ -58,16 +58,15 @@ typedef const uint64_t *(*mb_click_fn)(void *click);
 typedef void *(*mb_under_fn)(void *node, void *const *args);
 
 static const struct native_build *mb_b;
-static const char *mb_gate;                // the API plugin's name: its switch
+static const char *mb_gate;
 static mb_step_fn mb_orig_first;
 static mb_take_fn mb_orig_take[2];
 static mb_under_fn mb_orig_under;
 
-static uint8_t *mb_window;                 // the window of the last mouse or key event, and its App
+static uint8_t *mb_window;
 static void *mb_app;
-#define MB_VIEWS_AT 0x2e30                 // window: the views being drawn, a Vec (capacity, pointer, length)
+#define MB_VIEWS_AT NUMBER(0x2e30, 0x41c8) // window: the views being drawn, a Vec (capacity, pointer, length)
 
-// The view being drawn; 0 if it can't be told
 static uint64_t mb_view(void) {
     uint64_t v[3], view;
     if (!mb_window || !fits(B, CURRENT_VIEW)) return 0;
@@ -75,18 +74,16 @@ static uint64_t mb_view(void) {
     return mem_read(&view, (const void *)(uintptr_t)(v[1] + 8 * (v[2] - 1)), sizeof view) ? view : 0;
 }
 
-// The mouse on a message
-
-// Entries of kind "hover" run once the mouse has rested on their message for MB_REST ms. The bar is
-// built each frame while the mouse is there, so only the first one starts the wait.
+// "hover" entries run once the mouse has rested on their message for this long, in ms. The bar is
+// built each frame then, so only the first one starts the wait.
 #define MB_REST 300
 static uint64_t mb_over, mb_asked;
-static long long mb_since;                 // when the mouse came on mb_over
+static long long mb_since;
 
 static void mb_rested(void) {
     if (!mb_over || cp_hover != mb_over || mb_asked == mb_over) return;
     long long left = mb_since + MB_REST - oncord_now_ms();
-    if (left > 20) {   // the wait began on another message
+    if (left > 20) {
         rd_after((int)left, mb_rested);
         return;
     }
@@ -108,10 +105,6 @@ static void mb_hovered(uint64_t mid) {
     if (me_count(ME_HOVER, mid, 0)) rd_after(MB_REST, mb_rested);
 }
 
-// Buttons
-
-// The views that drew the bar lately. More than one: when a message gets shorter, the mouse is on the
-// next one for a moment.
 #define MB_BARS 4
 static uint64_t mb_bars[MB_BARS];
 
@@ -123,10 +116,11 @@ static void mb_bar_drawn(void) {
     mb_bars[0] = view;
 }
 
-static struct cr_table *mb_names;          // message id -> the label of its own_label button
+static struct cr_table *mb_names;
 
-// In a narrow chat the bar would be cut off on its left. How many of our buttons fit: Phoenix has four of its own
-// besides the quick reactions, each is MB_EACH wide, and MB_AROUND is the bar's padding and its distance from the edge.
+// In a narrow chat the bar would be cut off on its left. Phoenix has four buttons of its own
+// besides the quick reactions, each MB_EACH wide; MB_AROUND is the bar's padding and its distance
+// from the edge.
 #define MB_EACH 28
 #define MB_AROUND 48
 static int mb_fit(float width, int quick) {
@@ -143,14 +137,14 @@ static void *mb_first_hook(void *node, const uint8_t *shown, void *const **ctx_a
         mb_bar_drawn();
     }
     if (node && id && *id && native_on(mb_gate) && me_count(ME_BUTTON, *id, 0)) {
-        int n = 0, may_send = ((const uint8_t *)ctx[0])[CP_PROPS_REPLY] != 0;   // "Reply" is there
+        int n = 0, may_send = ((const uint8_t *)ctx[0])[CP_PROPS_REPLY] != 0;
         int quick = native_on("MoreQuickReactions") ? native_setting_int("MoreQuickReactions", "reactionCount", 5, 1, 20) : 3;
         int room = mb_fit(rd_width(mb_window), quick);
         for (size_t i = 0; i < me_n && n < room; i++) {
             struct me_entry *e = &me_list[i];
             if (e->kind != ME_BUTTON || (e->needs_send && !may_send) || !me_applies(e, *id)) continue;
             if (e->icon == 0xffff && e->icon_name && icon_list() && icon_list()[0]) e->icon = icon_named(e->icon_name, 0xffff);
-            if (e->icon == 0xffff) continue;   // a button is only its icon
+            if (e->icon == 0xffff) continue;
             const char *name = e->own_label ? cr_get(mb_names, *id) : e->label;
             if (!name || !*name) continue;
             buf label;
@@ -165,8 +159,6 @@ static void *mb_first_hook(void *node, const uint8_t *shown, void *const **ctx_a
     return mb_orig_first(node, shown, ctx_at);
 }
 
-// Notes
-
 // native-message-notes.txt: "message id<TAB>notes", MB_NEXT between two plugins' notes. In one,
 // MB_LINE is a line break and MB_FOOT comes before a small last line.
 #define MB_NEXT '\x1e'
@@ -174,7 +166,6 @@ static void *mb_first_hook(void *node, const uint8_t *shown, void *const **ctx_a
 #define MB_FOOT '\f'
 static struct cr_table *mb_notes;
 
-// The rows drawn lately, to draw them again when their note changed
 #define MB_ROWS 128
 static struct {
     uint64_t mid, view;
@@ -205,7 +196,8 @@ static void mb_redraw(size_t row) {
     rd_notify(mb_app, (uint32_t)mb_rows[row].view, (uint32_t)(mb_rows[row].view >> 32));
 }
 
-// The bar under the mouse stays as it was built: a button that switched gets its other icon here.
+// The bar under the mouse stays as it was built, so a button that switched gets its other icon
+// here.
 static void mb_bar_tick(void) {
     static struct timespec was;
     me_when_reload();
@@ -274,9 +266,6 @@ static void *mb_under_hook(void *node, void *const *args) {
     return mb_orig_under(node, args);
 }
 
-// Clicks
-
-// 1 if the click was on one of our buttons: the proxy runs the plugin's handler.
 static int mb_taken(void *click) {
     const uint64_t *m = ((mb_click_fn)NATIVE_AT(mb_b, MB_CLICK))(click);
     if (!m || m[0] != MB_MSG_TAG || m[1] != MB_MSG_BAR || (uint8_t)m[3] < MB_KIND) return 0;

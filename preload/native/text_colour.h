@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The colour of a Mana Text (what TEXT_NEW makes). Its render (Linux 0x1576d440, Windows around
-// 0xb5140f2, macOS around 0x10a288694) puts the u32 kind and u32 value at +0x2d8 over the style's:
-// 0 (TEXT_NEW's) to 8 are the theme's, 9 keeps the style's, 10 takes the value, 0xRRGGBBAA.
+// The colour of a Mana Text (what TEXT_NEW makes). Its render puts the u32 kind and u32 value at
+// +0x2d8 over the style's: 0 (TEXT_NEW's) to 8 are the theme's, 9 keeps the style's, 10 takes the
+// value, 0xRRGGBBAA.
 #ifndef ONCORD_TEXT_COLOUR_H
 #define ONCORD_TEXT_COLOUR_H
 

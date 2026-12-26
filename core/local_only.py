@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Keeps what oncord made up on this PC: its own messages and the user "oncord".
-
-Discord must never hear of them: a report or block about them would come from the user's account. keep_home()
-answers every request that names one of those ids. Only requests about other things as well are sent, and only if
-all our ids could be taken out.
-"""
+"""Keeps oncord's made-up messages and user on this PC: a report or block about them would come from the user's
+account. A request that also names other things is only sent if all our ids could be taken out."""
 
 import base64
 import json
@@ -14,15 +10,16 @@ from urllib.parse import parse_qsl, unquote, urlencode
 from mitmproxy import http
 
 import settings_proto
-from host import OLD_CHAT_ID, ONCORD_USER_ID
+from host import OLD_CHAT_ID, ONCORD_COMMAND_IDS, ONCORD_USER_ID
 from logs import log, where
 
 KEEP_FILES = 20
+ALWAYS = frozenset((ONCORD_USER_ID, OLD_CHAT_ID, *ONCORD_COMMAND_IDS))
 GONE = object()
 KEEP = 20000
 MAX_UPLOAD = 1 << 20
-_files = {}  # id -> the bytes of a file on one of our messages, newest last
-_messages = {}  # ids of oncord's messages and their files, newest last
+_files = {}  # id -> the bytes of a file on one of our messages
+_messages = {}  # ids of oncord's messages and their files
 
 _NUMBER = re.compile(rb"(?<!\d)\d{17,20}(?!\d)")
 _SETTINGS = re.compile(r"/users/@me/settings-proto/\d+")
@@ -31,11 +28,11 @@ BATCHES = re.compile(
     r"/science|/metrics(/.*)?|/read-states/ack-bulk|/channels/preload-messages"
     r"|/users/@me/guilds/(@me/|\d+/)?settings|/users/@me/message-requests/supplemental-data"
 )
-# paging: here an id is only a point in time
+# here an id is only a point in time
 _PAGE = re.compile(r"/channels/\d+/messages")
 _PAGE_FROM = ("before", "after", "around")
 _FILE = re.compile(r"/attachments/\d+/(\d+)/")
-# requests that create something: Phoenix waits for the result, so these fail
+# Phoenix waits for the result, so these fail
 _MAKES = re.compile(r"/channels/\d+/messages|/users/@me/channels|/channels/\d+/(messages/\d+/)?threads")
 
 
@@ -53,7 +50,7 @@ def keep_file(file_id, data):
 
 
 def file_answer(path):
-    """The answer to a request for one of our files; None if it isn't one we still have."""
+    """None if it isn't one we still have."""
     m = _FILE.match(path)
     data = _files.get(m.group(1)) if m else None
     return data if data is None else http.Response.make(200, data, {"content-type": "text/plain; charset=utf-8"})
@@ -61,7 +58,7 @@ def file_answer(path):
 
 def is_ours(value):
     text = str(value)
-    return text in (ONCORD_USER_ID, OLD_CHAT_ID) or text in _messages
+    return text in ALWAYS or text in _messages
 
 
 def beside(value, step):
@@ -73,7 +70,6 @@ def beside(value, step):
 
 
 def names_ours(*parts):
-    """Is one of our ids in any of these texts (str or bytes)?"""
     for part in parts:
         raw = part.encode("utf-8", "replace") if isinstance(part, str) else part or b""
         if any(is_ours(m.group().decode()) for m in _NUMBER.finditer(raw)):
@@ -81,11 +77,8 @@ def names_ours(*parts):
     return False
 
 
-# requests
-
-
 def keep_home(req):
-    """The answer to a request that names one of our ids, or None if it may be sent."""
+    """None if it may be sent."""
     _clean_headers(req)
     body = _body(req)
     if not names_ours(unquote(req.path), body) and not _in_settings(req, body):
@@ -104,7 +97,7 @@ def _body(req):
 
 
 def _clean_headers(req):
-    """Drop headers that name our ids: Phoenix adds where the user was to unrelated requests."""
+    """Phoenix adds where the user was to unrelated requests."""
     for name in ("referer", "x-context-properties"):
         value = req.headers.get(name)
         if not value:
@@ -133,11 +126,11 @@ def _packed(body):
 
 
 def _all_ids():
-    return [int(ONCORD_USER_ID), int(OLD_CHAT_ID)] + [int(i) for i in list(_messages)[-200:] if i.isdigit()]
+    return [int(i) for i in ALWAYS] + [int(i) for i in list(_messages)[-200:] if i.isdigit()]
 
 
 def _without_ours(req, path, body):
-    """Take our ids out of a request about many things. True if the rest may be sent."""
+    """True if the rest may be sent."""
     before = req.path, req.content
     if _SETTINGS.fullmatch(path):
         left = settings_proto.without(_packed(body) or b"", _all_ids())
@@ -159,7 +152,7 @@ def _without_ours(req, path, body):
                 return False
             req.content = _json_bytes(left)
         elif "?" in before[0] and "?" not in req.path:
-            return False  # it was only about our ids
+            return False
     if names_ours(unquote(req.path), _body(req)) or _in_settings(req, _body(req)):
         req.path, req.content = before
         return False
@@ -181,8 +174,8 @@ def _json_bytes(value):
 
 
 def strip(value, keep_empty=False):
-    """value without the parts about us, or GONE if nothing else is in it. An object with one of our ids in
-    a field is about us as a whole; lists and tables by id only lose the entry."""
+    """GONE if nothing else is in it. An object with one of our ids in a field is about us as a whole; lists and
+    tables by id only lose the entry."""
     if isinstance(value, list):
         left = [item for item in (strip(i, keep_empty) for i in value) if item is not GONE]
         return left if left or not value or keep_empty else GONE
@@ -199,9 +192,6 @@ def strip(value, keep_empty=False):
     return out if out or not value or keep_empty else GONE
 
 
-# answers
-
-
 def _reply(status, body=None):
     if body is None:
         return http.Response.make(status, b"")
@@ -209,7 +199,7 @@ def _reply(status, body=None):
 
 
 def answer(method, path):
-    """What Discord would answer on success. Requests that create something get a 404."""
+    """As Discord on success. Requests that create something get a 404."""
     if path.startswith("/reporting/") and method == "POST":
         return _reply(200, {"report_id": ONCORD_USER_ID})
     if method == "POST" and _MAKES.fullmatch(path):
@@ -229,18 +219,15 @@ def answer(method, path):
     return _reply(404, {"message": "Not found", "code": 0})
 
 
-# the gateway
-
 IDENTIFY, RESUME, ASK_MEMBERS = 2, 6, 8
 
 
 def may_send(payload):
-    """Check a message Phoenix sends over the gateway: (True, changed) with our ids taken out, or (False,
-    False) if it is only about us and must not be sent."""
+    """(True, changed) with our ids taken out, or (False, False) if it is only about us."""
     if not names_ours(json.dumps(payload)):
         return True, False
     data = payload.get("d")
-    if payload.get("op") in (IDENTIFY, RESUME):  # login: must go out, but its newest message may be ours
+    if payload.get("op") in (IDENTIFY, RESUME):  # must go out, but its newest message may be ours
         payload["d"] = _moved(data)
         return True, True
     left = strip(data, keep_empty=True)

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Pictures from elsewhere that a plugin's on_cdn answers with: `return Pictures(keep=32).answer(url)`. The
-download runs in a thread, so only that request waits. After a failure it isn't tried again for RETRY
-seconds."""
+"""Pictures from elsewhere for a plugin's on_cdn: `return Pictures(keep=32).answer(url)`. Only that request waits. A
+failure isn't tried again for RETRY seconds."""
 
 import threading
 import time
@@ -13,13 +12,13 @@ from logs import log, what
 from oncord_api import CDN, Later, later
 from plugin_tools import Recent, download
 
-LIMIT = 10 * 1024 * 1024  # bytes
+LIMIT = 10 * 1024 * 1024
 RETRY = 300
 TIMEOUT = 8
 
 
 def image_type(data):
-    """A picture's content type, or None if Phoenix doesn't show it."""
+    """None if Phoenix doesn't show it."""
     if data[:8] == b"\x89PNG\r\n\x1a\n":
         return "image/png"
     if data[:6] in (b"GIF87a", b"GIF89a"):
@@ -40,7 +39,7 @@ def fetch(url, agent="oncord"):
 
 
 def fetch_from_cdn(path):
-    """A picture of Discord's as Phoenix would get it: if a plugin's on_cdn answers for this address, that one."""
+    """As Phoenix would get it: if a plugin's on_cdn answers for this address, that one."""
     req = http.Request.make("GET", CDN + path)
     for plugin in plugin_loader.active().with_hook("on_cdn"):
         res = plugin_loader.call(plugin, "on_cdn", req)
@@ -53,13 +52,13 @@ def fetch_from_cdn(path):
 
 class Pictures:
     def __init__(self, keep):
-        self.kept = Recent(keep)  # key -> bytes
-        self.failed = Recent(500)  # key -> when it may be tried again
+        self.kept = Recent(keep)
+        self.failed = Recent(500)  # when it may be tried again
         self._loading = {}  # key -> lock
         self._lock = threading.Lock()
 
     def answer(self, key, load=fetch):
-        """What on_cdn returns for this picture. load(key) gives its bytes; it may be slow or raise."""
+        """load(key) gives the bytes; it may be slow or raise."""
         done, res = self._known(key)
         return res if done else later(lambda: self._get(key, load))
 

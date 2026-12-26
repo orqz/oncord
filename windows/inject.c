@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// oncord-inject.exe <path\to\oncord.dll> <path\to\Discord.exe> [Phoenix's arguments...]
-// Starts Phoenix suspended, loads oncord.dll into it with a LoadLibraryW thread, then lets it run,
-// so the hooks are in before its first connection.
+// oncord-inject.exe <path\to\oncord.dll> <path\to\Discord.exe> [Phoenix's arguments...]: starts
+// Phoenix suspended and loads oncord.dll with a LoadLibraryW thread, so the hooks are in before its
+// first connection.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -16,7 +16,7 @@ static void fail(const wchar_t *what) {
 
 #define CMD_MAX 32768   // the longest command line Windows takes, with its NUL
 
-// Puts c at the end of the command line. Phoenix never starts with half a one.
+// Phoenix never starts with half a command line.
 static void put(wchar_t *cmd, int *len, wchar_t c) {
     if (*len >= CMD_MAX - 1) {
         SetLastError(ERROR_FILENAME_EXCED_RANGE);
@@ -26,7 +26,7 @@ static void put(wchar_t *cmd, int *len, wchar_t c) {
     cmd[*len] = 0;
 }
 
-// Quotes one argument the way CommandLineToArgvW reads it back.
+// As CommandLineToArgvW reads it back.
 static void append_arg(wchar_t *cmd, int *len, const wchar_t *arg) {
     if (*len) put(cmd, len, L' ');
     put(cmd, len, L'"');
@@ -55,7 +55,7 @@ void start(void) {
     static wchar_t cmd[CMD_MAX], dir[MAX_PATH];
     int len = 0;
     for (int i = 2; i < argc; i++) append_arg(cmd, &len, argv[i]);
-    lstrcpynW(dir, argv[2], MAX_PATH);   // Phoenix runs in its own folder
+    lstrcpynW(dir, argv[2], MAX_PATH);
     for (wchar_t *s = dir + lstrlenW(dir); s > dir; s--)
         if (*s == L'\\' || *s == L'/') {
             *s = 0;

@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Install oncord's Python packages with an ARM64 Python on Windows on ARM (CI: windows-11-arm).
-# Their hashes are in tools\ci\windows-arm64.txt (tools/ci/lock.sh). Two have no Windows ARM64
-# wheel:
-#   cryptography   mitmproxy's pin stops at 50.0.2, which has none: 51.0.1 instead
-#                  (windows\arm64-overrides.txt)
-#   mitmproxy_rs   built from source: needs Rust (MSVC target) and clang, which the runner has
+# Installs oncord's Python packages with an ARM64 Python on Windows on ARM (CI: windows-11-arm). Two
+# have no Windows ARM64 wheel:
+# cryptography   mitmproxy's pin stops at 50.0.2, which has none: 51.0.1 instead
+# (windows\arm64-overrides.txt)
+# mitmproxy_rs   built from source: needs Rust (MSVC target) and clang, which the runner has
 $ErrorActionPreference = "Stop"
 # With "Stop", PowerShell turns any stderr line of a native program into an error, and rustup and
-# pip print progress there. Through Run only the exit code decides.
+# pip print progress there.
 $PSNativeCommandUseErrorActionPreference = $false
 function Run {   # a plain function: "-m", "-y" etc. reach the program untouched in $args
     $Exe, $Rest = $args
@@ -36,7 +35,7 @@ if (-not (Get-Command clang -ErrorAction SilentlyContinue)) {
     $env:PATH = "$llvmBin;$env:PATH"
 }
 Run clang --version
-# for later steps of the same job (ASCII: a UTF-8 BOM would spoil the first line)
+# ASCII: a UTF-8 BOM would spoil the first line
 if ($env:GITHUB_PATH) { Add-Content -Encoding ascii -Path $env:GITHUB_PATH -Value $cargoBin, $llvmBin }
 
 # --no-deps: the list is complete, and pip would refuse this cryptography for mitmproxy

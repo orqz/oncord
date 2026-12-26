@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The C library functions of native_libc.h, on top of kernel32. Its functions are declared here, so
-// no Windows header can disagree with the C declarations there.
+// kernel32's functions are declared here, so no Windows header can disagree with the C declarations
+// there.
 #include "native_libc.h"
 
 #define WINAPI __attribute__((ms_abi))
@@ -46,8 +46,6 @@ IMPORT BOOL WINAPI VirtualProtect(void *, size_t, DWORD, DWORD *);
 #define OPEN_EXISTING 3
 #define OPEN_ALWAYS 4
 #define MOVEFILE_REPLACE_EXISTING 1
-
-// Memory and strings
 
 void *memcpy(void *d, const void *s, size_t n) {
     unsigned char *a = d;
@@ -177,7 +175,7 @@ void *oncord_thread_var(unsigned long *slot, size_t n, void *shared) {
     return p ? p : shared;
 }
 
-static WCHAR *wide(const char *s) {   // UTF-8 -> UTF-16, malloc'd
+static WCHAR *wide(const char *s) {
     int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, NULL, 0);
     WCHAR *w = n > 0 ? malloc((size_t)n * sizeof *w) : NULL;
     if (w) MultiByteToWideChar(CP_UTF8, 0, s, -1, w, n);
@@ -196,8 +194,6 @@ char *getenv(const char *name) {   // a new copy each call: oncord asks rarely
 }
 
 int getpid(void) { return (int)GetCurrentProcessId(); }
-
-// printf
 
 struct sink {
     char *out;
@@ -324,8 +320,6 @@ int asprintf(char **out, const char *fmt, ...) {
     return n;
 }
 
-// Files
-
 // A file read whole when opened ("r"), or a handle we write to ("w", "a"). stderr is the log
 // (ONCORD_LOG), opened for each line.
 struct oncord_file {
@@ -333,7 +327,7 @@ struct oncord_file {
     char *data;
     size_t len, pos;
     int log;
-    int bad;   // a write failed
+    int bad;
 };
 static struct oncord_file log_file = {.log = 1};
 FILE *stderr = &log_file;
@@ -410,14 +404,12 @@ ssize_t getline(char **line, size_t *cap, FILE *f) {
     return (ssize_t)n;
 }
 
-// 0 if not all of it could be written.
 static int write_all(HANDLE h, const char *s, size_t n) {
     DWORD w;
     while (n && WriteFile(h, s, (DWORD)n, &w, NULL) && w) s += w, n -= w;
     return !n;
 }
 
-// To a file, not to stderr.
 int fputs(const char *s, FILE *f) {
     if (!write_all(f->h, s, strlen(s))) f->bad = 1;
     return f->bad ? EOF : 0;
@@ -430,8 +422,7 @@ size_t fwrite(const void *p, size_t size, size_t n, FILE *f) {
 
 int ferror(FILE *f) { return f->bad; }
 
-// Windows refuses while another program has `to` open. The proxy is done with it in an instant, so
-// try again.
+// Windows refuses while another program has `to` open. The proxy is done with it in an instant.
 int rename(const char *from, const char *to) {
     WCHAR *a = wide(from), *b = wide(to);
     BOOL ok = 0;
@@ -487,15 +478,13 @@ int stat(const char *path, struct stat *st) {
     BOOL ok = w && GetFileAttributesExW(w, 0, &a);
     free(w);
     if (!ok) return -1;
-    // last write time (100 ns units): seconds and nanoseconds are enough to see a change
+    // 100 ns units
     unsigned long long t = ((unsigned long long)a.times[5] << 32) | a.times[4];
     st->st_mtim.tv_sec = (long long)(t / 10000000ull);
     st->st_mtim.tv_nsec = (long)(t % 10000000ull) * 100;
     st->st_size = (long long)(((unsigned long long)a.size_high << 32) | a.size_low);
     return 0;
 }
-
-// Code memory
 
 static DWORD page_protection(int prot) {
     if (prot & PROT_EXEC) return prot & PROT_WRITE ? 0x40 : 0x20;   // execute read(write)
@@ -542,7 +531,7 @@ __asm__(
     "    ret\n");
 #elif defined(__aarch64__)
 // ARM64's stack probe: x15 holds the frame size in 16-byte units. Touches each 4 KiB page below sp
-// in order, for the guard page. Only x16, x17 and the flags may change. Used by getenv's buffer.
+// in order, for the guard page. Only x16, x17 and the flags may change.
 __asm__(
     ".text\n"
     ".p2align 2\n"

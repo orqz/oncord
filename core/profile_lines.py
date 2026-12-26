@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What the profile plugins add to a person's profile: the native-profile-<name>.txt files that
-preload/native/profile.h draws. Write a section when Discord answers with the profile, from that answer and
-what the proxy has seen: Phoenix asks for it by itself, so a section costs no request.
-"""
+"""What plugins add to a person's profile (preload/native/profile.h draws it). Write a section when Discord answers
+with the profile, from what the proxy has seen, so it costs no request."""
 
 import collections
 import re
@@ -13,13 +11,13 @@ import host
 import paths
 from files import write_atomic
 
-KEEP = 60  # people per file, the last ones whose profile was opened
+KEEP = 60  # people per file
 PROFILE = re.compile(r"^/users/(\d+)/profile$")
 CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
 
-BUTTONS = "b"  # small buttons, each with a picture before it
-LABELS = "p"  # small labels, each with a coloured dot
-ROWS = "r"  # rows: a picture, a name, a second line
+BUTTONS = "b"  # with a picture before each
+LABELS = "p"  # with a coloured dot
+ROWS = "r"  # a picture, a name, a second line
 
 
 def opened(req, data):
@@ -32,14 +30,12 @@ def opened(req, data):
 
 
 def item(text, picture="", command="", second="", colour=None):
-    """One thing in a section. command: given to the plugin's on_command when it's clicked."""
+    """command: for the plugin's on_command on a click, or "channel <id>" to open that channel."""
     colour = f"{colour:06x}" if colour else ""
     return "\x1f".join(CONTROL.sub(" ", str(x or "")) for x in (text, picture, command, second, colour))
 
 
 class Sections:
-    """One plugin's native-profile-<name>.txt."""
-
     def __init__(self, name):
         self.path = paths.config_dir() / f"native-profile-{name}.txt"
         self.lines = collections.OrderedDict()  # (person, server or "0") -> the rest of the line
@@ -50,8 +46,7 @@ class Sections:
             return list(self.lines)
 
     def set(self, uid, gid, look, heading, items, first=0):
-        """Set the section for a person, in one server or (None) everywhere. No items: remove it.
-        first: how many show before a click on "+3 more", 0 for all."""
+        """gid None: everywhere. No items: remove it. first: how many show before a click on "+3 more", 0 for all."""
         key = (str(uid), str(gid or 0))
         line = "\t".join([look, str(first), CONTROL.sub(" ", heading), *items]) if items else None
         with self.lock:

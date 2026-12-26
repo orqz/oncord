@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Finds and removes ids in your synced Discord settings (protocol buffers). Not every field is known, so
-this works on the wire format alone: a part that names an id is left out, all other bytes stay as they are."""
+"""Removes ids from your synced Discord settings (protocol buffers). Not every field is known, so this works on the
+wire format: a part that names an id is left out, all other bytes stay as they are."""
 
 import struct
 
@@ -30,7 +30,7 @@ def _varint(value):
 
 
 def fields(data):
-    """[(raw field, wire type, value, tag bytes)] of a message, or None if data isn't one."""
+    """[(raw field, wire type, value, tag bytes)], or None if data isn't a message."""
     out, at = [], 0
     try:
         while at < len(data):
@@ -60,8 +60,8 @@ def fields(data):
 
 
 def placed(data, base=0):
-    """[(field number, wire type, value, where the value starts)], empty if data isn't a message. base:
-    data's own place in what it was taken from."""
+    """[(field number, wire type, value, where the value starts)]. base: data's own place in what it was taken
+    from."""
     out, at = [], base
     for raw, kind, value, head in fields(data) or []:
         start = at + (len(raw) - len(value) if kind == BYTES else len(head))
@@ -71,7 +71,7 @@ def placed(data, base=0):
 
 
 def _spellings(ids):
-    """The ids in every encoding they can have: fixed64, varint and text."""
+    """In every encoding they can have: fixed64, varint and text."""
     return [s for i in ids for s in (struct.pack("<Q", i), _varint(i), str(i).encode())]
 
 
@@ -80,7 +80,7 @@ def has(data, ids):
 
 
 def without(data, ids):
-    """data without the parts that name one of these ids, or None if nothing is left."""
+    """None if nothing is left."""
     return _prune(data, set(ids), _spellings(ids))
 
 
@@ -97,7 +97,7 @@ def _prune(data, ids, spellings):
         elif not any(s in value for s in spellings):
             out.append(raw)
         elif value.isdigit():
-            return None  # the id as text
+            return None
         else:
             left = _prune_list(value, ids)
             if left is None:
@@ -108,7 +108,7 @@ def _prune(data, ids, spellings):
 
 
 def _prune_list(value, ids):
-    """A packed list of fixed64 ids without ours, or None if value isn't one."""
+    """A packed list of fixed64 ids. None if value isn't one."""
     if len(value) % 8 == 0:
         numbers = struct.unpack(f"<{len(value) // 8}Q", value)
         if any(n in ids for n in numbers) and all(1 << 50 < n < 1 << 63 for n in numbers):

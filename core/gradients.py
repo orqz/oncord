@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Gradients behind Discord: one for the whole window, and each part of it shows its own piece.
-
-Every part keeps a colour of its own (the gradient's middle, a little lighter or darker), so it can be told apart and
-there is something to see where the native side can't draw. native-palette.txt says which gradient belongs to it:
-"@token<TAB>x y rrggbb@place rrggbb@place ...", see plugins/quick_css/native.gradient.c.
-"""
+"""One gradient for the whole window; each part shows its own piece. Every part keeps a colour of its own too, so it
+can be told apart, also where the native side can't draw."""
 
 import colorsys
 import math
@@ -20,7 +16,7 @@ MOST = 6  # colours
 _SIDES = {"top": (0, -1), "right": (1, 0), "bottom": (0, 1), "left": (-1, 0)}
 _ANGLES = {(0, -1): 0, (1, -1): 45, (1, 0): 90, (1, 1): 135, (0, 1): 180, (-1, 1): 225, (-1, 0): 270, (-1, -1): 315}
 
-# part of the window -> how much lighter than the gradient it is, in percentage points
+# how much lighter than the gradient, in percentage points
 STEPS = {
     **dict.fromkeys(("background-base-lowest", "channel-background-default", "app-frame-background"), -3),
     **dict.fromkeys(("background-base-lower", "chat-background"), 0),
@@ -30,12 +26,10 @@ STEPS = {
     **shades.OVER_CHAT,
 }
 LIGHT, DARK = ("f2f2f7", "bcbccb", "8fc1ff"), ("16161d", "4b4b5c", "0a4fb3")  # text, faded text, links
-READABLE = (4.5, 3.0)  # contrast of the text and the faded text
+READABLE = (4.5, 3.0)  # contrast
 
 
 class Slice(NamedTuple):
-    """One part's gradient."""
-
     own: int  # the part's own colour, 0xRRGGBBAA
     angle: float
     stops: tuple  # ((0xRRGGBB, percent), ...)
@@ -89,7 +83,7 @@ def _shaded(rgb, points):
 
 
 def _readable(rgb, dark, text, faded):
-    """The colour, darker (or lighter, behind dark text) as far as needed to read the text on every part."""
+    """Darker (or lighter, behind dark text) as far as needed to read the text on every part."""
     away = -1 if dark else 1
     ends = (min(STEPS.values()), max(STEPS.values()))
     for points in range(100):
@@ -103,7 +97,6 @@ def _readable(rgb, dark, text, faded):
 
 
 def middle(stops):
-    """The colour halfway."""
     before = after = stops[0]
     for stop in stops:
         after = stop
@@ -116,8 +109,7 @@ def middle(stops):
 
 
 def layer(angle, stops, own=None):
-    """The palette of a gradient: {token: its own colour, "@token": Slice}, and text that shows on it. own: colours
-    the theme sets itself. Its text and links stay as they are."""
+    """{token: its own colour, "@token": Slice}, and text that shows on it. own: colours the theme sets itself."""
     own = own or {}
     if "text-default" in own:
         dark = shades.brightness(own["text-default"] >> 8) > 0.2
@@ -135,7 +127,7 @@ def layer(angle, stops, own=None):
         for between in (*readable.MESSAGE, readable.SELECTED)
     ]
     for k, (token, least) in enumerate((("text-default", 4.5), ("text-muted", 3.0), ("text-link", 4.5))):
-        if token not in own:  # on a message with a colour of its own, too
+        if token not in own:
             words[k] = readable.moved(words[k], behind, dark, least)
 
     out = {}
@@ -148,8 +140,7 @@ def layer(angle, stops, own=None):
     for token, points in STEPS.items():
         if points not in own_colours:
             rgb = _shaded(base, points)
-            # one that nothing else has: not another part (black and white have no darker or lighter), nor the
-            # squares of the gradient's colours on the Themes page
+            # not another part's (black and white have no darker or lighter), nor a square's on the Themes page
             while rgb in own_colours.values() or rgb in taken:
                 rgb += 1 if rgb & 0xFF < 0x80 else -1
             own_colours[points] = rgb
@@ -160,8 +151,8 @@ def layer(angle, stops, own=None):
 
 
 def lines(palette):
-    """native-palette.txt's lines for the gradients, one for each colour. A part that has another colour by now (from
-    a theme or a pick on top) has no gradient."""
+    """native-palette.txt's lines. A part that has another colour by now (from a theme or a pick on top) has no
+    gradient."""
     out, seen = [], set()
     for token in STEPS:
         piece = palette.get("@" + token)
@@ -175,7 +166,7 @@ def lines(palette):
     return "".join(out)
 
 
-# Ready-made ones for the Themes page: name -> (what the button says, angle, colours)
+# name -> (what the button says, angle, colours)
 SETS = {
     "aurora": ("Aurora", 135, "0b3038 1f2c63 43206a"),
     "sunset": ("Sunset", 180, "2f1b4e 6a2549 7d3f2b"),
@@ -189,7 +180,7 @@ FEWEST, PICKS = 2, 4
 
 
 def another(rgb):
-    """A colour to go on with after this one: the next hue."""
+    """The next hue."""
     h, light, s = colorsys.rgb_to_hls(*((rgb >> at & 0xFF) / 255 for at in (16, 8, 0)))
     r, g, b = colorsys.hls_to_rgb((h + 0.12) % 1, light, max(s, 0.3))
     return round(r * 255) << 16 | round(g * 255) << 8 | round(b * 255)

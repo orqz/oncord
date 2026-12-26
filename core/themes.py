@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Themes: .css files in the themes folder, switched on in settings.json ("themes": ["midnight.theme.css",
-...]).
-
-Only a file's colour variables count; the theme switched on last wins, and QuickCSS's own colours go on top. Nothing is
-ever downloaded: @import and image addresses are ignored.
-"""
+"""Themes: .css files in the themes folder. Only colour variables count; the theme switched on last wins, and QuickCSS
+goes on top. Nothing is ever downloaded: @import and image addresses are ignored."""
 
 import os
 import re
@@ -17,8 +13,8 @@ import plugin_loader
 import settings_store
 from logs import log, what
 
-LAYER = "Themes"  # in palette_layers; sorts after "ClientTheme", so themes win
-MAX_BYTES = 1024 * 1024  # bigger files aren't used
+LAYER = "Themes"  # sorts after "ClientTheme", so themes win
+MAX_BYTES = 1024 * 1024
 MAX_SHOWN = 60
 TITLE_CHARS, DESCRIPTION_CHARS = 60, 200
 NO_COLOURS = "Uses no colours Discord knows"
@@ -34,7 +30,7 @@ _DEVICE = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)\.", re.I)  # reserved names
 
 
 def safe_name(name):
-    """Is this a valid theme file name on every system? Never true for a path."""
+    """Valid on every system, and never a path."""
     if not isinstance(name, str) or not name.lower().endswith(".css") or name.startswith(".") or name != name.strip():
         return False
     if re.search(r'[\x00-\x1f\x7f\\/:*?"<>|]', name) or _DEVICE.match(name):
@@ -54,7 +50,7 @@ def files():
 
 
 def enabled():
-    """The names switched on, oldest first."""
+    """Oldest first."""
     names = settings_store.settings().get("themes")
     return [n for n in names if isinstance(n, str)] if isinstance(names, list) else []
 
@@ -75,8 +71,7 @@ def _without_comments(css):
 
 
 def _tame(css, declarations):
-    """Only the file's variables, without circular ones or ones that grow huge once filled in: themes come
-    from strangers."""
+    """Without circular variables or ones that grow huge once filled in: themes come from strangers."""
     css = re.sub(r"[\w-]{100,}|\s{100,}", " ", _without_comments(css))
     found = declarations(css)[:MAX_VARIABLES]
     uses = [[u.lower() for u in _USES.findall(value)] if len(value) <= MAX_VALUE else None for _name, value in found]
@@ -100,7 +95,6 @@ def _tame(css, declarations):
 
 
 def _colours(css):
-    """{Phoenix token: 0xRRGGBBAA}, through QuickCSS's parser."""
     quick_css = plugin_loader.find("QuickCSS")
     if quick_css is None:
         return {}
@@ -112,13 +106,13 @@ _TAG = re.compile(r"(?:^[ \t]*@(\w+)|\s@(name|description|author|version|source|
 
 
 def _header(css):
-    """The tags in the comment at the top of a theme: {"name": ..., "author": ...}."""
+    """{"name": ..., "author": ...} from the comment at the top."""
     css = css.lstrip("\ufeff \t\r\n")
     end = css.find("*/")
     if not css.startswith("/**") or end < 3:
         return {}
     body = re.sub(r"^[ \t]*\*+", "", css[3 : min(end, 10000)], flags=re.M)
-    parts = _TAG.split(body)  # text, then two groups and the text for each tag
+    parts = _TAG.split(body)
     tags = {}
     for own_line, known, text in zip(parts[1::3], parts[2::3], parts[3::3], strict=False):
         tags.setdefault((own_line or known).lower(), text)
@@ -126,7 +120,7 @@ def _header(css):
 
 
 def _clean(text, most):
-    """Text on one line, without control characters, cut to `most` characters."""
+    """One line, without control characters, cut to `most`."""
     text = " ".join(re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", " ", text).split())
     return text if len(text) <= most else text[: most - 1].rstrip() + "\u2026"
 
@@ -152,7 +146,7 @@ _read = {}  # file name -> (stamp, (title, description, colours))
 
 
 def _theme(name):
-    """(title, description, colours) of a file, cached until it changes."""
+    """(title, description, colours), cached until the file changes."""
     try:
         path = folder() / name
         st = path.stat()
@@ -202,7 +196,7 @@ def set_on(filename, on):
 
 
 def colours():
-    """The palette layer: the colours of every theme that is on, the last one on top."""
+    """Every theme that is on, the last one on top."""
     out = {}
     names = enabled()
     there = files() if names else ()
@@ -213,7 +207,7 @@ def colours():
 
 
 def _stamp():
-    """A value that changes when a theme is added, saved, renamed or deleted."""
+    """Changes when a theme is added, saved, renamed or deleted."""
     out = []
     for name in files():
         try:
@@ -228,7 +222,7 @@ _seen = {"stamp": None}
 
 
 def check(changed):
-    """Call changed() if the folder changed since the last call."""
+    """Calls changed() if the folder changed since the last call."""
     stamp = _stamp()
     if stamp != _seen["stamp"]:
         _seen["stamp"] = stamp
@@ -242,13 +236,12 @@ def _watch(changed, interval):
         time.sleep(interval)
         try:
             check(changed)
-        except Exception as e:  # keep the thread alive
+        except Exception as e:
             log.warning("themes: %s", what(e))
 
 
 def start(changed=None, interval=1.0):
-    """Register the palette layer and watch the folder. changed() by default rewrites the native page's
-    files."""
+    """changed() by default rewrites the native page's files."""
     if changed is None:
         import oncord_native
 

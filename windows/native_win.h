@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The Windows side of preload/oncord_native.c: where Rust calls differently from Linux.
 
 // Rust keeps the order of arguments, so the same C function types work. But it returns two words (a
 // &str, an Rc<dyn Any>) in rax and rdx, which a C function on Windows can't: hence the asm below.
 
 static uintptr_t code_start, code_end;   // defined again in preload/core/image.c: the same variables
 
-// Finds where Phoenix (Discord.exe) is loaded and where its code (.text) is.
 static void find_image(void) {
     extern void *__attribute__((ms_abi)) GetModuleHandleW(const unsigned short *);
     uint8_t *img = GetModuleHandleW(NULL);
@@ -21,7 +19,7 @@ static void find_image(void) {
         }
 }
 
-// Rust's two-word returns, from C: calls fn(arg) and stores rax, rdx in out[0..1].
+// Calls fn(arg) and stores rax, rdx in out[0..1].
 void oncord_call2(void *fn, const void *arg, void *out[2]);
 __asm__(
     ".text\n"
@@ -45,7 +43,6 @@ __asm__(
     "    ret\n"
     ".seh_endproc\n");
 
-// The same for fn(a, b, c).
 void oncord_call2_3(void *fn, const void *a, uint32_t b, uint32_t c, void *out[2]);
 __asm__(
     ".text\n"
@@ -100,8 +97,7 @@ __asm__(
     "    jmp *oncord_orig_msg_rc(%rip)\n"
     ".seh_endproc\n");
 
-// gpui's SvgRenderer::render(out, self, params, bytes, bytes_len): Linux's takes one pointer to the
-// rest (svg_render_hook in preload/ui/svg.c)
+// Linux's takes one pointer to the rest (svg_render_hook in preload/ui/svg.c)
 typedef void *(*svg_render_fn)(void *out, void *self, void *params, const char *bytes, size_t len);
 static svg_render_fn orig_svg_render;
 static void *svg_render_hook(void *out, void *self, void *params, const char *bytes, size_t len) {
@@ -127,6 +123,7 @@ static const struct {
 } PAGE_NAMES[] = {
     {"2.0.101989", {0xa0a0deb, 0x3d, 0xea25e0360b57a9f4}, 0x174b69fe},
     {"2.0.102170", {0xa0a0deb, 0x3d, 0x05a3a67acabf7754}, 0x174bba0e},
+    {"2.0.102217", {0xad08ec4, 0x3d, 0x4c6f6d95f3c6b541}, 0x1892d445},   // Canary
 };
 
 static void rename_page(void) {
@@ -151,8 +148,8 @@ static void rename_page(void) {
     fprintf(stderr, "[oncord] native: page title not found, it says Phoenix\n");
 }
 
-// QuickCSS (palette_* in plugins/quick_css/native.c). A timer on the UI thread reads
-// native-palette.txt once a second, so only that thread writes the palette, between frames.
+// A timer on the UI thread reads native-palette.txt once a second, so only that thread writes the
+// palette, between frames.
 
 // Phoenix keeps most views' last drawing, and gpui draws a whole window again after a size change.
 // So each window gets WM_SIZE for one pixel narrower, then its real size. Sent, not posted: no
@@ -201,7 +198,7 @@ static void __attribute__((ms_abi)) palette_tick(HWND_ h, uint32_t msg, uintptr_
     EnumThreadWindows(GetCurrentThreadId(), palette_redraw_window, 0);
 }
 
-// Called from the theme hook, so on the UI thread. 1 once the timer runs.
+// From the theme hook, so on the UI thread. 1 once the timer runs.
 static int palette_timer_start(void) {
     return SetTimer(NULL, 0, 1000, palette_tick) != 0;
 }

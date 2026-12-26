@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The oncord category in the Settings sidebar: its rows and their clicks.
 
 typedef void *(*row_fn)(void *out, const char *id, size_t id_len, void *label, uint32_t icon,
     uint32_t selected, uint32_t danger, void *closure);
@@ -7,7 +6,6 @@ typedef void (*grow_fn)(void *entries);
 typedef void (*click_fn)(void *self, void *event, void *window, void *app);
 static row_fn orig_row;
 
-// A sidebar row, made by Phoenix's own row function (see row_seen).
 static void call_row(void *out, const char *id, size_t id_len, void *label, uint32_t icon,
     uint32_t selected, uint32_t danger, void *closure) {
 #ifdef __APPLE__   // arm64: the entry goes where x8 says, which is what C does for a returned struct
@@ -47,14 +45,14 @@ struct dyn_vtable {
     void *call_once, *call_mut, *call;
 };
 
-// oncord's rows. Icons go by name (the number: where it was in the builds we know). Phoenix has no
-// plug, so Plugins takes a rarely used icon and the svg hook draws the plug (ui/svg.c).
+// By name (the number: where it was in the builds we know). Phoenix has no plug, so Plugins takes a
+// rarely used icon and the svg hook draws the plug (ui/svg.c).
 static struct {
     const char *id, *label, *icon;
     uint16_t number;
 } TABS[NTABS] = {
     {"oncord-general", "General", "Settings", 0x22a},
-    {"oncord-plugins", "Plugins", "PuzzlePiece", 0x201},   // or PLUG_ICON, see install_plug_icon
+    {"oncord-plugins", "Plugins", "PuzzlePiece", 0x201},
     {"oncord-themes", "Themes", "PaintPalette", 0xffff},
     {"oncord-updater", "Updater", "Download", 0xa6},
     {"oncord-backup", "Backup & Restore", "Refresh", 0xffff},
@@ -64,34 +62,34 @@ static struct {
 // row's click, and ours runs that: Phoenix changes to page 19, then we turn the open page into
 // oncord's. The copy is only used while the frame it came from is on screen.
 static uint8_t page_click[0x100];
-static int page_click_opens = PAGE_CONNECTED_APPS;   // or another page's, where Discord doesn't list that one
+static int page_click_opens = PAGE_CONNECTED_APPS;
 static click_fn page_click_call;
 static struct dyn_vtable menu_vtable;   // Log Out's closure layout, our call, no drop
 // The settings state's page byte, found from the sidebar's render (oncord_row_seen)
 volatile uintptr_t oncord_page_byte;
+static uint8_t *sidebar_self;   // with layout.h's state_is_self
 
-// Page 16 is oncord's or Discord's own: the title above it goes with it (Phoenix drops the space).
 static void name_page(int ours) {
     page_is_ours = ours;
     if (page_name) memcpy(page_name, ours ? "oncord " : "Phoenix", 7);
 }
 
-static void page_reset(void);   // page.c
+static void page_reset(void);
 static void page_left(void);
 static void on_menu_click(uint64_t *tab, void *event, void *window, void *app) {
     if (!page_click_call || !oncord_page_byte || *tab >= NTABS) return;
     page_click_call(page_click, event, window, app);
     volatile uint8_t *page = (volatile uint8_t *)oncord_page_byte;
     LOG("menu: tab %d, page %d\n", (int)*tab, *page);
-    if (*page != page_click_opens) return;   // that click did something else: leave it
+    if (*page != page_click_opens) return;
     oncord_tab = (int)*tab;
     page_reset();
     name_page(1);
     *page = (uint8_t)our_page;
 }
 
-// Discord's own "Phoenix" row, which some accounts have. From oncord's page the open page wouldn't change, so
-// it goes through another.
+// Some accounts have Discord's own "Phoenix" row. From oncord's page the open page wouldn't change,
+// so it goes through another.
 static struct dyn_vtable own_vtable;
 static click_fn own_click;
 static void on_own_click(void *self, void *event, void *window, void *app) {
@@ -117,11 +115,11 @@ static void own_row(uint8_t *e) {
     if (!memcmp(e + ENTRY_NAME, "\x06oncord", 7)) memcpy(e + ENTRY_NAME, name, sizeof name - 1);
 }
 
-// Which page a row opens. Texts and ids change with Discord's language, so it's read from the row's click: the
-// rows of all pages share one closure type, and in it only the page's number differs from row to row.
+// Texts and ids change with Discord's language, so a row's page is read from its click: all pages'
+// rows share one closure type, and in it only the page's number differs.
 #define MIN_PAGE_ROWS 6
-static const struct dyn_vtable *pages_click;   // those clicks' vtable, once found
-static size_t page_at;                         // and the number's place in their data
+static const struct dyn_vtable *pages_click;
+static size_t page_at;
 
 static const struct dyn_vtable *row_click(const uint8_t *e, const uint8_t **data) {
     if (*(const uint32_t *)e != ROW && *(const uint32_t *)e != BADGE_ROW) return NULL;
@@ -130,7 +128,8 @@ static const struct dyn_vtable *row_click(const uint8_t *e, const uint8_t **data
     return *data && vt && vt->size && vt->size <= sizeof page_click ? vt : NULL;
 }
 
-// Is there a number at this place of every such click, each time another one? How many rows have it, or 0.
+// Is there a number at this place of every such click, each time another one? How many rows have
+// it, or 0.
 static size_t pages_at(const struct entries *v, const struct dyn_vtable *click, size_t place) {
     uint64_t seen = 0;
     size_t rows = 0;
@@ -151,7 +150,7 @@ static void find_pages(const struct entries *v) {
         size_t places = 0, place = 0;
         for (size_t k = 0; click && k < click->size; k++)
             if (pages_at(v, click, k) >= MIN_PAGE_ROWS) places++, place = k;
-        if (places != 1) continue;   // another row's click, or not what we know
+        if (places != 1) continue;
         pages_click = click;
         page_at = place;
         LOG("menu: a row's page is at %zu of %zu\n", place, click->size);
@@ -164,10 +163,10 @@ static int row_page(const uint8_t *e) {
     return pages_click && row_click(e, &data) == pages_click ? data[page_at] : -1;
 }
 
-// The row whose click oncord's rows borrow: Connected Apps, or if Discord doesn't list it any more, the last of
-// the others. A search leaves rows out too, and oncord's go with Connected Apps then. NULL: none.
+// Connected Apps, or if Discord doesn't list it any more, the last of the others. A search leaves
+// rows out too, and oncord's go with Connected Apps then.
 static const uint8_t *row_to_borrow(const struct entries *v) {
-    static size_t most;   // rows in the whole list (the open page's may be another kind: it unfolds)
+    static size_t most;
     size_t rows = 0;
     const uint8_t *other = NULL;
     for (size_t i = 0; i < v->len; i++) {
@@ -182,7 +181,7 @@ static const uint8_t *row_to_borrow(const struct entries *v) {
     return rows + 1 >= most ? other : NULL;
 }
 
-static unsigned rows_added, sidebars_ended;   // times oncord's rows went in, and times Log Out's row came by
+static unsigned rows_added, sidebars_ended;
 
 static void add_entries(struct entries *v) {
     sidebars_ended++;
@@ -205,7 +204,7 @@ static void add_entries(struct entries *v) {
     }
     for (size_t i = 0; i < v->len; i++)
         if (row_page(v->ptr + i * ENTRY_SIZE) == our_page) own_row(v->ptr + i * ENTRY_SIZE);
-    if (!page_click_call) return;   // no way to open our page: add no rows
+    if (!page_click_call) return;
 
     // above Billing: before the first titled heading, after the separator that ends the account
     // group
@@ -223,7 +222,7 @@ static void add_entries(struct entries *v) {
     *(uint32_t *)add[0] = HEADING;
     add[0][0x08] = sizeof title - 1;
     memcpy(add[0] + 0x09, title, sizeof title - 1);
-    *(uint32_t *)add[1 + NTABS] = SEPARATOR;   // then the line above Billing
+    *(uint32_t *)add[1 + NTABS] = SEPARATOR;
     static int named;
     if (!named && icon_list() && icon_list()[0] && (named = 1))
         for (size_t t = 0; t < NTABS; t++) TABS[t].number = icon_named(TABS[t].icon, TABS[t].number);
@@ -249,9 +248,8 @@ static void add_entries(struct entries *v) {
     rows_added++;
 }
 
-// After each draw of the sidebar: if oncord's rows never went in, Settings has no way to its page. Then the proxy
-// hears it (core/phoenix_fit.py), and its switches on Connections come back. A search has no rows of ours either,
-// but the first draws are never one.
+// If oncord's rows never went in, the proxy hears it (core/phoenix_fit.py). A search has no rows of
+// ours either, but the first draws are never one.
 #define DRAWS_WITHOUT_ROWS 2
 static void check_rows(void) {
     static unsigned draws;
@@ -276,8 +274,9 @@ static void check_rows(void) {
 // row function; `out`, where that row will go, is in the sidebar render's frame.
 __attribute__((used, visibility("hidden"))) void oncord_row_seen(void *out, const char *id, size_t id_len) {
     if (id_len == 9 && !memcmp(id, "us-logout", 9)) {
-        if (B->logout_state) {   // the state can be a new one each time
-            uint8_t *state = *(uint8_t **)((uint8_t *)out + B->logout_state);
+        if (layout->state_is_self && !sidebar_self) return;
+        if (B->logout_state || layout->state_is_self) {   // the state can be a new one each time
+            uint8_t *state = layout->state_is_self ? sidebar_self : *(uint8_t **)((uint8_t *)out + B->logout_state);
             int reopened = oncord_page_byte != (uintptr_t)(state + B->state_page);
             oncord_page_byte = (uintptr_t)(state + B->state_page);
             int page = *(volatile uint8_t *)oncord_page_byte;
@@ -302,7 +301,6 @@ static void *row_hook(void *out, const char *id, size_t id_len, void *label, uin
 #ifndef __APPLE__   // macOS: in macos/native_builds.h, with what replaces row_hook
 #ifndef _WIN32      // Windows: in native_builds.h, with its addresses
 static const uint8_t ROW_START[15] = {
-    // push rbp, r15, r14, r12, rbx; sub rsp, 0x70; mov ebp, r9d
     0x55,
     0x41,
     0x57,
@@ -323,14 +321,13 @@ static const uint8_t ROW_START[15] = {
 #define ROW_DETOUR row_hook
 #endif
 
-// 0 when the rows are in.
 static int install_menu(void) {
     for (int i = SIDEBAR_ROW; i < NMENU; i++)
         if (!fits(B, i)) {
             fprintf(stderr, "[oncord] menu: this Phoenix build differs (function %d), no oncord category\n", i);
             return -1;
         }
-    orig_row = hook(at(SIDEBAR_ROW), ROW_START, sizeof ROW_START, (void *)ROW_DETOUR);
+    orig_row = hook_at(SIDEBAR_ROW, ROW_START, (void *)ROW_DETOUR);
 #ifdef __APPLE__
     oncord_row_tramp = (uintptr_t)RAW(orig_row);   // where the arm64 stub goes on to
 #endif

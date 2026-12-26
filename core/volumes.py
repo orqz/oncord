@@ -1,11 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Keeps a volume above 200% (VolumeBooster) on this PC: Discord only knows volumes up to 200.
-
-Every way Phoenix tells Discord a volume is capped here, always: VolumeBooster's native part works until Phoenix
-restarts, also once switched off. The synced settings come back with that 200, so FILE remembers the real volume with
-Phoenix's time for the entry, and a newer entry from another device replaces it. Field 16 (audio_context_settings) holds
-two maps, people and streams: id -> {1 muted, 2 volume (float), 3 modified_at, ...}.
-"""
+"""Keeps a volume above 200% (VolumeBooster) on this PC: Discord only knows volumes up to 200, so what Phoenix sends
+is always capped. FILE remembers the real one with its time, and a newer entry from another device replaces it."""
 
 import base64
 import json
@@ -27,7 +22,7 @@ AUDIO, KEY, VALUE, VOLUME, MODIFIED = 16, 1, 2, 2, 3  # field numbers
 PRELOADED = 1  # the type of settings that volumes are in
 REMOTE_COMMAND = 29  # gateway op
 
-_kept = {}  # "map:id" -> [volume, modified_at], for volumes above MOST
+_kept = {}  # "map:id" -> [volume, modified_at]
 
 
 def load():
@@ -54,7 +49,7 @@ load()
 
 
 def _entries(data):
-    """[(key, volume, modified_at, where the volume's 4 bytes are)] of synced settings."""
+    """[(key, volume, modified_at, where the volume's 4 bytes are)]"""
     out = []
     for number, _kind, audio, at in settings_proto.placed(data):
         if number != AUDIO or not isinstance(audio, bytes):
@@ -120,11 +115,7 @@ def _restore(data):
     return _with(data, back)
 
 
-# out
-
-
 def on_request(req):
-    """A request from Phoenix, before it is sent."""
     path = req.oncord_path
     if req.method == "GET" or not (path == "/science" or PATH.fullmatch(path)):
         return
@@ -167,15 +158,12 @@ def _cap_events(data):
 
 
 def on_send(op, d):
-    """A gateway message from Phoenix. True if it was changed."""
+    """True if it was changed."""
     command = d.get("payload") if op == REMOTE_COMMAND else None
     if isinstance(command, dict) and _too_loud(command.get("volume")):
         command["volume"] = int(MOST)
         return True
     return False
-
-
-# back
 
 
 def _restore_in(box, key):
@@ -189,12 +177,12 @@ def _restore_in(box, key):
 
 
 def on_answer(path, data):
-    """Discord's answer to a settings request. True if it was changed."""
+    """True if it was changed."""
     return bool(PATH.fullmatch(path)) and _restore_in(data, "settings")
 
 
 def on_dispatch(event, d):
-    """A gateway event. True if it was changed."""
+    """True if it was changed."""
     if event == "READY":
         return _restore_in(d, "user_settings_proto")
     if event == "USER_SETTINGS_PROTO_UPDATE" and isinstance(d, dict):

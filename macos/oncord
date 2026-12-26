@@ -1,15 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# oncord for macOS: start the oncord proxy, then a copy of Discord Phoenix with
-# DYLD_INSERT_LIBRARIES=oncord_mac.dylib, which sends discord.com and the gateway through it.
-#
-# Why a copy: Discord signs Phoenix with Apple's "hardened runtime", which refuses outside libraries. So oncord copies
-# Phoenix (an APFS clone, no extra disk space) and signs the copy ad hoc, without it. Discord's own app is never changed.
-#
-# Written for the bash 3.2 that macOS ships.
+# oncord for macOS: starts the proxy, then a copy of Discord Phoenix with
+# DYLD_INSERT_LIBRARIES=oncord_mac.dylib.
+# Why a copy: Discord signs Phoenix with Apple's "hardened runtime", which refuses outside
+# libraries. So oncord copies Phoenix (an APFS clone, no extra disk space) and signs the copy ad
+# hoc, without it. Discord's own app is never changed.
+# Works in the bash 3.2 that macOS ships.
 set -euo pipefail
 
-# this script's real folder (follow symlinks)
 SELF=$0
 while [ -L "$SELF" ]; do
     link=$(readlink "$SELF")
@@ -17,7 +15,6 @@ while [ -L "$SELF" ]; do
 done
 ONCORD_DIR=$(cd "$(dirname "$SELF")/.." && pwd)
 
-# DATA, PORT and the proxy functions
 . "$ONCORD_DIR/launchers/common.sh"
 COPIES=$DATA/phoenix
 
@@ -50,7 +47,7 @@ find_phoenix() {
     for key in $(discords_to_try "$support"); do
         case $key in stable) name="Discord" ;; ptb) name="Discord PTB" ;; canary) name="Discord Canary" ;; esac
         dir=$support/$(discord_data "$key")
-        # Discord downloads each version to its own folder, like phoenix-2.0.101989
+        # Discord downloads each version to its own folder
         for app in "$dir"/phoenix-*/"$name.app" "$dir"/phoenix-*/*/"$name.app" \
                    "/Applications/$name.app" "$HOME/Applications/$name.app"; do
             is_phoenix "$app" || continue
@@ -76,7 +73,6 @@ VERSION=$(app_version "$PHX")
 NAME=$(basename "$PHX" .app)   # Discord, or a test version: Discord PTB, Discord Canary
 case $NAME in *PTB) KEY=ptb ;; *Canary) KEY=canary ;; *) KEY=stable ;; esac
 
-# oncord's copy of Phoenix
 
 PLACE=$COPIES/$VERSION
 [ $KEY = stable ] || PLACE=$PLACE-$KEY
@@ -89,15 +85,21 @@ if [ ! -f "$PLACE/.ready" ]; then
     xattr -cr "$COPY" 2>/dev/null || true
     # Discord's provisioning profile only fits Discord's own signature
     rm -f "$COPY/Contents/embedded.provisionprofile"
-    # Ad hoc, no hardened runtime, no entitlements: Discord's keychain and team ones only work with
-    # its certificate. Only the main app is signed again, its helpers keep Discord's signature.
+    # No hardened runtime, no entitlements: Discord's keychain and team ones only work with its
+    # certificate. Only the main app is signed again, its helpers keep Discord's signature.
     codesign --force --sign - "$COPY"
     touch "$PLACE/.ready"
 fi
-# drop copies of old Phoenix versions
 for old in "$COPIES"/*; do
     if [ -d "$old" ] && [ "$old" != "$PLACE" ] && ! pgrep -f "$old/" >/dev/null; then rm -rf "$old"; fi
 done
+
+# oncord can't start, which must not keep anyone from Discord
+without_oncord() {
+    tell "oncord couldn't start, so Discord opens without it. Run the oncord installer to repair it. ($1)"
+    open "$PHX"
+    exit 0
+}
 
 DYLIB=$ONCORD_DIR/macos/oncord_mac.dylib
 stale() {
@@ -108,20 +110,21 @@ stale() {
     done
     return 1
 }
-if [ ! -f "$DYLIB" ] || stale; then
-    make -s -C "$ONCORD_DIR/macos" 2>/dev/null || [ -f "$DYLIB" ] || {
-        echo "oncord: macos/oncord_mac.dylib is missing; install Xcode's command line tools (xcode-select --install)" >&2; exit 1; }
+# a release has no sources, and there `make` would only ask to install Xcode's tools
+if [ -f "$ONCORD_DIR/macos/Makefile" ] && { [ ! -f "$DYLIB" ] || stale; }; then
+    make -s -C "$ONCORD_DIR/macos" 2>/dev/null || true
 fi
+[ -f "$DYLIB" ] || without_oncord "$DYLIB is missing"
 
 [ -n "${ONCORD_PHOENIX:-}" ] || move_shortcuts $KEY
 restart_stale_proxy
-start_proxy "$SELF"
+start_proxy "$SELF" || without_oncord "See $DATA/proxy.log"
 
 CA=$DATA/mitmproxy/mitmproxy-ca-cert.pem
 for _ in $(seq 50); do [ -f "$CA" ] && break; sleep 0.1; done
 
 # The normal (Electron) Discord and Phoenix are the same app to macOS: while one runs, the other
-# hands over to it and quits. Close the others first.
+# hands over to it and quits.
 others() {
     { pgrep -f "/$NAME\\.app/Contents/MacOS/$NAME( |\$)" 2>/dev/null || true; } | while read -r pid; do
         ps -o command= -p "$pid" 2>/dev/null | grep -q "^$COPIES/" || echo "$pid"

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Replies to and edits chat messages for MessageClickActions and QuickReply, through the chat
-// pane's own Reply and Edit commands. Nothing here sends anything.
+// Replies to and edits chat messages through the chat pane's own Reply and Edit commands. Nothing
+// here sends anything.
 
 // CP_DISPATCH  gpui's Window::dispatch_event(window, &PlatformInput, app): every mouse and key
 //              event. Returns (propagate, default_prevented) in rax/rdx; (1, 0) for an event it
@@ -15,9 +15,9 @@
 // CP_ERR_DROP  drops that error
 // CP_PANE_TYPE TypeId of ChatPaneView, 16 bytes
 
-// A pane handle is {entity id u64, Weak<entity ref counts>, TypeId}, 32 bytes. We find one by
-// searching the stack above the hover bar's builder; the nearest match is the pane drawing that
-// row. A copy is safe to keep: the handlers upgrade the id and do nothing when the pane is gone.
+// A pane handle is {entity id u64, Weak<entity ref counts>, TypeId}, 32 bytes. We find it on the
+// stack above the hover bar's builder: the nearest match is the pane drawing that row. A copy is
+// safe to keep, as Phoenix does nothing with it when the pane is gone.
 #ifndef ONCORD_CHAT_PANE_H
 #define ONCORD_CHAT_PANE_H
 
@@ -37,7 +37,7 @@ enum {
     CP_NDATA
 };
 
-// PlatformInput (gpui): a u32 tag, then the event.
+// PlatformInput: a u32 tag, then the event.
 #define CP_TAG_KEY_DOWN 7
 #define CP_TAG_MOUSE_DOWN 10
 #define CP_TAG_MOUSE_UP 11
@@ -48,7 +48,7 @@ enum {
 #define CP_KEY_ALT 0x39
 #define CP_KEY_SHIFT 0x3a
 #define CP_KEY_PLATFORM 0x3b
-#define CP_KEY_HELD 0x40         // is_held: a repeat
+#define CP_KEY_HELD 0x40
 #define CP_MOUSE_AT 0x8          // MouseDown, MouseUp: position (two f32), click_count, button, modifiers
 #define CP_MOUSE_CLICKS 0x10
 #define CP_MOUSE_END 0x20
@@ -56,7 +56,7 @@ enum {
 #define CP_MOUSE_CTRL 0x19
 #define CP_MOUSE_SHIFT 0x1b
 #define CP_MOUSE_PLATFORM 0x1c
-// Cmd on macOS, Ctrl elsewhere (as Vencord's IS_MAC checks do).
+// As Vencord's IS_MAC checks
 #define CP_KEY_CMD (NATIVE_MAC ? CP_KEY_PLATFORM : CP_KEY_CTRL)
 #define CP_KEY_NOT_CMD (NATIVE_MAC ? CP_KEY_CTRL : CP_KEY_PLATFORM)
 #define CP_MOUSE_CMD (NATIVE_MAC ? CP_MOUSE_PLATFORM : CP_MOUSE_CTRL)
@@ -105,42 +105,41 @@ typedef void *(*cp_fwd_fn)(void *, void *, void *, void *, void *, void *, void 
                   void *a8, void *a9, void *a10, void *a11, void *a12, void *a13
 #define CP_PASS a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13
 
-// Gets each event before Phoenix; return CP_TAKE to take it (Phoenix never sees it), or CP_SWALLOW so that
-// a key doesn't write its letter either.
+// Gets each event before Phoenix. CP_TAKE: Phoenix never sees it. CP_SWALLOW: a key doesn't write
+// its letter either.
 enum {
     CP_TAKE = 1,
     CP_SWALLOW
 };
 typedef int (*cp_event_cb)(void *window, uint8_t *event, void *app);
-#define CP_MAX_CBS 16
+#define CP_MAX_CBS 24
 static cp_event_cb cp_cbs[CP_MAX_CBS];
 static size_t cp_ncbs;
 
-static const struct native_build *cp_b;   // the build entry whose hooks went in
+static const struct native_build *cp_b;
+static const struct native_build *cp_events_b;   // the one CP_DISPATCH and CP_DROP came from
 static int cp_failed;
 static cp_fwd_fn cp_orig_row, cp_orig_toolbar;
 CP_HIDDEN void *oncord_cp_orig_dispatch;
 
-// The message under the mouse (its hover bar is drawn), or 0.
+// The message whose hover bar was built last, or 0. The mouse may have left it: Phoenix builds the
+// bar once more then, and only hides it.
 static uint64_t cp_hover;
-static uint8_t cp_hover_edit, cp_hover_reply;
-// The row MessageRow is drawing now, and whether its hover bar was built.
 static uint64_t cp_row;
 static int cp_row_bar;
-// The chat pane's handle, once found.
 static uint8_t cp_pane[CP_HANDLE];
 static int cp_have_pane;
-// Told after a message's row was built, with its buttons (QuickReply).
+// Told after a message's row was built (QuickReply).
 typedef void (*cp_row_cb)(uint64_t id, int edit, int reply);
 static cp_row_cb cp_on_row;
-// The messages drawn lately whose hover bar has neither Reply nor Edit: you can't write in their channel.
+typedef void *(*cp_node_cb)(void *node, uint64_t id, int edit, int reply);
+static cp_node_cb cp_on_node;
+// Messages drawn lately whose hover bar has neither Reply nor Edit: you can't write there.
 #define CP_SHUT 256
 static uint64_t cp_shut[CP_SHUT];
 // Told when the pane's handle was found, while cp_row (or 0) is drawn.
 static void (*cp_on_pane)(void);
-static long long cp_last_row, cp_last_scan;   // when a row was drawn / the stack searched
-
-// Messages
+static long long cp_last_row, cp_last_scan;
 
 static int cp_shut_at(uint64_t message) {
     for (int i = 0; message && i < CP_SHUT; i++)
@@ -155,13 +154,12 @@ static void cp_note_shut(uint64_t message, int shut) {
     if (!shut && i >= 0) cp_shut[i] = 0;
 }
 
-// A row's props (MessageRow's own input), or NULL if it holds something else.
 static const uint8_t *cp_row_props(const uint8_t *row) {
     const uint8_t *rc;
     const uintptr_t *vt;
     if (!row || !mem_read(&rc, row + CP_ROW_RC, sizeof rc) || !rc) return NULL;
     if (!mem_read(&vt, row + CP_ROW_VT, sizeof vt) || !vt) return NULL;
-    uintptr_t v[4];   // drop, size, align, type_id
+    uintptr_t v[4];
     if (!mem_read(v, vt, sizeof v) || !v[2] || (v[2] & (v[2] - 1)) || v[2] > 4096 || !v[3]) return NULL;
     const uint8_t *data = rc + ((v[2] - 1) & ~(uintptr_t)15) + 16;
     uint8_t type[16];
@@ -169,8 +167,6 @@ static const uint8_t *cp_row_props(const uint8_t *row) {
     if (memcmp(type, NATIVE_DATA(cp_b, CP_ROW_TYPE), 16)) return NULL;
     return data;
 }
-
-// The pane handle
 
 // Is this a live entity handle? Its Weak must point at a ref-count block (strong and weak counts,
 // then the slots' length) that covers the id's slot.
@@ -186,7 +182,6 @@ static int cp_handle_ok(const uint8_t *h) {
         c[5] < (1ull << 28);
 }
 
-// Searches the stack from this frame up for the pane handle.
 static __attribute__((noinline)) int cp_find_pane(void) {
     const uint8_t *type = NATIVE_DATA(cp_b, CP_PANE_TYPE);
     uintptr_t sp = (uintptr_t)__builtin_frame_address(0) & ~(uintptr_t)7;
@@ -205,14 +200,11 @@ static __attribute__((noinline)) int cp_find_pane(void) {
     return 0;
 }
 
-// Commands
-
 enum {
     CP_CMD_REPLY,
     CP_CMD_EDIT
 };
 
-// Runs Reply or Edit on `message` in the chat pane. 1 if it ran.
 static int cp_run(int cmd, uint64_t message, void *window, void *app) {
     if (!cp_b || !cp_have_pane || !message || !window || !app) return 0;
     if (!cp_handle_ok(cp_pane)) {
@@ -232,24 +224,24 @@ static int cp_run(int cmd, uint64_t message, void *window, void *app) {
     return 1;
 }
 
-// Popovers
-
-// Closes an open popover (a small profile), as a click beside it does: it would be drawn above a dialog.
-// The click is the last real one, moved to the window's corner. It's given to Phoenix before the next move
-// of the mouse, which then puts the mouse back in its place. Call it only while something of ours covers the
-// whole window, so that the click can't reach what's there; with NULL when that goes. Leave a click alone
-// while cp_not_real is set.
+// Closes an open popover (a small profile), which would be drawn above a dialog, as a click beside
+// it does. The click is the last real one, moved to the window's corner, and goes to Phoenix before
+// the next move of the mouse. Call it only while something of ours covers the whole window, so the
+// click can't reach what's there; with NULL when that goes. Leave a click alone while cp_not_real
+// is set.
 static uint8_t cp_last_click[CP_MOUSE_END];
 static int cp_not_real;
-static void *cp_covered;   // the window to do it in
-static void cp_close_popovers(void *window) { cp_covered = window; }
+static void *cp_covered;
+static int cp_only_next;   // not after a key or another click: what's there may be closed by then
+static void cp_close_popovers(void *window) { cp_covered = window, cp_only_next = 0; }
 
 static void cp_popovers(void *window, const uint8_t *event, void *app) {
-    static uint8_t click[0x100] __attribute__((aligned(16)));   // more than a PlatformInput; nothing in a click is owned
+    static uint8_t click[0x100] __attribute__((aligned(16)));
     uint32_t tag;
     memcpy(&tag, event, sizeof tag);
     if (tag == CP_TAG_MOUSE_DOWN) memcpy(cp_last_click, event, sizeof cp_last_click);
     cp_not_real = 0;
+    if (cp_only_next && tag != CP_TAG_MOUSE_MOVE && tag != CP_TAG_MOUSE_UP) cp_covered = NULL;
     if (!cp_covered || cp_covered != window || tag != CP_TAG_MOUSE_MOVE || !*(uint32_t *)(void *)cp_last_click) return;
     cp_covered = NULL;
     static const float corner[2] = {30, 60};
@@ -264,11 +256,9 @@ static void cp_popovers(void *window, const uint8_t *event, void *app) {
     }
 }
 
-// Hooks
-
-// After a click on one of our buttons in the chat. Messages can move because of it (HideMedia), so the
-// second half of a double click would hit whatever is there then, like a reaction. The same when a window of
-// ours has closed since the first half, or opened: a click beside it closes it.
+// Messages can move after a click on our buttons (HideMedia), so the second half of a double click
+// would hit what is there then, like a reaction. The same when a window of ours opened or closed
+// since the first half.
 #define CP_DOUBLE_MS 500
 static long long cp_clicked_ours = -CP_DOUBLE_MS;
 static int (*cp_window)(void);   // dialog.h's: which window of ours is open, 0 for none
@@ -278,8 +268,8 @@ static int cp_second_half(const uint8_t *event, long long now) {
     uint64_t clicks;
     memcpy(&tag, event, 4);
     if (tag != CP_TAG_MOUSE_DOWN || event[CP_MOUSE_BUTTON] != CP_LEFT) return 0;
-    memcpy(&clicks, event + CP_MOUSE_CLICKS, 8);   // Phoenix counts: 1 if it's elsewhere or later
-    static int first;                              // the window at the first of these clicks
+    memcpy(&clicks, event + CP_MOUSE_CLICKS, 8);
+    static int first;
     int open = cp_window ? cp_window() : 0;
     if (clicks <= 1) first = open;
     else if (open != first) return 1;
@@ -289,7 +279,7 @@ static int cp_second_half(const uint8_t *event, long long now) {
 // Called from the dispatch stub; CP_TAKE or CP_SWALLOW takes the event.
 CP_HIDDEN __attribute__((used, noinline)) int oncord_cp_event(void *window, uint8_t *event, void *app) {
     if (!event) return 0;
-    if (cp_second_half(event, oncord_now_ms())) {   // (a mouse event owns no memory)
+    if (cp_second_half(event, oncord_now_ms())) {
         LOG("chat pane: the second half of a double click, ignored\n");
         return CP_TAKE;
     }
@@ -298,7 +288,7 @@ CP_HIDDEN __attribute__((used, noinline)) int oncord_cp_event(void *window, uint
         int took = cp_cbs[i](window, event, app);
         if (!took) continue;
         // Phoenix drops an event when it's done, so one we take has to be dropped here
-        ((cp_drop_fn)NATIVE_AT(cp_b, CP_DROP))(event);
+        ((cp_drop_fn)NATIVE_AT(cp_events_b, CP_DROP))(event);
         return took;
     }
     return 0;
@@ -421,18 +411,19 @@ static void *CP_ABI cp_row_hook(CP_PARAMS) {
         uint8_t may[2];
         if (mem_read(may, props + CP_PROPS_EDIT, 2)) cp_note_shut(id, !may[0] && !may[1]);
         cp_last_row = oncord_now_ms();
-        // look for the pane's handle here too, at most once a second: QuickReply needs it before
-        // any hover
+        // QuickReply needs the pane's handle before any hover.
         if (cp_last_row - cp_last_scan > (cp_have_pane ? 1000 : 250)) {
             cp_last_scan = cp_last_row;
             cp_find_pane();
         }
     }
     void *r = cp_orig_row(CP_PASS);
-    if (id && !cp_row_bar && cp_hover == id) cp_hover = 0;   // redrawn without its hover bar
-    if (id && props && cp_on_row) {
+    if (id && !cp_row_bar && cp_hover == id) cp_hover = 0;
+    if (id && props && (cp_on_row || cp_on_node)) {
         uint8_t f[2];
-        if (mem_read(f, props + CP_PROPS_EDIT, 2)) cp_on_row(id, f[0] != 0, f[1] != 0);
+        int known = mem_read(f, props + CP_PROPS_EDIT, 2);
+        if (known && cp_on_row) cp_on_row(id, f[0] != 0, f[1] != 0);
+        if (known && r && cp_on_node) r = cp_on_node(r, id, f[0] != 0, f[1] != 0);
     }
     cp_row = outer;
     cp_row_bar = outer_bar;
@@ -445,8 +436,6 @@ static void *CP_ABI cp_toolbar_hook(CP_PARAMS) {
     uint8_t f[2] = {0, 0};
     if (props && mem_read(&id, props + CP_PROPS_ID, sizeof id) && id && mem_read(f, props + CP_PROPS_EDIT, 2)) {
         cp_hover = id;
-        cp_hover_edit = f[0] != 0;
-        cp_hover_reply = f[1] != 0;
         if (cp_row == id) cp_row_bar = 1;
         long long now = oncord_now_ms();
         if (now - cp_last_scan > 100) {   // the bar is built each frame while hovered
@@ -457,7 +446,23 @@ static void *CP_ABI cp_toolbar_hook(CP_PARAMS) {
     return cp_orig_toolbar(CP_PASS);
 }
 
-// Installs the hooks once and adds `cb`. 0 when the hooks are in.
+// For the window's events only: needs just CP_DISPATCH and CP_DROP. 0 when it's in.
+static int cp_listen(const struct native_build *b, cp_event_cb cb) {
+    static int failed;
+    if (!CP_HAVE_STUB || failed || cp_ncbs == CP_MAX_CBS) return -1;
+    if (!cp_events_b) {
+        cp_events_b = b;
+        oncord_cp_orig_dispatch = native_hook(b, CP_DISPATCH, CP_STUB);
+        if (!oncord_cp_orig_dispatch) {
+            LOG("chat pane: couldn't hook the events\n");
+            failed = 1;
+            return -1;
+        }
+    }
+    cp_cbs[cp_ncbs++] = cb;
+    return 0;
+}
+
 static int cp_install(const struct native_build *b, cp_event_cb cb) {
     if (cp_failed) return -1;
     if (!cp_b) {
@@ -465,17 +470,13 @@ static int cp_install(const struct native_build *b, cp_event_cb cb) {
         cp_b = b;
         cp_orig_row = native_hook(b, CP_ROW, (void *)cp_row_hook);
         cp_orig_toolbar = native_hook(b, CP_TOOLBAR, (void *)cp_toolbar_hook);
-        oncord_cp_orig_dispatch = native_hook(b, CP_DISPATCH, CP_STUB);
-        if (!cp_orig_row || !cp_orig_toolbar || !oncord_cp_orig_dispatch) {
-            LOG("chat pane: couldn't hook (row %p, hover bar %p, events %p)\n", (void *)cp_orig_row,
-                (void *)cp_orig_toolbar, oncord_cp_orig_dispatch);
+        if (!cp_orig_row || !cp_orig_toolbar) {
+            LOG("chat pane: couldn't hook (row %p, hover bar %p)\n", (void *)cp_orig_row, (void *)cp_orig_toolbar);
             cp_failed = 1;   // hooks already in only keep notes; nothing acts
             return -1;
         }
     }
-    if (cp_ncbs == CP_MAX_CBS) return -1;
-    cp_cbs[cp_ncbs++] = cb;
-    return 0;
+    return cp_listen(b, cb);
 }
 
 #endif

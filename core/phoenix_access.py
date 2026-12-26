@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Lets an account use Phoenix before Discord's rollout has reached it.
+"""Lets an account use Phoenix before Discord's rollout has reached it, unless settings.json has "phoenix_access":
+false.
 
 Phoenix shows "No Access" unless one of two experiments, app access and rollout, has variant 1. Only app access is
-changed, and only for an account Discord hasn't let in. They come in READY and GET /apex/experiments:
-
-    {"assignments": {"1": {user id: {"evaluation_id": ..., "assignments": [
-        [murmur3 of the experiment's name, variant, flags, revision, ...], ...]}}}}
-
-"phoenix_access": false in settings.json, or ONCORD_PHOENIX_ACCESS=0, turns this off.
+changed. They come as {"assignments": {"1": {user id: {"assignments": [[murmur3 of the name, variant, flags, ...],
+...]}}}}.
 """
 
 import os
@@ -17,9 +14,9 @@ from logs import log
 from settings_store import settings
 
 USER_UNIT = "1"  # the other units are installations, servers and custom ones
-YES = 1  # both experiments' variant that opens Phoenix
+YES = 1  # the variant that opens Phoenix
 LEGACY = 2  # the rollout's variant that switches back to the old app
-ELIGIBILITY_ONLY = 8  # flag
+ELIGIBILITY_ONLY = 8
 FIRST_MONTH = 2026 * 12 + 10  # November 2026, counted in months
 
 
@@ -28,7 +25,7 @@ def enabled():
 
 
 def murmur3(text):
-    """32-bit murmur3 with seed 0, how Discord names an experiment in its answers."""
+    """32-bit, seed 0: how Discord names an experiment in its answers."""
     data, mask, h = text.encode(), 0xFFFFFFFF, 0
     for i in range(0, len(data), 4):
         k = int.from_bytes(data[i : i + 4], "little") * 0xCC9E2D51 & mask
@@ -42,15 +39,15 @@ def murmur3(text):
 
 
 def _names(kind, suffixes, now=None):
-    """The hashes of an experiment's names. Discord starts one now and then, named after its month, so
-    every month until the next one is listed: Phoenix ignores unknown hashes."""
+    """Discord starts one now and then, named after its month, so every month until the next one is listed: Phoenix
+    ignores unknown hashes."""
     now = now or datetime.now(UTC)
     months = range(FIRST_MONTH, now.year * 12 + now.month + 1)
     return [murmur3(f"{m // 12}-{m % 12 + 1:02}-phoenix-{kind}{s}") for m in months for s in suffixes]
 
 
 def open_phoenix(answer):
-    """Say yes to app access in an experiments object, in place. True if it changed."""
+    """In place. True if it changed."""
     if not enabled():
         return False
     units = answer.get("assignments") if isinstance(answer, dict) else None

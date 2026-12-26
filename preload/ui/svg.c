@@ -1,32 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// oncord's own svgs, served to Phoenix's svg renderer in place of a made-up path or a rarely used
-// icon
+// oncord's own svgs, served in place of a made-up path or an icon Phoenix rarely uses
 
-static int svg_hooked;                // that hook is in
-// The Plugins row's plug, a solid 24x24 icon like Phoenix's (a mask in the row's colour)
+static int svg_hooked;
 #define PLUG_ICON "ExperimentalPineappleHouse"
 #define LOGO_PATH "oncord/logo.svg"   // made up: the svg hook serves LOGO_SVG for it
 static const char PLUG_SVG[] =
     "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\">"
     "<path fill=\"#000\" d=\"M8 2a1 1 0 0 1 1 1v4h6V3a1 1 0 1 1 2 0v4h1.5A1.5 1.5 0 0 1 20 8.5V11a7 7 0 0 1-6 6.93"
     "V20a2 2 0 0 1-2 2h-1a1 1 0 1 1 0-2h1v-2.07A7 7 0 0 1 4 11V8.5A1.5 1.5 0 0 1 5.5 7H7V3a1 1 0 0 1 1-1z\"/></svg>";
-// The logo for the oncord tab's banner, as a mask: white on the blue tile behind it.
 #include "logo.h"
 struct str {
     const char *p;
     size_t n;
 };
 
-// SpotifyControls' buttons, in place of icons Phoenix doesn't use (its skip icons are the 10 second
-// ones)
+// its skip icons are the 10 second ones
 #define PREV_ICON "ExperimentalLootbox"
 #define NEXT_ICON "ExperimentalCouch"
 #define SHUFFLE_ICON "ExperimentalLfg"
 #define REPEAT_ICON "ExperimentalLfgLock"
 #define REPEAT_ONE_ICON "ExperimentalMythic"
-// SilentTyping's button while it's on: a keyboard, crossed out
 #define KEYBOARD_OFF_ICON "ExperimentalSnowflake"
-// GameActivityToggle's button while it's off: a controller, crossed out
 #define CONTROLLER_OFF_ICON "ExperimentalEpic"
 #define MEDIA_SVG(body) "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\">" body "</svg>"
 #define MEDIA_LINES(d) "<path fill=\"none\" stroke=\"#000\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"" d "\"/>"
@@ -48,7 +42,6 @@ static const struct {
                                     "M17.9 10.2a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z\"/>" MEDIA_LINES("M21 3 3 21"))},
 };
 
-// The svg bytes to render for a path instead of loading it, or NULL if it isn't ours.
 static const struct str *our_svg(const char *p, size_t n) {
     static const char plug[] = "icons/" PLUG_ICON ".svg";
     static const struct str PLUG = {PLUG_SVG, sizeof PLUG_SVG - 1}, LOGO = {LOGO_SVG, sizeof LOGO_SVG - 1};
@@ -64,7 +57,7 @@ static const struct str *our_svg(const char *p, size_t n) {
     return NULL;
 }
 #ifdef _WIN32
-#include "../../windows/native_win.h"   // its own svg hook (gpui's arguments differ there)
+#include "../../windows/native_win.h"   // gpui's arguments differ there
 #else
 typedef struct str (*str_of_fn)(const void *shared);
 #ifndef __APPLE__   // macOS: its render takes the svg bytes in registers, see macos/native_mac.c
@@ -83,7 +76,6 @@ static void *svg_render_hook(void *out, void **args) {
 }
 
 static const uint8_t SVG_RENDER_START[16] = {
-    // push r15, r14, r13, r12, rbx; sub rsp, 0x50; mov rbx, rdi
     0x41,
     0x57,
     0x41,

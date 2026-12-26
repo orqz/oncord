@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A dialog in Discord's window, drawn by preload/native/dialog.h from native-dialog.txt. Only the plugins
-whose native.c calls dl_add() can show one."""
+"""A dialog in Discord's window, drawn by preload/native/dialog.h. Only plugins whose native.c calls dl_add() can show
+one."""
 
 import re
 import time

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Recording and playing sound with what each system comes with. For VoiceMessages.
+// Recording and playing sound with what each system comes with.
 
 // Everything here is one frame of 20 ms at a time: SN_FRAME samples, 48 kHz, one channel, 16 bits. It waits, so
 // call it from a thread of your own (sn_thread).
@@ -13,7 +13,7 @@
 #define SN_RATE 48000
 #define SN_FRAME 960
 #define SN_BYTES (SN_FRAME * 2)
-#define SN_BUFFERS 16       // Windows and macOS: frames on their way. 320 ms
+#define SN_BUFFERS 16       // frames on their way: 320 ms
 
 #if NATIVE_LINUX
 
@@ -52,7 +52,7 @@ static int sn_load(void) {
     return 0;
 }
 
-// Opens the microphone, or with `play` the speakers. NULL, or why not.
+// play: the speakers, else the microphone. NULL, or why not.
 static const char *sn_open(struct sn_device *d, int play) {
     struct sn_format format = {3 /* s16le */, SN_RATE, 1};
     struct sn_sizes sizes = {~0u, SN_BYTES * 6, ~0u, ~0u, SN_BYTES};
@@ -114,7 +114,6 @@ struct sn_device {
 typedef uint32_t(SN_API *sn_open_fn)(void **, uint32_t, const struct sn_format *, uintptr_t, uintptr_t, uint32_t);
 typedef uint32_t(SN_API *sn_one_fn)(void *);
 typedef uint32_t(SN_API *sn_head_fn)(void *, struct sn_header *, uint32_t);
-// For recording [0] and playing [1]
 static struct {
     sn_open_fn open;
     sn_head_fn prepare, add, forget;
@@ -167,7 +166,6 @@ static const char *sn_open(struct sn_device *d, int play) {
     return none;
 }
 
-// Waits for the next buffer, 2 seconds at most.
 static struct sn_header *sn_next(struct sn_device *d) {
     struct sn_header *h = &d->head[d->at];
     for (int k = 0; !(__atomic_load_n(&h->flags, __ATOMIC_ACQUIRE) & SN_DONE); k++) {
@@ -216,9 +214,9 @@ struct sn_device {
     void *queue;
     int play;
     struct sn_buffer *buffer[SN_BUFFERS];
-    int16_t pcm[SN_BUFFERS][SN_FRAME];   // recorded frames, until sn_read takes them
+    int16_t pcm[SN_BUFFERS][SN_FRAME];
     unsigned in, out;                    // recording: frames put there and taken. Playing: `in` buffers handed over, `out` played
-    size_t part;                         // bytes in the frame that isn't full yet
+    size_t part;
 };
 typedef int32_t (*sn_queue_fn)(void *queue);
 static struct {
@@ -242,7 +240,7 @@ static int sn_load(void) {
     return 0;
 }
 
-// These two run on a thread of the queue's, never two at a time.
+// On a thread of the queue's, never two at a time.
 static void sn_recorded(void *user, void *queue, struct sn_buffer *b, const void *when, uint32_t n, const void *packets) {
     (void)when;
     (void)n;
@@ -250,7 +248,7 @@ static void sn_recorded(void *user, void *queue, struct sn_buffer *b, const void
     struct sn_device *d = user;
     for (size_t at = 0; at < b->size;) {
         unsigned in = d->in;
-        if (in - __atomic_load_n(&d->out, __ATOMIC_ACQUIRE) >= SN_BUFFERS) break;   // nobody reads: lost
+        if (in - __atomic_load_n(&d->out, __ATOMIC_ACQUIRE) >= SN_BUFFERS) break;
         size_t n_now = b->size - at < SN_BYTES - d->part ? b->size - at : SN_BYTES - d->part;
         memcpy((uint8_t *)d->pcm[in % SN_BUFFERS] + d->part, (uint8_t *)b->data + at, n_now);
         at += n_now, d->part += n_now;
@@ -265,8 +263,8 @@ static void sn_played(void *user, void *queue, struct sn_buffer *b) {
     __atomic_add_fetch(&((struct sn_device *)user)->out, 1, __ATOMIC_RELEASE);
 }
 
-// Waits until fewer than `most` frames lie between in and out (playing), or until there is one (recording,
-// `most` 0). 0, or -1 after 2 seconds.
+// Waits until fewer than `most` frames lie between in and out (playing), or until there is one
+// (recording, `most` 0). -1 after 2 seconds.
 static int sn_wait(struct sn_device *d, unsigned most) {
     for (int k = 0; k < 400; k++) {
         unsigned n = __atomic_load_n(&d->in, __ATOMIC_ACQUIRE) - __atomic_load_n(&d->out, __ATOMIC_ACQUIRE);
@@ -321,7 +319,7 @@ static int sn_write(struct sn_device *d, const int16_t *pcm) {
     return sn_queue.add(d->queue, b, 0, NULL) ? -1 : 0;
 }
 
-#else   // Intel Macs: nothing native runs
+#else
 struct sn_device {
     int none;
 };
@@ -331,7 +329,6 @@ static int sn_write(struct sn_device *d, const int16_t *pcm) { return d->none = 
 static void sn_close(struct sn_device *d, int finish) { d->none = finish; }
 #endif
 
-// Runs fn(arg) on a thread of its own. 0 when it started.
 #if NATIVE_WINDOWS
 struct sn_start {
     void (*fn)(void *);

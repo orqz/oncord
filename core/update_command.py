@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""`oncord update` in a terminal: the page's Update Now. The launcher restarts Discord afterwards."""
+"""`oncord update` in a terminal. The launcher restarts Discord afterwards."""
 
 import json
 import sys

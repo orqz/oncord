@@ -19,7 +19,7 @@
 #define MN_COLOURED 0          // a pill in one colour, as a role mention
 #define MN_USER_LINK 6         // a user mention's link kind
 #define MN_ROLE_LINK 7         // a role mention's
-#define MN_COLOUR_SLOT 0x50    // the resolver's member colour method
+#define MN_COLOUR_SLOT 0x50
 #define MN_MAX_CALLBACKS 4
 
 // Hooked functions take MN_ARGS words and pass them all on (the walk has 6, the run 5; no floats)
@@ -28,21 +28,20 @@
 #define MN_PASS a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11
 typedef void *(*mn_fwd_fn)(MN_PARAMS);
 
-// Edits a user mention's `style` (a copy, MN_STYLE bytes) and returns 1, or 0 to leave it
+// `style` is a copy, MN_STYLE bytes. 0 leaves it.
 typedef int (*mn_style_fn)(uint64_t user, uint8_t *style);
 static mn_style_fn mn_style_cbs[MN_MAX_CALLBACKS];
 static size_t mn_nstyle;
-// Lets a plugin push something before a user mention's run.
 typedef void (*mn_before_fn)(void *builder, uint64_t user, const uint8_t *style);
 static mn_before_fn mn_before_cbs[MN_MAX_CALLBACKS];
 static size_t mn_nbefore;
-// And something after a role mention's.
+// Returns the text's new length. One plugin only.
+typedef size_t (*mn_text_fn)(const char **text, size_t len);
+static mn_text_fn mn_text_cb;
 static mn_before_fn mn_role_cb;
 static mn_fwd_fn mn_orig_walk, mn_orig_run;
-THREAD_VAR(const uint64_t *, mn_run_link)       // the mention's link, while its before callbacks run
-THREAD_VAR(const uintptr_t *, mn_resolver)      // the running walk's {data, vtable}
-
-// The member's colour
+THREAD_VAR(const uint64_t *, mn_run_link)
+THREAD_VAR(const uintptr_t *, mn_resolver)
 
 // colour() returns in two registers. C reads a 16-byte struct from those on Linux and arm64;
 // Windows returns such a struct through memory, hence the stub.
@@ -77,18 +76,15 @@ static uint64_t mn_pair(uintptr_t method, uintptr_t data, uint64_t user) {
 }
 #endif
 
-// The member's colour (0xRRGGBB) in the server of the message being walked, or 0
 static uint32_t mn_member_colour(uint64_t user) {
     const uintptr_t *r = *mn_resolver();
     if (!r || !r[0] || !r[1] || !user) return 0;
     uintptr_t method = ((const uintptr_t *)r[1])[MN_COLOUR_SLOT / 8];
     if (!method) return 0;
     uint64_t got = mn_pair(method, r[0], user);
-    if ((uint32_t)got != 1) return 0;          // None
+    if ((uint32_t)got != 1) return 0;
     return (uint32_t)(got >> 32) & 0xffffff;
 }
-
-// Styles
 
 static uint32_t mn_u32(const uint8_t *p) {
     uint32_t v;
@@ -96,7 +92,6 @@ static uint32_t mn_u32(const uint8_t *p) {
     return v;
 }
 
-// Turns a plain user mention's style into a pill in `rgb`. 0: left alone.
 static int mn_recolour(uint8_t *style, uint32_t rgb) {
     rgb &= 0xffffff;
     if (!rgb || mn_u32(style + MN_VARIANT_AT) != MN_PLAIN) return 0;
@@ -105,8 +100,6 @@ static int mn_recolour(uint8_t *style, uint32_t rgb) {
     memcpy(style + MN_COLOUR_AT, &rgb, 4);
     return 1;
 }
-
-// Hooks
 
 static void *mn_walk_hook(MN_PARAMS) {
     const uintptr_t *before = *mn_resolver();
@@ -117,7 +110,7 @@ static void *mn_walk_hook(MN_PARAMS) {
 }
 
 static void *mn_run_hook(MN_PARAMS) {
-    const uint64_t *link = (const uint64_t *)a4;   // run(builder, text, len, &style, &link)
+    const uint64_t *link = (const uint64_t *)a4;
     _Alignas(16) uint8_t copy[MN_STYLE];
     if (*mn_resolver() && a3 && link && link[0] == MN_USER_LINK && link[1]) {
         memcpy(copy, a3, MN_STYLE);
@@ -127,6 +120,11 @@ static void *mn_run_hook(MN_PARAMS) {
         *mn_run_link() = link;
         for (size_t i = 0; i < mn_nbefore; i++) mn_before_cbs[i](a0, link[1], (const uint8_t *)a3);
         *mn_run_link() = NULL;
+        if (mn_text_cb && a1) {
+            const char *text = (const char *)a1;
+            a2 = (void *)mn_text_cb(&text, (size_t)a2);
+            a1 = (void *)text;
+        }
     }
     void *r = mn_orig_run(MN_PASS);
     if (mn_role_cb && *mn_resolver() && a3 && link && link[0] == MN_ROLE_LINK && link[1] == 1 && link[2]) {
@@ -137,14 +135,13 @@ static void *mn_run_hook(MN_PARAMS) {
     return r;
 }
 
-// For those callbacks: pushes text (copied by the builder) with the mention's style and link, so
+// For those callbacks: pushes text (the builder copies it) with the mention's style and link, so
 // it's part of the pill. The callbacks don't see it.
 __attribute__((unused)) static void mn_push_run(void *builder, const char *text, size_t len, const uint8_t *style) {
     if (!*mn_run_link() || !mn_orig_run) return;
     mn_orig_run(builder, (void *)text, (void *)len, (void *)style, (void *)*mn_run_link(), 0, 0, 0, 0, 0, 0, 0);
 }
 
-// Hooks the walk and the run once. 0 when in.
 static int mn_hook_runs(const struct native_build *b, int i_walk, int i_run) {
     if (!mn_orig_run) {
         // the walk first: without it the run never sees a resolver

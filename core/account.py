@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Your own account, as Discord's READY describes it."""
+"""Your own account, from READY."""
 
 me = {"id": "0", "username": "you", "discriminator": "0", "avatar": None}
 
@@ -10,5 +10,4 @@ def on_ready(d):
 
 
 def my_id():
-    """Your user id, or None while Discord hasn't said it."""
     return me["id"] if me["id"] != "0" else None

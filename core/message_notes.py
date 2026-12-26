@@ -1,7 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Texts that plugins show under a message (MessageButtonsAPI draws them, preload/native/message_bar.h).
-
-Only Phoenix on this PC shows them, and only until oncord restarts. File: native-message-notes.txt, docs/native-ipc.md."""
+"""Texts that plugins show under a message (preload/native/message_bar.h draws them), until oncord restarts."""
 
 import threading
 
@@ -12,7 +10,7 @@ from plugin_tools import Recent
 
 DRAWS = "MessageButtonsAPI"
 LONGEST_NAME = 200
-LONGEST = 4000  # characters; a message has at most as many
+LONGEST = 4000  # characters
 LINE, FOOT, NEXT = "\v", "\f", "\x1e"  # as in message_bar.h
 
 _file = chat_rows.ChatFile("message-notes")
@@ -22,14 +20,13 @@ _lock = threading.Lock()
 
 
 def can_show():
-    """Is a Phoenix running that draws them?"""
     known = oncord_native.fit()
     return bool(known) and DRAWS not in known.off and api_hooks["plugin_enabled"](DRAWS)
 
 
 def message_note(plugin, message_ids, text, foot=""):
-    """Show text under a message, in Discord's grey italics, and foot small below it. None takes the note away. A plugin
-    has one note per message: a new one replaces it. message_ids: one id or a list. False if this Phoenix can't show it, so say it another way."""
+    """None takes the note away; foot is small below it. message_ids: one id or a list. False if this Phoenix can't
+    show it, so say it another way."""
     if text is not None and not can_show():
         return False
     changed = False
@@ -52,14 +49,13 @@ def message_note(plugin, message_ids, text, foot=""):
 
 
 def remove_plugin(plugin):
-    """Take all notes of a plugin away."""
     with _lock:
         ids = [mid for mid, notes in _notes.items() if plugin in notes]
     message_note(plugin, ids, None)
 
 
 def button_name(message_id, text):
-    """The tooltip of a message's button that was added with own_label; None or "" for no button."""
+    """For a button added with own_label. None or "": no button."""
     if _names.set(message_id, str(text)[:LONGEST_NAME] if text else None):
         _names.write()
 
@@ -71,6 +67,6 @@ def _one(text, foot):
 
 
 def start():
-    """At oncord's start: the notes of the last time are gone."""
+    """The notes of the last time are gone."""
     _file.write()
     _names.write()

@@ -8,21 +8,22 @@ cd "$ROOT"
 . launchers/environment.sh
 install_options "$@"
 
-# macOS won't load a library that is "quarantined" (from a browser download) into Phoenix. These are
-# oncord's own files only.
+# macOS won't load a library that is "quarantined" (from a browser download) into Phoenix
 xattr -dr com.apple.quarantine "$ROOT" 2>/dev/null || true
 
 if [ "$PREPARED" = 0 ]; then
-    PY=""
-    for p in python3.14 python3.13 python3.12 python3; do
-        if command -v "$p" >/dev/null && "$p" -c 'import sys; sys.exit(sys.version_info < (3, 12))' 2>/dev/null; then
-            PY=$p; break
-        fi
-    done
-    [ -n "$PY" ] || { echo "oncord: install Python 3.12 or newer first (python.org or 'brew install python')" >&2; exit 1; }
-
-    echo "oncord: setting up the Python environment"
-    setup_environment "$PY" "$PREPARE"
+    echo "oncord: setting up Python"
+    if ! own_python; then
+        PY=""
+        for p in python3.14 python3.13 python3.12 python3; do
+            if command -v "$p" >/dev/null && "$p" -c 'import sys; sys.exit(sys.version_info < (3, 12))' 2>/dev/null; then
+                PY=$p; break
+            fi
+        done
+        [ -n "$PY" ] || { echo "oncord: install Python 3.12 or newer first (python.org or 'brew install python')" >&2; exit 1; }
+        rm -rf python
+        setup_environment "$PY" "$PREPARE"
+    fi
 
     if [ ! -f macos/oncord_mac.dylib ]; then
         echo "oncord: building the hook library"
@@ -37,8 +38,7 @@ BIN=$HOME/.local/bin
 mkdir -p "$BIN"
 ln -sf "$ROOT/macos/oncord" "$BIN/oncord"
 
-# ~/Applications/oncord.app, for Launchpad and Spotlight: its program is a script that runs the
-# launcher.
+# for Launchpad and Spotlight
 APP=$HOME/Applications/oncord.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -64,7 +64,6 @@ cat > "$APP/Contents/Info.plist" <<EOF
 </dict>
 </plist>
 EOF
-# icon: the logo, as an .icns
 ICONSET=$(mktemp -d)/oncord.iconset
 mkdir -p "$ICONSET"
 for s in 16 32 128 256; do

@@ -1,11 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The user's own plugins: <oncord's settings folder>/plugins/<folder>/plugin.py, which no update touches.
-
-Nothing in there runs by itself. oncord reads a plugin's name and texts without running it, and loads it once the user has
-switched it on. Which ones are on is kept by folder in settings.json, {"own_plugins": {"agreed": true, "on": ["my_plugin"]}},
-apart from the other plugins' switches: a backup, or a name that was on before, never starts one.
-A changed plugin.py loads again by itself. own_guard.py calls what they do.
-"""
+"""The user's own plugins: <oncord's settings folder>/plugins/<folder>/plugin.py, which no update touches. Nothing in
+there runs before the user switched it on. That is kept by folder and apart from the other switches, so a backup or a
+name that was on before never starts one."""
 
 import ast
 import atexit
@@ -32,9 +28,9 @@ from logs import log, what
 from own_guard import Wrong
 from presence import resend_presence
 
-TYPE = "Your plugins"  # the Plugins tab groups them under it (preload/ui/page.c)
-PART = "~own"  # what the page has to know, as settings of a made-up plugin (core/settings_page.py)
-KEY = "own_plugins"  # in settings.json
+TYPE = "Your plugins"  # as in preload/ui/page.c
+PART = "~own"  # a made-up plugin for what the page has to know (core/settings_page.py)
+KEY = "own_plugins"
 MOST = 60  # folders
 MAX_BYTES = 1024 * 1024
 LOAD_SECONDS = 4.0
@@ -51,7 +47,7 @@ def folder():
 
 
 def open_folder():
-    """The folder, made if it isn't there."""
+    """Made if it isn't there."""
     path = folder()
     path.mkdir(parents=True, exist_ok=True)
     return path
@@ -62,7 +58,7 @@ class Entry:
 
     def __init__(self, name, path, stamp):
         self.folder, self.path, self.stamp = name, path, stamp
-        self.key = f"~own/{name}"  # its line's name in native-state.txt: NAME once that's fine
+        self.key = f"~own/{name}"  # NAME once that's fine
         self.info = types.SimpleNamespace(NAME=name)
         self.source = None
         self.problem = ""  # why it can't run
@@ -76,9 +72,6 @@ class Entry:
         return " ".join((label or plugin_info.split_name(self.info.NAME) or self.folder).split())[:60]
 
 
-# reading
-
-
 def _value(node):
     try:
         return ast.literal_eval(node)
@@ -87,7 +80,7 @@ def _value(node):
 
 
 def _top_names(tree):
-    """{name: its value, None if that isn't plain} of a file's top level."""
+    """{name: its value, None if that isn't plain}"""
     found = {}
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -166,15 +159,14 @@ def _entry(name, path, stamp):
 
 
 def _full(error):
-    """The whole error. Only for reading and loading, when a plugin has seen nothing of Discord's yet."""
+    """Only for reading and loading, when a plugin has seen nothing of Discord's yet."""
     if isinstance(error, Wrong):
         return str(error)
     return "".join(traceback.format_exception(error)).rstrip()
 
 
 def _children():
-    """[(name, path, stamp)] of what counts in the folder, or None if it can't be read. The stamp changes with the
-    plugin."""
+    """[(name, path, stamp)], or None if the folder can't be read. The stamp changes with the plugin."""
     found = []
     try:
         for path in sorted(folder().iterdir(), key=lambda p: (p.name.casefold(), p.name)):
@@ -196,7 +188,7 @@ def _children():
 
 
 def _find(children, before):
-    """The entries for these children, taking over those that didn't change."""
+    """Takes over the entries that didn't change."""
     known = {e.folder: e for e in before}
     entries, names = [], {}
     for name, path, stamp in children:
@@ -212,11 +204,7 @@ def _find(children, before):
     return entries
 
 
-# which ones are on
-
-
 def _state(data=None):
-    """(did the user agree, the folders switched on)"""
     kept = (settings_store.settings() if data is None else data).get(KEY)
     if not isinstance(kept, dict) or kept.get("agreed") is not True:
         return False, ()
@@ -229,7 +217,7 @@ def agreed():
 
 
 def allow():
-    """The user has read what a plugin can do (the page's button)."""
+    """The user has read what a plugin can do."""
     settings_store.edit_settings(lambda data: data.update({KEY: {"agreed": True, "on": list(_state(data)[1])}}))
     log.info("your own plugins can be switched on now")
 
@@ -244,14 +232,12 @@ def _set_on(folders, on):
     settings_store.edit_settings(change)
 
 
-# loading
-
 _lock = threading.RLock()  # for all below
 _entries = []  # replaced, never changed, so reading it needs no lock
 _loaded = {}  # folder -> (its module, the stamp it had)
 _failed = {}  # folder -> (the stamp, what went wrong)
 _older = {}  # folder -> threads of a copy that isn't used any more
-_switched_off = set()  # folders that _too_many_crashes() switched off
+_switched_off = set()  # by _too_many_crashes()
 
 
 def _run_file(entry, module):
@@ -281,14 +267,14 @@ def _check(module):
 
 
 def _load(entry):
-    """Run plugin.py in a thread, so that one that hangs can't hold up oncord."""
+    """In a thread, so that a plugin that hangs can't hold up oncord."""
     module = types.ModuleType(own_guard.PREFIX + entry.folder)
     result, done = {}, threading.Event()
 
     def work():
         try:
             own_guard.timed(LOAD_SECONDS, _run_file, entry, module)
-        except BaseException as error:  # also sys.exit()
+        except BaseException as error:
             result["error"] = error
         done.set()
         if result.get("late"):
@@ -308,14 +294,13 @@ def _load(entry):
     _failed.pop(entry.folder, None)
     plugin_loader.resume(entry.key)
     plugin_loader.own_errors.pop(entry.key, None)
-    plugin_loader.add(module, entry.source)
+    plugin_loader.add(module)
     _loaded[entry.folder] = module, entry.stamp
     log.info("your plugin loaded: %s", entry.folder)
     return True
 
 
 def _clear(module, name):
-    """Take out what it registered."""
     if sys.modules.get(module.__name__) is module:
         del sys.modules[module.__name__]
     menus.remove_plugin(name)
@@ -344,8 +329,8 @@ def _runs(thread, module):
 
 
 def sync(starting=False):
-    """Read the folder, then load and unload what that and the switches ask for. Returns the entries that changed on
-    disk while they were on."""
+    """Loads and unloads what the folder and the switches ask for. Returns the entries that changed on disk while they
+    were on."""
     global _entries
     with _lock:
         children = _children()
@@ -383,7 +368,7 @@ def entry(name):
 
 
 def label(name):
-    """The name people see for a plugin's NAME, also for a plugin of the user's own that is off."""
+    """Also for one of the user's own that is off."""
     mine = entry(name)
     return mine.label if mine else plugin_loader.label(name)
 
@@ -393,7 +378,7 @@ def is_on(mine):
 
 
 def switch(name, on):
-    """A click on its switch. False if it isn't one of the user's own."""
+    """False if it isn't one of the user's own."""
     mine = entry(name)
     if mine is None:
         return False
@@ -413,9 +398,6 @@ def switch(name, on):
     return True
 
 
-# the page
-
-
 def _note(mine):
     """What is wrong with it, in a line."""
     if mine.problem:
@@ -433,7 +415,7 @@ def _note(mine):
 
 
 def rows():
-    """[(name, description, on)] for the Plugins tab."""
+    """[(name, description, on)]"""
     out = []
     for mine in _entries:
         text = plugin_info.page_description(mine.info)[:DESCRIPTION_CHARS]
@@ -443,7 +425,7 @@ def rows():
 
 
 def shown():
-    """[(name, label, type, needs a restart, partly, kind, note)]: how to show them."""
+    """[(name, label, type, needs a restart, partly, kind, note)]"""
     ready = agreed()
     return [
         (e.key, e.label, TYPE, e.restart, False, "own" if ready and not e.locked else "locked", _note(e))
@@ -452,16 +434,13 @@ def shown():
 
 
 def switchable():
-    """rows() without those that have no switch, for Settings -> Connections."""
+    """For Settings -> Connections."""
     ready = agreed()
     return [row for row, mine in zip(rows(), list(_entries), strict=False) if ready and not mine.locked]
 
 
 def page_rows():
     return [(PART, "agreed", "text", "1" if agreed() else "0", "", "", ())]
-
-
-# at the start
 
 
 def _starts_file():
@@ -472,8 +451,8 @@ SETTLED = 60.0  # seconds after which a start counts as good
 
 
 def _too_many_crashes():
-    """A plugin can end the whole proxy (os._exit(), a crash in C), and would again at the next start. So starts
-    that didn't live for SETTLED seconds are counted, and after two of them all own plugins are switched off."""
+    """A plugin can end the whole proxy (os._exit(), a crash in C), and would again at the next start: after two
+    starts that didn't live for SETTLED, all own plugins are switched off."""
     path, me, on = _starts_file(), str(os.getpid()), _state()[1]
     try:
         count, pid = path.read_text(encoding="utf-8").split()
@@ -510,8 +489,7 @@ def _now():
 
 
 def check(changed):
-    """Look for changes. A file that is being saved is left alone until it stays the same for a round. changed()
-    rewrites the page's files."""
+    """A file that is being saved is left alone until it stays the same for a round."""
     now, errors = _now(), (dict(plugin_loader.own_errors), [any(t.is_alive() for t in o) for o in _older.values()])
     if now != _seen["now"]:
         if now != _seen["next"]:
@@ -549,8 +527,7 @@ def _watch(changed, interval):
 
 
 def start(changed=None, interval=1.0, wait=5.0):
-    """Load what is on and watch the folder. Several that hang don't hold up Discord's start: the rest loads after
-    `wait` seconds."""
+    """Plugins that hang don't hold up Discord's start: the rest loads after `wait` seconds."""
     if changed is None:
         import oncord_native  # as in core/themes.py
 

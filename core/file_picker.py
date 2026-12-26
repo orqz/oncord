@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The system's open-file window, from the proxy: pick("Choose a picture") returns the chosen paths.
-
-Linux: the desktop's own through its portal (the one Phoenix uses), else zenity or kdialog. Windows: PowerShell,
-macOS: osascript. Nothing is opened or read here, only chosen."""
+"""The system's open-file window. Linux: the desktop's portal, else zenity or kdialog. Windows: PowerShell, macOS:
+osascript."""
 
 import base64
 import os
@@ -21,14 +19,13 @@ import discord_window
 
 from logs import log, what
 
-PICK_TIMEOUT = 10 * 60  # seconds, then the window closes
+PICK_TIMEOUT = 10 * 60
 _picking = threading.Lock()
 
 
 def pick(title, many=False, ending=None, about="", start=None):
-    """The chosen files as a list of Paths: [] if it was cancelled or one is open already, None if this system has no
-    such window. It blocks until the window closes: call it on its own thread.
-    ending: only files like ".json", or a tuple of endings; the window calls them `about`. start: the folder to begin in."""
+    """A list of Paths: [] if cancelled or one is open already, None if this system has no such window. Blocks.
+    ending: ".json", or a tuple; the window calls them `about`. start: the folder to begin in."""
     endings = (ending,) if isinstance(ending, str) else tuple(ending or ())
     if not _picking.acquire(blocking=False):
         return []
@@ -47,7 +44,6 @@ def pick(title, many=False, ending=None, about="", start=None):
 
 
 def _run(cmd, **more):
-    """A program's stdout, b"" if it was cancelled, failed or timed out, or None if it couldn't start."""
     try:
         done = subprocess.run(
             cmd,
@@ -67,10 +63,9 @@ def _lines(out):
     return None if out is None else out.rstrip(b"\r\n").split(b"\n")
 
 
-# Base64, so the console code page can't mangle the paths. The dialog belongs to Discord's window, as Discord's own would:
-# it stays in front of it, and Windows switches that window off until it's answered. Where that window wasn't found, its
-# owner is a form nobody sees, but really shown: that has a taskbar button, and making it topmost again lifts the dialog
-# too, once that is up.
+# Base64, so the console code page can't mangle the paths. The dialog belongs to Discord's window, so it stays in
+# front. Without that window its owner is a form nobody sees, but really shown: that has a taskbar button, and making
+# it topmost lifts the dialog too.
 _PICK_PS = r"""
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -168,7 +163,7 @@ def _ask_mac(title, many, endings, about, start):
     # title and folder are arguments, never put into the script
     ask = "choose file with prompt heading"
     if endings:
-        # an ending that macOS has no type for works as it is
+        # one that macOS has no type for works as it is
         types = [t for e in endings for t in (e[1:], _MAC_TYPES.get(e, "public." + e[1:]))]
         ask += " of type {" + ", ".join(f'"{t}"' for t in dict.fromkeys(types)) + "}"
     if start:
@@ -214,16 +209,15 @@ def _ask_linux(title, many, endings, about, start):
     return None
 
 
-# Linux: the portal's window, over the few bits of D-Bus that takes. The answer comes as a signal to the connection
-# that asked, so a command like "gdbus call" would be gone before it.
+# The answer is a signal to the connection that asked, so a command like "gdbus call" would be gone before it.
 
 PORTAL = ("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop")
-_ALIGN = {"y": 1, "g": 1, "v": 1, "n": 2, "q": 2, "b": 4, "i": 4, "u": 4, "s": 4, "o": 4, "a": 4}  # else 8
+_ALIGN = {"y": 1, "g": 1, "v": 1, "n": 2, "q": 2, "b": 4, "i": 4, "u": 4, "s": 4, "o": 4, "a": 4}  # bytes; the others 8
 _NUMBERS = {"y": "B", "n": "h", "q": "H", "b": "I", "i": "i", "u": "I", "x": "q", "t": "Q", "d": "d"}
 
 
 def _end(sig, at):
-    """Where the one complete type at sig[at] ends."""
+    """Of the one complete type at sig[at]."""
     if sig[at] == "a":
         return _end(sig, at + 1)
     if sig[at] in "({":
@@ -234,7 +228,7 @@ def _end(sig, at):
 
 
 def _put(out, sig, value):
-    """Append a value of one complete type to the bytearray out. A variant's value is (type, value)."""
+    """A variant's value is (type, value)."""
     kind = sig[0]
     out.extend(bytes(-len(out) % _ALIGN.get(kind, 8)))
     if kind in _NUMBERS:
@@ -262,7 +256,7 @@ def _put(out, sig, value):
 
 
 def _get(raw, at, sig):
-    """(the value of one complete type, where it ends). A variant is its bare value, a{..} a dict."""
+    """(value, where it ends). A variant is its bare value, a{..} a dict."""
     kind = sig[0]
     at += -at % _ALIGN.get(kind, 8)
     if kind in _NUMBERS:
@@ -295,8 +289,6 @@ def _get(raw, at, sig):
 
 
 class _Bus:
-    """A connection to the session bus, for calls one after the other."""
-
     def __init__(self):
         self.end = time.monotonic() + 10
         self.serial = 0
@@ -342,7 +334,7 @@ class _Bus:
         return out
 
     def _next(self):
-        """(kind, header fields, body) of the next message."""
+        """(kind, header fields, body)"""
         head = self._read(16)
         if head[:1] != b"l":
             raise ValueError("a big-endian D-Bus message")
@@ -361,7 +353,6 @@ class _Bus:
         return head[1], fields, values
 
     def call(self, dest, path, interface, method, sig="", *args):
-        """The answer's values. OSError if the other side says no."""
         self.serial += 1
         body = bytearray()
         part = 0
@@ -385,7 +376,6 @@ class _Bus:
                 return values
 
     def signal(self, path, member):
-        """Wait for this signal; its values."""
         while True:
             for fields, values in self.signals:
                 if fields.get(1) == path and fields.get(3) == member:
@@ -397,10 +387,10 @@ class _Bus:
 
 
 def _ask_portal(title, many, endings, about, start):
-    """The files' names as bytes. OSError if there is no portal, or it can't open one."""
+    """File names as bytes. OSError without a portal."""
     bus = _Bus()
     try:
-        # known before the call, so an answer can't be missed. Older portals chose their own path and return it.
+        # known before the call, so an answer can't be missed. Older portals return a path of their own
         token = "oncord" + secrets.token_hex(8)
         path = f"{PORTAL[1]}/request/{bus.name[1:].replace('.', '_')}/{token}"
         options = {"handle_token": ("s", token), "multiple": ("b", many)}
@@ -421,7 +411,7 @@ def _ask_portal(title, many, endings, about, start):
             bus.end = time.monotonic() + 5
             bus.call(PORTAL[0], path, "org.freedesktop.portal.Request", "Close")
             return []
-        if code == 1:  # cancelled
+        if code == 1:
             return []
         if code:
             raise OSError("the portal couldn't open its window")
