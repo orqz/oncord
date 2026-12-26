@@ -7,7 +7,7 @@
 set -euo pipefail
 
 if [[ ${1:-} == --inside ]]; then
-    unset SSL_CERT_FILE LD_LIBRARY_PATH
+    unset SSL_CERT_FILE LD_LIBRARY_PATH ${!XDG_*}   # GitHub sets XDG_CONFIG_HOME
     export HOME=/home/user XDG_RUNTIME_DIR=/nonexistent ONCORD_PORT=47655 PATH=/usr/bin
     cd "$HOME"
     fail() { echo "FAIL: $1" >&2; tail -n 20 "$HOME"/.local/share/oncord/*.log >&2 2>/dev/null || true; exit 1; }

@@ -144,7 +144,8 @@ if sys.platform == "linux":
     build = next(s["run"] for s in release["jobs"]["installer"]["steps"] if s.get("name") == "Build (Linux)")
     for kind, fine in (("LSB executable", True), ("LSB pie executable", False)):
         stand_ins = f"""
-            pyinstaller() {{ mkdir -p dist "build/$name"; cp /bin/true "dist/$name"; touch "build/$name/Analysis-00.toc"; }}
+            pyinstaller() {{ mkdir -p dist "build/$name"; cp /bin/true "dist/$name"; touch "build/$name/PKG-00.toc"; }}
+            pyi-makespec() {{ echo "pyz = 1" > $name.spec; }}
             file() {{ echo "$1: ELF 64-bit {kind}, x86-64"; }}
         """
         with tempfile.TemporaryDirectory() as folder:

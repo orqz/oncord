@@ -321,12 +321,15 @@ jobs:
         run: |
           name=oncord-installer-linux
           if [ "$(uname -m)" = aarch64 ]; then name=oncord-installer-linux-arm64; fi
-          pyinstaller --paths core --onefile --name $name --add-data assets/icon-256.png:assets --add-data VERSION:. --add-data LICENSE:licences --add-data tools/ci/python-standalone-licences.txt:licences --add-data "$RUNNER_TEMP/python/lib/python3.14/LICENSE.txt:licences/python" installer/oncord_installer.py
+          pyi-makespec --paths core --onefile --name $name --add-data assets/icon-256.png:assets --add-data VERSION:. --add-data LICENSE:licences --add-data tools/ci/python-standalone-licences.txt:licences --add-data "$RUNNER_TEMP/python/lib/python3.14/LICENSE.txt:licences/python" installer/oncord_installer.py
+          # ARM Python needs this one. Every Linux has it, and this new one's would stop older ones
+          sed -i 's/^pyz = /a.binaries = [b for b in a.binaries if b[0] != "libgcc_s.so.1"]\n&/' $name.spec
+          pyinstaller $name.spec
           ./dist/$name status
           # file managers don't start a "pie executable" on a double click
           file dist/$name | grep " LSB executable"
           # nothing of this new Linux may be in it, or older ones can't open it
-          if grep -E "'(/usr)?/lib" "build/$name/Analysis-00.toc"; then exit 1; fi
+          if grep -E "'(/usr)?/lib" "build/$name/PKG-00.toc"; then exit 1; fi
           mv dist/$name .
           # a browser drops the permission to run, a .tar.gz keeps it
           install -m 755 $name "dist/Install oncord"
