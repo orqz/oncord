@@ -1,5 +1,17 @@
 # What's new in each version, newest first. The Updater page shows the
 # lines under the running version. One change per line, short.
+v0.2.6
+Fixed Discord losing connection randomly.
+oncord stays on after Discord updates, even on slow PCs.
+oncord is now more optimized!
+New Plugins: ImageZoom, DirectFileDownload, StreamerModeOnStream, NoOnboardingDelay and NoF1.
+FakeNitro: see other people's emoji links as real emojis.
+SpotifyControls: volume slider, right click to copy a link.
+TypingIndicator: now shows the pictures of who is typing.
+PermissionsViewer: now shows every role in a window, and /permissions for channels.
+Linux: install with a double click, no Python or terminal.
+Fixed double click editing the wrong message.
+a LOT of small fixes :3
 v0.2.5
 oncord's tabs now show in every Discord language.
 Added Gradients.

@@ -4,6 +4,20 @@ What changed in each oncord release, newest first. This file is generated from
 `core/changelog.txt` (the list the Updater page shows) by `tools/gen_docs.py`:
 edit that file, then run the script.
 
+## [v0.2.6](https://github.com/orqz/oncord/releases/tag/v0.2.6)
+
+- Fixed Discord losing connection randomly.
+- oncord stays on after Discord updates, even on slow PCs.
+- oncord is now more optimized!
+- New Plugins: ImageZoom, DirectFileDownload, StreamerModeOnStream, NoOnboardingDelay and NoF1.
+- FakeNitro: see other people's emoji links as real emojis.
+- SpotifyControls: volume slider, right click to copy a link.
+- TypingIndicator: now shows the pictures of who is typing.
+- PermissionsViewer: now shows every role in a window, and /permissions for channels.
+- Linux: install with a double click, no Python or terminal.
+- Fixed double click editing the wrong message.
+- a LOT of small fixes :3
+
 ## [v0.2.5](https://github.com/orqz/oncord/releases/tag/v0.2.5)
 
 - oncord's tabs now show in every Discord language.

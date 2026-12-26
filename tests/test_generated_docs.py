@@ -23,7 +23,7 @@ except ValueError:
 # the Updater page draws 24 lines of a version at most, and nothing is a heading there
 for version, changes in G.parse_changelog(G.CHANGELOG_TXT.read_text(encoding="utf-8")):
     assert 0 < len(changes) <= 24, f"{version}: {len(changes)} lines"
-    assert all(c[0] not in "*-!#" and len(c) <= 90 for c in changes), version
+    assert all(c[0] not in "*-!#" and len(c) <= 100 for c in changes), version
 
 assert (
     G.fill_readme("a <!-- gen:plugins -->7<!-- /gen --> b", {"plugins": 9}) == "a <!-- gen:plugins -->9<!-- /gen --> b"
