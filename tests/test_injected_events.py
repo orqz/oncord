@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Events oncord puts into the gateway's compressed stream. No network."""
+"""Events oncord puts into the gateway's compressed stream."""
 
 import json
 import os
@@ -18,7 +18,6 @@ import account
 import injector
 import oncord
 
-# injected events get compressed in order with real ones
 f = tflow.twebsocketflow()
 gw = oncord.GatewayStream("zstd-stream")
 f.metadata["oncord_gw"] = gw
@@ -46,7 +45,7 @@ assert (
 assert server_msg({"op": 0, "t": "X", "s": 6, "d": {}})["t"] == "X"
 print("injection codec ok")
 
-# after a crash the new proxy has seen no READY: a RESUME is answered with "session over", so Phoenix logs in anew
+# after a crash the new proxy has seen no READY: a RESUME is answered with "session over"
 sent = []
 real_inject, injector.inject = injector.inject, lambda *a: sent.append(a)
 
@@ -65,7 +64,7 @@ assert client_msg(resume) and len(sent) == 1
 flow, to_phoenix, raw, _text = sent.pop()
 assert flow is f and to_phoenix and json.loads(raw[len(oncord.INJECT_MARK) :]) == {"op": 9, "d": False}
 assert not client_msg({"op": 1, "d": 6}) and not client_msg({"op": 2, "d": {"token": "x", "note": '"op":6'}})
-account.me["id"] = "42"  # it knows this session: resume as usual
+account.me["id"] = "42"
 assert not client_msg(resume) and not sent
 account.me.update(known)
 injector.inject = real_inject

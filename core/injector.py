@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The open gateway connections, sending our own messages through them, and events held for a plugin's
-later()."""
+"""The open gateway connections, our own messages through them, and events held for a plugin's later()."""
 
 import asyncio
 import collections
@@ -12,15 +11,15 @@ from mitmproxy import ctx
 import local_only
 from logs import log
 
-GATEWAYS = set()  # flows of the open gateway connections
+GATEWAYS = set()  # flows
 INJECT_MARK = b"\x00oncord-inject\x00"
 HELD_MARK = b"\x00oncord-held\x00"  # then the channel id: its next held event's turn
-HELD_LIMIT = 2.0  # seconds an event waits at most
-LOOP = None  # mitmproxy's event loop; injecting must happen on it
+HELD_LIMIT = 2.0  # seconds
+LOOP = None  # injecting must happen on mitmproxy's event loop
 
 
 def compact(payload):
-    """JSON bytes without spaces, as Discord and Phoenix write it."""
+    """As Discord and Phoenix write it."""
     return json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode()
 
 
@@ -38,17 +37,17 @@ def remember_loop():
 
 
 def mitm_loop():
-    """mitmproxy's event loop, from any thread. LOOP is only set after the first websocket message."""
+    """From any thread. LOOP is only set after the first websocket message."""
     if LOOP is not None:
         return LOOP
     try:
         return ctx.master.event_loop
-    except AttributeError:  # mitmproxy hasn't started yet
+    except AttributeError:
         return None
 
 
 def on_loop(fn, *args):
-    """Run fn on mitmproxy's event loop, or right away if already on it or there is none."""
+    """Right away if already on the loop or there is none."""
     loop = mitm_loop()
     if loop is not None and running_loop() is not loop:
         loop.call_soon_threadsafe(fn, *args)
@@ -61,11 +60,8 @@ def inject(flow, to_phoenix, raw, is_text):
 
 
 def send_event(event, data):
-    """Send Phoenix a gateway event as if it came from Discord. Safe from any thread.
-
-    It must be compressed in order with the real messages, so it is injected as marked plain JSON, and
-    websocket_message() in gateway.py compresses it when its turn comes.
-    """
+    """Safe from any thread. It must be compressed in order with the real messages, so it is injected as marked plain
+    JSON, and gateway.py compresses it when its turn comes."""
     on_loop(_send_event, event, data)
 
 
@@ -83,8 +79,8 @@ def _send_event(event, data):
             log.exception("could not send %s to Phoenix", event)
 
 
-# Held events. flow.metadata["oncord_held"]: channel id -> its waiting events, oldest first. A queue stays
-# until its last event is in the stream, so nothing overtakes it.
+# flow.metadata["oncord_held"]: channel id -> its waiting events, oldest first. A queue stays until its last event is
+# in the stream, so nothing overtakes it.
 
 
 class _Held:
@@ -99,8 +95,7 @@ def _channel(payload):
 
 
 def hold_event(flow, payload, works):
-    """Keep an event back while works change its data in a thread. False if there is no loop to wait on
-    (tests): the works have run then."""
+    """False if there is no loop to wait on (tests): the works have run then."""
     cid, loop = _channel(payload), running_loop()
 
     def run():
@@ -114,7 +109,7 @@ def hold_event(flow, payload, works):
         if loop is None:
             run()
         return False
-    held = _Held(payload, False)  # as it is now, for when the works take too long
+    held = _Held(payload, False)  # for when the works take too long
     flow.metadata.setdefault("oncord_held", {}).setdefault(cid, collections.deque()).append(held)
 
     def done(finished):  # on the loop
@@ -144,7 +139,7 @@ def wait_behind(flow, payload):
 
 
 def _next_held(flow, cid, held):
-    """Ask for held's turn in the stream, if it's the first of its channel."""
+    """Asks for held's turn in the stream, if it's the first of its channel."""
     queue = flow.metadata.get("oncord_held", {}).get(cid)
     if queue and queue[0] is held:
         try:
@@ -154,7 +149,6 @@ def _next_held(flow, cid, held):
 
 
 def take_held(flow, content):
-    """The event whose turn it is, for the HELD_MARK message content."""
     cid = content[len(HELD_MARK) :].decode()
     queues = flow.metadata["oncord_held"]
     payload = json.loads(queues[cid].popleft().raw)

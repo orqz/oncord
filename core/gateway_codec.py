@@ -14,8 +14,6 @@ def supported(compress):
 
 
 class GatewayStream:
-    """Decompresses what Discord sends and recompresses it for Phoenix."""
-
     def __init__(self, compress):
         self.compress = compress
         if compress == "zlib-stream":
@@ -27,7 +25,7 @@ class GatewayStream:
         self.buf = b""
 
     def decode(self, data: bytes):
-        """The JSON text, or None if this frame isn't the end of a message yet."""
+        """None if this frame isn't the end of a message yet."""
         if self.compress is None:
             return data
         if self.compress == "zlib-stream":

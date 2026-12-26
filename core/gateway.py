@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The gateway websocket: passes events from Discord and messages from Phoenix through the plugins.
-
-Each connection is one continuous compressed stream, so every server message is recompressed with a stream of our
-own, changed or not.
-"""
+"""The gateway websocket, both ways, past the plugins. Each connection is one compressed stream, so every message is
+recompressed with a stream of our own, changed or not."""
 
 import json
 import re
@@ -37,21 +34,18 @@ def is_gateway(flow):
 
 
 def connect(flow):
-    """Called with the request that opens a gateway connection."""
     q = parse_qs(urlparse(flow.request.path).query)
     compress = (q.get("compress") or [None])[0]
     if supported(compress):
         flow.metadata["oncord_gw"] = GatewayStream(compress)
     else:
-        # plugins won't see this connection's events
         log.error("unsupported gateway compression %s; gateway plugins off", compress)
     log.info("gateway connect %s (compress=%s)", flow.request.pretty_host, compress)
 
 
 def websocket_message(flow):
-    """mitmproxy hook, for both directions."""
     injector.remember_loop()
-    del flow.websocket.messages[:-1]  # mitmproxy would keep every one until the connection ends
+    del flow.websocket.messages[:-1]  # mitmproxy would keep them all
     stream = flow.metadata.get("oncord_gw")
     if stream is None:
         return
@@ -62,18 +56,20 @@ def websocket_message(flow):
         if not msg.injected and (_needs_ready(flow, msg) or on_client_message(msg) is oncord_api.DROP):
             msg.drop()
     elif msg.injected:
-        if msg.content.startswith(injector.INJECT_MARK):
-            msg.content = stream.encode(msg.content[len(injector.INJECT_MARK) :])
-        elif msg.content.startswith(injector.HELD_MARK):
-            msg.content = stream.encode(injector.take_held(flow, msg.content))
+        mark = next((m for m in (injector.INJECT_MARK, injector.HELD_MARK) if m in msg.content), None)
+        if mark is None:
+            return
+        # mitmproxy glues it to the part of Discord's next message that is already here
+        begun, _, ours = msg.content.partition(mark)
+        flow.metadata["oncord_begun"] = flow.metadata.get("oncord_begun", b"") + begun
+        msg.content = stream.encode(ours if mark is injector.INJECT_MARK else injector.take_held(flow, mark + ours))
     else:
         _on_server_message(flow, stream, msg)
 
 
 def send_plugin_event(event, data):
-    """oncord_api.send_event. A message sent this way never went past the plugins that change how people
-    look: on_resend does that. Phoenix ignores a server message without guild_id, so it is added when
-    known. People from introduce() are new to every plugin: those get them as if Discord had sent them."""
+    """on_resend plugins still change how people look. Phoenix ignores a server message without guild_id. People from
+    introduce() go through all plugins, as if Discord had sent them."""
     if event == "GUILD_MEMBERS_CHUNK":
         injector.on_loop(_send_people, event, data)
         return
@@ -83,8 +79,8 @@ def send_plugin_event(event, data):
             data = dict(data, guild_id=home)
     plugins = plugin_loader.active().with_hook("on_resend") if event in ("MESSAGE_CREATE", "MESSAGE_UPDATE") else ()
     if plugins:
-        data = json.loads(json.dumps(data))  # don't change the caller's copy
-        people = nested_people.find(data, event)
+        data = json.loads(json.dumps(data))
+        people = nested_people.find(data)
         for p in plugins:
             plugin_loader.call(p, "on_resend", event, data)
         injector.on_loop(nested_people.refresh, people)
@@ -102,15 +98,19 @@ def websocket_end(flow):
     injector.GATEWAYS.discard(flow)
 
 
-# Discord -> Phoenix
-
-
 def _on_server_message(flow, stream, msg):
     injector.GATEWAYS.add(flow)
+    msg.content = flow.metadata.pop("oncord_begun", b"") + msg.content
     try:
         text = stream.decode(msg.content)
     except Exception:
-        log.exception("gateway decode failed; connection will likely break")
+        log.exception(
+            "gateway decode failed after %s messages; connection will likely break (%d bytes, text=%s, starts %s)",
+            flow.metadata.get("oncord_seq"),
+            len(msg.content),
+            msg.is_text,
+            msg.content[:4].hex(),
+        )
         return
     if text is None:
         msg.content = b""  # partial zlib message, sent with the rest of it
@@ -138,8 +138,7 @@ def _on_server_message(flow, stream, msg):
 
 
 def _dispatch(event, d, works=None):
-    """Pass one event to oncord's own modules, then the plugins. True if d was changed, oncord_api.DROP to
-    hide it from Phoenix. What plugins return as later(work) is added to works."""
+    """True if d was changed, DROP to hide it from Phoenix. What plugins return as later(work) is added to works."""
     changed = False
     try:
         oncord_guilds.on_dispatch(event, d)  # before plugins can change it
@@ -167,7 +166,7 @@ def _dispatch(event, d, works=None):
         changed |= volumes.on_dispatch(event, d)
     except Exception:
         log.exception("could not read the volumes in %s", event)
-    people = nested_people.find(d, event) if event in nested_people.EVENTS else []
+    people = nested_people.find(d) if event in nested_people.EVENTS else []
     for p in plugin_loader.active().for_event(event):
         result = plugin_loader.call(p, "on_dispatch", event, d)
         if result is oncord_api.DROP:
@@ -191,7 +190,7 @@ def _on_ready(d):
         before = account.my_id()
         account.on_ready(d)
         oncord_api.menu_update("user", before, account.my_id())  # entries that are only in your own menu
-        # Phoenix takes its Connections list from here and from GET /users/@me/connections
+        # also in GET /users/@me/connections
         changed = isinstance(d, dict) and connections_page.on_connections_response(d.get("connected_accounts"))
     except Exception:
         log.exception("could not read READY")
@@ -210,12 +209,9 @@ def _on_ready(d):
     return changed
 
 
-# Phoenix -> Discord
-
-
 def _needs_ready(flow, msg):
-    """After a crash this proxy has seen no READY, and a resumed session gets none: tell Phoenix that its session
-    is over, so it logs in anew on this connection."""
+    """After a crash this proxy has seen no READY, and a resumed session gets none: end the session, so Phoenix logs
+    in anew."""
     if account.my_id() or not re.search(rb'"op"\s*:\s*6\b', msg.content):
         return False
     try:
@@ -230,7 +226,7 @@ def _needs_ready(flow, msg):
 
 
 def on_client_message(msg):
-    """A message from Phoenix (plain JSON). Returns DROP to keep it from Discord."""
+    """Plain JSON. Returns DROP to keep it from Discord."""
     try:
         payload = json.loads(msg.content)
     except Exception:
