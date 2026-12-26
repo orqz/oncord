@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Writes the fingerprints oncord finds its places in a new Phoenix with (preload/core/find.c).
 
-    python -I tools/re/prints.py PROGRAM            # PROGRAM: the newest build the tables know
+    python -I tools/re/prints.py PROGRAM            # PROGRAM: the newest build the tables know, or the one in builds_canary.h
     python -I tools/re/prints.py PROGRAM --check    # only: does the header still have all of it?
 
 A function's print is its size and a hash of its code without the addresses in it. That is enough for a function whose
@@ -25,12 +25,17 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from binary import Binary, fnv1a
 from match import SMALL, Matcher
-from tables import HEX, LISTS, TRIPLE, Porter, closing, to_bytes
+from tables import HEX, LISTS, OTHER_FILE, TRIPLE, Porter, closing, other_version, to_bytes
 
 FILES = {
     "linux": "preload/core/prints_linux.h",
     "windows": "windows/native_prints.h",
     "mac": "macos/native_prints.h",
+}
+CANARY = {
+    "linux": "preload/core/prints_canary_linux.h",
+    "windows": "windows/native_prints_canary.h",
+    "mac": "macos/native_prints_canary.h",
 }
 MOST_USES = 3
 MOST_NEAR = 24  # functions on each side
@@ -44,9 +49,10 @@ class Copies(Matcher):
 
     def users(self, addr):
         """As Matcher's, but as far as the caller wants to go."""
-        self.need_sites([addr])
+        held = self.held(self.old, addr)  # (a slot's uses are listed under what it holds)
+        self.need_sites([held])
         by_fn = {}
-        for site in self._sites[addr]:
+        for site in self._sites[held]:
             if b := self.old.bounds(site):
                 by_fn.setdefault(b, []).append(site)
         for (s, e), sites in sorted(by_fn.items(), key=lambda x: (x[0][1] - x[0][0] < 64, x[0][1] - x[0][0])):
@@ -249,14 +255,17 @@ class Prints:
             words = struct.unpack(f"<{len(fn.mask) // 4}I", fn.mask[: len(fn.mask) & ~3])
             at = [k for k, w in enumerate(words) if w != 0xFFFFFFFF]
         else:
-            at = [r.at for r in fn.refs]
+            at, k = [], fn.mask.find(0)
+            while k >= 0:
+                at.append(k)
+                k = fn.mask.find(0, k + 4)
         out, last = bytearray(), 0
         for a in at:
             step, last = a - last, a
             out += b"\xff" * (step // 255) + bytes([step % 255])
         return bytes(out)
 
-    def text(self):
+    def text(self, name="FIND"):
         low = LOW[self.img.os]
         number = {s: i for i, s in enumerate(self.all, 1)}  # row 0 of each list is empty
         prints, uses, near, blob, things, fixes = [], [], [], bytearray(), [], []
@@ -286,9 +295,9 @@ class Prints:
         for at, some in sorted(self.fixes.items()):
             fixes += [f"{{{at - low:#x}, {off}, {more}, {to and to - low:#x}}}" for off, more, to in some]
 
-        def rows(kind, name, items):
+        def rows(kind, what, items):
             return (
-                f"static const struct {kind} {name}[] = {{\n    {{0}},\n"
+                f"static const struct {kind} {name}_{what}[] = {{\n    {{0}},\n"
                 + "".join(f"    {x},\n" for x in items)
                 + "};\n"
             )
@@ -300,7 +309,7 @@ class Prints:
             + rows("near", "NEAR", near)
             + rows("thing", "THINGS", things)
             + rows("fix", "FIXES", fixes)
-            + "static const uint8_t FIELDS[] = {\n"
+            + f"static const uint8_t {name}_FIELDS[] = {{\n"
             + "".join(f"    {h},\n" for h in hexes)
             + "};\n"
         )
@@ -308,9 +317,10 @@ class Prints:
             "// SPDX-License-Identifier: GPL-3.0-or-later\n"
             "// Written by tools/re/prints.py: what core/find.c finds oncord's places in a new Phoenix with.\n"
             "// clang-format off\n"
-            f'#define FIND_BASE "{self.version}"   // the build in the tables that these are from\n'
-            f"#define FIND_LOW {low:#x}ull\n"
-            f"#define FIND_ID 0x{fnv1a(body.encode()):016x}ull\n" + body
+            f'#define {name}_BASE "{self.version}"   // the build in the tables that these are from\n'
+            + (f"#define FIND_LOW {low:#x}ull\n" if name == "FIND" else "")
+            + f"#define {name}_ID 0x{fnv1a(body.encode()):016x}ull\n"
+            + body
         )
 
 
@@ -318,7 +328,7 @@ def newest(root, os_name):
     from tables import PAGE_FILE
 
     text = (Path(root) / PAGE_FILE[os_name]).read_text(encoding="utf-8")
-    text = text[text.index(" BUILDS[]") :]
+    text = text[(at := text.index(" BUILDS[]")) : text.index("\n};", at)]
     return max(re.findall(r'\{"(\d+(?:\.\d+)+)"', text), key=lambda v: [int(x) for x in v.split(".")])
 
 
@@ -331,11 +341,13 @@ def main():
     from port import known_version
 
     img = Binary(a.program)
-    version = newest(a.root, img.os)
-    if known_version(a.root, img) != version:
-        raise SystemExit(f"{a.program} isn't {version}, the newest build in the tables")
+    version = known_version(a.root, img)
+    canary = version is not None and version == other_version(a.root, img.os)
+    if not canary and version != newest(a.root, img.os):
+        raise SystemExit(f"{a.program} is neither the newest build in the tables nor the one in {OTHER_FILE}")
     prints = Prints(img, a.root, version)
-    file, text = a.root / FILES[img.os], prints.text()
+    file = a.root / (CANARY if canary else FILES)[img.os]
+    text = prints.text("OTHER" if canary else "FIND")
     for addr, names in prints.lost:
         print(f"no print for {addr:#x}: {', '.join(sorted(names))} won't come back by itself")
     print(f"{img.os} {version}: {len(prints.all)} functions, {len(prints.things)} data, {len(text) // 1024} KB of text")

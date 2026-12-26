@@ -3,6 +3,7 @@
 Addresses are the tables' own: vaddr in ELF and Mach-O, RVA in PE. Needs capstone and numpy.
 """
 
+import bisect
 import mmap
 import re
 import struct
@@ -43,6 +44,48 @@ class Function:
         self.at = {i.off: k for k, i in enumerate(ins)}
 
 
+FULL = {f"{a}{b}x": f"r{b}x" for a in ("e", "") for b in "abcd"} | {f"{b}{c}": f"r{b}x" for b in "abcd" for c in "lh"}
+FULL |= {f"{a}{b}": f"r{b}" for a in ("e", "") for b in ("si", "di", "bp", "sp")}
+FULL |= {f"{b}l": f"r{b}" for b in ("si", "di", "bp", "sp")}
+
+
+class ThreadLocals:
+    """Follows one x86-64 function's instructions: which registers hold the start of the thread's own variables? Where
+    one of those is from there is a number the linker chose."""
+
+    def __init__(self, windows):
+        self.windows, self.start, self.table = windows, set(), set()
+
+    def step(self, name, ops):
+        """The number in this instruction, or None."""
+        found = None
+        m = re.search(r"\[(\w+) ([+-]) (0x[0-9a-f]+|\d+)\]", ops)
+        if m and m[1] in self.start:
+            found = int(m[2] + m[3].removeprefix("0x"), 16 if m[3].startswith("0x") else 10)
+        to, _, what = ops.partition(", ")
+        start = what == "qword ptr fs:[0]"
+        if self.windows:
+            m = re.fullmatch(r"qword ptr \[(\w+) \+ \w+\*8\]", what)
+            start = bool(m) and m[1] in self.table
+        if name == "call":
+            keep = {"rbx", "rbp", "r12", "r13", "r14", "r15"} | ({"rsi", "rdi"} if self.windows else set())
+            self.start &= keep
+            self.table &= keep
+        elif name in ("ret", "jmp", "ud2", "int3"):
+            self.start, self.table = set(), set()
+        elif name not in ("cmp", "test", "push"):
+            regs = to if name != "xchg" else ops
+            for r in re.findall(r"\w+", regs) if "[" not in regs else ():
+                r = FULL.get(r, re.sub(r"^(r\d+)[dwb]$", r"\1", r))
+                self.start.discard(r)
+                self.table.discard(r)
+        if name == "mov" and start:
+            self.start.add(to)
+        elif name == "mov" and self.windows and what == "qword ptr gs:[0x58]":
+            self.table.add(to)
+        return found if found is not None and not -128 <= found < 128 else None
+
+
 class Binary:
     def __init__(self, path):
         self.path = str(path)
@@ -64,6 +107,8 @@ class Binary:
             raise SystemExit(
                 f"{path}: not an ELF, PE or arm64 Mach-O program (a universal Mac file: cut out its arm64 part)"
             )
+        self._ordered = sorted((s for s in self.sections if s.size), key=lambda s: s.va)
+        self._vas = [s.va for s in self._ordered]
         order = np.lexsort((self.ends, self.starts))
         self.starts, self.ends = self.starts[order], self.ends[order]
         keep = np.concatenate((self.starts[1:] != self.starts[:-1], [True])) & (self.ends > self.starts)
@@ -218,17 +263,17 @@ class Binary:
         return next(s for s in self.sections if s.name == name)
 
     def section_of(self, va):
-        return next((s for s in self.sections if s.va <= va < s.va + s.size), None)
+        i = bisect.bisect_right(self._vas, va) - 1
+        s = self._ordered[i] if i >= 0 else None
+        return s if s and va < s.va + s.size else None
 
     def is_code(self, va):
         s = self.section_of(va)
         return bool(s and s.code)
 
     def offset(self, va, n=1):
-        for s in self.sections:
-            if s.va <= va and va + n <= s.va + s.filesz:
-                return s.off + va - s.va
-        return None
+        s = self.section_of(va)
+        return s.off + va - s.va if s and va + n <= s.va + s.filesz else None
 
     def read(self, va, n):
         o = self.offset(va, n)
@@ -260,6 +305,26 @@ class Binary:
             i -= 1
         return None
 
+    def functions_with(self, offset):
+        """The starts of the functions that may use this offset of something."""
+        found = set()
+        for s in [s for s in self.sections if s.code]:
+            raw = self.u8[s.off : s.off + s.filesz]
+            if self.arm:  # ldr, str and their kin: [x?, #offset], counted in units of what they load
+                words = raw[: len(raw) // 4 * 4].view("<u4")
+                unit = np.where(words & 0x4800000 == 0x4800000, 4, words >> 30)
+                hit = (words & 0x3B000000 == 0x39000000) & ((words >> 10 & 0xFFF) << unit == offset)
+                hit |= words & 0xFFFFFFE0 == 0x52800000 | offset << 5  # mov w?, #offset
+                at = 4 * np.flatnonzero(hit)
+            else:
+                want, at = offset.to_bytes(4, "little"), None
+                for k, x in enumerate(want):
+                    hit = raw[k : len(raw) - 3 + k] == x
+                    at = hit if at is None else at & hit
+                at = np.flatnonzero(at)
+            found |= {b[0] for x in at if (b := self.bounds(s.va + int(x)))}
+        return sorted(f for f in found if self.index(f) is not None)
+
     def same_size(self, size):
         """The starts of all functions of that size."""
         a, b = np.searchsorted(self._sizes, [size, size + 1])
@@ -280,9 +345,15 @@ class Binary:
     def _x86(self, start, code):
         end = start + len(code)
         mask, ins, refs = bytearray(b"\xff" * len(code)), [], []
+        own = ThreadLocals(self.os == "windows")
         for addr, size, name, ops in self.md.disasm_lite(code, start):
             off = addr - start
             field = None
+            if disp := own.step(name, ops):  # moves with every build, as an address does
+                at = code.find(struct.pack("<i", disp), off, off + size)
+                if at >= 0:
+                    mask[at : at + 4] = b"\0\0\0\0"
+                    ops = re.sub(r" [+-] (0x[0-9a-f]+|\d+)\]", " + @]", ops)
             if "rip" in ops:
                 m = re.search(r"\[rip(?: ([+-]) (0x[0-9a-f]+|\d+))?\]", ops)
                 if m:

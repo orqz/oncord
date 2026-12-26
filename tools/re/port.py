@@ -32,17 +32,18 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from binary import Binary, fnv1a
 from match import EVIDENCE, EXACT, NOT_FOUND, Matcher
-from tables import PAGE_FILE, ROW, Porter, blank
+from tables import OTHER_FILE, PAGE_FILE, ROW, Porter, blank, other_part
 
 
 def known_version(root, img):
     """Which of the versions in oncord's own table img is, or None."""
-    plain = blank((Path(root) / PAGE_FILE[img.os]).read_text(encoding="utf-8"))
-    plain = plain[plain.index(" BUILDS[]") :]
-    for m in re.finditer(r'\{"([\d.]+)",(.*?)\n    \}', plain, re.S):
-        rows = [[int(x, 16) for x in r.group(2, 4, 6)] for r in ROW.finditer(m.group(2))]
-        if rows and all(fnv1a(img.read(a, n)) == h for a, n, h in rows):
-            return m.group(1)
+    plain, other = (blank((Path(root) / f).read_text(encoding="utf-8")) for f in (PAGE_FILE[img.os], OTHER_FILE))
+    start, end = other_part(other, img.os)
+    for part in (plain[plain.index(" BUILDS[]") :], other[start:end]):
+        for m in re.finditer(r'\{"([\d.]+)",(.*?)\n    \}', part, re.S):
+            rows = [[int(x, 16) for x in r.group(2, 4, 6)] for r in ROW.finditer(m.group(2))]
+            if rows and all(fnv1a(img.read(a, n)) == h for a, n, h in rows):
+                return m.group(1)
     return None
 
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Runs preload/core/find.c on a Phoenix program of any system, without starting it (tools/re/finder.py builds it).
-//     find-linux PROGRAM < ADDRESSES       each address in FIND_BASE -> the one in PROGRAM (0: not found)
+//     find-linux PROGRAM < ADDRESSES       each address in the prints' base -> the one in PROGRAM (0: not found)
+//     OTHER=1 find-linux ...               from the build in builds_canary.h instead
 //     find-linux PROGRAM --break SEED      the same search with random bytes in its lists and code: it mustn't crash
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -21,6 +22,7 @@ static int mem_read(void *out, const void *p, size_t n) {
     memcpy(out, p, n);
     return 1;
 }
+static void read_ahead(const void *p, size_t n) { (void)p, (void)n; }
 static long long oncord_now_ms(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
@@ -123,6 +125,7 @@ int main(int argc, char **argv) {
     file_size = (size_t)ftell(f);
     file = mmap(NULL, file_size ? file_size : 1, PROT_READ, MAP_PRIVATE, fileno(f), 0);
     if (file == MAP_FAILED) die("can't read it");
+    if (getenv("OTHER")) set = &SETS[1];
     load();
     munmap(file, file_size);
     struct rusage before, after;
@@ -150,10 +153,10 @@ int main(int argc, char **argv) {
     t = oncord_now_ms() - t;
     getrusage(RUSAGE_SELF, &after);
     size_t np = 0, nt = 0;
-    for (size_t i = 1; i < NPRINTS; i++) np += print_at[i] != 0;
-    for (size_t i = 1; i < NTHINGS; i++) nt += thing_at[i] != 0;
+    for (size_t i = 1; i < set->nprints; i++) np += set->print_at[i] != 0;
+    for (size_t i = 1; i < set->nthings; i++) nt += set->thing_at[i] != 0;
     fprintf(stderr, "%s: %zu of %zu functions, %zu of %zu data, %lld ms\n", ok ? "searched" : "gave up", np,
-        (size_t)NPRINTS - 1, nt, (size_t)NTHINGS - 1, t);
+        (size_t)set->nprints - 1, nt, (size_t)set->nthings - 1, t);
     unsigned long long old;
     while (scanf("%llx", &old) == 1) printf("%llx %llx\n", old, ok ? (unsigned long long)found_at((uintptr_t)old) : 0);
     return 0;

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Finds the functions and data oncord uses in a Phoenix it has no tables for. It only reads the program's own memory.
-// The prints (FIND_BASE's functions: their size and code without addresses) come from tools/re/prints.py. An address is
-// used only if exactly one place fits and nothing speaks against it. Also built for the tools: tools/re/find_main.c.
+// Finds what oncord uses in a Phoenix it has no tables for, by the prints from tools/re/prints.py.
+// An address counts only if exactly one place fits and nothing speaks against it. Also built for
+// tools/re/find_main.c, so read_ahead(p, n) comes from the including file.
 
 struct print {
     uint32_t at, size;         // where it was, from FIND_LOW
     uint32_t fields, nfields;  // FIELDS: the steps to each address in its code
-    uint32_t uses, near;       // the first in USES and NEAR
+    uint32_t uses, near;
     uint8_t nuses, nnear;
-    uint8_t alone;             // this code was in the program once
+    uint8_t alone;
     uint64_t head, fnv;        // its first 8 bytes and the hash of all of it, with 0 for addresses
 };
 enum use_kind {
@@ -39,21 +39,38 @@ struct fix {        // an address inside a patch: `off` bytes from its start. to
 
 #if FIND_OS == 1
 #include "prints_linux.h"
+#include "prints_canary_linux.h"
 #elif FIND_OS == 2
 #include "../../windows/native_prints.h"
+#include "../../windows/native_prints_canary.h"
 #else
 #include "../../macos/native_prints.h"
+#include "../../macos/native_prints_canary.h"
 #endif
 
 #define COUNT(a) (sizeof(a) / sizeof *(a))
-#define NPRINTS COUNT(PRINTS)
-#define NTHINGS COUNT(THINGS)
 
-static uint64_t print_at[NPRINTS], thing_at[NTHINGS];   // the addresses here, 0: not found
-static uint32_t print_hits[NPRINTS];                    // places that fit, while searching
-static uint64_t head_mask[NPRINTS];
-static uint64_t const_start, const_end;                 // read-only data
-static long long find_until;                            // oncord_now_ms() when to give up
+static const struct set {
+    const char *base;
+    const struct print *prints;
+    const struct use *uses;
+    const struct near *near;
+    const struct thing *things;
+    const struct fix *fixes;
+    const uint8_t *fields;
+    uint32_t nprints, nthings, nfixes;
+    uint64_t *print_at, *thing_at;   // the addresses here, 0: not found
+} SETS[] = {
+#define SET(p) {p##BASE, p##PRINTS, p##USES, p##NEAR, p##THINGS, p##FIXES, p##FIELDS, COUNT(p##PRINTS), COUNT(p##THINGS), \
+    COUNT(p##FIXES), (uint64_t[COUNT(p##PRINTS)]){0}, (uint64_t[COUNT(p##THINGS)]){0}}
+    SET(FIND_), SET(OTHER_)};
+static const struct set *set = SETS;
+
+#define MOST_PRINTS (COUNT(FIND_PRINTS) > COUNT(OTHER_PRINTS) ? COUNT(FIND_PRINTS) : COUNT(OTHER_PRINTS))
+static uint32_t print_hits[MOST_PRINTS];
+static uint64_t head_mask[MOST_PRINTS];
+static uint64_t const_start, const_end;
+static long long find_until;
 
 static uint32_t rd32(const uint8_t *p) {
     uint32_t v;
@@ -84,7 +101,7 @@ static int find_layout(void) {
     if (!mem_read(e, IMG(0), sizeof e) || memcmp(e, "\177ELF\2\1", 6) || (e[54] | e[55] << 8) != 56) return 0;
     uint64_t phoff = rd64(e + 32);
     int n = e[56] | e[57] << 8;
-    for (int k = 0; k < 2; k++)   // the header first, then the segment it's in
+    for (int k = 0; k < 2; k++)
         for (int i = 0; i < n; i++) {
             if (!mem_read(p, IMG(phoff + 56 * (uint64_t)i), sizeof p)) return 0;
             uint64_t va = rd64(p + 16), size = rd64(p + 32);
@@ -165,11 +182,24 @@ static int find_layout(void) {
 }
 #endif
 
-// Prints
-
 static uint64_t hash_more(uint64_t h, const uint8_t *p, size_t n) {
     while (n--) h = (h ^ *p++) * 0x100000001b3ull;
     return h;
+}
+// with the linker's own id or checksum in it; 0: not as expected
+static uint64_t program_id(void) {
+    const uint64_t h = 0xcbf29ce484222325ull;
+#if FIND_OS == 1
+    return hash_more(h, IMG(0), 1024);
+#elif FIND_OS == 2
+    uint8_t d[64], nt[264];
+    if (!mem_read(d, IMG(0), sizeof d) || !mem_read(nt, IMG(rd32(d + 60)), sizeof nt)) return 0;
+    memset(nt + 48, 0, 8);   // where it's loaded
+    return hash_more(h, nt, sizeof nt);
+#else
+    uint32_t n = 32 + rd32(IMG(FIND_LOW) + 20);
+    return n <= 0x8000 ? hash_more(h, IMG(FIND_LOW), n) : 0;
+#endif
 }
 static uint64_t hash_zeros(uint64_t h, size_t n) {
     while (n--) h *= 0x100000001b3ull;
@@ -178,7 +208,7 @@ static uint64_t hash_zeros(uint64_t h, size_t n) {
 
 #if FIND_OS == 3
 #define FIELD_STEP 4
-// The bits of an instruction that aren't an address
+// The bits that aren't an address
 static uint32_t fixed_bits(uint32_t w) {
     if ((w & 0x7c000000) == 0x14000000) return 0xfc000000;                              // b, bl
     if ((w & 0xff000000) == 0x54000000 || (w & 0x7e000000) == 0x34000000 || (w & 0x3b000000) == 0x18000000)
@@ -191,9 +221,8 @@ static uint32_t fixed_bits(uint32_t w) {
 #define FIELD_STEP 1
 #endif
 
-// Is print i's code at address a?
 static int same_code(uint32_t i, uint64_t a) {
-    const struct print *p = &PRINTS[i];
+    const struct print *p = &set->prints[i];
     if (a < code_start || a >= code_end || p->size > code_end - a) return 0;
     const uint8_t *c = IMG(a);
     uint64_t head = 0;
@@ -202,13 +231,13 @@ static int same_code(uint32_t i, uint64_t a) {
     if ((head & head_mask[i]) != p->head) return 0;
 #else
     head = rd32(c);
-    if (p->nfields && !FIELDS[p->fields]) head &= fixed_bits((uint32_t)head);
+    if (p->nfields && !set->fields[p->fields]) head &= fixed_bits((uint32_t)head);
     if (head != (uint32_t)p->head) return 0;
 #endif
     uint64_t h = 0xcbf29ce484222325ull;
     size_t done = 0, at_ = 0;
     for (uint32_t k = 0; k < p->nfields; k++) {
-        uint8_t step = FIELDS[p->fields + k];
+        uint8_t step = set->fields[p->fields + k];
         at_ += (size_t)step * FIELD_STEP;
         if (step == 255) continue;
         if (at_ + 4 > p->size) return 0;
@@ -225,55 +254,63 @@ static int same_code(uint32_t i, uint64_t a) {
     return hash_more(h, c + done, p->size - done) == p->fnv;
 }
 
-// Which prints to look for in the list of functions, by size
 #define SIZES 1024
-static uint16_t of_size[SIZES], next_of_size[NPRINTS];
+static uint16_t of_size[SIZES], next_of_size[MOST_PRINTS];
 
 static void find_prepare(void) {
     memset(of_size, 0, sizeof of_size);
-    for (uint32_t i = 1; i < NPRINTS; i++) {
-        const struct print *p = &PRINTS[i];
+    for (uint32_t i = 1; i < set->nprints; i++) {
+        const struct print *p = &set->prints[i];
         uint8_t m[8];
         memset(m, 0xff, 8);
         size_t at_ = 0;
         for (uint32_t k = 0; k < p->nfields && at_ < 8; k++) {
-            at_ += FIELDS[p->fields + k];
-            if (FIELDS[p->fields + k] != 255)
+            at_ += set->fields[p->fields + k];
+            if (set->fields[p->fields + k] != 255)
                 for (size_t j = at_; j < at_ + 4 && j < 8; j++) m[j] = 0;
         }
         head_mask[i] = rd64(m);
-        print_at[i] = print_hits[i] = 0;
+        set->print_at[i] = print_hits[i] = 0;
         if (p->alone || p->nnear) {
             next_of_size[i] = of_size[p->size % SIZES];
             of_size[p->size % SIZES] = (uint16_t)i;
         }
     }
-    memset(thing_at, 0, sizeof thing_at);
+    memset(set->thing_at, 0, set->nthings * sizeof *set->thing_at);
 }
 
 static int near_fit(const struct print *p, uint32_t i) {
     for (uint32_t k = p->near; k < p->near + p->nnear; k++) {
-        int64_t j = (int64_t)i + NEAR[k].step;
-        if (j < 0 || j >= fn_count || fn_size((uint32_t)j) != PRINTS[NEAR[k].print].size ||
-            !same_code(NEAR[k].print, fn_start((uint32_t)j)))
+        int64_t j = (int64_t)i + set->near[k].step;
+        if (j < 0 || j >= fn_count || fn_size((uint32_t)j) != set->prints[set->near[k].print].size ||
+            !same_code(set->near[k].print, fn_start((uint32_t)j)))
             return 0;
     }
     return 1;
 }
 
-// Goes through the list of functions once. 0 if it takes too long.
+#define AHEAD (16u << 20)
+#define PIECE (4u << 20)
+static uint64_t read_to;
+
 static int find_functions(void) {
+    if (read_to < code_start) read_to = code_start;
     for (uint32_t i = 0; i < fn_count; i++) {
         if (!(i & 1023) && oncord_now_ms() > find_until) return 0;
         uint64_t a = fn_start(i), size = fn_size(i);
+        while (read_to < code_end && a + AHEAD > read_to && oncord_now_ms() <= find_until) {
+            uint64_t n = code_end - read_to < PIECE ? code_end - read_to : PIECE;
+            read_ahead(IMG(read_to), n);
+            read_to += n;
+        }
         for (uint32_t k = of_size[size % SIZES]; k; k = next_of_size[k])
-            if (PRINTS[k].size == size && print_hits[k] < 2 && same_code(k, a) && near_fit(&PRINTS[k], i)) {
+            if (set->prints[k].size == size && print_hits[k] < 2 && same_code(k, a) && near_fit(&set->prints[k], i)) {
                 print_hits[k]++;
-                print_at[k] = a;
+                set->print_at[k] = a;
             }
     }
-    for (uint32_t i = 1; i < NPRINTS; i++)
-        if (print_hits[i] != 1) print_at[i] = 0;
+    for (uint32_t i = 1; i < set->nprints; i++)
+        if (print_hits[i] != 1) set->print_at[i] = 0;
     return 1;
 }
 
@@ -281,11 +318,11 @@ static int find_functions(void) {
 static int64_t signed_bits(uint64_t v, int bits) { return (int64_t)(v << (64 - bits)) >> (64 - bits); }
 #endif
 
-// Where the code of a use leads now. 0: the function it's in isn't found.
+// 0: the function it's in isn't found.
 static uint64_t used_at(const struct use *u) {
-    uint64_t at_ = print_at[u->print];
+    uint64_t at_ = set->print_at[u->print];
     if (!at_) return 0;
-    at_ += u->at;   // inside a function that same_code() has read
+    at_ += u->at;
     uint32_t w = rd32(IMG(at_));
 #if FIND_OS != 3
     uint64_t to = at_ + u->more + (int64_t)(int32_t)w;
@@ -305,41 +342,39 @@ static uint64_t used_at(const struct use *u) {
 #endif
 }
 
-// What the uses that are found agree on. 0: none is found, 1: they don't agree.
+// 0: none is found, 1: they don't agree.
 static uint64_t uses_say(uint32_t first, uint32_t n) {
     uint64_t said = 0;
     for (uint32_t k = first; k < first + n; k++) {
-        uint64_t a = used_at(&USES[k]);
+        uint64_t a = used_at(&set->uses[k]);
         if (a && said && a != said) return 1;
         if (a) said = a;
     }
     return said;
 }
 
-// Finds the functions that others lead to, and drops those that they speak against.
 static void find_used(void) {
-    static uint8_t wrong[NPRINTS];
+    static uint8_t wrong[MOST_PRINTS];
     memset(wrong, 0, sizeof wrong);
     for (int again = 1; again;) {
         again = 0;
-        for (uint32_t i = 1; i < NPRINTS; i++) {
-            uint64_t a = wrong[i] ? 0 : uses_say(PRINTS[i].uses, PRINTS[i].nuses);
-            // found only through others, and those are gone
-            if (!a && print_at[i] && print_hits[i] != 1) a = 1;
-            if (!a || a == print_at[i]) continue;
-            // two or more places fit: that's what the uses are for. One other place, or other code: no
-            if (print_at[i] || !same_code(i, a)) {
+        for (uint32_t i = 1; i < set->nprints; i++) {
+            uint64_t a = wrong[i] ? 0 : uses_say(set->prints[i].uses, set->prints[i].nuses);
+            if (!a && set->print_at[i] && print_hits[i] != 1) a = 1;
+            if (!a || a == set->print_at[i]) continue;
+            // two or more places fit: that's what the uses are for
+            if (set->print_at[i] || !same_code(i, a)) {
                 wrong[i] = 1;
-                print_at[i] = 0;
-            } else print_at[i] = a;
+                set->print_at[i] = 0;
+            } else set->print_at[i] = a;
             again = 1;
         }
     }
 }
 
-// The one place with a thing's bytes. For a number (up to 8 bytes of data) the first will do.
+// For a number (up to 8 bytes of data) the first will do.
 static uint64_t find_bytes(const struct thing *t) {
-    int code = t->code;   // a function that nothing in the code leads to
+    int code = t->code;
     uint64_t from = code ? code_start : const_start, to = code ? code_end : const_end, there = 0;
     uint32_t step = t->at & -t->at;
     if (step > 16) step = 16;
@@ -358,23 +393,29 @@ static uint64_t find_bytes(const struct thing *t) {
 
 static int in_code(uint64_t a) { return a >= code_start && a < code_end; }
 
+static uint64_t thing_used(const struct thing *t) {
+    uint64_t a = uses_say(t->uses, t->nuses);
+    return a > 1 && !in_code(a) ? a + t->back : 0;
+}
+
 static void find_things(void) {
-    for (uint32_t i = 1; i < NTHINGS; i++) {
-        const struct thing *t = &THINGS[i];
-        if (t->n) thing_at[i] = find_bytes(t);
-        else {
-            uint64_t a = uses_say(t->uses, t->nuses);
-            thing_at[i] = a > 1 && !in_code(a) ? a + t->back : 0;
-        }
+    for (uint32_t i = 1; i < set->nthings; i++) {
+        const struct thing *t = &set->things[i];
+        set->thing_at[i] = t->n ? find_bytes(t) : thing_used(t);
     }
 }
 
-// Finds everything. 0 if this program isn't made as expected, or it takes longer than `ms`.
 static int find_lists(int ms) {
     find_until = oncord_now_ms() + ms;
     fn_count = 0;
     find_prepare();
-    return find_layout();
+    if (!find_layout()) return 0;
+#if FIND_OS == 1
+    read_ahead(IMG(eh_hdr), eh_hi - eh_hdr);
+#elif FIND_OS == 2
+    read_ahead(fn_table, 12 * (size_t)fn_count);
+#endif
+    return 1;
 }
 static int find_in_lists(void) {
     int ok = find_functions();
@@ -390,13 +431,22 @@ static int find_in_lists(void) {
 }
 static int find_all(int ms) { return find_lists(ms) && find_in_lists(); }
 
-// Where FIND_BASE's address is in this program, or 0
+static int found_share(void) {
+    int all = 0, there = 0;
+    for (uint32_t i = 1; i < set->nprints; i++) {
+        if (!set->prints[i].alone && !set->prints[i].nuses && !set->prints[i].nnear) continue;
+        all++;
+        there += set->print_at[i] != 0;
+    }
+    return all ? there * 100 / all : 0;
+}
+
 static uintptr_t found_at(uintptr_t old) {
-    uint64_t at_ = old - FIND_LOW;   // (too big for any row if it's below)
-    for (uint32_t i = 1; i < NPRINTS; i++)
-        if (at_ >= PRINTS[i].at && at_ - PRINTS[i].at < PRINTS[i].size)
-            return print_at[i] ? (uintptr_t)(print_at[i] + (at_ - PRINTS[i].at)) : 0;
-    for (uint32_t i = 1; i < NTHINGS; i++)
-        if (THINGS[i].at == at_) return (uintptr_t)thing_at[i];
+    uint64_t at_ = old - FIND_LOW;
+    for (uint32_t i = 1; i < set->nprints; i++)
+        if (at_ >= set->prints[i].at && at_ - set->prints[i].at < set->prints[i].size)
+            return set->print_at[i] ? (uintptr_t)(set->print_at[i] + (at_ - set->prints[i].at)) : 0;
+    for (uint32_t i = 1; i < set->nthings; i++)
+        if (set->things[i].at == at_) return (uintptr_t)set->thing_at[i];
     return 0;
 }

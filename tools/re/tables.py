@@ -33,6 +33,7 @@ OS_LINES = {
     "windows": r"^#if defined\(_WIN32\)$",
     "mac": r"^#(?:el)?if defined\(__APPLE__\)(?: && defined\(__aarch64__\))?$|^#if defined\(__aarch64__\)$",
 }
+OTHER_FILE = "preload/core/builds_canary.h"  # the build whose structs differ
 # struct build's fields after the functions (preload/core/build.h)
 FIELDS = "div_location icon_list state_page logout_entries msg_vtable logout_state input_msg_vtable token_names ntokens tokens_fnv themes"
 ADDRESSES = {"div_location", "icon_list", "msg_vtable", "input_msg_vtable", "token_names", "themes"}
@@ -88,6 +89,19 @@ class Table:
     @property
     def state(self):
         return "missing" if self.missing else "check" if any(p.doubts for p in self.parts) else "ready"
+
+
+def other_part(text, os_name):
+    """Where this OS's part of OTHER_FILE is."""
+    marks = {"windows": "#if defined(_WIN32)", "mac": "#elif defined(__APPLE__)", "linux": "#else"}
+    start = text.index(marks[os_name])
+    return start, text.index("\n#e", start)
+
+
+def other_version(root, os_name):
+    text = (Path(root) / OTHER_FILE).read_text(encoding="utf-8")
+    start, end = other_part(text, os_name)
+    return re.search(r'\{"([\d.]+)"', text[start:end])[1]
 
 
 class Porter:
@@ -169,6 +183,14 @@ class Porter:
         return None
 
     def page(self):
+        if self.version == other_version(self.root, self.os):
+            start, end = other_part(self.load(OTHER_FILE)[1], self.os)
+            head = Table("oncord", OTHER_FILE, *self.entry(OTHER_FILE, start, end))
+            plain = self.load(TITLE_FILE[self.os])[1]
+            title = self.entry(TITLE_FILE[self.os], plain.index(" PAGE_NAMES[]"), len(plain))
+            head.parts = [head, Table("oncord", TITLE_FILE[self.os], *title)] if title else [head]
+            self.tables.append(head)
+            return
         path = PAGE_FILE[self.os]
         _, plain = self.load(path)
         at = plain.index(" BUILDS[]")
@@ -340,11 +362,11 @@ class Porter:
                 )
                 t.edits.append(Edit(comment, line, "// " + said))
 
-    def first(self, at, there, old):
+    def first(self, at, there, old, call=None):
         """The bytes a hook of the new function moves, or (None, why not)."""
         if self.new.read(there, len(old)) == old:
             return old, ""
-        call = len(old) < 14  # hook_call(): up to the first call, which it makes again
+        call = len(old) < 14 if call is None else call  # hook_call(): up to the first call, which it makes again
         ins = self.new.function(there, there + 48).ins
         size = 0
         for i in ins:

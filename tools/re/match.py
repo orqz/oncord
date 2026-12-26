@@ -19,6 +19,7 @@ import re
 from collections import Counter, namedtuple
 
 import numpy as np
+from graph import Graph, shape
 
 EXACT, EVIDENCE, NOT_FOUND = "exact", "evidence", "not found"
 SMALL = 24  # a function with fewer fixed bytes than this is no proof by itself
@@ -37,7 +38,7 @@ class Changes:
     """Old and new code of one function side by side."""
 
     def __init__(self, old, new):
-        a, b = [self.shape(i) for i in old.ins], [self.shape(i) for i in new.ins]
+        a, b = [shape(i) for i in old.ins], [shape(i) for i in new.ins]
         self.pairs = {}  # number of an old instruction -> its new one
         head = 0
         while head < min(len(a), len(b)) and a[head] == b[head]:
@@ -57,10 +58,6 @@ class Changes:
                 self.block[i + k] = (k, n - k - 1)
         self.old, self.new = old, new
         self.alike = 2 * len(self.pairs) / max(1, len(a) + len(b))
-
-    @staticmethod
-    def shape(i):
-        return i.name + " " + re.sub(r"(?<![a-z0-9])-?(0x[0-9a-f]+|\d+)\b", "#", i.ops)
 
     def place(self, off):
         """Where the instruction at `off` went, if the code around it stayed as it was."""
@@ -112,6 +109,7 @@ class Matcher:
         self._new_sites = {}
         self._changes = {}
         self._alike = {}
+        self._graph = None
 
     def same(self, img, fn, starts):
         """Those of `starts` in img where fn's code is, apart from the addresses in it."""
@@ -237,13 +235,10 @@ class Matcher:
         ], f"the only one of {max(len(there), len(twins) + 1)} copies that uses the same functions and data"
 
     def need_sites(self, addrs):
-        """Looks up where the old code uses these addresses, all in one pass."""
-        want = {a: [a] for a in addrs if a not in self._sites}
-        for a, all_ in want.items():
-            all_ += [s for s in self.old.slots_of(a) if (self.old.section_of(s).name).endswith("got")]
-        found = self.old.refs_to([x for all_ in want.values() for x in all_])
-        for a, all_ in want.items():
-            self._sites[a] = sorted(p for x in all_ for p in found[x])
+        """Looks up where the old code uses these addresses, from the graph's index."""
+        for a in addrs:
+            if a not in self._sites:
+                self._sites[a] = self.graph.a.sites(a)
 
     @staticmethod
     def held(img, slot):
@@ -411,7 +406,7 @@ class Matcher:
             if len(there) != 1:
                 continue
             if there[0] not in self._new_sites:
-                self._new_sites.update(self.new.refs_to(there))
+                self._new_sites[there[0]] = self.graph.b.sites(there[0])
             users = {self.new.bounds(s) for s in self._new_sites[there[0]]} - {None}
             if len(users) == 1:
                 votes.add(users.pop()[0])
@@ -467,7 +462,25 @@ class Matcher:
             self._found[start] = self._function(start)
         return self._found[start]
 
+    @property
+    def graph(self):
+        self._graph = self._graph or Graph(self.old, self.new)
+        return self._graph
+
     def _function(self, start):
+        p = self._by_code(start)
+        there, how = self.graph.find(start)
+        if there is None or p.addr == there:
+            return p
+        if p.kind != NOT_FOUND:
+            if self.compare(start, there).alike == self.compare(start, p.addr).alike == 1:
+                return p  # copies of the same code do the same
+            near = ((p.addr, p.why), (there, how))
+            return Place(NOT_FOUND, None, "its own code and its callers name two functions", near=near)
+        alike = self.compare(start, there).alike
+        return Place(EVIDENCE, there, how, changed=alike < 1)
+
+    def _by_code(self, start):
         there = self.quick(start)
         if there is not None:
             return Place(EXACT, there, "the same code, once in both")
@@ -572,6 +585,20 @@ class Matcher:
     # data
 
     def data(self, addr, size=0):
+        p = self._data(addr, size)
+        if p.kind != NOT_FOUND:
+            return p
+        there, how = self.graph.find(addr)
+        if there is None and not size:
+            there, how = self.graph.find(addr - 8)  # a table's row that leaves out its first pointer
+            there = there and there + 8
+        if there is None or (size and self.new.read(there, size) != self.old.read(addr, size)):
+            return p
+        if self.old.section_of(addr).name != getattr(self.new.section_of(there), "name", None):
+            return p
+        return Place(EVIDENCE, there, how, ("found only by who uses it",) if size else ())
+
+    def _data(self, addr, size=0):
         """With size, only those bytes count, so any copy that the same code uses will do."""
         want = self.old.read(addr, size) if size else b""
         plain = size and not any(self.old.pointer(a) is not None for a in range(addr - addr % 8, addr + size, 8))

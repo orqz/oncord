@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A Phoenix that oncord doesn't fully know, on the native side: native-fit.txt, what a plugin's card says,
-and that nothing is hooked by halves."""
+"""A Phoenix that oncord doesn't fully know, on the native side: nothing is hooked by halves."""
 
 import os
 import pathlib
@@ -35,7 +34,7 @@ IN_LIST = {
 
 
 def test_unknown_build():
-    """The real library in a program called like Phoenix: no known build."""
+    """The real library in a program called like Phoenix."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         d = pathlib.Path(d)
         exe = d / "phoenix-9.8.7654" / "bin" / "discord-phoenix"
@@ -49,7 +48,7 @@ def test_unknown_build():
         subprocess.run([CC, "-w", "-shared", "-fPIC", "-o", str(lib), str(PRE / "oncord_native.c"), "-ldl"], check=True)
         (d / "oncord").mkdir()
         fit = d / "oncord" / "native-fit.txt"
-        fit.write_text("1\t1.0\t1\n")  # an earlier start's
+        fit.write_text("1\t1.0\t1\n")
         env = dict(os.environ, LD_PRELOAD=str(lib), XDG_CONFIG_HOME=str(d))
         env.pop("ONCORD_NATIVE", None)
         done = subprocess.run([str(exe)], env=env, capture_output=True, text=True, check=True)
@@ -164,8 +163,101 @@ int main(int argc, char **argv) {
     ), card
 
 
+def test_other_structs():
+    """oncord's pages run only if every place they need is found from the build whose structs differ."""
+    found = (PRE / "core" / "found.c").read_text(encoding="utf-8").split('#include "find.c"')[1]
+    out = run(
+        "#include <string.h>\n#include <stdint.h>\n#include <stdio.h>\n"
+        '#pragma GCC diagnostic ignored "-Wunused-variable"\n'
+        f'#include "{PRE / "core" / "build.h"}"\n'
+        r"""
+#define COUNT(a) (sizeof(a) / sizeof *(a))
+#define FIND_BASE BUILDS[NBUILDS - 1].version
+#define FIND_MS 8000
+#define SOME 25
+#define MOST 80
+static struct build found_build;
+static int found_in_use, found_few, which, searches, share[2], miss[2];
+static int SETS[2], *set = SETS;
+static void use_set(int i) { which = i, set = &SETS[i]; }
+static uint64_t places[2];
+static long long find_until;
+static int fit_again, slow, later;
+static void kept_read(void) {}
+static void kept_write(void) {}
+static void find_later(void) {}
+static int thread_start(void (*what)(void)) { return later += what == find_later; }
+static int places_known(int ms) { searches++; return ms > 0 && !slow; }
+static int found_share(void) { return share[which]; }
+static int here(struct fn *f) { return f->addr && f != &found_build.fn[miss[which]]; }
+static uintptr_t found_at(uintptr_t a) { return a; }
+static int tokens_fit(const struct build *b) { (void)b; return 1; }
+static int trying(void) { return 1; }
+static void give_back(void) {}
+static long long oncord_now_ms(void) { return slow; }
+static void phoenix_version(char *v, size_t n) { snprintf(v, n, "9.1"); }
+"""
+        + "".join(function(found, f) + "\n" for f in ("may_miss", "places_here", "build_found"))
+        + r"""
+static void look(int first, int second, int gone) {
+    layout = &USUAL;
+    found_few = found_in_use = searches = 0;
+    use_set(0);
+    share[0] = first, share[1] = second, miss[0] = miss[1] = gone;
+    const struct build *b = build_found();
+    printf("%d %d %d %d %d\n", searches, layout == &OTHER.layout, which, found_few, b ? b->fn[PHX_RENDER].addr != 0 : -1);
+}
+int main(void) {
+    look(100, 100, PAGE_SCROLL);   // like the usual ones
+    look(50, 90, PAGE_SCROLL);     // like the other one
+    look(50, 90, NODE_NEW);        // not quite
+    look(50, 90, DIV_NEW);         // only plugins need that one
+    look(100, 50, DIV_NEW);        // but the usual ones all have it
+    look(50, 70, PAGE_SCROLL);
+    look(10, 10, PAGE_SCROLL);     // something else
+    slow = 1;
+    look(100, 100, PAGE_SCROLL);   // the time ran out: it goes on in the background
+    slow = 0;
+    printf("%d %d\n", fit_again, later);
+    const struct build *b = &OTHER.build;
+    const struct layout *l = &OTHER.layout;
+    for (int i = 0; i < NALL; i++) {
+        int page = (i >= PHX_RENDER && i < NVIEW) || (i >= SIDEBAR_ROW && i < NMENU) || (i >= TEXT_STYLE && i <= APP_NOTIFY);
+        int other = i == PAINT_QUAD || i == NAME_RENDER || i == REACTION_SLOT;
+        if (b->fn[i].addr ? other : page) printf("function %d\n", i);
+    }
+    if (b->token_names || b->themes) printf("themes aren't checked there\n");
+    // what view_input_raw and view_button write has to stay in their buffers, 0x500 and 0x300 bytes
+    if (l->input_rendered + 0x1d8 > 0x500 || l->input_id + 0x18 + 0x1d8 > 0x500 || l->input_node_style + 8 > 0x500 ||
+        l->input_kind + 0x20 > 0x500 || l->button_variant >= 0x300) printf("too far\n");
+    static const uint8_t PHX_RENDER_START[17] = {1}, MSG_RC_START[16] = {2};
+    layout = l;
+    printf("%d %d\n", START_OF(PHX_RENDER, PHX_RENDER_START).is[0], START_OF(MSG_RC, MSG_RC_START).is[0]);
+    layout = &USUAL;
+    printf("%d %x %x %x\n", START_OF(PHX_RENDER, PHX_RENDER_START).is[0], layout->button_size, layout->input_flags[4], layout->input_node_style);
+    return 0;
+}
+"""
+    )
+    assert out.splitlines() == [
+        "1 0 0 0 1",
+        "2 1 1 1 1",
+        "2 0 0 1 0",
+        "2 1 1 1 1",
+        "2 0 0 1 0",
+        "2 0 0 1 0",
+        "2 0 0 0 -1",
+        "1 0 0 0 -1",
+        "1 1",
+        "85 2",
+        "1 255 271 470",
+    ], out
+    text = (PRE / "core" / "builds_canary.h").read_text(encoding="utf-8")
+    starts = re.findall(r"\{\w+, (\d+), \{((?:0x\w\w(?:, )?)+)\}\}", text)
+    assert starts and all(int(n) == raw.count("0x") and 14 <= int(n) <= 24 for n, raw in starts), starts
+
+
 def test_page_is_all_or_nothing():
-    """Whatever one function of the page or the sidebar differs, no hook goes in."""
     names = "msg_rc_hook phx_msg_hook phx_msg2_hook phx_render_hook SVG_DETOUR page_selected ROW_DETOUR".split()
     out = run(
         '#include <string.h>\n#include <stdint.h>\n#include <sys/mman.h>\n#pragma GCC diagnostic ignored "-Wunused-variable"\n'
@@ -239,6 +331,7 @@ def test_marker_comes_after_the_rows():
 if __name__ == "__main__":
     test_unknown_build()
     test_some_plugins_differ()
+    test_other_structs()
     test_page_is_all_or_nothing()
     test_marker_comes_after_the_rows()
     print("native fit ok")

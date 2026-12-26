@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""After a Discord update: the notice about what doesn't fit, once per Phoenix version, the switches on
-Connections, and a plugin that keeps failing."""
+"""After a Discord update: the notice about what doesn't fit, once per Phoenix version, and a plugin that keeps
+failing."""
 
 import json
 import os
@@ -32,7 +32,7 @@ LATER = "oncord still runs. Until its next update, switch plugins in Settings > 
 
 
 def phoenix(version, *off, page=True, pid=None):
-    """What the native side writes at its start."""
+    """As the native side writes it."""
     lines = [f"{pid or os.getpid()}\t{version}\t{int(page)}", *off]
     (DIR / "native-fit.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -43,7 +43,6 @@ def switched_on(*names, **more):
 
 
 def ready():
-    """What READY makes oncord say."""
     shown.clear()
     text = phoenix_fit.on_ready()
     if text:
@@ -97,7 +96,6 @@ def test_discord_canary():
         assert ready() is None
         shown.clear()
         assert phoenix_fit.rows_missing("no row there") is None and not wait_for(lambda: shown, 0.3)
-        # the other way round: Settings first
         phoenix_fit._told_file().unlink()
         said = phoenix_fit.rows_missing("no row there")
         assert said == text + "Off here: oncord's own page and Pin DMs." and wait_for(lambda: shown)
@@ -137,8 +135,21 @@ def test_unknown_phoenix():
     assert ready() == LATER + " oncord's own page is off."
 
 
+def test_again():
+    """The search for oncord's places wasn't done in time: a restart helps, so nothing is said to wait for an update."""
+    phoenix("2.0.8", "PinDMs", page=False)
+    file = DIR / "native-fit.txt"
+    file.write_text(file.read_text(encoding="utf-8").replace("\t0\n", "\tagain\n"), encoding="utf-8")
+    switched_on("PinDMs")
+    shown.clear()
+    phoenix_fit._seen["pid"] = None
+    assert phoenix_fit.on_ready() == phoenix_fit.AGAIN and "Restart Discord once" in phoenix_fit.AGAIN
+    assert wait_for(lambda: shown == [("Discord updated", phoenix_fit.AGAIN)])
+    assert phoenix_fit.on_ready() is None, "not at every reconnect"
+    assert "2.0.8" not in phoenix_fit._told(), "what stays off after that is still said"
+
+
 def test_rows_missing():
-    """Settings is open and has no rows of oncord's, though everything fitted at the start."""
     import settings_page
 
     def requested(line):
@@ -152,7 +163,7 @@ def test_rows_missing():
     phoenix("2.0.71", "PinDMs")
     switched_on("PinDMs")
     assert ready(), "the notice about the plugin came first"
-    phoenix("2.0.71", "PinDMs", page=False)  # what the native side writes then
+    phoenix("2.0.71", "PinDMs", page=False)
     log = requested("*no_page_rows\n")
     assert "Phoenix 2.0.71: Settings was opened, but oncord's rows couldn't be added: no row there" in log, log
     assert wait_for(lambda: shown), "told about the plugin isn't told about the rows"
@@ -210,7 +221,6 @@ def test_a_plugin_that_keeps_failing():
     phoenix_fit.on_ready()
     plugin = plugin_loader.find("ViewRaw")
     plugin.on_dispatch, saved = failing, getattr(plugin, "on_dispatch", None)
-    filtered = plugin_loader._filters.pop(plugin)
     states, oncord_native.write_state = [], lambda: states.append(1)
     plugin_switch.RESTART_DELAY = 0.05
     before = logs.LOG_FILE.stat().st_size
@@ -228,11 +238,10 @@ def test_a_plugin_that_keeps_failing():
             for line in logs.LOG_FILE.read_bytes()[before:].decode("utf-8").splitlines()
             if "ViewRaw crashed" in line
         ]
-        assert len(crashes) == 4 and "(time 10)" in crashes[-1], crashes  # the first 3, then the 10th
+        assert len(crashes) == 4 and "(time 10)" in crashes[-1], crashes
         assert not plugin_loader.is_on("ViewRaw") and plugin_loader.is_on("ClearURLs")
         assert json.loads(settings_store.CONFIG.read_text(encoding="utf-8"))["plugins"]["ViewRaw"], "only for now"
 
-        # a restarted Discord gives it another chance, and so does the user's switch
         phoenix("2.2.0", pid=os.getppid())
         phoenix_fit.on_ready()
         assert plugin_loader.is_on("ViewRaw")
@@ -242,7 +251,6 @@ def test_a_plugin_that_keeps_failing():
         plugin_switch.set_plugin("ViewRaw", True)
         assert plugin_loader.is_on("ViewRaw")
     finally:
-        plugin_loader._filters[plugin] = filtered
         if saved:
             plugin.on_dispatch = saved
         else:
