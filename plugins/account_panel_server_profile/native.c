@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// AccountPanelServerProfile: a right click on your avatar or name in the user panel opens your profile
-// in the open server. plugin.py writes native-account-panel.txt: "@me<TAB>your id".
+// A right click on your avatar or name in the user panel opens your profile in the open server.
+// plugin.py writes native-account-panel.txt: "@me<TAB>your id".
 
-// Nothing here guesses a pointer:
-// - where the mouse is: a box over the avatar and name (mouse.h) that only listens. Phoenix tells it about each
-//   move, and whether anything is above it.
-// - the workspace, which opens it: person_card.h.
-// - the server: Phoenix's own question to the workspace. No open server: the clicks stay as they are.
+// No pointer is guessed: a box over the avatar and name (mouse.h) hears the mouse, and Phoenix
+// itself says which server is open (person_card.h). No open server: the clicks stay as they are.
 
 #include "../../preload/native/mouse.h"
 #include "../../preload/native/person_card.h"
@@ -21,7 +18,7 @@ typedef void *(*ap_trigger_fn)(void *node, void *a, void *b, void *c);
 static ap_trigger_fn ap_orig_trigger;
 static struct cr_table *ap_file;
 static int ap_over;             // the last move of the mouse ended on the avatar or name
-static int ap_pressed;          // the button that went down there, 0 none
+static int ap_pressed;
 
 static void ap_heard(int which, const struct ms_event *e) {
     (void)which;
@@ -31,7 +28,7 @@ static void ap_heard(int which, const struct ms_event *e) {
 static void ap_box(bx_box box, int which) {
     uint8_t *s = bx_new(box);
     if (!s) return;
-    cr_put(s, BX_SIZE, 2, 1);   // all of the node
+    cr_put(s, BX_SIZE, 2, 1);
     cr_put(s, BX_SIZE + 8, 2, 1);
     ms_listen(box, ap_heard, which);
 }
@@ -84,7 +81,7 @@ static int ap_event(void *window, uint8_t *event, void *app) {
 }
 
 static void ap_install(const struct native_build *b) {
-    const struct pc_rows card = {{b, AP_UPGRADE, AP_DROP, AP_UPDATE}, AP_TYPE, AP_NAME, AP_GUILD, AP_OPEN, AP_NAME_LEN};
+    const struct pc_rows card = {{b, AP_UPGRADE, AP_DROP, AP_UPDATE}, AP_TYPE, AP_NAME, AP_GUILD, AP_OPEN, AP_NAVIGATE, AP_NAME_LEN};
     ap_file = cr_table("native-account-panel.txt");
     cr_styles(b, AP_NODE_STYLE);
     if (!bx_use(b, AP_TEXT_NEW, AP_TEXT_INTO_ANY, AP_STYLE_DEBUG) && !ms_use(b, AP_NODE_DATA, AP_NODE_RARE, AP_IS_OVER) &&

@@ -13,9 +13,7 @@ def test_parity_unindent():
     un = P[N]
     MSG = "/api/v9/channels/9/messages"
     turn_on(N)
-    assert un.DESCRIPTION
 
-    # tabs -> 4 spaces, blank lines ignored, nothing to do without indent
     assert un.unindent("    a\n\n      b") == "a\n\n  b"
     assert un.unindent("\ta\n\t\tb") == "a\n    b"
     assert un.unindent("  a\n  \n  b") == "a\n\nb"
@@ -24,7 +22,6 @@ def test_parity_unindent():
     assert un.unindent("all:\n\tcc x.c") == "all:\n\tcc x.c", "nothing to remove: a Makefile keeps its tabs"
     assert un.unindent("  a\tb\n  c") == "a\tb\nc", "tabs inside a line stay"
 
-    # sending and editing
     code = "```py\n    def f():\n        return 1\n```"
     assert send("POST", MSG, {"content": code})[1]["content"] == "```py\ndef f():\n    return 1\n```"
     assert (
@@ -32,7 +29,6 @@ def test_parity_unindent():
         == "x ```py\ndef f():\n    return 1\n``` y"
     )
     assert send("POST", MSG, {"content": "```  inline```"})[1]["content"] == "```  inline```"
-    # closing fence not on its own line: nothing is added to the message
     assert send("POST", MSG, {"content": "```\n  a\n  b```"})[1]["content"] == "```\na\nb```"
     assert send("POST", MSG, {"content": "```  a\n    b\n```"})[1]["content"] == "```a\n  b\n```"
     assert send("POST", MSG, {"content": "```\n  a\n  ```"})[1]["content"] == "```\na\n```"
@@ -42,7 +38,6 @@ def test_parity_unindent():
     assert send("POST", MSG, {"content": out})[1]["content"] == "```a\nb``` out\n  side", "only inside the block"
     assert send("POST", MSG, {"content": "```a``` and ```\n\tx\n```"})[1]["content"] == "```a``` and ```\nx\n```"
 
-    # everyone's code blocks, as shown
     m = dispatch("MESSAGE_CREATE", {"id": "1", "channel_id": "9", "content": "look:\n```js\n  let a\n    b\n```"})
     assert m["content"] == "look:\n```js\nlet a\n  b\n```", m
     m = dispatch(

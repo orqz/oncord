@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// ShowMeYourName: the author's name in a message header, and the functions that put a label after
+// it. The same rows in every label plugin, so user_messages_pronouns/native.addr.h says how each
+// was found.
+// SMYN_REPLY is ReplyTimestamp's RT_REPLY. It compares the preview's +0x78 (chat_rows.h: CR_P_NAME) with -1 and takes the
+// name from there. Read in 2.0.102170 on every OS and in 2.0.102204 on Linux, like the node with the name that SMYN_NAME
+// is given (CR_B_DRAWN and so on). 2.0.101989 isn't here: plugin.py writes the names there.
+enum { SMYN_NAME, SMYN_NODE_NEW, SMYN_NODE_ADD, SMYN_TEXT_SET, SMYN_TEXT_HSLA, SMYN_NODE_STYLE, SMYN_LINE, SMYN_LINE2, SMYN_REPLY, SMYN_NFN };
+enum { SMYN_NDATA };
+
+static const struct native_build SMYN_BUILDS[] = {
+#if NATIVE_LINUX
+    {"2.0.102170",
+     .fn = {
+        [SMYN_NAME]      = {0xe712866, 0x40, 0x2f30bd423b6ce8d7},   // (these: their start only)
+        [SMYN_NODE_NEW]  = {0x14fee2a0, 0x40, 0xa73426692cefa81d},
+        [SMYN_NODE_ADD]  = {0x10947005, 0x40, 0x8632e6e6711bc43f},
+        [SMYN_TEXT_SET]  = {0x109473ca, 0x40, 0x3f97a8198c2b950d},
+        [SMYN_TEXT_HSLA] = {0x13f9aa62, 0x40, 0xede408d6b73a25b8},
+        [SMYN_NODE_STYLE] = {0xb107d02,  0x7a,  0xfbdeebf5bc4e650e},   // the whole function
+        [SMYN_LINE] = {0xe713664, 0x40, 0x11a53ee0bb1bbff3},
+        [SMYN_LINE2] = {0xe7134ba, 0x40, 0xa783932b56879c89},
+        [SMYN_REPLY] = {0x111a24c9, 0x40, 0x2ad7665762901ff4},
+     },
+     .start = {
+        [SMYN_NAME] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x98, 0x02, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x298
+        [SMYN_LINE] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x78),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x78
+        [SMYN_LINE2] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x68),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x68
+        [SMYN_REPLY] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x00, 0x10, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x1000
+     }},
+    {"2.0.102204",
+     .fn = {
+        [SMYN_NAME]      = {0xe714826, 0x40, 0x2f30bd423b6ce8d7},   // (these: their start only)
+        [SMYN_NODE_NEW]  = {0x14ff78f0, 0x40, 0xa73426692cefa81d},
+        [SMYN_NODE_ADD]  = {0x1094d345, 0x40, 0xd2abb22ae3b1ab0c},
+        [SMYN_TEXT_SET]  = {0x1094d70a, 0x40, 0x3f97a8198c2b950d},
+        [SMYN_TEXT_HSLA] = {0x13fa40e2, 0x40, 0x0776c8a466aa7b02},
+        [SMYN_NODE_STYLE] = {0xb109cc2,  0x7a,  0x57b2ca4ab89491df},   // the whole function
+        [SMYN_LINE] = {0xe715624, 0x40, 0x3c74a03d11e6115e},
+        [SMYN_LINE2] = {0xe71547a, 0x40, 0x7f59c3f32dff1974},
+        [SMYN_REPLY] = {0x111a8809, 0x40, 0x2ad7665762901ff4},
+     },
+     .start = {
+        [SMYN_NAME] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x98, 0x02, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x298
+        [SMYN_LINE] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x78),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x78
+        [SMYN_LINE2] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x68),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x68
+        [SMYN_REPLY] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x00, 0x10, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x1000
+     }},
+#elif NATIVE_WINDOWS
+    {"2.0.102170",
+     .fn = {
+        [SMYN_NAME]      = {0x5f09d35, 0x40, 0x6319c2d977aa87fa},   // (these: their start only)
+        [SMYN_NODE_NEW]  = {0xaf97d60, 0x40, 0x3bc2fe7ee96c7dc8},
+        [SMYN_NODE_ADD]  = {0x7726ae9, 0x40, 0x5e4bbf6f98442a78},
+        [SMYN_TEXT_SET]  = {0x772706e, 0x40, 0x7ef169944164316e},
+        [SMYN_TEXT_HSLA] = {0xa0600fb, 0x40, 0xb9f81fb719d00734},
+        [SMYN_NODE_STYLE] = {0x7947d3f,  0x7d,  0xd9200f3f07180cbc},   // the whole function
+        [SMYN_LINE] = {0x5f0b874, 0x40, 0x99595709c8a401a0},
+        [SMYN_LINE2] = {0x5f0b5aa, 0x40, 0x99595709c8a401a0},
+        [SMYN_REPLY] = {0x7dc7053, 0x40, 0x9a718cc1eec0cb85},
+     },
+     .start = {
+        [SMYN_NAME] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0xe8, 0x02, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rsi, rdi, rbx; sub rsp, 0x2e8
+        [SMYN_LINE] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0xb8, 0x00, 0x00, 0x00),   // push rbp, r15, r14, rsi, rdi, rbx; sub rsp, 0xb8
+        [SMYN_LINE2] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0xb8, 0x00, 0x00, 0x00),   // push rbp, r15, r14, rsi, rdi, rbx; sub rsp, 0xb8
+        [SMYN_REPLY] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0xb8, 0x78, 0x24, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rsi, rdi, rbx; mov eax, 0x2478
+     }},
+#elif NATIVE_MAC
+    {"2.0.102170",
+     .fn = {
+        [SMYN_NAME]      = {0x103ae4b88, 0x40, 0x898e4f4e5fc2d201},   // (these: their start only)
+        [SMYN_NODE_NEW]  = {0x109cec8a0, 0x40, 0x111ed971e538fa15},
+        [SMYN_NODE_ADD]  = {0x105d39c08, 0x40, 0xc912413243726f0f},
+        [SMYN_TEXT_SET]  = {0x1054f3fe4, 0x40, 0x9f74ed5e191cafef},
+        [SMYN_TEXT_HSLA] = {0x1091cff18, 0x40, 0xff4fe06110012841},
+        [SMYN_NODE_STYLE] = {0x105e987a0, 0x9c,  0xbd1174aff46e6498},   // the whole function
+        [SMYN_LINE] = {0x103ae5724, 0x40, 0xcc0f7a1a7dc5de15},
+        [SMYN_LINE2] = {0x103ae55ac, 0x40, 0x3c89fd09a1443a03},
+        [SMYN_REPLY] = {0x106618b08, 0x40, 0xb17098596e8eb12f},
+     },
+     .start = {
+        [SMYN_NAME] = START(A64(0x6db923e9), A64(0xa9016ffc), A64(0xa90267fa), A64(0xa9035ff8)),   // stp d9, d8, [sp, #-0x70]!; stp x28, x27 / x26, x25 / x24, x23
+        [SMYN_LINE] = START(A64(0xd10303ff), A64(0x6d0723e9), A64(0xa9085ff8), A64(0xa90957f6)),   // sub sp, #0xc0; stp d9, d8 / x24, x23 / x22, x21
+        [SMYN_LINE2] = START(A64(0xd102c3ff), A64(0x6d0623e9), A64(0xa9075ff8), A64(0xa90857f6)),   // sub sp, #0xb0; stp d9, d8 / x24, x23 / x22, x21
+        [SMYN_REPLY] = START(A64(0x6db923e9), A64(0xa9016ffc), A64(0xa90267fa), A64(0xa9035ff8)),   // stp d9, d8, [sp, #-0x70]!; stp x28, x27 / x26, x25 / x24, x23
+     }},
+#endif
+    {0},
+};

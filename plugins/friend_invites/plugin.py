@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Makes, lists and cancels friend invite links from your own right-click menu. The list is a dialog, or a short notice where oncord can't draw one."""
+"""Makes, lists and cancels friend invite links, with / commands or from your own right-click menu."""
 
 from datetime import datetime
 
 import dialogs
-from oncord_api import api, copy_text, my_id, notify, user_menu
+from oncord_api import SlashCommand, api, copy_text, my_id, notify, user_menu
 
 NAME = "FriendInvites"
 DESCRIPTION = "Makes, lists and cancels links that add you as a friend"
 CATEGORY = "Servers & Members"
-HOW = "Right-click yourself in a member list, then oncord"
+HOW = "Type /create friend invite, or right-click yourself"
 NATIVE = True
 PARTLY_NATIVE = True
 RESTART_NEEDED = False
@@ -63,7 +63,6 @@ def menu_view(_uid, _gid):
 
 
 def on_command(args):
-    """A click on a button of the dialog."""
     what, _, link = args.partition(" ")
     if what == "copy":
         notify(f"Copied: {link}" if copy_text(link) else link)
@@ -74,6 +73,16 @@ def menu_cancel(_uid, _gid):
     if 200 <= status < 300:
         return "Every friend invite link is cancelled now."
     return f"Couldn't revoke them ({status})."
+
+
+def slash_commands():
+    return [
+        SlashCommand("create friend invite", "Makes a link that adds you as a friend", lambda _c, _v: menu_make(0, 0)),
+        SlashCommand("view friend invites", "Shows your friend invite links", lambda _c, _v: menu_view(0, 0)),
+        SlashCommand(
+            "revoke friend invites", "Cancels all of your friend invite links", lambda _c, _v: menu_cancel(0, 0)
+        ),
+    ]
 
 
 def yours(uid):

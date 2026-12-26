@@ -53,7 +53,6 @@ def test_parity_permissions_viewer():
     pv.copy_text = lambda t: got.append(t) or True
 
     def copy(uid):
-        """What the entry says, and what it copied."""
         return menu("user", "PermissionsViewer", "copy", uid, "5"), got[-1]
 
     out, text = copy(ME)
@@ -81,7 +80,6 @@ def test_parity_permissions_viewer():
 
 
 def test_profile():
-    """The section in a profile: from Phoenix's own answer, with no request."""
     pv = P["PermissionsViewer"]
     turn_on("PermissionsViewer")
     pv.sections.clear()
@@ -102,18 +100,72 @@ def test_profile():
         return None
 
     items = section("77")
-    assert [i[0] for i in items] == ["Manage Messages", "View Channels"], items  # not everyone's first
+    assert [i[0] for i in items] == ["Manage Messages", "View Channels"], items
     assert items[0][4] == "112233" and items[1][4] == "99aab5"
     assert section("1") == [["Everything (owner)", "", "", "", ""]]
-    # a server whose roles oncord hasn't seen: a button, and one request on a click
     (ask,) = section("77", "6")
     assert ask[0] == "Show Permissions" and ask[2] == "show 77 6" and not asked
     pv.fetch("77", "6")
     assert asked == [("GET", "/guilds/6")]
-    answer("/api/v9/users/78/profile", {"user": {"id": "78"}})  # a DM: no server
+    answer("/api/v9/users/78/profile", {"user": {"id": "78"}})
     assert "78" not in pv.sections.people() and "78" not in pv.sections.path.read_text(encoding="utf-8")
+
+
+def test_window():
+    pv = P["PermissionsViewer"]
+    turn_on("PermissionsViewer")
+    mod, talk = 1 << 13, 1 << 11
+    roles = [{"id": "5", "name": "@everyone", "position": 0, "permissions": str(talk)}]
+    roles += [{"id": "r1", "name": "Mod", "position": 2, "permissions": str(mod | talk)}]
+    roles += [{"id": "r2", "name": "Boss", "position": 3, "permissions": "8"}]
+    roles += [{"id": "r3", "name": "Blue", "position": 1, "permissions": str(talk)}]
+    changes = [
+        {"id": "5", "type": 0, "allow": "0", "deny": str(talk)},
+        {"id": "r1", "type": 0, "allow": str(mod), "deny": "0"},
+        {"id": "r3", "type": 0, "allow": "0", "deny": "0"},
+        {"id": "77", "type": 1, "allow": str(talk), "deny": str(1 << 6)},
+    ]
+    dispatch("GUILD_CREATE", {"id": "5", "name": "S", "owner_id": "1", "roles": roles, "channels": []})
+    answers = {
+        "/guilds/5": {"id": "5", "name": "S", "owner_id": "1", "roles": roles},
+        "/guilds/5/members/77": {"roles": ["r1"]},
+        "/channels/9": {"id": "9", "name": "talk", "guild_id": "5", "permission_overwrites": changes},
+        "/channels/10": {"id": "10", "name": "plain", "guild_id": "5", "permission_overwrites": []},
+        "/channels/11": {"id": "11", "type": 1},
+    }
+    pv.api = lambda method, path, *a, **k: (200, answers[path]) if path in answers else (404, None)
+    shown, kept = [], pv.dialogs.show
+    pv.dialogs.show = lambda *a, **k: shown.append((a, k)) or True
+    try:
+        assert menu("server", "PermissionsViewer", "view", "5") is None
+        (_n, title, text), more = shown[-1]
+        assert (title, text) == ("Roles of S", "4 roles") and not more["buttons"]
+        assert [(r[1], r[3]) for r in more["rows"]] == [
+            ("Boss", "Everything (Administrator)"),
+            ("Mod", "Manage Messages"),
+            ("Blue", "Nothing more than @everyone"),
+            ("@everyone", "Send Messages and Create Posts"),
+        ]
+        assert menu("user", "PermissionsViewer", "view", "77", "5") is None
+        assert [r[1] for r in shown[-1][1]["rows"]] == ["Mod", "@everyone"]
+        (command,) = pv.slash_commands()
+        assert command.name == "permissions" and command.run("9", {}) is None
+        rows = shown[-1][1]["rows"]
+        assert [r[1] for r in rows] == ["Mod", "@everyone", "77"], rows
+        assert rows[2][2:] == ("Person", "Allowed: Send Messages and Create Posts. Denied: Add Reactions")
+        n = len(shown)
+        assert "changes nothing" in command.run("10", {}) and "belong to a server" in command.run("11", {})
+        assert "Couldn't read" in command.run("12", {}) and len(shown) == n
+        answers["/guilds/5"]["roles"] = roles + [{"id": f"x{i}", "name": f"x{i}", "position": 9} for i in range(30)]
+        pv.page_of("5", 1)
+        assert len(shown[-1][1]["rows"]) == 9 and shown[-1][1]["buttons"] == [("Previous", "roles 5 0")]
+        pv.dialogs.show = lambda *a, **k: False
+        assert "can't draw a window" in menu("server", "PermissionsViewer", "view", "5")
+    finally:
+        pv.dialogs.show = kept
 
 
 if __name__ == "__main__":
     test_profile()
+    test_window()
     test_parity_permissions_viewer()

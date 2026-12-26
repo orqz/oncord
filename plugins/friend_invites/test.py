@@ -16,7 +16,6 @@ from menus import menu_when_lines
 
 def test_parity_friend_invites():
     fi = P["FriendInvites"]
-    assert fi.DESCRIPTION
     calls = []
     replies = {}
 
@@ -30,13 +29,11 @@ def test_parity_friend_invites():
     INV = {"code": "abc", "uses": 2, "max_uses": 5, "expires_at": "2026-12-25T00:00:00+00:00"}
     T = 1798156800  # 2026-12-25T00:00:00Z
 
-    # your own menu, and nobody else's: make a link and copy it, or cancel them all
     N, got = "FriendInvites", []
     fi.copy_text = lambda t: got.append(t) or True
-    # known from the start, so they are there the moment the plugin is switched on
     turn_on()
     account.me["id"] = "41"
-    for uid in ("41", ME):  # another account signs in
+    for uid in ("41", ME):
         gateway._on_ready({"user": {"id": uid}})
     ids = [i for p, _a, m, i in menu_when_lines() if p == N]
     turn_on(N)
@@ -59,7 +56,6 @@ def test_parity_friend_invites():
     replies["POST"] = (429, None)
     assert menu("user", N, "make", ME) == "Couldn't make a friend invite link (429)." and len(got) == 3
 
-    # the list: a dialog, or a notice where none can be drawn
     shown = []
     fi.dialogs.show = lambda *a, **k: shown.append((a, k)) or True
     replies["GET"] = (200, [INV, {"code": "def", "uses": 1, "max_uses": 0, "expires_at": None}, {"uses": 1}])

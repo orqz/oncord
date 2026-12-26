@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// NoUnblockToJump: a jump to a message by someone you blocked or ignored goes through. Only the refusal is patched out, at start: nobody gets unblocked, and
-// the likely-spammer warning stays.
+// A jump to a message by someone you blocked or ignored goes through. Only the refusal is patched
+// out: nobody gets unblocked, and the likely-spammer warning stays.
 
 #include "native.addr.h"
 

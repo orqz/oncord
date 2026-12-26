@@ -25,13 +25,11 @@ def test_parity_edit_users():
         return r.work() if isinstance(r, oncord_api.Later) else r
 
     def edit(**override):
-        """Only this override, as it is saved."""
         oncord_api.save_config(EU, {"users": {"9": override}})
 
     def flags(*names):
         return sum(eu.FLAGS[name] for name in names)
 
-    assert eu.DESCRIPTION
     assert eu.FLAGS["UseDefaultAvatar"] == 128 and eu.FLAGS["PreferServerNicks"] == 1
 
     def msg(uid="9", nick=None, **author):
@@ -49,14 +47,13 @@ def test_parity_edit_users():
     assert m["author"]["global_name"] == "Big Bob"
     assert m["member"]["nick"] == "Big Bob", "your name beats the server nick"
 
-    # names saved by the old version still apply (and are migrated on the next save)
+    # as the old version saved them
     oncord_api.save_config(EU, {"names": {"9": "Legacy"}})
     assert dispatch("MESSAGE_CREATE", msg())["author"]["global_name"] == "Legacy"
     set_setting(EU, "nameList", "9 = Legacy; 8 = Amy")
     cfg = oncord_api.config(EU)
     assert "names" not in cfg and cfg["users"] == {"9": {"username": "Legacy"}, "8": {"username": "Amy"}}, cfg
 
-    # PreferServerNicks / DisableNicks
     edit(username="Big Bob", flags=flags("PreferServerNicks"))
     assert dispatch("MESSAGE_CREATE", msg(nick="Bobby"))["member"]["nick"] == "Bobby"
     assert dispatch("MESSAGE_CREATE", msg(nick=None))["member"]["nick"] == "Big Bob"
@@ -65,7 +62,6 @@ def test_parity_edit_users():
     edit(flags=flags("DisableNicks"))
     m = dispatch("MESSAGE_CREATE", msg(nick="Bobby"))
     assert m["member"]["nick"] is None and m["author"]["global_name"] == "Bob", "DisableNicks without a name: no nick"
-    # a member from member lists / READY merged_members
     mem = {"user": {"id": "9", "username": "bob"}, "roles": [], "nick": "Bobby"}
     dispatch("GUILD_MEMBER_UPDATE", mem)
     assert mem["nick"] is None
@@ -73,7 +69,6 @@ def test_parity_edit_users():
     dispatch("READY", {"merged_members": [[merged]]})
     assert merged["nick"] is None
 
-    # avatar URL: a made-up hash, and our image from the CDN (a local file)
     png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
     f = pathlib.Path(tempfile.mkdtemp()) / "a.png"
     f.write_bytes(png)
@@ -95,9 +90,7 @@ def test_parity_edit_users():
     # nothing of yours to show: the server's own stays, unless it's hidden
     assert all(eu.server_look_stays({}, k) for k in ("nick", "avatar", "banner"))
     assert not eu.server_look_stays({"flags": eu.FLAGS["DisableNicks"] | eu.FLAGS["PreferServerNicks"]}, "nick")
-    # gif -> animated hash
     assert eu.image_hash("https://x/y.gif").startswith("a_")
-    # web image fetch is mocked
     eu.read_image = lambda url: b"GIF89a" + b"1" * 10
     edit(avatarUrl="https://example.invalid/cat.gif")
     h = dispatch("MESSAGE_CREATE", msg())["author"]["avatar"]
@@ -105,7 +98,6 @@ def test_parity_edit_users():
     r = cdn(f"/avatars/9/{h}.gif")
     assert r.headers["content-type"] == "image/gif"
 
-    # profile: pronouns, banner colour, banner URL, server banners, effect
     def prof():
         return {
             "user": {"id": "9", "username": "bob", "global_name": "Bob", "banner": None, "accent_color": 1},
@@ -148,8 +140,6 @@ def test_parity_edit_users():
     n = dispatch("MESSAGE_CREATE", msg())["author"]["collectibles"]["nameplate"]
     assert n["asset"] == "nameplates/x/" and n["sku_id"] == "77" and n["palette"] == "crimson"
 
-    # your account settings answer is never rewritten, and an override of yourself from an older oncord does
-    # nothing
     eu.save(
         {
             ME: {"username": "Fake Me", "pronouns": "x", "avatarUrl": "https://example.invalid/a.png"},
@@ -167,13 +157,11 @@ def test_parity_edit_users():
     assert answer("/api/v9/users/@me", own()["user"]) == own()["user"]
     assert answer(f"/api/v9/users/{ME}/profile", own()) == own()
     assert dispatch("GUILD_MEMBER_UPDATE", own()["guild_member"]) == own()["guild_member"]
-    # someone's Change Nickname box, saved with the override in it: their nick stays
     _f, body = send("PATCH", "/api/v9/guilds/3/members/9", {"nick": "Big Bob", "mute": True})
     assert body == {"mute": True}, body
     _f, body = send("PATCH", "/api/v9/guilds/3/members/9", {"nick": "Bobby"})
     assert body == {"nick": "Bobby"}, body
 
-    # the Names setting: the saved names as text; only names change, nothing else is lost
     N = "nameList"
     oncord_api.save_config(
         EU,
@@ -194,7 +182,7 @@ def test_parity_edit_users():
     text = eu.SETTINGS.get(N)
     assert text == "9 = Big Bob; 7 = Semi; colon; 6 = Legacy", text
     assert [r[3] for r in oncord.plugin_setting_rows() if r[0] == EU] == [text]
-    set_setting(EU, N, text)  # saved as it was: nothing changes
+    set_setting(EU, N, text)
     assert saved() == {
         "9": {"username": "Big Bob", "pronouns": "he/him", "flags": 1},
         "7": {"username": "Semi; colon"},
@@ -202,7 +190,7 @@ def test_parity_edit_users():
         "6": {"username": "Legacy"},
         ME: {"username": "Old me"},
     }, saved()
-    set_setting(EU, N, "8=Amy = A;; <@5> = Eve ;6 = ")  # 9 and 7 taken out, 6 emptied
+    set_setting(EU, N, "8=Amy = A;; <@5> = Eve ;6 = ")
     assert saved() == {
         "9": {"pronouns": "he/him", "flags": 1},
         "8": {"avatarUrl": "https://example.invalid/a.png", "username": "Amy = A"},
@@ -219,7 +207,7 @@ def test_parity_edit_users():
         except ValueError:
             assert saved() == kept and notes[n].startswith("Your names weren't changed: "), bad
 
-    # the menu entry gives the start of a new one, to paste at the end
+    # to paste at the end
     got = []
     eu.copy_text = lambda t: got.append(t) or True
     assert "Paste it" in menu("user", EU, "copy", "4", "3") and got == ["; 4 = "]
@@ -283,7 +271,6 @@ def test_edit_users_window():
         got = lines()
         assert got["@name"] == "Big Bob" and got["@colour"] == "#ff8800" and got["@open"] != first
 
-        # what can't be used is told, and the rest is saved
         n = len(notes)
         eu.on_command("save 9\x1fBobo\x1f/no/such/file.png\x1fpink")
         assert len(notes) == n + 2, notes[n:]
@@ -292,14 +279,12 @@ def test_edit_users_window():
             eu.on_command(bad)
         assert list(oncord_api.config(EU)["users"]) == ["9"]
 
-        # emptied fields go; the other things saved for them stay
         table = eu.users()
         table["9"]["pronouns"] = "they/them"
         eu.save(table)
         eu.on_command("save 9\x1f\x1f\x1f")
         assert oncord_api.config(EU)["users"]["9"] == {"pronouns": "they/them"} and "31" not in lines()
 
-        # undone: everything goes, and Phoenix gets their own nickname back
         pushed.clear()
         eu.on_command("reset 9")
         assert not oncord_api.config(EU)["users"]
@@ -343,7 +328,6 @@ def test_edit_users_server_pictures():
         assert hidden["avatar"] is None and hidden["user"]["avatar"] == eu.image_hash("https://example.invalid/a.png")
         assert back["avatar"] == "theirs" and back["user"]["avatar"] == "real" and back["guild_id"] == "3", event
 
-    # a bot's messages keep the picture they were loaded with, so the chosen one is sent as its server picture
     bot = {**bob, "id": "6", "bot": True}
     discord_users.learn(bot)
     for theirs in ("theirs", None):
@@ -359,8 +343,7 @@ def test_edit_users_server_pictures():
         shown, back = (d for e, d in pushed if e == "GUILD_MEMBER_UPDATE")
         assert shown["avatar"] == h and back["avatar"] == (theirs or "real")
 
-    # changed in an earlier start: messages are loaded with the chosen picture, and undoing gives the bot its own
-    # as its server picture, which Discord has under another address
+    # a server picture has another address at Discord
     def undone(own):
         eu.changed_bots.clear()
         eu.members.clear()
@@ -369,12 +352,11 @@ def test_edit_users_server_pictures():
         loaded = [{"id": "41", "channel_id": "5", "author": {**bot, "avatar": own}}]
         loaded = answer("/api/v9/channels/5/messages", loaded)
         assert loaded[0]["author"]["avatar"] == h
-        eu.note_member("3", bot, {**member, "avatar": None})  # what opening the window learns
+        eu.note_member("3", bot, {**member, "avatar": None})
         pushed.clear()
         eu.on_command("reset 6")
         back = dict(pushed)["GUILD_MEMBER_UPDATE"]
         assert back["user"]["avatar"] == own
-        # and what Discord sends about it later doesn't bring the chosen one back
         later = {"guild_id": "3", "members": [{**member, "avatar": None, "user": {**bot, "avatar": own}}]}
         assert dispatch("GUILD_MEMBERS_CHUNK", later)["members"][0]["avatar"] == back["avatar"]
         req = SimpleNamespace(path=f"/guilds/3/users/6/avatars/{back['avatar']}.webp?size=80")
@@ -387,7 +369,6 @@ def test_edit_users_server_pictures():
     known["avatar"], other = None, {"guild_id": "3", "members": [{**known, "avatar": None}]}
     assert dispatch("GUILD_MEMBERS_CHUNK", other)["members"][0]["avatar"] is None, "only that bot"
 
-    # not seen yet: opening the window asks once, as opening their profile does
     eu.members.clear()
     asked = []
     active, fetch, oncord_native.plugin_active = oncord_native.plugin_active, eu.fetch_profile, lambda name: True

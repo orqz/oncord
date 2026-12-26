@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// MessageLogger's looks: a deleted message in red (text or row, deleteStyle), earlier versions of
-// an edited one darker than the text. native-message-logger.txt:
-//     message id<TAB>channel id<TAB>flags<TAB>number of old versions
+// A deleted message in red (text or row, deleteStyle), earlier versions of an edited one darker
+// than the text. native-message-logger.txt:
+// message id<TAB>channel id<TAB>flags<TAB>number of old versions
 // Flags: d (deleted), h (its highlight is off), - (none). plugin.py puts the old versions above the
 // text as subtext lines, each ending in "(edited)".
 
@@ -19,11 +19,9 @@
 // native-message-logger-active gets this Phoenix's pid once the hooks are in, 0 if they couldn't.
 
 #include "../../preload/native/chat_rows.h"
-#include "native.addr.h"          // and chat_pane.h
+#include "native.addr.h"
 
 #define MLOG_NAME "MessageLogger"
-
-// ---------------------------------------------------------------- the file
 
 enum {
     MLOG_DELETED = 1,
@@ -31,7 +29,7 @@ enum {
 };
 
 struct mlog_entry {
-    uint64_t id;                  // 0: empty
+    uint64_t id;
     uint32_t flags, old;
 };
 // Messages are prepared on more than one thread: see struct nf_file.
@@ -72,7 +70,6 @@ static struct nf_data *mlog_parse(FILE *f, const struct nf_data *was) {
 }
 static struct nf_file mlog_file = {.path = mlog_path, .parse = mlog_parse};
 
-// What the file says about message `id` (all 0: nothing). Any thread.
 static struct mlog_entry mlog_get(uint64_t id) {
     struct mlog_entry e = {0};
     nf_enter();
@@ -90,12 +87,9 @@ static int mlog_overlay(void) {
     return mlog_rows && v && !strcmp(v, "overlay");
 }
 
-// Deleted, and its highlight not switched off.
 static int mlog_red(struct mlog_entry e) {
     return (e.flags & (MLOG_DELETED | MLOG_NO_HIGHLIGHT)) == MLOG_DELETED;
 }
-
-// ---------------------------------------------------------------- marking the text
 
 // A run's style (0x60 bytes): its custom colour, an Option<u32> 0xRRGGBB
 #define MLOG_STYLE 0x60
@@ -114,9 +108,9 @@ static int mlog_red(struct mlog_entry e) {
 
 struct mlog_text {
     int red;
-    uint32_t old;                 // earlier versions still to come
+    uint32_t old;
 };
-#define MLOG_DEPTH 8              // preparations inside one another
+#define MLOG_DEPTH 8
 struct mlog_inside {
     int depth;
     struct mlog_text text[MLOG_DEPTH];
@@ -144,8 +138,8 @@ static int mlog_blank(const char *s, size_t n) {
     return !n;
 }
 
-// The mark for this piece of text, 0 for none. The earlier versions are the subtext the message
-// starts with, up to the last "(edited)".
+// 0 for none. The earlier versions are the subtext the message starts with, up to the last
+// "(edited)".
 static uint32_t mlog_mark(struct mlog_text *t, const char *s, size_t n, const uint8_t *style) {
     static const char END[] = "(edited)";
     int old = 0;
@@ -176,16 +170,13 @@ static void mlog_push(void *builder, const char *s, size_t n, const uint8_t *sty
             mark |= mark == MLOG_MARK_OLD ? 0x9b9ca3u : MLOG_RED;
             memcpy(ours + MLOG_S_TAG, &tag, 4);
             memcpy(ours + MLOG_S_RGB, &mark, 4);
-            mlog_orig_push(builder, s, n, ours);   // copies the style
+            mlog_orig_push(builder, s, n, ours);
             return;
         }
     }
     mlog_orig_push(builder, s, n, style);
 }
 
-// ---------------------------------------------------------------- the colour
-
-// CSS brightness(80%) on an Hsla.
 static void mlog_darken(float c[4]) {
     float l = c[2] * 0.8f;
     float was = c[2] < 0.5f ? 2.0f * c[2] : 2.0f - 2.0f * c[2];
@@ -219,20 +210,17 @@ static void *mlog_color(float *out, const void *theme, const void *flags, const 
     return r;
 }
 
-// ---------------------------------------------------------------- the row
-
-#define MLOG_ROW_RED 0xf0474726u  // 15%
+#define MLOG_ROW_RED 0xf0474726u
 struct mlog_back {
     const void *ptr;
-    uint32_t on, back, bar;       // 0xRRGGBBAA; the bar at the row's left
+    uint32_t on, back, bar;
 };
 typedef void *(*mlog_back_fn)(void *node, const struct mlog_back *b);
 static mlog_back_fn mlog_orig_back;
 
-// The background for the row of message `id`; a mention keeps its bar.
 static struct mlog_back mlog_row_back(struct mlog_back b, uint64_t id) {
     if (id && native_on(MLOG_NAME) && mlog_overlay() && mlog_red(mlog_get(id))) {
-        if (b.on != 1) b.bar = MLOG_ROW_RED & 0xffffff00u;   // see-through
+        if (b.on != 1) b.bar = MLOG_ROW_RED & 0xffffff00u;
         b.on = 1;
         b.back = MLOG_ROW_RED;
     }
@@ -242,14 +230,12 @@ static void *mlog_back(void *node, const struct mlog_back *b) {
     struct mlog_back ours = mlog_row_back(*b, cp_row);
     return mlog_orig_back(node, &ours);
 }
-static int mlog_event(void *window, uint8_t *event, void *app) {   // chat_pane.h wants one; takes nothing
+static int mlog_event(void *window, uint8_t *event, void *app) {
     (void)window;
     (void)event;
     (void)app;
     return 0;
 }
-
-// ---------------------------------------------------------------- deleted messages folded away
 
 enum {                            // why a message is hidden
     MLOG_BLOCKED = 1,
@@ -258,7 +244,7 @@ enum {                            // why a message is hidden
 #define MLOG_M_TYPE 0x2ab
 #define MLOG_T_NEVER 0x18         // Phoenix never puts this type in a group
 
-static int mlog_folds;            // all four hooks are in
+static int mlog_folds;
 static int mlog_fold(uint64_t id) {
     if (!mlog_folds || !id || !native_on(MLOG_NAME)) return 0;
     const char *v = native_setting(MLOG_NAME, "collapseDeleted", "bool");
@@ -275,7 +261,7 @@ static uint32_t mlog_kind(void *store, const uint8_t *message, uint32_t in_serve
 
 // The group whose text comes next on this thread.
 struct mlog_group {
-    uint64_t first, count;        // its first message's id
+    uint64_t first, count;
     uint8_t kind;
 };
 THREAD_VAR(struct mlog_group, mlog_next)
@@ -284,7 +270,7 @@ static void mlog_see(const struct mlog_group *g) { *mlog_next() = *g; }
 struct mlog_label {               // the start of what MLOG_LABEL returns, all of it 'static
     const char *key;
     size_t key_len;
-    const char *fallback;         // used when no translation has the key
+    const char *fallback;
     size_t fallback_len;
 };
 static void mlog_relabel(struct mlog_label *out, uint8_t kind, uint64_t count) {
@@ -295,8 +281,6 @@ static void mlog_relabel(struct mlog_label *out, uint8_t kind, uint64_t count) {
     if (kind != MLOG_BLOCKED || g.kind != kind || g.count != count || !mlog_fold(g.first)) return;
     *out = (struct mlog_label){KEY, sizeof KEY - 1, TEXT, sizeof TEXT - 1};
 }
-
-// ---------------------------------------------------------------- the detours
 
 #if NATIVE_MAC
 // arm64: prep(out: x8, message: x0, .. x7, a float in s0, five words on the stack). The stub keeps

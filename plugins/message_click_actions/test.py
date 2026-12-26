@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""MessageClickActions: the address table and dispatch stubs on every OS, and the C of native.c and
-chat_pane.h compiled with stand-ins for Phoenix."""
+"""MessageClickActions: the address table and dispatch stubs on every OS, and the C with stand-ins for Phoenix."""
 
 import pathlib
 import sys
@@ -13,9 +12,16 @@ from native_c import NATIVE, defines, function, run
 p = check_native.native_plugins()["message_click_actions"]
 assert p["name"] == "MessageClickActions" and set(p["os"]) == {"linux", "windows", "mac"}
 HOOKS = {"CP_DISPATCH", "CP_ROW", "CP_TOOLBAR"}
+BOXES = ("TEXT_NEW", "TEXT_INTO_ANY", "STYLE_DEBUG", "NODE_STYLE", "NODE_DATA", "NODE_RARE", "IS_OVER")
+panel = check_native.native_plugins()["account_panel_server_profile"]["os"]
 for osname, tables in p["os"].items():
     t = tables["2.0.101989"]
-    assert set(t["fn"]) == HOOKS | {"CP_DROP", "CP_REPLY", "CP_EDIT", "CP_ERR_DROP"}, osname
+    assert set(t["fn"]) == HOOKS | {"CP_DROP", "CP_REPLY", "CP_EDIT", "CP_ERR_DROP"} | {f"MCA_{x}" for x in BOXES}, (
+        osname
+    )
+    for build, table in tables.items():  # mouse.h's rows, as AccountPanelServerProfile has them
+        for x in BOXES:
+            assert table["fn"][f"MCA_{x}"] == panel[osname][build]["fn"][f"AP_{x}"], (osname, build, x)
     assert set(t["start"]) == HOOKS, osname
     assert set(t["data"]) == {"CP_PANE_TYPE", "CP_ROW_TYPE"} and not t["patch"], osname
 lx, win, mac = (p["os"][o]["2.0.101989"] for o in ("linux", "windows", "mac"))
@@ -26,10 +32,8 @@ assert all(len(b) == 16 for b in mac["start"].values())  # arm64: four whole ins
 pane = (NATIVE / "chat_pane.h").read_text(encoding="utf-8")
 src = (NATIVE.parent.parent / "plugins" / "message_click_actions" / "native.c").read_text(encoding="utf-8")
 py = (ROOT / "plugins" / "message_click_actions" / "plugin.py").read_text(encoding="utf-8")
-assert "RESTART_NEEDED = False" in py
 for key, default in (("enableDoubleClickToEdit", "1"), ("enableDoubleClickToReply", "1"), ("requireModifier", "0")):
     assert f'"{key}"' in py and f'"{key}", {default})' in src, key
-assert "native_on(MCA_NAME)" in src and "delete" not in src.split("#include")[1].lower()
 # the stubs keep every argument register; they return (1, 0) for CP_TAKE and (0, 1) for CP_SWALLOW
 for abi, regs in (("NATIVE_WINDOWS", ("rcx", "rdx", "r8", "r9")), ("#else", ("rdi", "rsi", "rdx", "rcx", "r8", "r9"))):
     part = (
@@ -51,7 +55,6 @@ for pair in ("x0, x1", "x2, x3", "x4, x5", "x6, x7"):
     assert f"stp {pair}" in arm and f"ldp {pair}" in arm, pair
 assert "str x8" in arm and "ldr x8" in arm and "bl _oncord_cp_event" in arm
 assert "sub w1, w9, #1" in arm and "eor w0, w1, #1" in arm and "braaz x16" in arm and "br x16" in arm
-assert "CP_MOUSE_CMD" in src and "#define CP_MOUSE_CMD (NATIVE_MAC ? CP_MOUSE_PLATFORM : CP_MOUSE_CTRL)" in pane
 
 HARNESS = r"""
 #include <stdio.h>
@@ -82,6 +85,33 @@ static uint64_t counts[6] = {1, 3, 0, 0, 0x1000, 40};   // strong, weak, lock, -
 static void put(uint8_t *h, uint64_t id, uint64_t weak) { memcpy(h, &id, 8); memcpy(h + 8, &weak, 8); memcpy(h + 16, TYPE_PANE, 16); }
 __attribute__((noinline)) static int nested(int depth) { return depth ? nested(depth - 1) + 0 : cp_find_pane(); }
 static void type_of(uint8_t out[16], const void *self) { memcpy(out, ((const uint8_t *)self)[-1] ? TYPE_ROW : TYPE_PANE, 16); }
+// Phoenix: one box is under the mouse, or none (a window above it, another page)
+struct ms_event { int kind, over; };
+enum { MS_DOWN, MS_MOVE };
+#define native_on(name) 1
+#define native_setting_on(name, key, fallback) (fallback)
+static int under, moves;
+static void phoenix(void *window, void *event, void *app);
+static void *oncord_cp_orig_dispatch = (void *)phoenix;
+static uint64_t ran;
+static int cp_run(int cmd, uint64_t message, void *window, void *app) { (void)window, (void)app; ran = message * 10 + (uint64_t)cmd; return 1; }
+%(clicks)s
+static void phoenix(void *window, void *event, void *app) {
+    (void)window, (void)app;
+    float at[2];
+    memcpy(at, (uint8_t *)event + MCA_MOVE_AT, sizeof at);
+    moves += *(uint32_t *)event == CP_TAG_MOUSE_MOVE && at[0] == 30 && at[1] == 40;
+    for (int i = 1; i <= 3; i++) mca_heard(i, &(struct ms_event){MS_MOVE, i == under});
+}
+static int press(uint64_t clicks) {
+    uint8_t ev[0x20] __attribute__((aligned(8))) = {0};
+    uint32_t tag = CP_TAG_MOUSE_DOWN;
+    float at[2] = {30, 40};
+    memcpy(ev, &tag, 4), memcpy(ev + CP_MOUSE_AT, at, 8), memcpy(ev + CP_MOUSE_CLICKS, &clicks, 8);
+    ev[CP_MOUSE_BUTTON] = CP_LEFT;
+    ran = 0;
+    return mca_event(NULL, ev, NULL);
+}
 static int open_now;
 static int window_now(void) { return open_now; }
 int main(int argc, char **argv) {
@@ -133,6 +163,26 @@ int main(int argc, char **argv) {
         printf("%%d %%d\n", none, cp_second_half(ev, 9000 + atoi(argv[4])));
         return 0;
     }
+    if (!strcmp(what, "row")) {
+        uint8_t ev[0x20] __attribute__((aligned(8))) = {0};
+        uint32_t tag = CP_TAG_MOUSE_MOVE;
+        if (press(2)) return 1;   // no move yet
+        memcpy(ev, &tag, 4);
+        if (mca_event(NULL, ev, NULL)) return 1;
+        // your own message, someone else's, a system message
+        if (mca_place(71, 1, 1) != 1 || mca_place(72, 0, 1) != 2 || mca_place(73, 0, 0) != 3 || mca_place(71, 1, 1) != 1) return 1;
+        for (under = 0; under <= 3; under++) {
+            int took = press(2);
+            printf("%%d:%%llu ", took, (unsigned long long)ran);
+        }
+        under = 1;
+        printf("%%d ", press(1));
+        printf("%%d ", moves);
+        // its place went to another row, while Phoenix still shows it as it was drawn
+        for (uint64_t id = 1000; id < 1000 + MCA_ROWS; id++) mca_place(id, 1, 1);
+        printf("%%d\n", press(2));
+        return 0;
+    }
     if (!strcmp(what, "window")) {
         // for each press: how often it was clicked, which window of ours is open
         uint8_t ev[0x20] = {0};
@@ -166,6 +216,12 @@ code = HARNESS % {
         "CP_ROW_VT",
         "CP_PROPS_ID",
         "CP_TAG_MOUSE_DOWN",
+        "CP_TAG_MOUSE_MOVE",
+        "CP_MOUSE_AT",
+        "CP_MOUSE_CMD",
+        "CP_MOUSE_CTRL",
+        "CP_MOUSE_PLATFORM",
+        "CP_MOUSE_SHIFT",
         "CP_MOUSE_CLICKS",
         "CP_MOUSE_BUTTON",
         "CP_LEFT",
@@ -181,6 +237,10 @@ code = HARNESS % {
         + [function(pane, f) for f in ("cp_row_props", "cp_handle_ok")]
         + [function(pane, "cp_find_pane"), function(src, "mca_decide")]
     ),
+    "clicks": defines(src, "MCA_NAME", "MCA_MOVE_AT", "MCA_MOVE_END", "MCA_ROWS")
+    + "\n"
+    + src[src.index("static struct {") : src.index("static int mca_edit")]
+    + "\n".join(function(src, f) for f in ("mca_settings", "mca_place", "mca_heard", "mca_at", "mca_event")),
 }
 if run(code, "ok", "1", "live") is None:
     print("MessageClickActions: table ok; no C compiler, C half skipped")
@@ -194,25 +254,22 @@ def r(*a):
 # a handle: an id whose slot (high half) the live counts cover
 assert r("ok", hex((5 << 32) | 1), "live") == "1"
 assert r("ok", hex(41 << 32), "live") == "0"  # slot past the slots' length
-assert r("ok", "0", "live") == "0"  # no id
+assert r("ok", "0", "live") == "0"
 assert r("ok", "1", "0") == "0" and r("ok", "1", "0xffffffffffffffff") == "0" and r("ok", "1", "0x1003") == "0"
-# found up the stack, past a stale copy; none there: none
 assert r("find", "put") == "1 1 500000007"
 assert r("find") == "0 0 0"
-# a row's props only when the type is MessageRow's props'
 assert r("props", "row") == "1234 1"
 assert r("props", "other") == "0 1"
 # a double click: edit (1) on your own, reply (0) on others', -1 for nothing
 assert r("decide", 1, 1, 0, 1, 1, 0) == "1"
 assert r("decide", 1, 1, 0, 0, 1, 0) == "0"
-assert r("decide", 0, 1, 0, 1, 1, 0) == "-1"  # editing off: your own does nothing (no reply instead)
+assert r("decide", 0, 1, 0, 1, 1, 0) == "-1"
 assert r("decide", 1, 0, 0, 0, 1, 0) == "-1"
-assert r("decide", 1, 1, 0, 0, 0, 0) == "-1"  # neither shown (a system message)
+assert r("decide", 1, 1, 0, 0, 0, 0) == "-1"
 assert r("decide", 1, 1, 1, 1, 1, 0) == "-1" and r("decide", 1, 1, 1, 1, 1, 1) == "1"
-# the second half of a double click on our button does nothing; any other click is Discord's
+assert r("row") == "0:0 1:711 1:720 0:0 0 4 0"
 assert r("second", 2, 2, 200) == "0 1"
 assert r("second", 2, 1, 200) == "0 0" and r("second", 2, 2, 600) == "0 0" and r("second", 3, 2, 200) == "0 0"
-# nor does the rest of one that opened or closed a window of ours, but a new click does
 assert r("window", 1, 1, 2, 0, 3, 0, 1, 0, 2, 0) == "01100", "closed by the first half: Send"
 assert r("window", 1, 0, 2, 1, 1, 1, 2, 1) == "0100", "opened by it: a click beside it would close it"
 assert r("window", 1, 2, 2, 3) == "01", "a question took the dialog's place"

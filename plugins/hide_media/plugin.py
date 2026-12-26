@@ -1,12 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A button on messages that hides their attachments, embeds, stickers and components, and shows them
-again.
-
-The ids are in settings.json. Every copy of such a message is stripped on its way to Phoenix, also what is forwarded in
-it. Its stickers are left out by native.c: Phoenix takes no change to stickers, so stripped ones couldn't come back.
-"Media hidden" stands under such a message. Where Phoenix can't show that, native.c draws it after the author's name;
-a message drawn without its header has no label then.
-"""
+"""A button on messages that hides their attachments, embeds, stickers and components. native.c leaves the stickers
+out: Phoenix takes no change to them, so stripped ones couldn't come back."""
 
 import json
 import threading
@@ -63,8 +57,7 @@ def hides_stickers():
 
 
 def write_labels():
-    """Hide their stickers and mark the hidden messages: a note under each, or native-hide-media.txt. Only if the list
-    changed."""
+    """A note under each, or native-hide-media.txt. Only if the list changed."""
     ids = hidden()
     with lock:
         if ids == _labels["written"]:
@@ -86,7 +79,6 @@ def write_labels():
 
 
 def has_media(msg):
-    """Has it something this Phoenix can hide?"""
     if any(msg.get(k) for k in MEDIA) or msg.get(STICKERS) and hides_stickers():
         return True
     return any(has_media((s or {}).get("message") or {}) for s in msg.get("message_snapshots") or [])
@@ -106,7 +98,7 @@ def strip(msg, forwarded=False):
 
 
 def note(msg):
-    """Has it a button? An edit without the lists says nothing new."""
+    """An edit without the lists says nothing new."""
     mid = str(msg["id"])
     if has_media(msg):
         with_media[mid] = True
@@ -137,16 +129,18 @@ def fix(node):
     return walk(node, fn)
 
 
+EVENTS = ("READY", "MESSAGE_CREATE", "MESSAGE_UPDATE")
+
+
 def on_dispatch(event, data):
     if event == "READY":
-        write_labels()  # the saved list, once settings are loaded
+        write_labels()  # once settings are loaded
     if event in ("MESSAGE_CREATE", "MESSAGE_UPDATE") and isinstance(data, dict):
         return fix(data)
     return False
 
 
 def on_resend(event, data):
-    """A copy that another plugin sends again."""
     return str(data.get("id")) in hidden() and strip(data)
 
 
@@ -167,7 +161,6 @@ def fetch(cid, mid):
 
 
 def guild_of(cid, msg):
-    """The message's server id, or None in a DM."""
     if msg.get("guild_id"):
         return str(msg["guild_id"])
     status, channel = api("GET", f"/channels/{cid}")
@@ -175,7 +168,7 @@ def guild_of(cid, msg):
 
 
 def toggle(cid, mid):
-    """Hide the media of message mid, or show it again. Returns what went wrong, or None."""
+    """Returns what went wrong, or None."""
     ids = hidden()
     msg = fetch(cid, mid)
     hide = mid not in ids

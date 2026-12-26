@@ -7,13 +7,17 @@
 //     @hide<TAB>Unix ms after which a paused player goes (empty: never)
 //     @shuffle<TAB>1|0, @repeat<TAB>off|context|track   known after a click
 //     @links<TAB>1 if the song has a page to open, @artists   each artist, a \x1f between two
+//     @volume<TAB>0 to 100: the volume slider is open
 
 // A click writes "!SpotifyControls<TAB>panel next" to native-requests.txt, and plugin.py calls
-// Spotify. Only a click may do that, never drawing. "panel seek <ms>" is a click in the bar or the end
-// of a drag, "panel open title|album|artist <n>" one on a name.
+// Spotify. Only a click may do that, never drawing. "panel seek <ms>" is a click in the bar or the
+// end of a drag, "panel volume <percent>" the same in the volume slider, "panel open
+// title|album|artist <n>" one on a name. The right button: "panel copy ..." on a name, "panel
+// volume" on the cover.
 
 #include "../../preload/native/mouse.h"
 #include "../../preload/native/panel.h"
+#include "../../preload/native/pictures.h"
 #include "native.addr.h"
 
 static struct cr_table *sc_file;
@@ -28,12 +32,12 @@ static void sc_mmss(char *out, size_t n, long long ms) {
     snprintf(out, n, "%lld:%02lld", s / 60, s % 60);
 }
 
-// What the player shows, from the last sc_fill (drawing follows it right away).
 static struct {
     const char *title, *artist, *album, *cover;
-    int folded;                              // one slim line instead of the player
+    int folded;
     int playing, shuffle, repeat;            // repeat: 0 off, 1 all, 2 this song
-    float done;                              // how much of the song has played, 0 to 1
+    float done;
+    int volume;                              // 0 to 100, -1: no slider
     char at[24], length[24];
 } sc_now;
 
@@ -44,6 +48,12 @@ static struct {
     long long until, was;
     uint64_t song;
 } sc_seek;
+
+static struct {
+    int on;
+    float along;
+    long long until, was;
+} sc_loud;
 
 static uint64_t sc_stamp(uint64_t h, const char *s) {
     for (; s && *s; s++) h = (h ^ (uint8_t)*s) * 0x100000001b3u;
@@ -66,14 +76,14 @@ static void sc_fill(struct panel_row *r) {
     long long duration = sc_num("duration");
     long long pos = playing ? rd_wall_ms() - sc_num("start") : sc_num("position");
     if (pos < 0) pos = 0;
-    if (playing && duration && pos > duration + 10000) return;   // ended with nothing after it: stopped
+    if (playing && duration && pos > duration + 10000) return;
     uint64_t song = sc_stamp(14695981039346656037u, title) + (uint64_t)duration;
     if (song != sc_seek.song || sc_num("start") + sc_num("position") != sc_seek.was) sc_seek.until = 0;
     if (song != sc_seek.song) sc_seek.on = 0;
     if (duration && (sc_seek.on || rd_wall_ms() < sc_seek.until)) pos = (long long)(sc_seek.along * (float)duration);
     sc_seek.song = song;
     long long hide = sc_num("hide");
-    if (!playing && hide && rd_wall_ms() > hide) return;          // paused for too long
+    if (!playing && hide && rd_wall_ms() > hide) return;
     if (duration && pos > duration) pos = duration;
 
     sc_now.title = title;
@@ -90,8 +100,14 @@ static void sc_fill(struct panel_row *r) {
     sc_mmss(sc_now.at, sizeof sc_now.at, pos);
     sc_mmss(sc_now.length, sizeof sc_now.length, duration);
 
+    const char *volume = cr_opt(sc_file, "volume");
+    sc_now.volume = volume && *volume ? (int)sc_num("volume") : -1;
+    if (sc_now.volume < 0) sc_loud.on = 0;
+    if (sc_now.volume != sc_loud.was) sc_loud.until = 0;
+    if (sc_now.volume >= 0 && (sc_loud.on || rd_wall_ms() < sc_loud.until)) sc_now.volume = (int)(sc_loud.along * 100 + 0.5f);
+
     r->draw = sc_draw;
-    r->stamp = sc_stamp(sc_stamp(sc_stamp(sc_stamp(14695981039346656037u, title), artist), sc_now.album), sc_now.cover);
+    r->stamp = sc_stamp(sc_stamp(sc_stamp(sc_stamp(14695981039346656037u, title), artist), sc_now.album), sc_now.cover) + (uint64_t)(sc_now.volume + 1);
     // the text shows by itself if the player can't be drawn
     char line[200], fit[108];
     if (artist && *artist) snprintf(line, sizeof line, "%s \xc2\xb7 %s", title, artist);
@@ -101,7 +117,7 @@ static void sc_fill(struct panel_row *r) {
     else snprintf(r->text, sizeof r->text, "%s", fit);
     r->nbuttons = 6;
     r->label[0] = "Shuffle";
-    r->icon[0] = svg_hooked ? SHUFFLE_ICON : NULL;   // without our icons: words, and Phoenix's 10 second ones
+    r->icon[0] = svg_hooked ? SHUFFLE_ICON : NULL;
     r->on[0] = sc_now.shuffle;
     r->label[1] = "Prev";
     r->icon[1] = svg_hooked ? PREV_ICON : "SkipBackward";
@@ -125,10 +141,8 @@ static void sc_click(int button) {
     if (button >= 0 && button < 6) panel_request("SpotifyControls", what[button]);
 }
 
-// The player. Folded, one line: the song, play / pause, and the arrow that opens it again.
-
 #define SC_COVER 48.0f
-#define SC_TITLE_STYLE 3       // Discord's text styles (TEXT_STYLE)
+#define SC_TITLE_STYLE 3
 #define SC_SMALL_STYLE 12
 #define SC_S_SIZE 0x1e8        // StyleRefinement: width, height (in_app_notices)
 
@@ -149,7 +163,6 @@ static void *sc_height(void *node, float px) {
     return node;
 }
 
-// One line of text, cut off where the panel ends.
 static void *sc_line(const char *s, size_t max, int text_style, uint32_t rgba, float height) {
     char fit[240];
     buf t;
@@ -160,30 +173,6 @@ static void *sc_line(const char *s, size_t max, int text_style, uint32_t rgba, f
     return DO(OVERFLOW_HIDDEN, sc_height(n, ZOOMED(height)));
 }
 
-// The image and its node, as in who_reacted (whose types aren't there on every OS).
-#define SC_LEAF_SIZE 0xa8
-typedef void *(*sc_push_fn)(void *node, void *leaf);
-#ifndef __APPLE__
-typedef void *(*sc_leaf_fn)(void *out, void *url, float side, uint32_t round);
-#endif
-
-static void *sc_cover(const char *url) {
-    static uint8_t leaf[SC_LEAF_SIZE + 0x18] __attribute__((aligned(16)));
-    uint8_t at_url[24] __attribute__((aligned(8)));
-    memset(leaf, 0, sizeof leaf);
-    cr_smol(at_url, url);
-#ifdef __APPLE__   // the leaf goes where x8 says, see who_reacted
-    typedef struct {
-        uint8_t b[SC_LEAF_SIZE];
-    } leaf_t;
-    *(leaf_t *)leaf = ((leaf_t (*)(void *, float, uint32_t))at(NODE_IMAGE))(at_url, SC_COVER, 0);
-#else
-    ((sc_leaf_fn)at(NODE_IMAGE))(leaf, at_url, SC_COVER, 0);
-#endif
-    return DO(FLEX_NONE, ((sc_push_fn)at(NODE_PUSH))(NEW(), leaf));
-}
-
-// A part of the bar, `grow` of its width.
 static void *sc_bar(float grow, uint32_t rgba) {
     void *n = DO(FLEX_1, sc_height(F(ROUNDED, U(BG, NEW(), rgba), 2), 4));
     uint8_t *s = cr_node_style(&n);
@@ -191,20 +180,21 @@ static void *sc_bar(float grow, uint32_t rgba) {
     return n;
 }
 
-// The names and the bar as boxes that hear the mouse. They are drawn after sc_draw, so what they
-// show is copied here.
+// Boxes that hear the mouse are drawn after sc_draw, so what they show is copied here.
 
 #define SC_MAX_ARTISTS 8
 enum {
     SC_TITLE,
     SC_ALBUM,
-    SC_ARTIST,   // the first, the next ones after it
+    SC_ARTIST,
     SC_NLINKS = SC_ARTIST + SC_MAX_ARTISTS,
-    SC_SEEK = SC_NLINKS
+    SC_SEEK = SC_NLINKS,
+    SC_VOLUME,
+    SC_PICTURE
 };
 enum {
     SC_BAR_ROOM = 16,    // the bar's height for the mouse, of which
-    SC_BAR_HEIGHT = 4,   //   it draws so much
+    SC_BAR_HEIGHT = 4,   // it draws so much
     SC_THUMB = 12
 };
 static int sc_boxes;   // boxes can be built and hear the mouse
@@ -212,7 +202,7 @@ static struct {
     char name[SC_NLINKS][120];
     int nartists;
     uint32_t strong, faint, track;
-    float done;
+    float done, volume;
 } sc_shown;
 static int sc_over = -1, sc_pressed = -1;   // the link or SC_SEEK under the pointer, the link it went down on
 
@@ -222,16 +212,20 @@ static void sc_hover(int which, const struct ms_event *e) {
     if (over != sc_over) sc_over = over, rd_redraw(PANEL_VIEW);
 }
 
+static void sc_ask_name(const char *verb, int which) {
+    char what[40];
+    if (which < SC_ARTIST) snprintf(what, sizeof what, "panel %s %s", verb, which == SC_TITLE ? "title" : "album");
+    else snprintf(what, sizeof what, "panel %s artist %d", verb, which - SC_ARTIST);
+    panel_request("SpotifyControls", what);
+}
+
 static void sc_link_heard(int which, const struct ms_event *e) {
     if (e->kind == MS_MOVE) sc_hover(which, e);
     else if (e->kind == MS_DOWN) sc_pressed = which;
+    else if (e->kind == MS_RIGHT) sc_ask_name("copy", which);
     else if (sc_pressed == which) {
-        char what[40];
         sc_pressed = -1;
-        if (!e->over) return;
-        if (which < SC_ARTIST) snprintf(what, sizeof what, "panel open %s", which == SC_TITLE ? "title" : "album");
-        else snprintf(what, sizeof what, "panel open artist %d", which - SC_ARTIST);
-        panel_request("SpotifyControls", what);
+        if (e->over) sc_ask_name("open", which);
     }
 }
 
@@ -239,7 +233,7 @@ static void sc_bar_heard(int which, const struct ms_event *e) {
     if (e->kind == MS_MOVE) sc_hover(which, e);
     if (e->kind == MS_DOWN) sc_seek.on = 1;
     else if (!sc_seek.on) return;
-    if (e->kind == MS_MOVE && !e->held) sc_seek.on = 0;   // let go outside the window
+    if (e->kind == MS_MOVE && !e->held) sc_seek.on = 0;
     else sc_seek.along = e->along;
     if (e->kind == MS_UP) {
         char what[40];
@@ -253,6 +247,28 @@ static void sc_bar_heard(int which, const struct ms_event *e) {
     rd_redraw(PANEL_VIEW);
 }
 
+static void sc_volume_heard(int which, const struct ms_event *e) {
+    if (e->kind == MS_MOVE) sc_hover(which, e);
+    if (e->kind == MS_DOWN) sc_loud.on = 1;
+    else if (!sc_loud.on) return;
+    if (e->kind == MS_MOVE && !e->held) sc_loud.on = 0;
+    else sc_loud.along = e->along;
+    if (e->kind == MS_UP) {
+        char what[40];
+        sc_loud.on = 0;
+        sc_loud.until = rd_wall_ms() + 1500;
+        sc_loud.was = sc_num("volume");
+        snprintf(what, sizeof what, "panel volume %d", (int)(e->along * 100 + 0.5f));
+        panel_request("SpotifyControls", what);
+    }
+    rd_redraw(PANEL_VIEW);
+}
+
+static void sc_picture_heard(int which, const struct ms_event *e) {
+    (void)which;
+    if (e->kind == MS_RIGHT) panel_request("SpotifyControls", "panel volume");
+}
+
 static void sc_name(uint8_t *line, int which, uint32_t text_style, uint32_t rgba) {
     static bx_box box;
     uint8_t *s = bx_row(box, 0);
@@ -260,18 +276,18 @@ static void sc_name(uint8_t *line, int which, uint32_t text_style, uint32_t rgba
     int over = sc_over == which;
     cr_put(s, CR_S_SHRINK, 1, 0);
     cr_put(s, BX_SIZE + 8, 2, 1);
-    bx_border(s, 0, over ? sc_shown.strong : 0);   // underlined when you point at it
+    bx_border(s, 0, over ? sc_shown.strong : 0);
     bx_side(s, BX_BORDER_WIDTH, BX_BOTTOM, 1);
     s[MS_CURSOR] = MS_HAND;
     bx_text(box, sc_shown.name[which], text_style, over ? sc_shown.strong : rgba);
-    ms_listen(box, sc_link_heard, which);
+    ms_listen_both(box, sc_link_heard, which);
     bx_add(line, box);
 }
 
 static void sc_names_box(bx_box box, int which) {
     uint8_t *s = bx_row(box, 0);
     if (!s) return;
-    cr_put(s, BX_SIZE, 2, 1);   // all the line
+    cr_put(s, BX_SIZE, 2, 1);
     cr_put(s, BX_SIZE + 8, 2, 1);
     if (which != SC_ARTIST) {
         sc_name(box, which, which == SC_TITLE ? SC_TITLE_STYLE : SC_SMALL_STYLE, which == SC_TITLE ? sc_shown.strong : sc_shown.faint);
@@ -287,11 +303,11 @@ static void sc_bar_box(bx_box box, int which) {
     static bx_box part;
     uint8_t *s = bx_row(box, 0);
     if (!s) return;
-    cr_put(s, BX_SIZE, 2, 1);   // all the width
+    cr_put(s, BX_SIZE, 2, 1);
     bx_len(s, BX_SIZE + 8, SC_BAR_ROOM);
     s[MS_CURSOR] = MS_HAND;
-    int thumb = sc_seek.on || sc_over == which;
-    for (int k = 0; k < 3; k++) {   // played, the round thumb, the rest
+    int volume = which == SC_VOLUME, thumb = (volume ? sc_loud.on : sc_seek.on) || sc_over == which;
+    for (int k = 0; k < 3; k++) {
         if (k == 1 && !thumb) continue;
         uint8_t *p = bx_new(part);
         if (!p) return;
@@ -299,7 +315,7 @@ static void sc_bar_box(bx_box box, int which) {
         bx_len(p, BX_SIZE + 8, k == 1 ? SC_THUMB : SC_BAR_HEIGHT);
         for (int c = 0; c < 4; c++) bx_side(p, BX_RADIUS, c, k == 1 ? SC_THUMB / 2 : 2);
         cr_put(p, CR_S_SHRINK, 1, 0);
-        if (k == 0) cr_put(p, BX_SIZE, 2, sc_shown.done);
+        if (k == 0) cr_put(p, BX_SIZE, 2, volume ? sc_shown.volume : sc_shown.done);
         if (k == 1) {
             bx_len(p, BX_SIZE, SC_THUMB);
             bx_side(p, BX_MARGIN, BX_LEFT, -SC_THUMB / 2);
@@ -308,10 +324,28 @@ static void sc_bar_box(bx_box box, int which) {
         if (k == 2) cr_put(p, CR_S_GROW, 1, 1);
         bx_add(box, part);
     }
-    ms_listen(box, sc_bar_heard, which);
+    ms_listen(box, volume ? sc_volume_heard : sc_bar_heard, which);
 }
 
-// Copies the names that are links, each cut like its line, together no longer than the panel.
+static void sc_picture_box(bx_box box, int which) {
+    uint8_t *s = bx_new(box);
+    if (!s) return;
+    cr_put(s, BX_SIZE, 2, 1);
+    cr_put(s, BX_SIZE + 8, 2, 1);
+    ms_listen_both(box, sc_picture_heard, which);
+}
+
+static void *sc_picture(const char *url) {
+    void *cover = pic_node(url, SC_COVER, 0), *ear = sc_boxes ? NEW() : NULL;
+    uint8_t *s = ear ? cr_node_style(&ear) : NULL;
+    if (!s) return cover;
+    s[CR_S_POSITION] = 1;
+    for (int k = 0; k < 4; k++) cr_put(s, CR_S_INSET + 8 * (size_t)k, 0, 0);
+    ms_node(ear, sc_picture_box, SC_PICTURE);
+    return cr_add(cover, ear);
+}
+
+// Each cut like its line, together no longer than the panel.
 static void sc_copy_names(void) {
     const char *artists = cr_opt(sc_file, "artists");
     size_t left = 38;
@@ -320,7 +354,7 @@ static void sc_copy_names(void) {
     sc_shown.nartists = 0;
     while (artists && *artists && left > 2 && sc_shown.nartists < SC_MAX_ARTISTS) {
         char one[200], *fit = sc_shown.name[SC_ARTIST + sc_shown.nartists++];
-        size_t n = strcspn(artists, "\x1f"), used = 2;   // the ", " after it
+        size_t n = strcspn(artists, "\x1f"), used = 2;
         snprintf(one, sizeof one, "%.*s", (int)n, artists);
         artists += n + (artists[n] != 0);
         panel_fit(fit, sizeof sc_shown.name[0], one, left);
@@ -329,7 +363,6 @@ static void sc_copy_names(void) {
     }
 }
 
-// A line of links, or NULL to draw it as text.
 static void *sc_links(int which, float height) {
     void *n = DO(OVERFLOW_HIDDEN, sc_height(NEW(), ZOOMED(height)));
     return sc_boxes && sc_num("links") && ms_node(n, sc_names_box, which) ? n : NULL;
@@ -365,7 +398,7 @@ static void *sc_draw(size_t row, const struct panel_row *r, void *style) {
         names = ADD(names, link ? link : sc_line(sc_now.album, 38, SC_SMALL_STYLE, faint, 16));
     }
     void *info = DO(ITEMS_CENTER, GAP(ROW(NEW()), 8));
-    if (sc_now.cover && *sc_now.cover) info = cr_add(info, sc_cover(sc_now.cover));
+    if (sc_now.cover && *sc_now.cover) info = cr_add(info, sc_picture(sc_now.cover));
     info = ADD(info, DO(OVERFLOW_HIDDEN, DO(FLEX_1, names)));
     info = cr_add(info, pn_button(row, 5, r, style));
 
@@ -389,7 +422,17 @@ static void *sc_draw(size_t row, const struct panel_row *r, void *style) {
     }
     void *buttons = DO(JUSTIFY_CENTER, DO(ITEMS_CENTER, GAP(ROW(NEW()), 4)));
     for (int k = 0; k < 5; k++) buttons = cr_add(buttons, pn_button(row, k, r, style));
-    return ADD(ADD(COL(NEW()), F(PAD, ADD(player, buttons), 12)), line);
+    player = ADD(player, buttons);
+    if (sc_now.volume >= 0 && sc_boxes) {
+        char percent[16];
+        snprintf(percent, sizeof percent, "%d%%", sc_now.volume);
+        sc_shown.volume = (float)sc_now.volume / 100;
+        void *bar = DO(FLEX_1, sc_height(NEW(), ZOOMED(SC_BAR_ROOM)));
+        ms_node(bar, sc_bar_box, SC_VOLUME);
+        void *loud = ADD(DO(ITEMS_CENTER, GAP(ROW(NEW()), 8)), sc_line("Volume", 12, SC_SMALL_STYLE, faint, 16));
+        player = ADD(player, ADD(ADD(loud, bar), sc_line(percent, 12, SC_SMALL_STYLE, faint, 16)));
+    }
+    return ADD(ADD(COL(NEW()), F(PAD, player, 12)), line);
 }
 
 static void sc_install(const struct native_build *b) {

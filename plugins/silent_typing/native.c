@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// SilentTyping's button in the chat bar: whether others see you typing.
+// A button in the chat bar: whether others see you typing.
 
 #include "native.addr.h"
 
@@ -9,7 +9,7 @@ static int styp_fill(struct chat_button *b) {
     b->on = cb_switch_on(&styp_switch);
     b->icon = b->on && svg_hooked ? KEYBOARD_OFF_ICON : "Keyboard";
     b->tip = b->on ? "Your typing is hidden" : "Hide your typing";
-    return 1;
+    return native_setting_on("SilentTyping", "showIcon", 1);
 }
 static void styp_click(void *app, const uint8_t *pane) {
     (void)app;

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// ShowConnections: the linked accounts in the small profile (profile.h).
 
 #include "../../preload/native/profile.h"
 #include "native.addr.h"

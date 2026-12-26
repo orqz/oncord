@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""FavoriteEmojiFirst: the favourites reach native.c, and scores it once raised never reach the account. No network."""
+"""FavoriteEmojiFirst: the favourites reach native.c, and scores it once raised never reach the account."""
 
 import base64
 import pathlib
@@ -32,7 +32,7 @@ def item(uses=None, frecency=None, score=None):
 def settings(favs, emojis, extra=True):
     top = []
     if extra:
-        top.append((1, 2, enc([(1, 2, b"keep me")])))  # another field, kept byte for byte
+        top.append((1, 2, enc([(1, 2, b"keep me")])))
     top.append((5, 2, enc([(1, 2, f.encode()) for f in favs])))
     entries = b"".join(enc([(1, 2, enc([(1, 2, k.encode()), (2, 2, enc(v))]))]) for k, v in emojis.items())
     top.append((6, 2, entries))
@@ -52,7 +52,6 @@ def fresh():
 
 
 def told():
-    """What native.c reads."""
     return fe.NATIVE_FILE.read_text(encoding="utf-8").split() if fe.NATIVE_FILE.exists() else None
 
 
@@ -62,7 +61,7 @@ ORIG = settings(["111", "fire"], {"thumbsup": item(50, 900, 40), "111": item(2, 
 def update(proto, partial, kind=2):
     data = {"settings": {"type": kind, "proto": proto}, "partial": partial}
     dispatch("USER_SETTINGS_PROTO_UPDATE", data)
-    assert data["settings"]["proto"] == proto  # Phoenix gets everything as it is
+    assert data["settings"]["proto"] == proto
 
 
 def only(proto, *nums):
@@ -75,13 +74,13 @@ def test_favourites_reach_the_native_half():
     assert answer(PATH, {"settings": ORIG})["settings"] == ORIG and told() is None  # off
     turn_on(fe.NAME)
     assert answer(PATH, {"settings": ORIG})["settings"] == ORIG and told() == ["111", "fire"]
-    assert fe.load_favs() == {ME: ["111", "fire"]}  # there after a restart
+    assert fe.load_favs() == {ME: ["111", "fire"]}
     update(settings(["fire", "thumbsup::skin-tone-2"], {}), partial=True)
     assert told() == ["fire", "thumbsup"]
-    update(only(ORIG, 1, 6), partial=True)  # nothing about favourites in it
+    update(only(ORIG, 1, 6), partial=True)
     update(ORIG, partial=False, kind=1)
     assert told() == ["fire", "thumbsup"]
-    _, body = send("PATCH", PATH, {"settings": only(ORIG, 5)})  # one added in Phoenix
+    _, body = send("PATCH", PATH, {"settings": only(ORIG, 5)})
     assert body["settings"] == only(ORIG, 5) and told() == ["111", "fire"]
     update(settings([], {}), partial=False)
     assert told() == []
@@ -101,7 +100,6 @@ def test_another_account():
 
 
 def test_switched_on_under_a_running_phoenix():
-    """Phoenix asked before, so Discord is asked, once."""
     turn_on()
     fresh()
     asked = fe.api = FakeApi({("GET", "/users/@me/settings-proto/2"): (200, {"settings": ORIG})})
@@ -113,7 +111,6 @@ def test_switched_on_under_a_running_phoenix():
     assert len(asked.calls) == before == 1
 
 
-# what an oncord that raised the scores left behind
 OLD = {"111": [10, 3, 902, 42], "fire": [None, None, 901, 41]}
 OURS = settings(
     ["111", "fire"],
@@ -128,7 +125,6 @@ def old_scores():
 
 
 def saved(proto):
-    """What Discord gets when Phoenix saves this; None if it isn't sent."""
     f, body = send("PATCH", PATH, {"settings": proto})
     return None if f.response else body["settings"]
 
@@ -144,15 +140,14 @@ def test_old_scores_stay_out_of_the_account():
         "111": (10, 3, 3),
         "fire": (None, None, 1),
     }
-    assert saved("!!") is None and saved(base64.b64encode(b"\x0f\xff").decode()) is None  # can't be checked
-    account.me["id"] = "0"  # no READY yet
+    assert saved("!!") is None and saved(base64.b64encode(b"\x0f\xff").decode()) is None
+    account.me["id"] = "0"
     try:
-        assert ranks(saved(OURS)) == ranks(ORIG)  # only one account in the file
+        assert ranks(saved(OURS)) == ranks(ORIG)
         fe.raised["other"] = {}
-        assert saved(OURS) is None  # whose is it?
+        assert saved(OURS) is None
     finally:
         account.me["id"] = ME
-    # Phoenix has the real ones: nothing to put back any more
     answer(PATH, {"settings": ORIG})
     assert ME not in fe.raised and ME not in fe.load() and saved(ORIG) == ORIG
 

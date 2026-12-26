@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""BetterRoleDot: a click on the dot. The role's menu: tests/test_role_menu.py. No network."""
+"""BetterRoleDot: a click on the dot. The role's menu is in tests/test_role_menu.py."""
 
 import pathlib
 import sys

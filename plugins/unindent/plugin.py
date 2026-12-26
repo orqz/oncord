@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Removes the indentation a whole code block shares.
-In messages you send or edit before Discord gets them, in everyone else's as they reach Phoenix. Tabs in
-front of a line go to the next multiple of 4 columns; a block with nothing to remove keeps its tabs."""
+"""Removes the indentation a whole code block shares. Tabs in front of a line go to the next multiple of 4 columns; a
+block with nothing to remove keeps its tabs."""
 
 import re
 import textwrap
@@ -16,19 +15,18 @@ FENCE = "```"
 LANGUAGE = re.compile(r"[\w.+#-]*")  # what Discord takes as a language when it is alone on the first line
 AT_THE_EDGE = re.compile(r"^\S", re.M)  # one such line and nothing is shared
 MARGIN = re.compile(r"^[ \t]+", re.M)
-NEW_POST = re.compile(r"^/channels/\d+/threads$")  # in a forum, with its first message inside
+NEW_POST = re.compile(r"^/channels/\d+/threads$")  # in a forum
 MESSAGES = re.compile(r"^/channels/\d+/messages(?:/\d+)?$")
 
 
 def unindent(code):
-    """The code without the indentation all its lines have."""
     if not code.strip() or AT_THE_EDGE.search(code):
         return code
     return textwrap.dedent(MARGIN.sub(lambda m: m[0].expandtabs(4), code))
 
 
 def fix(content, one_line=False):
-    """The message with its code blocks unindented; blocks on one line only if one_line."""
+    """Blocks on one line only if one_line."""
     pieces = content.split(FENCE)
     # every second piece is inside a block; the last never is, as no fence closes it
     for i in range(1, len(pieces) - 1, 2):
@@ -73,6 +71,9 @@ def on_response(req, data):
     if isinstance(data, list):
         return any([fix_message(m) for m in data])
     return fix_message(data)
+
+
+EVENTS = ("MESSAGE_CREATE", "MESSAGE_UPDATE")
 
 
 def on_dispatch(event, data):

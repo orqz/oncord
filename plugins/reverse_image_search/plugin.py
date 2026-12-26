@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Looks up a picture on the engine you choose, from its menu. The entry
-under oncord takes the message's first picture and the engine from the settings.
-The picture's link only goes to that engine, and only when you click."""
+"""Looks up a picture on the engine you choose, from its menu. The link only goes to that engine, and only when you
+click."""
 
 import re
 from urllib.parse import quote
@@ -25,16 +24,13 @@ RESTART_NEEDED = False
 
 # a saved setting holds one of these names: don't rename or remove any
 ENGINES = {
-    # any picture
     "Google": "https://lens.google.com/uploadbyurl?url=",
     "TinEye": "https://www.tineye.com/search?url=",
     "Bing": "https://www.bing.com/images/search?view=detailv2&iss=sbi&q=imgurl:",
     "Yandex": "https://yandex.com/images/search?rpt=imageview&url=",
-    # drawings and anime
     "SauceNAO": "https://saucenao.com/search.php?url=",
     "IQDB": "https://iqdb.org/?url=",
     "trace.moe": "https://trace.moe/?url=",
-    # links to many more
     "ImgOps": "https://imgops.com/start?url=",
 }
 LABELS = {"Google": "Google Lens"}
@@ -59,7 +55,7 @@ def encode(src):
 
 
 def first_picture(msg):
-    """The address of the first picture in a message's files, then its embeds, or None."""
+    """In its files, then its embeds, or None."""
     for a in msg.get("attachments") or []:
         if not isinstance(a, dict) or not a.get("url"):
             continue

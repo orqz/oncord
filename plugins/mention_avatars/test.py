@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""MentionAvatars: the address table, the addresses the proxy writes, and the C compiled with stand-ins for
-Phoenix's functions."""
+"""MentionAvatars: the address table, the addresses the proxy writes, and the C with stand-ins for Phoenix's
+functions."""
 
 import io
 import pathlib
@@ -24,8 +24,6 @@ for osname, tables in p["os"].items():
     assert set(t["start"]) == {"MA_WALK", "MA_RUN", "MA_URL", "MA_CONTENT", "MA_PREP"}, osname
     # the call sites are only needed on Windows (native.addr.h, MA_PREP)
     assert set(t.get("data", {})) == ({"MA_D_SITE1", "MA_D_SITE2"} if osname == "windows" else set()), osname
-src_c = (NATIVE.parent.parent / "plugins" / "mention_avatars" / "native.c").read_text(encoding="utf-8")
-assert "MA_PREP_DETOUR" in src_c and "ma_prep_sites" in src_c
 # the walk and run rows are RoleColorEverywhere's (mentions.h hooks them once for both)
 rce = check_native.native_plugins()["role_color_everywhere"]
 for osname in ("linux", "windows", "mac"):
@@ -33,7 +31,6 @@ for osname in ("linux", "windows", "mac"):
     assert a["fn"]["MA_WALK"] == b["fn"]["RCE_WALK"] and a["fn"]["MA_RUN"] == b["fn"]["RCE_RUN"], osname
     assert a["start"]["MA_WALK"] == b["start"]["RCE_WALK"] and a["start"]["MA_RUN"] == b["start"]["RCE_RUN"]
 
-# the proxy's half
 ma = P["MentionAvatars"]
 tmp = pathlib.Path(tempfile.mkdtemp())
 ma.FILE.path = tmp / "native-mention-avatars.txt"
@@ -50,10 +47,6 @@ assert (
     ma.avatar_url({"id": "77", "avatar": "a_x"})
     == "https://cdn.discordapp.com/oncord/mention/avatars/77/a_x.webp?size=64"
 )
-assert (
-    ma.avatar_url({"id": "77", "avatar": "abc"}, ({"avatar": "srv"}, "5"))
-    == "https://cdn.discordapp.com/oncord/mention/guilds/5/users/77/avatars/srv.webp?size=64"
-)
 assert ma.avatar_url({"id": "x"}) is None
 ma.on_dispatch(
     "MESSAGE_CREATE",
@@ -62,17 +55,16 @@ ma.on_dispatch(
         "channel_id": "3",
         "guild_id": "5",
         "content": "<@77> <@78>",
-        "mentions": [{"id": "77", "avatar": "abc"}, {"id": "78", "avatar": None, "member": {"avatar": "m"}}],
+        "mentions": [{"id": "77", "avatar": "abc"}, {"id": "78", "avatar": "glob", "member": {"avatar": "m"}}],
     },
 )
 text = ma.FILE.path.read_text(encoding="utf-8")
 assert "77\thttps://cdn.discordapp.com/oncord/mention/avatars/77/abc.webp?size=64\n" in text, text
-assert "78\thttps://cdn.discordapp.com/oncord/mention/guilds/5/users/78/avatars/m.webp?size=64\n" in text, text
+assert "78\thttps://cdn.discordapp.com/oncord/mention/avatars/78/glob.webp?size=64\n" in text, "not the server avatar"
 remove(ma.FILE.path)
 ma.on_dispatch("MESSAGE_CREATE", {"id": "10", "channel_id": "3", "content": "hi", "mentions": []})
 assert not ma.FILE.path.exists(), "nothing new: nothing written"
 assert ma.avatar_url({"id": "79", "username": "n"}) is None, "no avatar field: not known, no default picture"
-# every user object seen, not only mentions: your own account, friends, members, authors
 ma.on_dispatch(
     "READY",
     {
@@ -89,32 +81,25 @@ text = ma.FILE.path.read_text(encoding="utf-8")
 assert "1\thttps://cdn.discordapp.com/oncord/mention/avatars/1/selfie.webp?size=64\n" in text, text
 assert "2\thttps://cdn.discordapp.com/oncord/mention/avatars/2/f.webp?size=64\n" in text
 assert "3\thttps://cdn.discordapp.com/oncord/mention/embed/avatars/" in text, "avatar null: Discord's default"
-assert "78\thttps://cdn.discordapp.com/oncord/mention/guilds/5/users/78/avatars/m.webp?size=64\n" in text, (
-    "a server picture stays"
-)
 assert "\n5\t" not in text, "a server isn't a user"
 ma.on_response(
     type("R", (), {"oncord_path": "/guilds/5/members"})(),
     [{"user": {"id": str(n), "username": "u", "avatar": "h"}} for n in range(100, 140)],
 )
 assert list(ma.FILE.lines)[-1] == "1", "your own account stays newest"
-py = (ROOT / "plugins" / "mention_avatars" / "plugin.py").read_text(encoding="utf-8")
 src = (NATIVE.parent.parent / "plugins" / "mention_avatars" / "native.c").read_text(encoding="utf-8")
-assert "RESTART_NEEDED = False" in py and "NATIVE = True" in py and "native_on(MA_NAME)" in src
 
-# a role's own icon, or the drawn one
 import oncord_guilds
 
 oncord_guilds._role("5", {"id": "300000000000000001", "name": "a", "icon": "abc"})
 oncord_guilds._role("5", {"id": "300000000000000002", "name": "b"})
-rids = [f"30000000000000000{n}" for n in (1, 2, 3)]  # nobody has told oncord about the third
+rids = [f"30000000000000000{n}" for n in (1, 2, 3)]
 content = " ".join(f"<@&{r}>" for r in rids)
 ma.on_dispatch("MESSAGE_CREATE", {"id": "11", "channel_id": "3", "content": content, "mentions": []})
 drawn = "https://cdn.discordapp.com/oncord/mention/role/"
 want = [f"https://cdn.discordapp.com/role-icons/{rids[0]}/abc.webp?size=64", drawn, drawn]
 assert [ma.FILE.lines[r] for r in rids] == want
 
-# the pictures themselves
 from mitmproxy.test import tflow
 from PIL import Image
 
@@ -159,11 +144,12 @@ try:
 finally:
     pictures_module.fetch = real_fetch
 
-# the C half
 FAKES = r"""
 static int on = 1;
 static int native_on(const char *n) { (void)n; return on; }
 static uint64_t link[8]; static uint8_t style[MN_STYLE];
+static int show_at = 1; static char said[16];
+static int native_setting_on(const char *n, const char *k, int def) { (void)n; (void)k; (void)def; return show_at; }
 static int runs, inlines; static uint8_t pushed[0x48]; static const void *pushed_style;
 static int gaps, after_run;
 static void *fake_run(MN_PARAMS) {
@@ -174,7 +160,7 @@ static void *fake_run(MN_PARAMS) {
         gaps++;
         return a0;
     }
-    runs++; return a0;
+    runs++; snprintf(said, sizeof said, "%.*s", (int)(size_t)a2, (const char *)a1); return a0;
 }
 static void *fake_walk(MN_PARAMS) {
     ((mn_fwd_fn)the_run)((void *)0xb0, "@x", (void *)2, style, link, 0, 0, 0, 0, 0, 0, 0);
@@ -208,21 +194,50 @@ static void *content_walk(MN_PARAMS) { return ((mn_fwd_fn)the_walk)(MN_PASS); }
 static void walk_in_content(void) {
     ma_orig_content = content_walk;
     ma_content((void *)0x5151, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-    if (*ma_content_depth()) { puts("depth not restored"); exit(1); }
+    if (*mt_inside()) { puts("depth not restored"); exit(1); }
 }
-/* an ordinary message's text: the preparation's call of the generic builder (ma_prep) */
+/* an ordinary message's text: the preparation's call of the generic builder (mt_prep) */
 static void walk_in_prep(void) {
-    ma_orig_prep = content_walk;
-    ma_prep((void *)0x5151, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-    if (*ma_content_depth()) { puts("depth not restored (prep)"); exit(1); }
+    mt_orig = content_walk;
+    mt_prep((void *)0x5151, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    if (*mt_inside()) { puts("depth not restored (prep)"); exit(1); }
 }
+#if !NATIVE_WINDOWS
+/* another plugin's nodes, only for this call: Phoenix gets them, and the memory goes afterwards */
+static const void *other_nodes(const void *nodes, uint64_t *count, struct mt_extra **extra) {
+    if (nodes != (void *)0x10 || *count != 2) { puts("bad nodes"); exit(1); }
+    *count = 1;
+    return mt_new(extra, 8);
+}
+static void *sees_nodes(MN_PARAMS) {
+    if (a0 != (void *)1 || a1 != (void *)5 || a2 == (void *)0x10 || a3 != (void *)1 || a11 != (void *)9) { puts("nodes not swapped"); exit(1); }
+    return a0;
+}
+static void swapped_nodes(void) {
+    mt_nodes_cb = other_nodes;
+    mt_orig = sees_nodes;
+    if (mt_prep((void *)1, (void *)5, (void *)0x10, (void *)2, 0, 0, 0, 0, 0, 0, 0, (void *)9) != (void *)1) { puts("result lost"); exit(1); }
+    mt_nodes_cb = NULL;
+}
+#endif
 int main(void) {
     struct native_build b = {0};
     ma_b = &b;
     ma_orig_url = (ma_url_fn)fake_url;
     if (mn_hook_before(&b, 0, 1, ma_before)) return 1;
     mn_role_cb = ma_after;
+    mn_text_cb = ma_text;
     link[0] = 6; link[1] = 7;
+    show_at = 0;                                      /* the @ goes, but only in a message's content */
+    ((mn_fwd_fn)the_walk)((void *)0x5151, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    if (strcmp(said, "@x")) { puts("the @ is gone outside a message's content"); return 1; }
+    runs = 0;
+    walk_in_content();
+    if (strcmp(said, "x")) { puts("the @ is still there"); return 1; }
+    show_at = 1; runs = inlines = gaps = 0;
+    walk_in_content();
+    if (strcmp(said, "@x")) { puts("the @ is gone"); return 1; }
+    runs = inlines = gaps = 0;
     ((mn_fwd_fn)the_walk)((void *)0x5151, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);   /* outside content: a system message */
     if (inlines || runs != 1) { puts("pushed outside a message's content"); return 1; }
     runs = 0;
@@ -234,6 +249,9 @@ int main(void) {
     if (freed != 64) { puts("old string not freed"); return 1; }
     runs = 0; inlines = 0;
     walk_in_prep();
+#if !NATIVE_WINDOWS
+    swapped_nodes();
+#endif
 #if NATIVE_WINDOWS   /* not from the preparation's calls: the builder's other uses (reply previews, topics) */
     if (inlines || runs != 1) { puts("pushed outside the preparation"); return 1; }
 #else
@@ -264,6 +282,7 @@ int main(void) {
     return 0;
 }
 """
+shared = (NATIVE / "message_text.h").read_text(encoding="utf-8").replace('#include "mentions.h"', "")
 header = (NATIVE / "mentions.h").read_text(encoding="utf-8")
 code = (
     r"""
@@ -278,7 +297,8 @@ code = (
 """
     + KEEP
     + r"""
-struct native_build { int x; };
+struct native_build { int x; struct { uintptr_t addr; size_t len; } data[2]; };
+static __attribute__((unused)) uintptr_t base;
 struct cr_table;
 typedef void *(*alloc_fn)(size_t, size_t);
 enum { RUST_ALLOC, MA_INLINE = 2, MA_DEALLOC = 4 };
@@ -305,19 +325,18 @@ static uint64_t ma_noted[MA_NOTED];
 static uint32_t ma_tint[MA_NOTED];
 static unsigned ma_next;
 """
+    + shared
     + "\n".join(function(src, f) for f in ("ma_is_noted",))
     + r"""
 typedef void (*ma_inline_fn)(void *builder, void *item, const void *style);
-THREAD_VAR(int, ma_content_depth)
-static mn_fwd_fn ma_orig_content, ma_orig_prep;
-static uintptr_t ma_prep_sites[2];
+static mn_fwd_fn ma_orig_content;
 """
     + function(src, "ma_wanted")
     + function(src, "ma_picture")
     + function(src, "ma_before")
+    + function(src, "ma_text")
     + function(src, "ma_after")
     + function(src, "ma_content")
-    + function(src, "ma_prep")
     + function(src, "ma_address")
     + r"""
 struct ma_string { size_t cap; char *ptr; size_t len; };

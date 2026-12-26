@@ -1,13 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Changes how other people look, only for you.
+"""Changes how other people look, only for you. A custom avatar or banner gets a made-up image hash, and on_cdn
+answers for it.
 
-The config has one override per person under `users`. The window (native.c) and the Names setting write `username`,
-`avatarUrl` and `usernameColor`; the other fields come from older versions and still apply. A custom avatar or banner
-gets a made-up image hash, and on_cdn answers for it. The name colour is only in chat headers, through
-native-edit-users.txt (message or person id -> colour).
-
-Phoenix fills its editors from the same data, so an override could be saved as real: your own account is never changed,
-and overrides are taken out of a nickname you save for someone.
+Phoenix fills its editors from the same data, so an override could be saved as real: your own account is never
+changed, and overrides are taken out of a nickname you save for someone.
 """
 
 import hashlib
@@ -46,7 +42,7 @@ HOW = "Right-click a person, then oncord"
 NATIVE = True
 PARTLY_NATIVE = True
 
-# Saved as one number, a bit each: new ones go at the end.
+# saved as one number, a bit each: new ones go at the end
 FLAGS = {
     name: 1 << bit
     for bit, name in enumerate(
@@ -62,19 +58,18 @@ FLAGS = {
         )
     )
 }
-# what a server member can have of their own: (your replacement, flags that always hide it, flag that keeps
-# it)
+# what a server member can have of their own: (your replacement, flags that always hide it, flag that keeps it)
 SERVER_LOOK = {
     "nick": ("username", ("DisableNicks",), "PreferServerNicks"),
     "avatar": ("avatarUrl", ("DisableServerAvatars", "UseDefaultAvatar"), "KeepServerAvatar"),
     "banner": ("bannerUrl", ("DisableServerBanners",), "KeepServerBanner"),
 }
 IMAGE_PATH = re.compile(r"^/(avatars|banners)/(\d+)/(a_)?([0-9a-f]{32})\.\w+$")
-SERVER_AVATAR = re.compile(r"^/guilds/\d+/users/(\d+)/(avatars/)")  # a server's own, then the hash
+SERVER_AVATAR = re.compile(r"^/guilds/\d+/users/(\d+)/(avatars/)")  # then the hash
 
 
 def users():
-    """user id -> override. The old config ("names": id -> name) counts as `username`."""
+    """The old config ("names": id -> name) counts as `username`."""
     cfg = config(NAME)
     raw = cfg.get("users") if isinstance(cfg.get("users"), dict) else {}
     table = {k: dict(v) for k, v in raw.items() if isinstance(v, dict)}
@@ -97,7 +92,6 @@ ONE_NAME = re.compile(r"(?:<@!?)?(\d+)>?\s*=(.*)", re.S)
 
 
 def names_text():
-    """Without an old override of yourself, which does nothing."""
     return "; ".join(
         f"{uid} = {o['username']}" for uid, o in users().items() if o.get("username") and uid != str(my_id())
     )
@@ -174,15 +168,12 @@ def not_you(uid):
 user_menu(NAME, "copy", "Copy ID for a New Name", copy_id, when=not_you, shown_unknown=True)
 
 
-# the window
-
 FILE = chat_rows.ChatFile("edit-users")
 SEP = "\x1f"
 CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
 
 
 def picture_of(uid, o):
-    """The address of their small picture now, yours if they have one."""
     h = image_hash(o["avatarUrl"]) if o.get("avatarUrl") else (known_user(uid) or {}).get("avatar")
     return f"{CDN}/avatars/{uid}/{h}.webp?size=80" if h else ""
 
@@ -214,7 +205,7 @@ user_menu(NAME, "edit", "Edit Name and Picture", open_window, when=not_you, show
 
 
 def on_command(args):
-    """The window's buttons: "save <id>", then the name, picture and colour, or "reset <id>"."""
+    """ "save <id>", then the name, picture and colour, or "reset <id>"."""
     what, _, rest = args.partition(" ")
     uid, *texts = rest.split(SEP)
     if not someone_else(uid):
@@ -242,9 +233,9 @@ def on_command(args):
     show_again(uid)
 
 
-# (server, person) -> the member as Discord sent it, so that a change can be shown and undone at once
+# (server, person) -> the member as Discord sent it, so that a change can be undone at once
 members = Recent(2000)
-SHOWN_AGAIN = 100  # messages
+SHOWN_AGAIN = 100
 
 
 def note_member(guild, user, member):
@@ -262,15 +253,14 @@ def note_all(guild, found):
 
 
 def note_profile(d, guild=None):
-    """The answer to GET /users/<id>/profile."""
     if isinstance(d, dict) and isinstance(d.get("guild_member"), dict):
         guild = guild or (d.get("guild_member_profile") or {}).get("guild_id")
         note_member(guild, d.get("user"), d["guild_member"])
 
 
 def note_members(event, d):
-    """Before anything is changed in it. Phoenix keeps every member it is sent, and one we didn't note
-    would keep their server picture until a restart."""
+    """Phoenix keeps every member it is sent, and one we didn't note would keep their server picture until a
+    restart."""
     if not isinstance(d, dict):
         return
     guild = d.get("guild_id")
@@ -293,14 +283,14 @@ def note_members(event, d):
             note_all(g.get("id"), g.get("members"))
         for g, found in zip(guilds, d.get("merged_members") or [], strict=False):  # friends, and people in voice
             note_all(g.get("id"), found)
-    else:  # GUILD_MEMBERS_CHUNK, VOICE_STATE_UPDATE, TYPING_START, THREAD_MEMBERS_UPDATE
+    else:
         note_all(guild, d.get("members") if isinstance(d.get("members"), list) else None)
         note_all(guild, [d.get("member")])
         note_all(guild, [m.get("member") for m in d.get("added_members") or [] if isinstance(m, dict)])
 
 
 def show_again(uid):
-    """Phoenix gets the person's messages and server profiles again, so that the change shows right away."""
+    """So that the change shows right away."""
     user = known_user(uid)
     if not user:
         return
@@ -328,7 +318,6 @@ def people(table):
 
 
 def redo():
-    """The colour of every known message again."""
     table = users()
     with chat_rows.lock:
         FILE.clear()
@@ -339,7 +328,7 @@ def redo():
 
 
 def name_colour(o):
-    """Their name's colour as "rrggbb", or None. An older version may have saved anything."""
+    """ "rrggbb", or None. An older version may have saved anything."""
     try:
         return read_colour(str(o["usernameColor"])) if o.get("usernameColor") else None
     except ValueError:
@@ -386,9 +375,9 @@ def put(d, key, value):
     return True
 
 
-# Phoenix shows the picture a bot had when its message was loaded, unless it has one for the server. So a chosen one is
-# sent as their server picture too. Taking it away again isn't enough for messages loaded with the chosen one: a bot
-# in here gets its own picture as its server picture then, until Discord restarts.
+# Phoenix shows the picture a bot had when its message was loaded, unless it has one for the server, so a chosen one
+# is sent as that too. Taken away again, a bot in here gets its own picture as its server picture until Discord
+# restarts.
 changed_bots = set()
 NO_PICTURE = fake_hash("the picture of someone without one")
 
@@ -439,7 +428,6 @@ def fix_user(d, o):
 
 
 def fix_member(d, o, uid):
-    """A server member (GUILD_MEMBER_*, member lists, a message's member)."""
     hit = False
     mine = {"nick": o.get("username") or None}
     if not flag(o, "UseDefaultAvatar") and is_bot(uid):
@@ -455,7 +443,6 @@ def fix_member(d, o, uid):
 
 
 def fix_profile(d, o):
-    """The answer to GET /users/<id>/profile."""
     hit = False
     up = d.get("user_profile") if isinstance(d.get("user_profile"), dict) else None
     gp = d.get("guild_member_profile") if isinstance(d.get("guild_member_profile"), dict) else None
@@ -485,7 +472,6 @@ def fix_profile(d, o):
 
 
 def fix_author(m, o):
-    """A message's author: the message tag."""
     tag = o.get("tag")
     if tag == "BOT":
         return put(m["author"], "bot", True)
@@ -496,16 +482,16 @@ def fix_author(m, o):
 
 def rewrite(d, table):
     hit = False
-    if "username" in d and d.get("id") in table:  # a user
+    if "username" in d and d.get("id") in table:
         hit |= fix_user(d, table[d["id"]])
     user = d.get("user")
     uid = user.get("id") if isinstance(user, dict) else d.get("user_id")
-    if uid in table and "roles" in d:  # a server member
+    if uid in table and "roles" in d:
         hit |= fix_member(d, table[uid], uid)
     if uid in table and ("user_profile" in d or "guild_member_profile" in d):
         hit |= fix_profile(d, table[uid])
     author = d.get("author")
-    if isinstance(author, dict) and author.get("id") in table:  # a message
+    if isinstance(author, dict) and author.get("id") in table:
         o = table[author["id"]]
         hit |= fix_author(d, o)
         member = d.get("member")
@@ -520,7 +506,7 @@ def apply(data):
 
 
 def on_request(req):
-    """You save someone's nickname: the box may have been filled with our name."""
+    """The box may have been filled with our name."""
     m = MEMBER_PATH.match(req.oncord_path)
     name = users().get(m.group(1), {}).get("username") if m and req.method == "PATCH" else None
     if name:
@@ -539,14 +525,14 @@ def on_dispatch(event, data):
     return apply(data)
 
 
-def on_resend(event, data):  # messages sent again, also by other plugins
+def on_resend(event, data):
     return apply(data)
 
 
 def on_response(req, data):
     colour(chat_rows.MODEL.on_response(req, data))
     note_profile(data)
-    if req.oncord_path == "/users/@me":  # your account settings
+    if req.oncord_path == "/users/@me":
         return False
     return apply(data)
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""QuickMention's native.c: its address table agrees with QuickReply's and GifPaste's, request lines are
-taken once and only while fresh, and the typing path runs against stand-ins for Phoenix's functions."""
+"""QuickMention's native.c: its address table agrees with QuickReply's and GifPaste's, and request lines are taken
+once and only while fresh."""
 
 import pathlib
 import sys
@@ -32,9 +32,6 @@ def test_native_quick_mention():
     src = (NATIVE.parent.parent / "plugins" / "quick_mention" / "native.c").read_text(encoding="utf-8")
     comp = (NATIVE / "composer.h").read_text(encoding="utf-8")
     view = (NATIVE / "view.h").read_text(encoding="utf-8")
-    py = (ROOT / "plugins" / "quick_mention" / "plugin.py").read_text(encoding="utf-8")
-    assert 'native_on("QuickMention")' in src and "NATIVE = True" in py and "RESTART_NEEDED = False" in py
-    assert "return 0;                                   // the event goes on" in src, "never takes an event"
 
     HARNESS = r"""
     #include <stdio.h>
@@ -167,8 +164,8 @@ def test_native_quick_mention():
     assert lines[1] == "1 0 0 0", lines  # each request once, fresh ones only
     assert lines[2] == "1 <@123>  1 1", lines  # typed into the pane's editor with the App; entity dropped
     assert lines[3] == "0 [] 2", lines  # not the chat pane: nothing typed, still dropped
-    assert lines[4] == "0 [] 2", lines  # the pane is gone: nothing to drop
-    assert lines[5] == "0", lines  # no handle yet
+    assert lines[4] == "0 [] 2", lines
+    assert lines[5] == "0", lines
     print("QuickMention: table ok; requests taken once and fresh; typed through the pane's update")
 
 

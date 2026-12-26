@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// LoadingQuotes: one of oncord's own lines, or yours, in place of the connecting screen's tip.
-// Our line goes through text(), so Phoenix gets its own string type and frees it itself.
+// One of oncord's own lines, or yours, in place of the connecting screen's tip. It goes through
+// text(), so Phoenix gets its own string type and frees it itself.
 
 #include "native.addr.h"
 
 #define LQ_NAME "LoadingQuotes"
-#define LQ_PHOENIX_TIPS 58       // indices 0 .. 0x39
+#define LQ_PHOENIX_TIPS 58
 #define LQ_MAX_EXTRA 64
 
-// Written for oncord.
 static const char *const LQ_OURS[] = {
     "Polishing every pixel by hand",
     "Asking the servers nicely",
@@ -33,16 +32,16 @@ static const char *const LQ_OURS[] = {
 };
 #define LQ_NOURS (sizeof LQ_OURS / sizeof *LQ_OURS)
 
-static unsigned lq_seen;                     // state_gen() when these were read
+static unsigned lq_seen;
 static int lq_phoenix;
+static size_t lq_nours = LQ_NOURS;
 static char *lq_extra_buf;
 static const char *lq_extra[LQ_MAX_EXTRA];
 static size_t lq_nextra;
-static long long lq_index = -1;             // the tip index the line was chosen for
+static long long lq_index = -1;
 static int lq_choice = -1;                  // into ours + extra, or -1: Phoenix's own
 static uint64_t lq_rng;
 
-// Splits `text` on `delim` in place, trimmed, without empty parts. The parts point into `text`.
 static size_t lq_split(char *text, const char *delim, const char **parts, size_t max) {
     size_t n = 0, dl = strlen(delim);
     char *p = text;
@@ -65,15 +64,16 @@ static void lq_settings(void) {
     if (lq_seen == now) return;
     lq_seen = now;
     lq_phoenix = native_setting_on(LQ_NAME, "enablePhoenixTips", 0);
+    lq_nours = native_setting_on(LQ_NAME, "enablePluginPresetQuotes", 1) ? LQ_NOURS : 0;
     const char *delim = native_setting(LQ_NAME, "additionalQuotesDelimiter", NULL);
     const char *lines = native_setting(LQ_NAME, "additionalQuotes", NULL);
     free(lq_extra_buf);            // a line on screen is a copy, see lq_tip
     lq_extra_buf = strdup(lines ? lines : "");
     lq_nextra = lq_extra_buf ? lq_split(lq_extra_buf, delim ? delim : "|", lq_extra, LQ_MAX_EXTRA) : 0;
-    lq_index = -1;                 // choose again with the new lines
+    lq_index = -1;
 }
 
-// Random number r -> an index into ours then extra, or -1 for Phoenix's own tip.
+// r: random. Returns an index into ours then extra, or -1 for Phoenix's own tip.
 static int lq_pick(uint64_t r, size_t ours, size_t extra, int phoenix) {
     size_t total = ours + extra + (phoenix ? LQ_PHOENIX_TIPS : 0);
     if (!total) return -1;
@@ -95,15 +95,15 @@ static lq_tip_fn lq_orig;
 static void *lq_tip(void *out, size_t index) {
     if (!native_on(LQ_NAME) || !B || !fits(B, TRANSLATE)) return CALL_OUT(lq_orig, out, index);
     lq_settings();
-    if ((long long)index != lq_index) {   // the screen picked a new tip
+    if ((long long)index != lq_index) {
         lq_index = (long long)index;
-        lq_choice = lq_pick(lq_next(), LQ_NOURS, lq_nextra, lq_phoenix);
-        LOG("LoadingQuotes: tip %zu -> %s\n", index, lq_choice < 0 ? "Phoenix's own" : (size_t)lq_choice < LQ_NOURS ? "ours"
+        lq_choice = lq_pick(lq_next(), lq_nours, lq_nextra, lq_phoenix);
+        LOG("LoadingQuotes: tip %zu -> %s\n", index, lq_choice < 0 ? "Phoenix's own" : (size_t)lq_choice < lq_nours ? "ours"
                                                                                                                     : "yours");
     }
     if (lq_choice < 0) return CALL_OUT(lq_orig, out, index);
-    const char *line = (size_t)lq_choice < LQ_NOURS ? LQ_OURS[lq_choice] : kept(lq_extra[lq_choice - LQ_NOURS]);
-    memset(out, 0, 8);   // kind 0: plain text
+    const char *line = (size_t)lq_choice < lq_nours ? LQ_OURS[lq_choice] : kept(lq_extra[(size_t)lq_choice - lq_nours]);
+    memset(out, 0, 8);
     text((uint8_t *)out + 8, line);
     return out;
 }

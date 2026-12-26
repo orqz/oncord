@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ServerInfo's server menu entry: a short notice. No network."""
+"""ServerInfo's server menu entry: a short notice."""
 
 import pathlib
 import sys
@@ -38,7 +38,6 @@ def test_server_info():
     assert len(out) <= 300 and "**" not in out and "<" not in out, out
     assert "404" in menu("server", N, "info", "6")
 
-    # the dialog: everything, with the owner's name from their profile
     shown, asked = [], []
     pl.dialogs.show = lambda *a, **k: shown.append((a, k)) or True
     pl.find_user = lambda uid, gid: asked.append((uid, gid)) or ({"id": "7", "global_name": "Ann"}, 200, None)

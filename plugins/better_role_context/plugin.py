@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Adds a role's colour and icon to its right-click menu. There is no "Edit
-Role": Phoenix has "Open in Server Settings" for that."""
+"""Adds a role's colour and icon to its right-click menu."""
 
 import role_info
 from oncord_api import define_settings, open_link, role_menu
@@ -57,8 +56,7 @@ on_response = role_info.on_response
 on_switch = role_info.on_switch
 
 
-# The colour entry also shows for a role oncord doesn't know yet. BetterRoleDot's has a choice of format, so
-# that one wins.
+# BetterRoleDot's entry has a choice of format, so that one wins
 role_menu(
     NAME,
     "colour",

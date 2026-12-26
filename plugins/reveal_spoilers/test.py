@@ -11,7 +11,6 @@ from parity_common import ME, P, answer, dispatch, turn_on
 def test_parity_reveal_spoilers():
     MSG = "/api/v9/channels/9/messages"
     turn_on("RevealSpoilers")
-    assert P["RevealSpoilers"].DESCRIPTION
     u = P["RevealSpoilers"].unspoil
     assert u("it was ||the butler|| and ||him||") == "it was the butler and him"
     assert u("||a\nb||") == "a\nb"

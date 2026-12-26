@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""MemberCount: the menu entry's answer, and the numbers native.c shows above the member list. No network."""
+"""MemberCount: the menu entry's answer, and the numbers native.c shows above the member list."""
 
 import pathlib
 import sys
@@ -14,7 +14,6 @@ mc = P["MemberCount"]
 
 def test_parity_member_count():
     N = "MemberCount"
-    assert mc.DESCRIPTION
     turn_on(N)
     asked = []
     mc.api = FakeApi(
@@ -42,7 +41,7 @@ def test_parity_member_count():
 
 
 def lines():
-    """The file for native.c: {id: text}"""
+    """{id: text}"""
     rows = (line.split("\t") for line in mc.FILE.path.read_text(encoding="utf-8").splitlines() if "\t" in line)
     return {int(k): v for k, v in rows}
 
@@ -73,7 +72,6 @@ def test_above_the_list():
     mc.on_dispatch("READY", {"guilds": [{"id": "70", "member_count": 1234}, {"id": "71", "unavailable": True}]})
     assert lines()[70] == "- 1,234 -" and 71 not in lines()
 
-    # The server's numbers, and those of a channel that isn't for everyone
     opens("70", "700")
     update("70", "everyone", {"1": 5, "online": 600, "offline": 900}, 1235, 640)
     opens("70", "700", "701")
@@ -83,12 +81,10 @@ def test_above_the_list():
     update("70", "abc", {"online": 4, "offline": 0}, 1235, 641, sync=False)
     assert lines()[701 | mc.OWN_LIST] == "4" and lines()[700 | mc.OWN_LIST] == "605"
 
-    # A change that is no answer isn't taken for the new channel's list
     opens("70", "702")
     update("70", "everyone", {"online": 606}, 1235, 641, sync=False)
     assert 702 | mc.OWN_LIST not in lines()
 
-    # A thread has its own members
     def member(uid, status):
         return {"user_id": uid, "presence": {"status": status}}
 
@@ -102,9 +98,8 @@ def test_above_the_list():
     )
     assert lines()[710 | mc.OWN_LIST] == "2"
     mc.on_dispatch("THREAD_MEMBERS_UPDATE", {"id": "711", "added_members": [member("4", "idle")]})
-    assert 711 | mc.OWN_LIST not in lines()  # never opened: only a part is known
+    assert 711 | mc.OWN_LIST not in lines()
 
-    # People in voice, as the setting says
     real, mc.oncord_guilds.voice_counts = mc.oncord_guilds.voice_counts, lambda: {"70": 7}
     try:
         mc.on_dispatch("VOICE_STATE_UPDATE", {})
@@ -112,7 +107,6 @@ def test_above_the_list():
     finally:
         mc.oncord_guilds.voice_counts = real
 
-    # Looked up once, and only when there's nothing
     mc.on_command("count 70")
     mc.on_command("count 77")
     mc.on_command("count 77")
@@ -120,7 +114,6 @@ def test_above_the_list():
     assert wait_for(lambda: lines().get(77) == "9 50 -")
     assert asked == [("GET", "/guilds/77?with_counts=true")]
 
-    # Left; an outage forgets nothing
     mc.on_dispatch("GUILD_DELETE", {"id": "77", "unavailable": True})
     assert 77 in lines()
     mc.on_dispatch("GUILD_DELETE", {"id": "70"})

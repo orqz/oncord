@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// VolumeBooster: user and stream volume go up to 400 % instead of 200 %.
+// User and stream volume go up to 400 % instead of 200 %.
 
 // Phoenix's own limits are patched at start, but the media engine, a library of its own, holds
 // every volume to 200 again. It also multiplies with a source gain per person, up to 10x, so the
@@ -8,23 +8,22 @@
 
 #include "native.addr.h"
 
-#define VB_ENGINE_MAX 200.0f              // the media engine's own limit
+#define VB_ENGINE_MAX 200.0f
 #define VB_TOP 794.33f                    // the amplitude of 400 % on the slider: 100 * 10^((4 - 1) * 6 / 20)
 #define VB_PEOPLE 256
-#define VB_ID_MAX 24                      // user ids have at most 20 digits
+#define VB_ID_MAX 24
 #define VB_SET_SOURCE_GAIN (0xe8 / 8)     // in the media engine's vtable
 
 #define VB_TAG_ADD 11                     // the voice actions, by their place in Phoenix's enum
 #define VB_TAG_VOLUME 18
 #define VB_TAG_SOURCE_GAIN 19
 
-// a voice action about one person
 struct vb_action {
     uint64_t tag;                         // the top bit set
     size_t id_cap;
     const char *id;
     size_t id_len;
-    float value;                          // the volume or the gain; not for VB_TAG_ADD
+    float value;
 };
 
 typedef void (*vb_action_fn)(void *engine, void *const *vtable, struct vb_action *a);
@@ -61,7 +60,6 @@ static struct vb_person *vb_add(void *engine, const struct vb_action *a) {
     return p;
 }
 
-// Splits a volume into what the media engine takes and the boost on top.
 static float vb_split(float *volume) {
     if (!(*volume > VB_ENGINE_MAX)) return 1;
     float boost = (*volume < VB_TOP ? *volume : VB_TOP) / VB_ENGINE_MAX;
@@ -69,7 +67,7 @@ static float vb_split(float *volume) {
     return boost;
 }
 
-// Changes an action before the engine gets it. 1 if the source gain must be set to *gain as well.
+// Before the engine gets it. 1 if the source gain must be set to *gain as well.
 static int vb_change(void *engine, uint64_t tag, struct vb_action *a, float *gain) {
     struct vb_person *p = vb_find(engine, a);
     if (tag == VB_TAG_ADD) {              // starts at 1 and 1; Phoenix sends both again after this
@@ -100,7 +98,7 @@ static void vb_on_action(void *engine, void *const *vtable, struct vb_action *a)
         unlock(&vb_busy);
         if (set) ((vb_gain_fn)vtable[VB_SET_SOURCE_GAIN])(engine, a->id, a->id_len, gain);
     }
-    vb_action_orig(engine, vtable, a);    // frees the action
+    vb_action_orig(engine, vtable, a);
 }
 
 static void vb_install(const struct native_build *b) {

@@ -1,11 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Says aloud who joins, leaves or moves in your voice channel, and when you mute or deafen yourself.
 
-Other people pick the names that are said, so a sentence is never part of a command: PowerShell finds it in a variable,
-`say` and espeak read it from stdin, and spd-say gets it as one argument after `--`.
-
-Leaving the channel or switching the plugin off ends what is being said, except in speech-dispatcher: its stop command
-would silence screen readers too.
+Other people pick the names that are said, so a sentence is never part of a command: PowerShell finds it in a
+variable, `say` and espeak read it from stdin, and spd-say gets it as one argument after `--`.
 """
 
 import collections
@@ -40,10 +37,10 @@ PLACES = {
 }
 STAGE = 13
 MOST_WAITING = 3  # sentences
-LONGEST = 20  # seconds for one sentence; a speech program that hangs is ended
+LONGEST = 20  # seconds; a speech program that hangs is ended
 
-# The line is JSON in $env:ONCORD_LINE. Speak() reads it as plain text, never as SSML. No double quotes in
-# here: they would need escaping on a command line.
+# The line is JSON in $env:ONCORD_LINE. Speak() reads it as plain text, never as SSML. No double quotes in here: they
+# would need escaping on a command line.
 WINDOWS_SCRIPT = """
 $ErrorActionPreference = 'Stop'
 $line = $env:ONCORD_LINE | ConvertFrom-Json
@@ -54,7 +51,7 @@ $speech.Volume = $line.volume
 $speech.Rate = $line.rate
 $speech.Speak([string]$line.text)
 """
-# Its voices, one a line: name, tab, language
+# name, tab, language
 WINDOWS_VOICES = """
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Speech
@@ -63,7 +60,7 @@ foreach ($v in $speech.GetInstalledVoices()) {
     if ($v.Enabled) { $v.VoiceInfo.Name + [char]9 + $v.VoiceInfo.Culture.Name }
 }
 """
-LIST_TIME = 6  # seconds for a speech program to say which voices it has
+LIST_TIME = 6  # seconds
 VOICES_SHOWN = 9
 MORE = "\u2026"  # the button that shows other voices; no voice has this name
 
@@ -75,7 +72,6 @@ class Line(typing.NamedTuple):
 
 
 def built_in():
-    """The speech program that comes with Windows or macOS, or None."""
     if sys.platform == "win32":
         root = os.environ.get("SystemRoot", r"C:\Windows")
         path = os.path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
@@ -87,7 +83,7 @@ def built_in():
 
 
 def speaker(espeak=False):
-    """The speech program to use, or None. espeak: rather that one, if it's installed."""
+    """espeak: rather that one, if it's installed."""
     own = built_in()
     if own and not espeak:
         return own
@@ -98,11 +94,11 @@ def speaker(espeak=False):
     return own
 
 
-found = {"voices": None, "page": 0}  # what the speech program has, once you asked: [(name, label)]
+found = {"voices": None, "page": 0}  # [(name, label)], once you asked
 
 
 def read_voices(kind, text):
-    """[(what the program calls the voice, its label, its language)] from what it wrote."""
+    """[(what the program calls the voice, its label, its language)]"""
     out = {}
     for line in text.splitlines():
         if kind == "powershell":
@@ -128,7 +124,7 @@ def read_voices(kind, text):
 
 
 def ask_voices(program):
-    """The voices of the speech program, those in this computer's language first. Says nothing aloud."""
+    """Those in this computer's language first. Says nothing aloud."""
     kind = kind_of(program)
     how = {
         "powershell": ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_VOICES],
@@ -158,7 +154,6 @@ def ask_voices(program):
 
 
 def voice_choices():
-    """The usual voice, yours, some of the others and a button for more."""
     voices, yours = found["voices"], config(NAME).get("voice") or ""
     out = [("", "The usual one")]
     if yours:
@@ -196,7 +191,6 @@ def other_program(_on):
 
 
 def test(kind):
-    """The page's Test buttons."""
     hush()
     names = {"USER": ["Sam"], "DISPLAY_NAME": ["Sam"], "NICKNAME": ["Sam"]}
     say(fill(SETTINGS.get(kind + "Message"), names, "Lounge"))
@@ -339,13 +333,13 @@ def remember_channel(c):
 
 
 def channel(cid):
-    """{"name", "type"}, both None when not known: READY only has the channels that changed since Phoenix's
-    own copy."""
+    """{"name", "type"}, both None when not known: READY only has the channels that changed since Phoenix's own
+    copy."""
     return channels.get(cid) or oncord_guilds.channel(cid) or {"name": None, "type": None}
 
 
 def ask_channel(cid, then=None):
-    """Ask Discord for a channel off the gateway's thread, then call `then`."""
+    """Off the gateway's thread, then call `then`."""
 
     def run():
         oncord_guilds.channel(cid, ask=True)
@@ -356,7 +350,6 @@ def ask_channel(cid, then=None):
 
 
 def announce(kind, cid, names):
-    """names: what fill() takes."""
     template = SETTINGS.get(kind + "Message")
     mine = me["channel"]
 
@@ -400,8 +393,7 @@ def readable(ch):
 
 
 def speakable(name):
-    """The words of a name, one space apart. Emoji, underscores and decoration only separate words: a voice
-    would spell them out."""
+    """The words of a name, one space apart: a voice would spell out emoji and underscores."""
     out = " "
     for ch in unicodedata.normalize("NFKC", name or ""):
         # accents, vowel signs and apostrophes belong to the letter before them
@@ -411,7 +403,7 @@ def speakable(name):
 
 
 def fill(template, names, channel_name):
-    """The sentence to say. names: {placeholder: [names to try, the best first]}, empty to name nobody."""
+    """names: {placeholder: [names to try, the best first]}, empty to name nobody."""
 
     def word(m):
         key = m[1]
@@ -427,12 +419,12 @@ def fill(template, names, channel_name):
 
 
 def kind_of(program):
-    """From the path of a speech program: "powershell", "say", "spd-say" or "espeak-ng"."""
+    """ "powershell", "say", "spd-say" or "espeak-ng"."""
     return re.split(r"[\\/]", program)[-1].lower().removesuffix(".exe")
 
 
 def command(text, program=None):
-    """The Line that says `text`, or None without a speech program."""
+    """None without a speech program."""
     s = SETTINGS.store
     program = program or speaker(s.espeak)
     if program is None:
@@ -467,13 +459,13 @@ def command(text, program=None):
     return Line([*argv, "-b", "1", "--stdin"], text)
 
 
-_lines = collections.deque(maxlen=MOST_WAITING)  # Lines still to say; a full deque drops its oldest
+_lines = collections.deque(maxlen=MOST_WAITING)  # a full deque drops its oldest
 _talk = {"thread": None, "process": None}
 _talk_lock = threading.Lock()
 
 
 def say(text):
-    """Speak the text once it's its turn. False if it can't be said."""
+    """False if it can't be said."""
     global _warned
     if not text:
         return False
@@ -492,7 +484,6 @@ def say(text):
 
 
 def _speak():
-    """Say the waiting lines one after the other, then end."""
     while True:
         with _talk_lock:
             _talk["process"] = None
@@ -524,7 +515,7 @@ def _speak():
 
 
 def hush():
-    """Stop talking and forget what was waiting."""
+    """Not in speech-dispatcher: its stop command would silence screen readers too."""
     with _talk_lock:
         _lines.clear()
         if _talk["process"] is not None:
@@ -548,7 +539,7 @@ def names_of(uid, guild_id):
 
 
 def moved(before, after, names):
-    """Someone went from one channel to another; None is no channel."""
+    """None is no channel."""
     if before != after and channel(me["channel"])["type"] != STAGE:
         announce(MOVEMENTS[bool(before), bool(after)], after or before, names)
 
@@ -585,6 +576,20 @@ def voice_state(data):
         they_moved(data)
 
 
+EVENTS = (
+    "READY",
+    "READY_SUPPLEMENTAL",
+    "GUILD_CREATE",
+    "CHANNEL_CREATE",
+    "CHANNEL_UPDATE",
+    "THREAD_CREATE",
+    "THREAD_UPDATE",
+    "GUILD_MEMBER_ADD",
+    "GUILD_MEMBER_UPDATE",
+    "VOICE_STATE_UPDATE",
+)
+
+
 def on_dispatch(event, data):
     if not isinstance(data, dict):
         return False
@@ -602,7 +607,7 @@ def on_dispatch(event, data):
 
 
 def on_send(op, d):
-    """Phoenix's own voice state update (op 4): you muted/deafened yourself."""
+    """Phoenix's own voice state update (op 4)."""
     if op != 4 or not isinstance(d, dict) or not d.get("channel_id"):
         return False
     cid = d["channel_id"]

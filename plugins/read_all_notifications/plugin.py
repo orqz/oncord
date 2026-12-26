@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Marks every server channel and joined thread as read.
-
-core/oncord_guilds.py knows each channel's newest message, this file how far you've read and which threads you're in.
-After a yes it sends /read-states/ack-bulk in batches of 100. A channel Discord gave no read mark for is left alone.
-native.c draws the button under Home; the servers' menus have the same question.
-"""
+"""Marks every server channel and joined thread as read, after a yes, with /read-states/ack-bulk. A channel Discord
+gave no read mark for is left alone."""
 
 import re
 import threading
@@ -50,7 +46,7 @@ kind = {}  # channel id -> "thread" (one you're in) | "dm"
 
 
 def note_thread(t):
-    """A thread you're in (archived ones are left alone)."""
+    """One you're in; archived ones are left alone."""
     if not isinstance(t, dict) or not t.get("id"):
         return
     if (t.get("thread_metadata") or {}).get("archived"):
@@ -65,7 +61,7 @@ def forget(cid):
 
 
 def joined(thread):
-    """Is this a thread you're in? (READY's guild threads are only yours.)"""
+    """READY's guild threads are only yours."""
     mine = me.get("id")
     return bool(thread.get("member")) or (mine is not None and thread.get("owner_id") == mine)
 
@@ -76,6 +72,22 @@ def note_read_states(rs):
         if isinstance(e, dict) and e.get("id") and e.get("read_state_type", 0) == 0:
             if id_number(e.get("last_message_id") or "0") or e.get("mention_count"):
                 read[e["id"]] = e.get("last_message_id") or "0"
+
+
+EVENTS = (
+    "READY",
+    "READY_SUPPLEMENTAL",
+    "GUILD_CREATE",
+    "CHANNEL_DELETE",
+    "THREAD_DELETE",
+    "THREAD_CREATE",
+    "THREAD_UPDATE",
+    "THREAD_LIST_SYNC",
+    "THREAD_MEMBER_UPDATE",
+    "THREAD_MEMBERS_UPDATE",
+    "MESSAGE_CREATE",
+    "MESSAGE_ACK",
+)
 
 
 def on_dispatch(event, data):
@@ -160,7 +172,7 @@ def unread():
 
 
 def mark(todo):
-    """Tell Discord and Phoenix; returns (channels done, error text or None)."""
+    """(channels done, error text or None)"""
     done = 0
     for i in range(0, len(todo), 100):
         batch = todo[i : i + 100]
@@ -201,8 +213,6 @@ def ask_all(_gid):
     )
 
 
-# The button
-
 button_lock = threading.Lock()
 question = {"ask": None, "since": 0.0}
 
@@ -213,7 +223,7 @@ def label(text):
 
 
 def close_question(ask):
-    """Back to "Read All", unless another question is open by now."""
+    """Unless another question is open by now."""
     with button_lock:
         if question["ask"] is ask:
             question["ask"] = None
@@ -221,7 +231,7 @@ def close_question(ask):
 
 
 def on_button(text):
-    """A click on the button while it said `text`. The first one asks, a second one within ASK_FOR is the yes."""
+    """text: what the button said. The first click asks, a second one within ASK_FOR is the yes."""
     with button_lock:
         open_ask, age = question["ask"], time.monotonic() - question["since"]
         if text == SURE:
@@ -246,7 +256,6 @@ def on_button(text):
 
 
 def on_command(args):
-    """ "click <what the button said>", from native.c"""
     text = args.removeprefix("click ")
     if text not in (READ_ALL, SURE):
         return

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""MessageLogger: the menus, the edit history, requests about deleted messages, and the file for the
-drawing side. Keeping and showing messages is in tests/test_plugins.py."""
+"""MessageLogger: the menus, the edit history, requests about deleted messages, and the native file. Keeping and
+showing messages is in tests/test_plugins.py."""
 
 import pathlib
 import sys
@@ -92,7 +92,6 @@ def test_state_file():
     assert state().count("\n") == 2
     menu("message", N, "clear", "9", "101")
     assert state() == "102\t20\tdh\t0\n"
-    # what falls out of memory leaves the file and the menus too
     keep, ml.KEEP = ml.KEEP, 1
     create("104")
     ml.KEEP = keep
@@ -141,7 +140,6 @@ def test_message_menu():
 
 
 def test_native_part_draws():
-    """While the native part draws, the line under a deleted message isn't needed."""
     setup()
     create("131")
     ACTIVE.write_text(f"{os.getpid()}\n")
@@ -154,8 +152,7 @@ def test_native_part_draws():
 
 
 def test_deleted_is_different():
-    """Phoenix keeps what it made of a message that is still the same, so the update for a deleted one has
-    to differ."""
+    """Phoenix keeps what it made of a message that is still the same."""
     setup()
     ACTIVE.write_text(f"{os.getpid()}\n")
     create("181", flags=4)
@@ -178,7 +175,6 @@ def test_deleted_is_different():
 
 
 def test_sent_again_by_others():
-    """From the plugin's own copy: the history and the look stay, and so do other flags."""
     setup()
     ACTIVE.write_text(f"{os.getpid()}\n")
     create("191", attachments=[{"id": "5"}])
@@ -187,7 +183,7 @@ def test_sent_again_by_others():
     look = sent[-1][1]
     mark = 1 << 26
     assert not look["flags"] & mark
-    for flags in (mark, mark | ml.LOOKS["overlay"] | ml.FOLDED):  # a clean copy, and one with an older look
+    for flags in (mark, mark | ml.LOOKS["overlay"] | ml.FOLDED):
         data = {"id": "191", "channel_id": "9", "content": "new", "attachments": [], "flags": flags}
         ml.on_resend("MESSAGE_UPDATE", data)
         assert data["content"] == look["content"] != "new" and data["flags"] == look["flags"] | mark, data
@@ -252,15 +248,12 @@ def test_requests_about_deleted_messages():
         f, _ = send(method, path, body)
         assert f.response is not None and f.response.status_code == 404, (method, path)
         assert json.loads(f.response.content)["code"] == 10008 and len(notes) == 1, (method, path, notes)
-        # the same on a message that is still there goes to Discord
         there = json.loads(json.dumps(body).replace("162", "161"))
         assert send(method, path.replace("162", "161"), there)[0].response is None, (method, path)
     assert "162" in ml.history, "only deleting it clears it"
 
-    # looked at by itself, so no notice
     notes.clear()
     assert send("GET", f"{channel}/messages/162/reactions/x")[0].response.status_code == 404 and not notes
-    # how far you have read works with any id
     for body in ({"token": None}, {"manual": True, "mention_count": 0}):
         assert send("POST", f"{channel}/messages/162/ack", body)[0].response is None
 
@@ -270,7 +263,6 @@ def test_requests_about_deleted_messages():
 
 
 def test_quick_reaction():
-    """Phoenix's own "+:emoji:" on a kept message: stopped, and no other request is made for it."""
     setup()
     create("171")
     create("172")
@@ -280,7 +272,6 @@ def test_quick_reaction():
     f, _ = send("PUT", "/api/v9/channels/9/messages/172/reactions/x/@me?location=Message&type=0")
     oncord_api.discord_api._send = real
     assert f.response.status_code == 404 and "clear this one's history" in notes[-1] and not calls
-    # cleared, Phoenix no longer has it and picks the message before
     menu("message", N, "clear", "9", "172")
     assert send("PUT", "/api/v9/channels/9/messages/171/reactions/x/@me?location=Message&type=0")[0].response is None
 

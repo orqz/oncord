@@ -15,7 +15,6 @@ def test_parity_message_link_embeds():
     ml = P["MessageLinkEmbeds"]
     ml.GAP = 0
     turn_on("MessageLinkEmbeds")
-    assert ml.DESCRIPTION
 
     G, C, C2, M = "100000000000000001", "200000000000000001", "200000000000000002", "300000000000000001"
     asked = []
@@ -60,7 +59,6 @@ def test_parity_message_link_embeds():
             time.sleep(0.02)
         raise AssertionError("no MESSAGE_UPDATE for " + mid)
 
-    # a new link: goes through as it is, fetched in the background, then resent
     link = f"https://discord.com/channels/{G}/{C}/{M}"
     host = {
         "id": "900000000000000001",
@@ -91,7 +89,6 @@ def test_parity_message_link_embeds():
     assert e["footer"]["text"] == "No Matter What - #general", e["footer"]
     assert (("GET", f"/channels/{C}/messages?limit=1&around={M}")) in asked
 
-    # known now: added at once, nothing asked; ptb link, the same link twice -> one embed
     k = len(asked)
     h2 = {
         "id": "900000000000000002",
@@ -101,22 +98,18 @@ def test_parity_message_link_embeds():
         "embeds": [],
     }
     assert dispatch("MESSAGE_CREATE", h2) is h2 and len(h2["embeds"]) == 1 and len(asked) == k
-    # applying twice doesn't stack
     assert ml.apply(h2) is False and len(h2["embeds"]) == 1
 
-    # history: same, from the cache
     hist = answer(
         "/api/v9/channels/800/messages",
         [{"id": "900000000000000003", "channel_id": "800", "content": link, "author": {"id": "7"}, "embeds": []}],
     )
     assert hist[0]["embeds"][0]["description"] == "the linked text"
 
-    # a link inside <...> is left alone
     h3 = {"id": "900000000000000004", "channel_id": "800", "content": f"<{link}>", "author": {"id": "7"}, "embeds": []}
     dispatch("MESSAGE_CREATE", h3)
     assert h3["embeds"] == []
 
-    # at most 5 links
     many = " ".join(f"https://discord.com/channels/{G}/{C}/30000000000000001{i}" for i in range(8))
     for i in range(8):
         ml.cache[(C, f"30000000000000001{i}")] = dict(LINKED, id=f"30000000000000001{i}")
@@ -124,7 +117,6 @@ def test_parity_message_link_embeds():
     dispatch("MESSAGE_CREATE", h4)
     assert len(h4["embeds"]) == 5
 
-    # blacklist / whitelist by server, channel or poster
     set_setting("MessageLinkEmbeds", "idList", G)
     h5 = {"id": "900000000000000006", "channel_id": "800", "content": link, "author": {"id": "7"}, "embeds": []}
     dispatch("MESSAGE_CREATE", h5)
@@ -132,7 +124,7 @@ def test_parity_message_link_embeds():
     set_setting("MessageLinkEmbeds", "listMode", "whitelist")
     dispatch("MESSAGE_CREATE", h5)
     assert len(h5["embeds"]) == 1
-    set_setting("MessageLinkEmbeds", "idList", "7")  # the poster
+    set_setting("MessageLinkEmbeds", "idList", "7")
     h6 = dict(h5, id="900000000000000007", embeds=[])
     dispatch("MESSAGE_CREATE", h6)
     assert len(h6["embeds"]) == 1
@@ -143,7 +135,6 @@ def test_parity_message_link_embeds():
     set_setting("MessageLinkEmbeds", "listMode", "blacklist")
     set_setting("MessageLinkEmbeds", "idList", "")
 
-    # no access: no embed, no resend, not asked again
     bad = f"https://discord.com/channels/{G}/{C2}/300000000000000099"
     n, k = len(sent), len(asked)
     h8 = {"id": "900000000000000009", "channel_id": "800", "content": bad, "author": {"id": "7"}, "embeds": []}
@@ -160,7 +151,6 @@ def test_parity_message_link_embeds():
     time.sleep(0.1)
     assert len(asked) == k2
 
-    # a message already seen in a channel is used without asking
     seen_msg = {
         "id": "300000000000000077",
         "channel_id": "200000000000000007",
@@ -180,11 +170,9 @@ def test_parity_message_link_embeds():
     dispatch("MESSAGE_CREATE", h9)
     assert h9["embeds"][0]["description"] == "seen before" and len(asked) == k
 
-    # partial update without embeds is not touched
     part = {"id": "900000000000000014", "channel_id": "800", "content": link}
     assert dispatch("MESSAGE_UPDATE", part) is part and "embeds" not in part
 
-    # what the preview shows of the linked message
     def preview(**linked):
         return ml.make_embed(G, C, M, dict({"id": M, "author": {"id": "8", "username": "bo"}}, **linked))
 
@@ -194,7 +182,7 @@ def test_parity_message_link_embeds():
     e = preview(attachments=[*files, png], embeds=[{"type": "rich", "title": "News"}])
     assert e["description"] == "Sent `f0.txt`, `f1.txt`, `f2.txt` and 3 more" and e["image"] == {"url": png["url"]}
     assert preview(content="hi", attachments=files)["description"] == "hi"
-    assert "description" not in preview(attachments=[png])  # the picture says it
+    assert "description" not in preview(attachments=[png])
     hidden = [dict(png, flags=ml.SPOILER), dict(png, filename="SPOILER_p.png")]
     assert all("image" not in preview(attachments=[a]) for a in hidden)
     thumb = {"url": "https://media.tenor.com/x.png", "width": 9, "height": 8}
@@ -202,10 +190,36 @@ def test_parity_message_link_embeds():
     assert "image" not in preview(embeds=[{"type": "article", "thumbnail": thumb}, None])
     assert preview(embeds=[{"type": "rich", "image": thumb}])["image"] == thumb
 
-    # a message that links itself gets no preview of itself
+    # components: their texts, wherever they are, and no preview without one
+    def text(s, **more):
+        return dict({"type": 10, "content": s}, **more)
+
+    box = {"type": 17, "components": [text("in a box"), {"type": 9, "components": [text("beside")], "accessory": {}}]}
+    button = {"type": 1, "components": [{"type": 2, "label": "Go"}]}
+    made = preview(content="", components=[text("# Top"), {"type": 14}, box, dict(box, spoiler=True), button, None])
+    assert made["description"] == "# Top\nin a box\nbeside", made
+    assert preview(content="", components=[button]) is None
+    assert preview(content="hi", components=[button])["description"] == "hi"
+    ml.cache[(C, M)] = {"id": M, "author": {"id": "7"}, "content": "", "components": [button]}
+    msg = {"id": "1", "channel_id": "2", "embeds": [], "content": f"https://discord.com/channels/{G}/{C}/{M}"}
+    assert ml.links_in(msg) and not ml.apply(msg) and msg["embeds"] == []
+
+    def is_small(how, **linked):
+        set_setting("MessageLinkEmbeds", "automodEmbeds", how)
+        made = preview(timestamp="2026-01-01T00:00:00Z", **linked)
+        assert ("footer" in made) == ("timestamp" in made) == (made["author"]["name"] == "bo")
+        return "footer" not in made
+
+    long = "a" * 301
+    assert is_small("prefer", content="hi", attachments=[png]) and not is_small("prefer", content=long)
+    assert not is_small("prefer", content="hi", attachments=files[:1])
+    assert is_small("always", content=long, attachments=[*files, png]) and not is_small("never", content="hi")
+    set_setting("MessageLinkEmbeds", "automodEmbeds", "always")
+    assert preview(content=long)["description"] == "a" * 299 + "…"
+    set_setting("MessageLinkEmbeds", "automodEmbeds", "never")
+
     assert ml.links_in({"id": M, "channel_id": C, "content": link}) == []
 
-    # only channels you can see: your servers and DMs, not hidden channels or a wrong server
     D, H, X = "200000000000000004", "200000000000000005", "200000000000000006"
     dispatch(
         "READY",

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""JumpToTop's native.c: its table agrees with the plugins that use the same functions, and it only
-takes a real handle of the workspace from the pins button."""
+"""JumpToTop's native.c: its table agrees with the plugins that use the same functions, and it only takes a real
+handle."""
 
 import pathlib
 import sys

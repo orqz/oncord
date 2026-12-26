@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// JumpToTop's button at the top of a channel, before the pins: jumps to the channel's first message.
+// A button at the top of a channel, before the pins: jumps to the channel's first message.
 
 #include "native.addr.h"
 #include "../../preload/native/view.h"
 
 // The pins button's props hold its click handler, an Rc of a closure with the workspace's handle.
 #define JT_P_CLICK 0x38
-#define JT_SCAN 0x80            // how much of the closure to look through
+#define JT_SCAN 0x80
 
 typedef void *(*jt_pins_fn)(void *out, uint8_t *props, void *window, void *app);
 typedef void (*jt_jump_fn)(void *workspace, uint64_t channel, uint64_t message, int, void *window, void **cx);
@@ -16,7 +16,7 @@ static struct view_rows jt_rows = {NULL, JT_UPGRADE, JT_DROP, JT_UPDATE};
 // Each window's workspace, with our button's click handler: an Rc that is never freed
 #define JT_WINDOWS 4
 static struct jt_window {
-    struct cb_rc rc;            // rc.which: its place here
+    struct cb_rc rc;
     uint8_t workspace[CP_HANDLE] __attribute__((aligned(8)));
 } jt_windows[JT_WINDOWS];
 static struct jt_window *jt_window(const uint8_t *workspace) {
@@ -28,7 +28,6 @@ static struct jt_window *jt_window(const uint8_t *workspace) {
     return w;
 }
 
-// Finds the workspace's handle in the pins' click handler. NULL if it isn't there.
 static struct jt_window *jt_find(const uint8_t *props) {
     const uint8_t *type = NATIVE_DATA(jt_rows.b, JT_TYPE), *rc;
     uint64_t c[JT_SCAN / 8];

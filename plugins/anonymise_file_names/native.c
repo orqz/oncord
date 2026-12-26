@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// AnonymiseFileNames' button on each file above the chat bar: a random name for this one or not.
-// The Python half renames it.
+// A button on each file above the chat bar: a random name for this one or not. The Python half
+// renames it.
 
 #include "native.addr.h"
 
@@ -8,20 +8,20 @@
 // Ours goes in just before "Remove Attachment", made the same way.
 #define AFN_BUTTON 0x58
 #define AFN_B_ID 0x0            // ElementId: 5 is a number (at 8, the file's) with a name (SharedString at 0x10)
-#define AFN_B_TIP 0x28          // SharedString
+#define AFN_B_TIP 0x28
 #define AFN_B_CLICK 0x40        // Option<Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>
-#define AFN_B_ICON 0x50         // u16
+#define AFN_B_ICON 0x50
 #define AFN_BAR 0x2c8
 #define AFN_BEFORE "tile-remove"
 
 typedef void *(*afn_append_fn)(void *out, void *bar, void *button);
 static afn_append_fn afn_append_orig;
 
-// What was clicked, per file: its click handler (an Rc that is never freed) and the choice
+// Its click handler is an Rc that is never freed.
 #define AFN_FILES 128
 static struct afn_file {
     uint64_t strong, weak, id;
-    int choice;                 // 0 none, 1 keeps its name, 2 gets a new one
+    int choice;
 } afn_files[AFN_FILES];
 static int afn_next, afn_said_hello;
 static void *afn_vtable[6];     // drop (none), size, align, call_once, call_mut, call
@@ -82,7 +82,6 @@ static void *afn_append(void *out, void *bar, uint8_t *button) {
 }
 
 #if NATIVE_MAC
-// arm64: `out` comes in x8; the stub makes it the first argument
 __asm__(
     ".text\n"
     ".p2align 2\n"

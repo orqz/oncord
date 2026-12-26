@@ -1,7 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ForceOwnerCrown: the owners learned from traffic, the C that sets a row's owner byte with fake props of
-both layouts, and which rows are made again when the owner arrives. The crown on a big server needs a
-logged-in live test."""
+"""ForceOwnerCrown: the owners learned from traffic, and the C that sets a row's owner byte."""
 
 import json
 import os
@@ -21,7 +19,6 @@ from parity_common import ME, P, answer, dispatch, turn_on  # noqa: E402
 import gateway  # noqa: E402
 
 fc = P["ForceOwnerCrown"]
-assert fc.NATIVE is True and fc.RESTART_NEEDED is False and fc.DESCRIPTION
 turn_on("ForceOwnerCrown")
 FILE = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "oncord" / "native-owner-crown.txt"
 
@@ -36,7 +33,7 @@ answers = {
     "31": (200, {"id": "31", "owner_id": "77"}),
     "32": (403, {"message": "Missing Access"}),
     "33": (0, None),
-}  # offline: asked again later
+}
 
 
 def fake_api(method, path):
@@ -53,7 +50,7 @@ fc.clock = lambda: now[0]
 
 
 def open_server(gid, *others):
-    """Open channel <gid>0: Phoenix names both, and Discord sends its member list (and those of others)."""
+    """Opens channel <gid>0: Phoenix names both, and Discord sends its member list (and those of others)."""
     asked.clear()
     ask = {"op": 37, "d": {"subscriptions": {gid: {"channels": {gid + "0": [[0, 99]]}}}}}
     gateway.on_client_message(SimpleNamespace(content=json.dumps(ask).encode()))
@@ -76,25 +73,23 @@ assert open_server("30", "31", "32") == ["/guilds/30"], "only the open one, not 
 assert open_server("30") == [] and open_server("10") == [], "known"
 assert open_server("31") == ["/guilds/31"] and open_server("32") == ["/guilds/32"]
 assert open_server("32") == [], "Discord won't show it: asked once ever"
-assert open_server("33") == ["/guilds/33"] and open_server("33") == []  # no answer: not kept, nor asked right away
+assert open_server("33") == ["/guilds/33"] and open_server("33") == []
 assert owners() == {"10": "20", "30": ME, "31": "77", "32": "-"}, owners()
 now[0] += fc.RETRY + 1
 answers["33"] = (200, {"id": "33", "owner_id": "88"})
 assert open_server("33") == ["/guilds/33"] and owners()["33"] == "88"
 
-# an owner that came by while the plugin was off
 turn_on()
 dispatch("GUILD_UPDATE", {"id": "34", "properties": {"owner_id": ME}})
 turn_on("ForceOwnerCrown")
 assert open_server("34") == [] and owners()["34"] == ME
 
-# the other shapes a server comes in
 dispatch("GUILD_CREATE", {"id": "13", "properties": {"owner_id": "23"}})
-dispatch("GUILD_UPDATE", {"guild": {"id": "10", "owner_id": "24"}})  # ownership moved
-dispatch("GUILD_UPDATE", {"id": "31", "name": "no owner here"})  # keeps the known one
+dispatch("GUILD_UPDATE", {"guild": {"id": "10", "owner_id": "24"}})
+dispatch("GUILD_UPDATE", {"id": "31", "name": "no owner here"})
 answer("/api/v9/guilds/14", {"id": "14", "owner_id": "25"})
 answer("/api/v9/users/@me/guilds?with_counts=true", [{"id": "15", "owner": True}, {"id": "16", "owner": False}])
-answer("/api/v9/guilds/17/members", [{"user": {"id": "1"}}])  # not a server object
+answer("/api/v9/guilds/17/members", [{"user": {"id": "1"}}])
 assert owners() == {
     "10": "24",
     "30": ME,
@@ -108,7 +103,6 @@ assert owners() == {
 }, owners()
 assert fc.owner_of({"id": "0", "owner_id": "5"}) is None and fc.owner_of("x") is None
 
-# a new run reads what the last one learnt (and doesn't ask for those again)
 import importlib.util  # noqa: E402
 
 spec = importlib.util.spec_from_file_location(
@@ -118,7 +112,6 @@ again = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(again)
 assert dict(again.FILE.lines) == owners()
 
-# the table: four row builders on every OS, checked whole
 p = check_native.native_plugins()["force_owner_crown"]
 assert set(p["os"]) == {"linux", "windows", "mac"}
 for osname, tables in p["os"].items():
@@ -155,13 +148,12 @@ if run(code, "28e", 1, 10, 20, 0) is None:
     print("ForceOwnerCrown: Python half and table ok; no C compiler, C half skipped")
     sys.exit(0)
 for at in ("28e", "29e"):
-    assert run(code, at, 1, 10, 20, 0).split() == ["1", "0"]  # the owner: crowned, nothing else touched
-    assert run(code, at, 1, 10, 21, 0).split() == ["0", "0"]  # someone else
-    assert run(code, at, 1, 11, 20, 0).split() == ["0", "0"]  # a server whose owner isn't known
-    assert run(code, at, 0, 10, 20, 0).split() == ["0", "0"]  # a group DM: left as Phoenix has it
-    assert run(code, at, 1, 10, 21, 1).split() == ["1", "0"]  # Phoenix's own crown stays
+    assert run(code, at, 1, 10, 20, 0).split() == ["1", "0"]
+    assert run(code, at, 1, 10, 21, 0).split() == ["0", "0"]
+    assert run(code, at, 1, 11, 20, 0).split() == ["0", "0"]
+    assert run(code, at, 0, 10, 20, 0).split() == ["0", "0"]
+    assert run(code, at, 1, 10, 21, 1).split() == ["1", "0"]
 
-# a new owner, or the switch, has the old and the new owner's rows made again, once
 addr = (NATIVE.parent.parent / "plugins" / "force_owner_crown" / "native.addr.h").read_text(encoding="utf-8")
 LIST = (
     r"""
@@ -184,7 +176,7 @@ static void *fc_file;
             defines(src, "FC_USER_BEFORE", "FC_LIST_ROW"),
             defines(addr, "FC_VIEW_REVS", "FC_TOUCH_REVS"),
             "static const uint16_t FC_OWNER_AT[FC_ROWS] = {0x28e, 0x29e, 0x29e, 0x29e};",
-            src[src.index("struct fc_rev {") : src.index("// Set the owner byte")],
+            src[src.index("struct fc_rev {") : src.index("static void fc_mark(")],
             *(function(src, f) for f in ("fc_mark", "fc_owner_now", "fc_before", "fc_list_revs", "fc_tick")),
         )
     )

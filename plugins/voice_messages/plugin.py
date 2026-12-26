@@ -1,17 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Records a voice message, or makes one from a sound file, and sends it.
 
-native.c has the entry in the menu of the chat bar's "+", the window, the microphone and the encoder. On a click on Send
-it leaves the encoded sound in voice-message-<number>.tmp (its top describes it) and asks for `send <channel> <number>`.
-Here that file is read, deleted, put into an Ogg container and sent the way Discord's apps do it: ask for a place to
-upload to, upload, then a message with the voice message flag. The answer goes back through native-voice-message.txt.
-
-`pick <number>` comes from a click on Choose File. The system's window picks the file, and voice-file-<number>.tmp gets
-its sound for native.c, which makes it a recording (native.file.h describes it). The decoders are the system's own:
-    Ogg Opus   read here, and Phoenix's own Opus decoder does the rest. It's sent as it is
-    Windows    Media Foundation, in native.file.h: only the path goes there
-    macOS      afconvert, which comes with it
-    Linux      ffmpeg if it's there, else decode.py with libsndfile or libmpg123, else GStreamer
+native.c has the window, the microphone and the encoder. `send <channel> <number>`: it left the encoded sound in
+voice-message-<number>.tmp, which goes into an Ogg container and out as Discord's apps do it. `pick <number>`: choose
+a file and leave its sound in voice-file-<number>.tmp. Ogg Opus is sent as it is; Media Foundation, afconvert, or on
+Linux ffmpeg, decode.py or GStreamer decode the rest.
 """
 
 import base64
@@ -53,10 +46,10 @@ PACKETS_A_PAGE = 50
 NO_ANSWER = "No answer from Discord. Look in the channel before you send it again"
 
 ENDINGS = (".mp3", ".wav", ".ogg", ".opus", ".flac", ".m4a")
-LONGEST = 20 * 60  # seconds of a file: at the encoder's rate that stays below 10 MB
+LONGEST = 20 * 60  # seconds: at the encoder's rate that stays below 10 MB
 UPLOAD = 10 * 1000 * 1000  # bytes everyone may send
-OPUS_FILE = 64 * 1024 * 1024  # bytes of an Ogg file that is read here
-DECODE_TIME = 60  # seconds a decoder may take
+OPUS_FILE = 64 * 1024 * 1024  # bytes
+DECODE_TIME = 60  # seconds
 TOO_LONG = "That file is longer than 20 minutes, the most that fits in a voice message"
 DAMAGED = "That file is damaged, or has no sound"
 NO_WINDOW = "Couldn't open a window to choose a file. On Linux it needs a desktop portal, zenity or kdialog"
@@ -69,11 +62,10 @@ picking = False  # the system's window is open
 
 
 class Failed(Exception):
-    """Why it wasn't sent, as the window shows it."""
+    """As the window shows it."""
 
 
 def on_command(args):
-    """A click on Send."""
     if m := FILE_ASKED.fullmatch(args or ""):
         (want if m[1] == "pick" else drop)(m[2])
     elif m := ASKED.fullmatch(args or ""):
@@ -107,11 +99,8 @@ def say(key, text):
         answer.write()
 
 
-# A file
-
-
 def want(number):
-    """A click on Choose File. While the system's window is still open from an earlier one, that one gets the file."""
+    """While the system's window is still open from an earlier click, that one gets the file."""
     global wanted, kept, picking
     with _lock:
         wanted, kept = number, None
@@ -190,7 +179,6 @@ class Stopped(Exception):
 
 
 def open_file(number, path):
-    """Leaves voice-file-<number>.tmp with the sound of `path`."""
     global kept
     clean()
     data = b""
@@ -228,7 +216,7 @@ def open_file(number, path):
 
 
 def private(path):
-    """A new file only you can read."""
+    """Only you can read it."""
     return os.fdopen(os.open(path, os.O_RDWR | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600), "w+b")
 
 
@@ -241,7 +229,8 @@ def head(kind, rate, channels, skip=0, same=False, gain=1.0, total=0):
 
 
 def run(number, cmd, out, most, source=None):
-    """Runs a decoder, which writes to `out`, `most` bytes. True if it worked. It ends when nobody waits for the file any more."""
+    """The decoder writes to `out`, `most` bytes. True if it worked. It ends when nobody waits for the file any
+    more."""
     try:
         with source.open("rb") if source else open(os.devnull, "rb") as stdin:
             done = subprocess.Popen(cmd, stdin=stdin, stdout=out, stderr=subprocess.DEVNULL)
@@ -284,8 +273,8 @@ def on_linux(number, path, target):
 
 
 def with_program(number, cmd, source, target):
-    """A program that writes 48 kHz, one channel, 16 bits. GStreamer does that from the start of the file, so the head
-    comes in later. True if there was sound."""
+    """48 kHz, one channel, 16 bits. GStreamer writes that from the start of the file, so the head comes in later.
+    True if there was sound."""
     if not shutil.which(cmd[0]):
         return False
     made = target.with_suffix(".raw")
@@ -344,7 +333,7 @@ def with_afconvert(number, path, target):
 
 
 def samples_in(packet):
-    """How many samples an Opus packet has (RFC 6716, 3.1 and 3.2)."""
+    """RFC 6716, 3.1 and 3.2."""
     config, code = packet[0] >> 3, packet[0] & 3
     if config < 12:
         size = (480, 960, 1920, 2880)[config & 3]
@@ -356,8 +345,8 @@ def samples_in(packet):
 
 
 def read_opus(data):
-    """An Ogg Opus file as (packets, channels, samples before the sound, gain, samples of sound). None if it isn't one
-    that can be sent as it is: another sound, more than two channels, several files in one, or damaged."""
+    """(packets, channels, samples before the sound, gain, samples of sound). None if it can't be sent as it is:
+    another sound, more than two channels, several files in one, or damaged."""
     packets, part, ends, at, serial = [], b"", [], 0, None
     while at + 27 <= len(data):
         magic, version, kind, granule, stream, _, _, n = struct.unpack_from("<4sBBqIIIB", data, at)
@@ -403,12 +392,9 @@ def read_opus(data):
     return (packets, channels, skip, gain, total) if total > 0 else None
 
 
-# The recording
-
-
 def take(number):
-    """The recording native.c left: (loudness of each frame, Opus packets). Its file is gone afterwards, and so is
-    any other that was left behind."""
+    """(loudness of each frame, Opus packets). Its file is gone afterwards, and so is any other that was left
+    behind."""
     data = None
     for path in chat_rows.DIR.glob("voice-message-*.tmp"):
         try:
@@ -441,7 +427,7 @@ def parse(data):
 
 
 def waveform(levels):
-    """What the bars of a voice message are drawn from: 32 to 256 of them, about ten a second, a byte each."""
+    """32 to 256 bars, about ten a second, a byte each."""
     count = min(256, max(32, len(levels) * FRAME * 10 // RATE))
     loudest = max(levels) or 1
     bars = bytearray()
@@ -459,7 +445,7 @@ _TURNED = bytes(int(f"{i:08b}"[::-1], 2) for i in range(256))
 
 
 def crc(page):
-    """Ogg's checksum. It's zlib's with the bits the other way round, and nothing added at either end."""
+    """Ogg's checksum is zlib's with the bits the other way round, and nothing added at either end."""
     turned = zlib.crc32(page.translate(_TURNED), 0xFFFFFFFF) ^ 0xFFFFFFFF
     return int.from_bytes(turned.to_bytes(4, "little").translate(_TURNED), "big")
 
@@ -475,7 +461,7 @@ def _page(kind, granule, sequence, packets):
 
 
 def _pages(packets):
-    """The packets in groups that fit a page: 255 lacing values at most."""
+    """In groups that fit a page: 255 lacing values at most."""
     group, room = [], 255
     for p in packets:
         need = len(p) // 255 + 1
@@ -488,7 +474,7 @@ def _pages(packets):
 
 
 def ogg(packets, end, channels=1, skip=PRE_SKIP):
-    """An .ogg of the packets that plays the samples from `skip` to `end`."""
+    """Plays the samples from `skip` to `end`."""
     head = struct.pack("<8sBBHIhB", b"OpusHead", 1, channels, skip, RATE, 0, 0)
     tags = struct.pack("<8sI6sI", b"OpusTags", 6, b"oncord", 0)
     out = [_page(2, 0, 0, [head]), _page(0, 0, 1, [tags])]
@@ -500,11 +486,8 @@ def ogg(packets, end, channels=1, skip=PRE_SKIP):
     return b"".join(out)
 
 
-# Sending
-
-
 def put(url, data):
-    """Upload to the address Discord gave, at its storage service. Without the login. Returns the status."""
+    """To Discord's storage service, without the login. Returns the status."""
     r = urllib.request.Request(url, data=data, method="PUT", headers={"content-type": "audio/ogg"})
     with urllib.request.urlopen(r, timeout=60) as answered:
         return answered.status

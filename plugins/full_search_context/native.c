@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// FullSearchContext: the menu of a message in the search results gets the entries plugins add to
-// message menus.
+// The menu of a message in the search results gets the entries plugins add to message menus.
 
-// FSC_BUILD is hooked as MessageMenuAPI does. No Reply, Edit, Forward, reactions or threads:
-// Phoenix runs those on the channel's open chat pane, which a search result doesn't have.
+// No Reply, Edit, Forward, reactions or threads: Phoenix runs those on the channel's open chat
+// pane, which a search result doesn't have.
 
 #include "../../preload/native/menu_entries.h"
 #include "native.addr.h"

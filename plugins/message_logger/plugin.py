@@ -1,12 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Keeps deleted messages and the earlier text of edited ones.
-
-A MESSAGE_DELETE of a logged message reaches Phoenix as a MESSAGE_UPDATE. Old versions go above the new text as subtext,
-but not on your own messages: the edit box is filled from it, so your next edit would post them.
-
-The log is only in memory; native-message-logger.txt has ids and counts, never text. Phoenix sends "+:emoji:" as a
-reaction to the newest message it shows; if that is one we kept, it is stopped.
-"""
+"""Keeps deleted messages and the earlier text of edited ones, in memory only. A MESSAGE_DELETE reaches Phoenix as a
+MESSAGE_UPDATE. Old versions go above the new text, but not on your own messages: the edit box is filled from it, so
+your next edit would post them."""
 
 import re
 import threading
@@ -40,12 +35,12 @@ from oncord_api import (
 NAME = "MessageLogger"
 DESCRIPTION = "Keeps deleted messages and the earlier text of edited ones"
 CATEGORY = "Chat"
-HOW = None  # it also shows by itself
+HOW = None
 NATIVE = True
 PARTLY_NATIVE = True
 KEEP = 5000
-# Phoenix makes a message's text and colours again only when something in it is different. These flags, which
-# Discord doesn't use, make a deleted one different, one for each way it is drawn.
+# Phoenix makes a message's text and colours again only when something in it is different: flags that Discord doesn't
+# use, one for each way a deleted one is drawn
 LOOKS = {"text": 1 << 29, "overlay": 1 << 30}
 FOLDED = 1 << 28
 EVENTS = ("MESSAGE_CREATE", "MESSAGE_UPDATE", "MESSAGE_DELETE", "MESSAGE_DELETE_BULK")
@@ -132,9 +127,9 @@ SETTINGS = define_settings(
     },
 )
 
-cache = OrderedDict()  # message id -> the message as Discord last sent it (its real content)
-# message id -> {"edits": [{"timestamp" (when written), "content"}], "deleted": bool, "gone": [attachment],
-# "plain": bool (highlight off)}
+cache = OrderedDict()  # message id -> the message as Discord last sent it
+# message id -> {"edits": [{"timestamp" (when written), "content"}], "deleted": bool, "gone": [attachment], "plain":
+# bool (highlight off)}
 history = {}
 lock = threading.RLock()  # menu clicks come from threads of their own
 
@@ -156,7 +151,7 @@ def write_state(on=True):
 
 
 def place(m):
-    """(server id, None) of a message, or (None, the other person's id) in a DM."""
+    """(server id, None), or (None, the other person's id) in a DM."""
     ch = oncord_guilds.channel(m.get("channel_id")) or {}
     guild = m.get("guild_id") or ch.get("guild_id")
     people = ch.get("recipients") or []
@@ -230,7 +225,7 @@ def subtext(text):
 
 
 def shown(m):
-    """The message as Phoenix should show it: real content plus its history."""
+    """As Phoenix should show it: real content plus its history."""
     h = history.get(m.get("id"))
     out = dict(m)
     if not h or not (h["deleted"] or someone_else((m.get("author") or {}).get("id"))):
@@ -260,14 +255,13 @@ def entry(mid):
 
 
 def show_again(mid):
-    """Phoenix draws the message anew. Without its reactions: ours may be old, Phoenix keeps its own."""
+    """Without its reactions: ours may be old, Phoenix keeps its own."""
     view = shown(cache[mid])
     view.pop("reactions", None)
     send_event("MESSAGE_UPDATE", view)
 
 
 def on_resend(event, data):
-    """Another plugin sends a message again: it keeps its history and looks."""
     with lock:
         mid = data.get("id")
         if event != "MESSAGE_UPDATE" or mid not in cache or not has_history(mid):
@@ -365,7 +359,6 @@ def _on_dispatch(event, data):
 
 
 def on_response(req, data):
-    """A channel's messages loaded again: put the history back."""
     path = req.oncord_path
     if not (path.startswith("/channels/") and path.endswith("/messages")) or not isinstance(data, list):
         return False
@@ -412,7 +405,8 @@ ABOUT_MESSAGE = re.compile(r"^/channels/\d+/(messages|pins|messages/pins)/(\d+)(
 
 
 def on_request(req):
-    """Discord no longer has a deleted message, so what you do with one stays here."""
+    """Discord no longer has a deleted message, so what you do with one stays here. Phoenix sends "+:emoji:" as a
+    reaction to the newest message it shows, which can be one of those."""
     m = ABOUT_MESSAGE.match(req.oncord_path)
     if m:
         kind, mid, rest = m.groups()
@@ -440,8 +434,7 @@ def refuse(tell=None):
 
 
 def clear(ids):
-    """Forget these messages' history: a deleted one goes away, an edited one shows its current text.
-    Returns how many had any."""
+    """A deleted one goes away, an edited one shows its current text. Returns how many had any."""
     with lock:
         cleared = [(cache[mid], history.pop(mid)) for mid in ids if has_history(mid)]
         for m, h in cleared:

@@ -4,6 +4,8 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
+from native_c import CC, function, run  # noqa: E402
+
 from parity_common import ME, P, answer, dispatch, notes, send, sent, set_setting, turn_on  # noqa: F401
 
 import oncord  # noqa: E402
@@ -15,8 +17,6 @@ def test_parity_platform_indicators():
     pi.FILE = pathlib.Path(tempfile.mkdtemp()) / "native-platforms.txt"  # never your real file
     turn_on(PI)
 
-    # settings: keys, defaults, texts
-    assert pi.DESCRIPTION
     d = pi.SETTINGS.defs
     assert (
         d["list"]["description"] == "Adds the icons to the member list, friends and DMs"
@@ -40,7 +40,7 @@ def test_parity_platform_indicators():
                 "friends": [
                     {"user_id": "7", "status": "online", "client_status": {"desktop": "online", "mobile": "idle"}},
                     {"user_id": "8", "status": "online", "client_status": {"desktop": "online"}},
-                    {"user_id": ME, "status": "dnd", "client_status": {"web": "dnd"}},  # ignored: sessions win
+                    {"user_id": ME, "status": "dnd", "client_status": {"web": "dnd"}},  # your sessions win
                 ]
             },
             "sessions": [
@@ -58,14 +58,12 @@ def test_parity_platform_indicators():
     text = pi.FILE.read_text(encoding="utf-8").splitlines()
     assert "7\tdesktop:online mobile:idle" in text and "50\tdesktop:online mobile:idle" in text, text
     assert not any(ln.startswith(("8\t", "51\t")) for ln in text), "bots get no icons"
-    assert f"{ME}\tdesktop:online mobile:idle" in text, text  # online beats idle, idle beats dnd; unknown skipped
+    assert f"{ME}\tdesktop:online mobile:idle" in text, text  # online beats idle, idle beats dnd
 
-    # SESSIONS_REPLACE: your sessions change
     dispatch(
         "SESSIONS_REPLACE", [{"session_id": "x", "status": "idle", "client_info": {"client": "web", "os": "linux"}}]
     )
     assert f"{ME}\tweb:idle" in pi.FILE.read_text(encoding="utf-8").splitlines()
-    # the best status of a device wins in any order, clients without an icon are left out
     for order in (1, -1):
         every = [
             ("mobile", "invisible"),
@@ -77,11 +75,9 @@ def test_parity_platform_indicators():
         dispatch("SESSIONS_REPLACE", [{"status": s, "client_info": {"client": c}} for c, s in every[::order]])
         assert f"{ME}\tdesktop:invisible mobile:dnd web:idle" in pi.FILE.read_text(encoding="utf-8").splitlines()
     dispatch("SESSIONS_REPLACE", [{"status": "idle", "client_info": {"client": "web"}}])
-    # a presence for yourself doesn't override them
     dispatch("PRESENCE_UPDATE", {"user": {"id": ME}, "status": "online", "client_status": {"desktop": "online"}})
     assert f"{ME}\tweb:idle" in pi.FILE.read_text(encoding="utf-8").splitlines()
 
-    # a READY with no READY_SUPPLEMENTAL after it: written again once HOLD_S is over
     before = pi.FILE.read_text(encoding="utf-8")
     dispatch("READY", {"user": {"id": ME, "username": "me"}})
     dispatch("PRESENCE_UPDATE", {"user": {"id": "10"}, "status": "online", "client_status": {"web": "online"}})
@@ -90,7 +86,6 @@ def test_parity_platform_indicators():
     dispatch("PRESENCE_UPDATE", {"user": {"id": "10"}, "status": "online", "client_status": {"web": "idle"}})
     assert "10\tweb:idle" in pi.FILE.read_text(encoding="utf-8").splitlines()
 
-    # chat names: each message's author, for the native side (none for bots)
     pi.AUTHORS.path = pi.FILE.with_name("native-platform-authors.txt")
     dispatch(
         "MESSAGE_CREATE", {"id": "900", "channel_id": "50", "author": {"id": "7", "username": "bob"}, "content": "hi"}
@@ -107,7 +102,6 @@ def test_parity_platform_indicators():
     pi.on_response(Req, [{"id": "902", "channel_id": "50", "author": {"id": ME, "username": "me"}, "content": ""}])
     assert pi.AUTHORS.path.read_text(encoding="utf-8").splitlines() == ["900\t7", f"902\t{ME}"]
 
-    # a bot learned later (member list) loses its icons
     dispatch("PRESENCE_UPDATE", {"user": {"id": "9"}, "status": "online", "client_status": {"web": "online"}})
     assert "9\tweb:online" in pi.FILE.read_text(encoding="utf-8").splitlines()
     dispatch(
@@ -130,22 +124,44 @@ def test_parity_platform_indicators():
     )
     assert not any(ln.startswith("9\t") for ln in pi.FILE.read_text(encoding="utf-8").splitlines())
 
-    # all three places off: nothing drawn (file empty); back on: written again
     for k in ("list", "badges", "messages"):
         set_setting(PI, k, False)
     assert pi.FILE.read_text(encoding="utf-8") == ""
     set_setting(PI, "messages", True)
     assert "7\tdesktop:online mobile:idle" in pi.FILE.read_text(encoding="utf-8").splitlines()
-    # the native side gets each place's switch, to draw the icons only there
     rows = {r[1]: r[3] for r in oncord.plugin_setting_rows() if r[0] == PI}
     assert rows == {"list": False, "badges": False, "messages": True}, rows
 
-    # the file format is unchanged: "id<TAB>device:status ..." with only the four known devices
     for line in pi.FILE.read_text(encoding="utf-8").splitlines():
         key, rest = line.split("\t")
         assert key.isdigit() and all(w.split(":")[0] in pi.DEVICES for w in rest.split())
     print("PlatformIndicators parity ok")
 
 
+def test_plain_names_stay_still():
+    """A name of one colour in Discord's own font is drawn once, not 60 times a second. Others keep moving."""
+    if not CC:
+        print("no C compiler, skipped")
+        return
+    src = pathlib.Path(__file__).with_name("native.c").read_text(encoding="utf-8")
+    c = "#include <stdint.h>\n#include <stdio.h>\n"
+    c += "".join(line + "\n" for line in src.splitlines() if line.startswith("#define NAME_"))
+    c += function(src, "keep_plain_still")
+    c += """
+int main(void) {
+    static const uint8_t names[][3] = {{2, 0, 0}, {1, 0, 0}, {0, 0, 0}, {2, 1, 0}, {2, 0, 3}, {7, 0, 0}};
+    for (int i = 0; i < 6; i++) {
+        uint8_t self[0x110] = {0};
+        for (int k = 0; k < 3; k++) self[NAME_MOTION + k] = names[i][k];
+        keep_plain_still(self);
+        printf("%d%d%d ", self[NAME_MOTION], self[NAME_EFFECT], self[NAME_FONT]);
+    }
+}
+"""
+    assert run(c).split() == ["100", "100", "000", "210", "203", "700"]
+    print("PlatformIndicators names ok")
+
+
 if __name__ == "__main__":
     test_parity_platform_indicators()
+    test_plain_names_stay_still()

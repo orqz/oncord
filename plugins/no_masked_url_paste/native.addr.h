@@ -25,6 +25,13 @@ static const struct native_build NMUP_BUILDS[] = {
      .patch = {
         {0x1960a69b, FROM(0x48, 0x8d, 0x7c, 0x24, 0x38), TO(0xeb, 0x65, 0x90, 0x90, 0x90)},
      }},
+    {"2.0.102204",
+     .fn = {
+        [NMUP_CB] = {0x19613c10, 0x1b0, 0x407e35c00d9f8c7b},        // the whole callback
+     },
+     .patch = {
+        {0x19613c3b, FROM(0x48, 0x8d, 0x7c, 0x24, 0x38), TO(0xeb, 0x65, 0x90, 0x90, 0x90)},
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {

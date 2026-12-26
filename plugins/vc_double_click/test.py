@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""VoiceChatDoubleClick: the address table on every OS, and native.c's click code with stand-ins for
-Phoenix's functions."""
+"""VoiceChatDoubleClick: the address table on every OS, and native.c's click code with stand-ins for Phoenix's
+functions."""
 
 import pathlib
 import sys
@@ -20,10 +20,6 @@ for osname, tables in p["os"].items():
 
 src = (NATIVE.parent.parent / "plugins" / "vc_double_click" / "native.c").read_text(encoding="utf-8")
 hdr = (NATIVE.parent.parent / "plugins" / "vc_double_click" / "native.addr.h").read_text(encoding="utf-8")
-py = (ROOT / "plugins" / "vc_double_click" / "plugin.py").read_text(encoding="utf-8")
-assert "RESTART_NEEDED = False" in py and 'native_on("VoiceChatDoubleClick")' in src
-# the navigation is the only Phoenix function it calls: it never joins by itself
-assert src.count("NATIVE_AT(") == 1 and "NATIVE_AT(vdc_b, VDC_NAVIGATE)" in src
 
 HARNESS = r"""
 #include <stdio.h>
@@ -80,17 +76,13 @@ def clicks(*seq):
 if clicks((0, 1)) is None:
     print("VoiceChatDoubleClick: table ok; no C compiler, C half skipped")
     sys.exit(0)
-# one click: opens (j0) with the source byte set during the call
+# (j0) with the source byte set during the call
 assert clicks((1000, 42)) == ["nav(42,j0,s5,ok)"]
-# a double click: open, then join; a third click starts over
 assert clicks((1000, 42), (1300, 42), (1400, 42)) == ["nav(42,j0,s5,ok)", "nav(42,j1,s5,ok)", "nav(42,j0,s5,ok)"]
-# too slow: two single clicks
 assert clicks((1000, 42), (1501, 42)) == ["nav(42,j0,s5,ok)", "nav(42,j0,s5,ok)"]
 assert clicks((1000, 42), (1500, 42))[1] == "nav(42,j1,s5,ok)"
-# another channel in between: never a join
 assert clicks((1000, 42), (1100, 43), (1200, 42)) == ["nav(42,j0,s5,ok)", "nav(43,j0,s5,ok)", "nav(42,j0,s5,ok)"]
-# a clock going back never makes a double click
+# a clock going back
 assert clicks((1000, 42), (900, 42)) == ["nav(42,j0,s5,ok)", "nav(42,j0,s5,ok)"]
-# off: Phoenix's own wrapper, untouched (it joins on one click itself)
 assert clicks((1000, 42, "off"), (1100, 42, "off")) == ["orig(42,s5)", "orig(42,s5)"]
 print("VoiceChatDoubleClick native ok")

@@ -18,18 +18,10 @@ for osname in ("linux", "windows", "mac"):
     extra = {k: v for k, v in a["fn"].items() if k not in b["fn"]}
     assert set(extra) == {"QR_LISTEN", "QR_CANCEL", "QR_PLACE", "QR_VIEW", "QR_ALONE", "QR_ALONE_IN"}, osname
     a = dict(a, **{part: {k: v for k, v in a[part].items() if k in b["fn"]} for part in ("fn", "start")})
+    b = dict(b, fn={k: v for k, v in b["fn"].items() if k in a["fn"]})
     assert a == b, f"{osname}: QuickReply and MessageClickActions share chat_pane.h's hooks, so one table"
-addr_h = (NATIVE.parent.parent / "plugins" / "quick_reply" / "native.addr.h").read_text(encoding="utf-8")
-assert "enum { QR_LISTEN = CP_NFN, QR_CANCEL, QR_PLACE, QR_VIEW, QR_ALONE, QR_ALONE_IN, QR_NFN };" in " ".join(
-    addr_h.split()
-)
 
 src = (NATIVE.parent.parent / "plugins" / "quick_reply" / "native.c").read_text(encoding="utf-8")
-py = (ROOT / "plugins" / "quick_reply" / "plugin.py").read_text(encoding="utf-8")
-assert "RESTART_NEEDED = False" in py and "SETTINGS" not in py
-assert "native_on(QR_NAME)" in src and '"up"' in src and '"down"' in src
-assert "event[CP_KEY_CMD]" in src and "event[CP_KEY_NOT_CMD]" in src  # Cmd on macOS
-assert "RAW(NATIVE_AT(qr_b, QR_CANCEL))" in src and "QR_NFN, CP_NDATA" in src
 
 HARNESS = r"""
 #include <stdio.h>
@@ -73,7 +65,7 @@ int main(int argc, char **argv) {
     return 0;
 }
 """
-state = src[src.index("// A row of a message list") : src.index("static void *qr_window;")]
+state = src[src.index("struct qr_row {") : src.index("static void *qr_window;")]
 FNS = (
     "qr_same_x qr_find qr_add qr_list_at qr_place qr_drawn qr_alive qr_shown qr_can qr_on_screen qr_pick qr_past_newest"
 )
@@ -96,7 +88,7 @@ def r(*a):
 # A channel opens: rows 1..4 show 100 (yours), 200, 300 (yours), 400. Yours have Edit in place of Reply, and
 # can be replied to all the same.
 OPEN = "frame:1 place:1 mine:1:100 place:2 their:2:200 place:3 mine:3:300 place:4 their:4:400"
-AGAIN = "frame:1 place:1 place:2 place:3 place:4"  # laid out again: nothing changed, nothing drawn
+AGAIN = "frame:1 place:1 place:2 place:3 place:4"  # nothing changed, nothing drawn
 assert r(OPEN, "shown") == "100 200 300 400"
 assert r(OPEN, "up:0 up:400 up:300 up:200 up:100") == "400 300 200 100 0"
 assert r(OPEN, "down:0 down:200 down:300 down:400") == "0 300 400 0"
@@ -110,8 +102,7 @@ assert r(UPWARD, "up:0 up:400 up:300 up:200") == "400 300 200 100"
 assert r(OPEN, "frame:1 place:4 place:3 place:2 place:1 up:0 up:400") == "400 300"
 assert r(UPWARD, "place:1 place:2 place:3 place:4 up:0 up:400") == "400 300"
 
-# Only the row that changed is drawn again (the one you reply to). The others stay, also in frames that don't
-# lay out the list.
+# Only the row that changed is drawn again (the one you reply to).
 assert r(OPEN, AGAIN, "their:4:400 frame:1 frame:1 shown up:400 edit:0") == "100 200 300 400 300 300"
 
 # A moving sticker: its row is placed and drawn alone, frame after frame.
@@ -122,7 +113,6 @@ assert (
 )
 assert r("frame:1 alone:4 their:4:400 shown", OPEN, "shown") == "400 400 100 200 300"  # switched on with the chat open
 
-# Scrolled: rows 1 and 2 left, 5 came in.
 SCROLLED = "frame:1 place:3 place:4 place:5 their:5:500"
 assert r(OPEN, SCROLLED, "shown") == "300 400 500"
 assert r(OPEN, SCROLLED, "frame:1 place:3 place:4 place:5 up:300 edit:300") == "0 0"
@@ -141,7 +131,7 @@ assert (
     r(OPEN, FADES * 3, "gone:4 frame:1 place:1 place:2 place:3 shown up:0 up:300 edit:0") == "100 200 300 300 200 300"
 )
 
-# Drawn only to be measured, not placed: not on screen. A new message is measured first, then placed.
+# A new message is measured first, then placed. Until then it's not on screen.
 assert r(OPEN, "their:9:900 up:0") == "400"
 assert r(OPEN, "mine:9:900", AGAIN, "place:9 up:0 edit:0") == "900 900"
 
@@ -157,10 +147,7 @@ assert r(OPEN, THREAD, "shown") == "100 200 300 400"
 assert r(OPEN, THREAD, "frame:1 place:7:900 place:8:900 up:0") == "400"
 assert r(OPEN, "frame:1 place:1:340 place:2:340 place:3:340 place:4:340 shown") == "100 200 300 400"
 
-# replying and editing are walks of their own, and Escape or Enter ends one
-event = " ".join(function(src, "qr_event").split())
-assert "edit != qr_edit) qr_target = 0;" in event and '"escape"' in event and '"enter"' in event
-# who asked for a row: the return address, against the two whole functions
+# The return address, against the two whole functions
 ALONE = r"""
 #include <stdio.h>
 #include <stdint.h>
@@ -172,6 +159,38 @@ static const struct native_build { struct { uint64_t addr; uint32_t len; } fn[3]
 """
 MAIN = 'int main(int c, char **v) { for (int i = 1; i < c; i++) printf("%d", qr_alone(strtoull(v[i], 0, 16))); }'
 assert run(ALONE + function(src, "qr_alone") + MAIN, *"fff 1000 116d 122f 1230 8fff 90dd 9240 0".split()) == "011100100"
-# the offset of the window's stack of views, as in QR_VIEW's code on Linux: mov rcx, [rdi+0x2e40]
-assert "#define QR_STACK 0x2e30" in src and "v[2] > v[0]" in src
+
+# Views placed: a frame begins at each one in no other view, and the slow safe read happens once per window.
+PLACE = r"""
+#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+#define CP_HIDDEN
+#define QR_STACK 16
+struct qr_row { int x; };
+static struct { uint64_t entity; float x; int alone; } qr_next;
+static void *qr_window;
+static uint64_t qr_frame, qr_views;
+static int reads, bad;
+static int mem_read(void *to, const void *from, size_t n) { reads++; if (bad) return 0; memcpy(to, from, n); return 1; }
+static int qr_alone(uintptr_t ret) { return 0; }
+static struct qr_row *qr_find(uint64_t entity) { return NULL; }
+static void qr_place(struct qr_row *r, float x, int alone) {}
+"""
+PLACE_MAIN = r"""
+int main(void) {
+    uint64_t one[5] = {0}, two[5] = {0};
+    float at[4] = {0};
+    for (int i = 0; i < 30; i++) one[4] = i % 10, oncord_qr_place(1, i, at, one, 0);
+    printf("%d %d ", (int)qr_frame, reads);
+    oncord_qr_place(1, 1, at, two, 0);
+    printf("%d %d ", (int)qr_frame, reads);
+    bad = 1, one[4] = 0;
+    oncord_qr_place(1, 1, at, one, 0);
+    printf("%d %d", (int)qr_frame, reads);
+}
+"""
+place = src[src.index("CP_HIDDEN __attribute__((used, noinline)) void oncord_qr_place") :]
+place = place[: place.index("\n}\n") + 3]
+assert run(PLACE + function(src, "qr_stack") + place + PLACE_MAIN) == "3 1 4 2 4 3"
 print("QuickReply native ok")

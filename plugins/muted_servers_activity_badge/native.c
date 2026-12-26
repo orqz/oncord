@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// MutedServersActivityBadge: muted servers keep the voice/stream/stage/activity badge on their
-// icon. The badge's mute check is patched at
-// start; unread dots, mention counts and notifications use other paths.
+// Muted servers keep the voice/stream/stage/activity badge on their icon. Unread dots, mention
+// counts and notifications use other paths.
 
 #include "native.addr.h"
 

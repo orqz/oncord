@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Reads the reviews at reviewdb.mantikafasi.dev about a person or a server.
-A click on a menu entry or on the profile's button asks for them, with the id of whoever they're about.
-Writing, reporting and deleting need a login at ReviewDB, so that is left to its website."""
+"""Reads the reviews at reviewdb.mantikafasi.dev about a person or a server, on a click. Writing, reporting and
+deleting need a login there, so that is left to its website."""
 
 import json
 import re
@@ -38,9 +37,9 @@ RESTART_NEEDED = False
 API = "https://manti.vendicated.dev/api/reviewdb/users"
 SITE = "https://reviewdb.mantikafasi.dev/users"
 PER_PAGE = 25  # at most dialogs.MAX_ROWS
-SHORT = 200  # characters of a review before "Read More"
+SHORT = 200  # characters before "Read More"
 MAX_BYTES = 2_000_000
-FRESH = 300  # seconds an answer is used again
+FRESH = 300  # seconds
 NO_WARNING = 2  # the API's flag for leaving out its warning
 SYSTEM = 3  # the type of a review that ReviewDB itself wrote
 BLOCKED = 2  # relationship type
@@ -98,9 +97,6 @@ SETTINGS = define_settings(
 )
 
 
-# reading
-
-
 def fetch(about, page):
     """(answer, None) or (None, what went wrong)."""
     flags = 0 if SETTINGS.store.showWarning else NO_WARNING
@@ -131,7 +127,7 @@ def total(answer):
 
 
 def written(answer):
-    """The reviews in the answer, without the warning (id 0)."""
+    """Without the warning (id 0)."""
     reviews = answer.get("reviews")
     return [r for r in (reviews if isinstance(reviews, list) else []) if isinstance(r, dict) and r.get("id")]
 
@@ -147,15 +143,11 @@ def plain(text, limit):
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-# showing
-
-
 def counted(n):
     return "1 review" if n == 1 else f"{n:,} reviews"
 
 
 def button(uid, answer=None):
-    """The button in the small profile."""
     if answer and answer.get("hasOptedOut"):
         items = [profile_lines.item("Opted out")]
     else:
@@ -195,7 +187,7 @@ def name_of(about, kind):
 
 
 def show(about, kind, page=0, whole=()):
-    """Open the window, or return a text for a notice. whole: ids of the reviews to show at full length."""
+    """Opens the window, or returns a text for a notice. whole: ids of the reviews to show at full length."""
     answer, wrong = fetch(about, page)
     if wrong:
         return wrong
@@ -240,7 +232,6 @@ def author(review):
 
 
 def on_command(args):
-    """A click on the profile's button or one of the window's."""
     what, *rest = args.split() or [""]
     if what == "write" and len(rest) == 1 and rest[0].isdigit():
         if not open_link(f"{SITE}/{rest[0]}"):
@@ -251,7 +242,7 @@ def on_command(args):
             notify(said)
 
 
-# what Discord sends
+EVENTS = ("READY", "RELATIONSHIP_ADD", "RELATIONSHIP_UPDATE", "RELATIONSHIP_REMOVE")
 
 
 def on_dispatch(event, data):

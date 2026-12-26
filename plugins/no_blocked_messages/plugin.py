@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Takes messages of blocked and ignored people out of what Discord sends.
-Replies that quote a blocked person stay as they are."""
+"""Takes messages of blocked and ignored people out of what Discord sends."""
 
 from oncord_api import DROP, define_settings
 
@@ -34,7 +33,7 @@ def author_id(m):
 
 
 def track(r):
-    """Update the two sets from a relationship object, full or partial."""
+    """Full or partial."""
     if not isinstance(r, dict):
         return
     uid = rel_user_id(r)
@@ -48,6 +47,9 @@ def track(r):
 
 def hidden_people():
     return blocked | ignored if SETTINGS.store.applyToIgnoredUsers else blocked
+
+
+EVENTS = ("READY", "RELATIONSHIP_ADD", "RELATIONSHIP_UPDATE", "RELATIONSHIP_REMOVE", "MESSAGE_CREATE")
 
 
 def on_dispatch(event, data):

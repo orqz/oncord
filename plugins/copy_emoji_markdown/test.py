@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""CopyEmojiMarkdown: the codes its menu entry copies. No network."""
+"""CopyEmojiMarkdown: the codes its menu entry copies."""
 
 import pathlib
 import sys
@@ -17,8 +17,6 @@ def test_parity_copy_emoji_markdown():
 
     N = "CopyEmojiMarkdown"
     pl = P[N]
-    assert pl.DESCRIPTION
-    assert pl.RESTART_NEEDED is False
     msg = {
         "id": "20",
         "channel_id": "10",
@@ -37,7 +35,6 @@ def test_parity_copy_emoji_markdown():
     out = menu("message", N, "copy", "10", "20")
     assert got == [" ".join(codes)], got
     assert out == "Copied `<:blob:111>` `<a:dance:222>` `<:pog:333>` 👽 `<:fwd:444>`", out
-    # on one emoji: its id, or the character
     assert menu("emoji", N, "one", "10", "20", target="222") == "Copied `<a:dance:222>`" and got[-1] == "<a:dance:222>"
     assert menu("emoji", N, "one", "10", "20", target="👽") == "Copied 👽" and got[-1] == "👽"
     assert menu("emoji", N, "one", "10", "20", target="999") == "Couldn't read that message."

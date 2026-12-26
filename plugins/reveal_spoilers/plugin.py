@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Opens the spoilers in other people's messages before you see them.
-
-The marks are ||text|| (not inside code), the SPOILER_ prefix of a file name and an attachment's flag 8. Your own
-messages keep theirs: the edit box is filled from the same text, so an edit would remove them for everyone.
-"""
+"""Opens the spoilers in other people's messages before you see them. Your own keep theirs: the edit box is filled
+from the same text, so an edit would remove them for everyone."""
 
 import re
 
@@ -14,12 +11,10 @@ DESCRIPTION = "Shows other people's messages with their spoilers already open"
 CATEGORY = "Chat"
 
 IS_SPOILER = 1 << 3
-# Discord's code: ```fenced```, ``double`` and `single` backtick spans
 CODE = re.compile(r"```.+?```|``.+?``|`[^`]+`", re.S)
 
 
 def unspoil(text):
-    """Remove the || pairs of every spoiler outside code."""
     code = [m.span() for m in CODE.finditer(text)]
 
     def in_code(i):
@@ -72,6 +67,9 @@ def reveal(msg):
 
 def reveal_theirs(d):
     return is_message(d) and someone_else(d["author"].get("id")) and reveal(d)
+
+
+EVENTS = ("MESSAGE_CREATE", "MESSAGE_UPDATE")
 
 
 def on_dispatch(event, data):

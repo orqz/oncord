@@ -15,7 +15,6 @@ import plugin_commands
 def test_parity_better_sessions():
     bs = P["BetterSessions"]
     turn_on("BetterSessions")
-    assert bs.DESCRIPTION
 
     sessions = [
         {
@@ -42,7 +41,6 @@ def test_parity_better_sessions():
     def known():
         return oncord_api.config("BetterSessions").get("known")
 
-    # the first check, at READY, only learns what's there
     dispatch("READY", {"user": {"id": ME}, "auth_session_id_hash": "XyZ987654321"})
     for _ in range(100):
         if known() is not None:
@@ -50,7 +48,6 @@ def test_parity_better_sessions():
         time.sleep(0.02)
     assert known() == ["AbCdEfGh1234", "XyZ987654321"] and not notes
 
-    # a new session is told about on the next check
     sessions.append(
         {
             "id_hash": "NEW111111111",
@@ -62,12 +59,11 @@ def test_parity_better_sessions():
     assert any("A device logged in" in t and "Android" in t and "Paris, France" in t for t in notes), notes
     k = len(notes)
     bs.check()
-    assert len(notes) == k  # once
+    assert len(notes) == k
     sessions.pop()
     bs.check()
     assert known() == ["AbCdEfGh1234", "XyZ987654321"], "a session that is gone is forgotten"
 
-    # READY again (a reconnect) within MIN_INTERVAL minutes: no new GET /auth/sessions
     def gets():
         return sum(1 for a in asked if a[:2] == ("GET", "/auth/sessions"))
 
@@ -76,7 +72,7 @@ def test_parity_better_sessions():
         dispatch("READY", {"user": {"id": ME}, "auth_session_id_hash": "XyZ987654321"})
     time.sleep(0.1)
     assert gets() == n, (gets(), n)
-    bs.state["checked"] -= bs.MIN_INTERVAL * 60  # ten minutes later: checked again
+    bs.state["checked"] -= bs.MIN_INTERVAL * 60
     dispatch("READY", {"user": {"id": ME}, "auth_session_id_hash": "XyZ987654321"})
     for _ in range(100):
         if gets() > n:
@@ -84,7 +80,6 @@ def test_parity_better_sessions():
         time.sleep(0.02)
     assert gets() == n + 1
 
-    # names: on the settings page, and in the answer for Phoenix's Devices page
     def rows():
         found = [r for r in plugin_commands.plugin_setting_rows() if r[0] == "BetterSessions" and r[1][:5] == "name:"]
         return {r[4]: r for r in found}
@@ -103,7 +98,6 @@ def test_parity_better_sessions():
     assert rows()["iOS · Discord iOS"][3] == "My phone" and rows()["iOS · Discord iOS"][6] == [("", "Delete")]
     plugin_commands.set_plugin_setting("BetterSessions", "name:XyZ987654321", "")
     assert page() == plain and gets() == n
-    # one that logged out is forgotten with its name
     plugin_commands.set_plugin_setting("BetterSessions", "name:XyZ987654321", "Phone")
     gone = sessions.pop()
     page()

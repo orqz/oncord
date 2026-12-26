@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Copies the code of a custom emoji, <:name:id> or <a:name:id>, from its menu. The entry under oncord copies all of a message's, also those of its reactions, which have no menu."""
+"""Copies the code of a custom emoji, <:name:id> or <a:name:id>. The entry under oncord also takes those of a
+message's reactions, which have no menu."""
 
 import re
 
@@ -100,6 +101,9 @@ def note(msg):
     if "reactions" not in msg and has_custom.get(mid):
         yes = True  # an edit carries no reactions, they may still have one
     remember(mid, yes)
+
+
+EVENTS = ("MESSAGE_REACTION_ADD", "MESSAGE_CREATE", "MESSAGE_UPDATE")
 
 
 def on_dispatch(event, data):

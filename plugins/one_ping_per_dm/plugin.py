@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Lets a DM ping for its first unread message only, until you read it.
-
-Phoenix gets each further message with the SUPPRESS_NOTIFICATIONS flag (what @silent sends). It draws a bell on those,
-so once the DM is read each is sent to Phoenix again with its own flags. Your phone pings as before.
-"""
+"""Lets a DM ping for its first unread message only. Each further one gets the SUPPRESS_NOTIFICATIONS flag, which
+draws a bell on it, so once the DM is read it is sent to Phoenix again with its own flags. Your phone pings as
+before."""
 
 import re
 
@@ -42,7 +40,7 @@ SETTINGS = define_settings(
 DM, GROUP_DM = 1, 3
 ACK = re.compile(r"^/channels/([^/]+)/messages/([^/]+)/ack$")
 
-types = {}  # channel id -> channel type, for DMs
+types = {}  # for DMs
 newest = {}  # DM id -> newest message id
 read = {}  # DM id -> last read message id
 quiet = {}  # DM id -> [messages we made quiet, as Discord sent them]
@@ -61,7 +59,7 @@ def affected(cid, kind):
 
 
 def is_read(cid, mid):
-    """The DM is read up to mid: give the quiet messages their flags back."""
+    """Give the quiet messages their flags back."""
     if id_number(mid) >= id_number(read.get(cid)):
         read[cid] = str(mid)
     if unread(cid):
@@ -90,6 +88,9 @@ def on_request(req):
     m = ACK.match(req.oncord_path) if req.method == "POST" else None
     if m:
         is_read(m.group(1), m.group(2))
+
+
+EVENTS = ("READY", "READY_SUPPLEMENTAL", "CHANNEL_CREATE", "CHANNEL_UPDATE", "MESSAGE_ACK", "MESSAGE_CREATE")
 
 
 def on_dispatch(event, data):

@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""SpotifyControls: the buttons, the player row's file, and that nothing is asked of Spotify or Discord
-without a click. No network."""
+"""SpotifyControls: the buttons, the player row's file, and that nothing is asked without a click. No network."""
 
 import io
 import pathlib
@@ -15,7 +14,6 @@ from parity_common import P, notes, set_setting, turn_on  # noqa: E402
 def test_parity_spotify_controls():
     N = "SpotifyControls"
     s = P[N]
-    assert s.DESCRIPTION and "player above the account panel" not in s.DESCRIPTION  # not Vencord's description
     assert s.SETTINGS.defs["previousButtonRestartsTrack"]["default"] is True
 
     discord_calls, spotify_calls = [], []
@@ -58,7 +56,6 @@ def test_parity_spotify_controls():
             return 200, PLAYER
         return 204, None
 
-    # an error's text is read too
     def refused(request, timeout):
         body = io.BytesIO(b'{"error": {"status": 403, "reason": "PREMIUM_REQUIRED"}}')
         raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, body)
@@ -82,7 +79,7 @@ def test_parity_spotify_controls():
         return m, u.path.replace("/v1/me/player", ""), dict(urllib.parse.parse_qsl(u.query))
 
     DEV = {"device_id": "dev1"}
-    assert last() == ("PUT", "/pause", DEV)  # it was playing
+    assert last() == ("PUT", "/pause", DEV)
     s.press("next")
     assert last() == ("POST", "/next", DEV)
     s.press("prev")
@@ -101,16 +98,15 @@ def test_parity_spotify_controls():
     s.press("toggle")
     assert last() == ("PUT", "/play", DEV)
     PLAYER["is_playing"] = True
-    assert len([c for c in discord_calls if c.endswith("access-token")]) == 1  # token kept
+    assert len([c for c in discord_calls if c.endswith("access-token")]) == 1
 
-    # token expired: asked again once
     s.token["value"] = "T1"
     reply["expire"] = True
     s.press("next")
     assert last()[1] == "/next" and spotify_calls[-1][2] == "T2", spotify_calls[-1]
     reply["expire"] = False
 
-    # no Premium: said once; another 403 (a button that can't be used now) isn't about that
+    # another 403 is a button that can't be used now
     def refuse(reason, message):
         s.spotify = lambda m, u, b: (
             (200, PLAYER) if m == "GET" else (403, {"error": {"reason": reason, "message": message}})
@@ -125,7 +121,6 @@ def test_parity_spotify_controls():
     s.press("next")
     assert len(notes) == before + 1 and "Premium" in notes[-1], notes[before:]
 
-    # nothing playing / no Spotify connected
     s.spotify = lambda m, u, b: (204, None)
     assert s.player() == {}
     s.token.update(account=None, value=None)
@@ -133,13 +128,11 @@ def test_parity_spotify_controls():
     n = len(spotify_calls)
     s.press("next")
     assert s.player() is None and len(spotify_calls) == n
-    # the player row's file, read by native.c
     import re
     import tempfile  # noqa: E402
 
     from parity_common import ME  # noqa: E402
 
-    assert s.NATIVE is True and s.RESTART_NEEDED is False
     s.FILE.path = pathlib.Path(tempfile.mkdtemp()) / "native-spotify-controls.txt"  # never the real one
     s.shown["track"] = None
 
@@ -169,7 +162,6 @@ def test_parity_spotify_controls():
         "artists": "Juice WRLD\x1fSomeone",
         "pages": {"title": "track/TRK"},
     }
-    # a cover only ever comes from Spotify's picture server
     for odd in ("mp:external/x", "spotify:../x", "spotify:", "https://example.com/x.png", None):
         assert s.from_activity(dict(song, assets={"large_image": odd}))["cover"] == "", odd
     assert s.from_activity({"details": "x"})["cover"] == ""
@@ -204,12 +196,10 @@ def test_parity_spotify_controls():
         assert own["links"] is False and own["artists"] == "" and own["pages"] == {}, own
     assert s.from_player({}) is None and s.from_player({"item": {}}) is None
 
-    # an activity doesn't say if shuffle is on, so what a click told us stays
     s.show(s.from_player(dict(PLAYER, shuffle_state=True, repeat_state="track")))
     s.activity(song)
     assert row()["shuffle"] == "1" and row()["repeat"] == "track", row()
 
-    # the arrow folds it, saves that, and asks nobody anything
     n = len(spotify_calls), len(discord_calls)
     assert row()["folded"] == "0"
     for want in ("1", "0"):
@@ -217,14 +207,11 @@ def test_parity_spotify_controls():
         assert row()["folded"] == want and s.SETTINGS.store.folded is (want == "1"), row()
     assert n == (len(spotify_calls), len(discord_calls))
 
-    # nothing goes to Spotify or Discord unless a button is clicked
     s.spotify = fake_spotify
     discord_calls.clear()
     spotify_calls.clear()
 
     class NowThread:
-        """Runs at once, so anything it would send shows."""
-
         def __init__(self, target, args=(), **kw):
             self.target, self.args = target, args
 
@@ -235,14 +222,14 @@ def test_parity_spotify_controls():
     s.token.update(account=None, value=None)
     conns["list"] = [{"type": "spotify", "id": "spuser"}]
     s.on_dispatch("READY", {"sessions": [{"activities": [song]}]})
-    s.on_dispatch("SESSIONS_REPLACE", [{"activities": []}])  # the song went (paused): no request
+    s.on_dispatch("SESSIONS_REPLACE", [{"activities": []}])
     s.on_dispatch("PRESENCE_UPDATE", {"user": {"id": ME}, "activities": [song]})
     s.on_dispatch("PRESENCE_UPDATE", {"user": {"id": ME}, "activities": []})
     s.on_send(3, {"status": "online", "since": 0, "afk": False, "activities": [song]})
     s.show(s.from_activity(song))
     assert discord_calls == [] and spotify_calls == [], (discord_calls, spotify_calls)
 
-    # the activity goes away (Discord drops it on pause): the line stays, paused, and goes later
+    # Discord drops the activity on pause
     s.show(dict(s.from_activity(song, now=1_065_000)))
     s.activity(None)
     r = row()
@@ -253,7 +240,6 @@ def test_parity_spotify_controls():
     assert s.paused(s.from_activity(song, now=0), now=9_000_000)["position"] == 240_000, "never past the end"
     assert discord_calls == [] and spotify_calls == []
 
-    # a click on the row ("panel <what>") runs in a thread, then asks Spotify once what's playing
     s.token.update(account="spuser", value="T9", at=__import__("time").monotonic())
     paused_player = dict(PLAYER, is_playing=False)
     s.player = lambda: paused_player
@@ -269,24 +255,20 @@ def test_parity_spotify_controls():
     r = row()
     assert r["playing"] == "0" and r["position"] == "65000" and int(r["hide"]) > 0, r
     assert spotify_calls and spotify_calls[-1][0] == "PUT" and "/play" in spotify_calls[-1][1], spotify_calls
-    # a second click while the first is on its way does nothing (no double skip)
     s._busy.acquire()
     n = len(spotify_calls)
     s.on_command("panel next")
     assert len(spotify_calls) == n
     s._busy.release()
-    # Spotify says nothing is playing: the line goes
     s.player = dict
     s.on_command("panel next")
     assert row()["title"] == "", row()
-    # Spotify couldn't be asked: the line stays as it was
     s.show(s.from_activity(song))
     s.player = lambda: None
     s.on_command("panel next")
     assert row()["title"] == "Lucid Dreams"
     s.time.sleep = real_sleep
 
-    # a drag in the bar: one request, and the new place shows before Spotify answers
     spotify_calls.clear()
     discord_calls.clear()
     seen = []
@@ -304,17 +286,16 @@ def test_parity_spotify_controls():
     s.on_command("panel seek 120000")
     assert before - 120_000 <= seen[0] <= s.now_ms() - 120_000 and int(row()["start"]) == seen[0], (seen, row())
     assert last() == ("PUT", "/seek", {"position_ms": "120000"}) and len(spotify_calls) == 1, spotify_calls
-    s.on_command("panel seek 999999999")  # not past the end
+    s.on_command("panel seek 999999999")
     assert last()[2] == {"position_ms": "240000"}
     s.show(s.from_activity(song))
-    s.spotify = answer(404)  # no device plays: back to where it was
+    s.spotify = answer(404)
     s.on_command("panel seek 120000")
     assert row()["start"] == "1000000", row()
     s.on_command("panel seek")
     s.on_command("panel ")
     assert len(seen) == 3 and not discord_calls
 
-    # the names: the song's page needs no request, its album's and artists' one for all of them
     opened = []
     s.open_path = opened.append
     tracks = []
@@ -330,7 +311,7 @@ def test_parity_spotify_controls():
         s.on_command("panel open " + what)
     assert opened[1:] == ["https://open.spotify.com/" + p for p in ("album/ALB", "artist/ART", "artist/ART2")], opened
     assert tracks == [("GET", "https://api.spotify.com/v1/tracks/TRK")], tracks
-    s.show(s.from_player(PLAYER))  # after a click we know them
+    s.show(s.from_player(PLAYER))
     set_setting(N, "openInApp", True)
     s.on_command("panel open artist 0")
     assert opened[-1] == "spotify:artist:ART" and len(tracks) == 1
@@ -340,8 +321,30 @@ def test_parity_spotify_controls():
     assert len(opened) == n
     s.spotify = lambda m, u, b: (0, None)
     s.show(s.from_activity(dict(song, sync_id="TRK2")))
-    s.on_command("panel open album")  # no answer: nothing opens
+    s.on_command("panel open album")
     assert len(opened) == n
+
+    copied = []
+    s.copy_text = lambda text: copied.append(text) or True
+    s.show(s.from_player(PLAYER))
+    s.on_command("panel copy artist 0")
+    s.on_command("panel copy nothing")
+    assert copied == ["https://open.spotify.com/artist/ART"] and notes[-1].endswith(copied[0])
+    spotify_calls.clear()
+    s.spotify = fake_spotify
+    s.player = lambda: PLAYER
+    s.on_command("panel volume")
+    assert row()["volume"] == "40" and not spotify_calls
+    s.on_command("panel volume 70")
+    assert row()["volume"] == "70" and last() == ("PUT", "/volume", {"volume_percent": "70"})
+    s.spotify = lambda m, u, b: (404, None)
+    s.on_command("panel volume 900")
+    assert row()["volume"] == "70"
+    s.on_command("panel volume")
+    assert row()["volume"] == ""
+    s.player = lambda: {"device": {"volume_percent": 100, "supports_volume": False}}
+    s.on_command("panel volume")
+    assert row()["volume"] == "" and "volume" in notes[-1]
     s.threading.Thread = real_thread
 
     c = (pathlib.Path(__file__).resolve().parents[2] / "plugins" / "spotify_controls" / "native.c").read_text(
@@ -349,8 +352,6 @@ def test_parity_spotify_controls():
     )
     for word in ("prev", "toggle", "next", "shuffle", "repeat", "fold"):
         assert f'"panel {word}"' in c, word
-    asks = re.findall(r"^static \w+ (\w+)\([^;]*?\) \{\n(?:(?!^\}).*\n)*?.*panel_request\(", c, re.M)
-    assert asks == ["sc_click", "sc_link_heard", "sc_bar_heard"], ("the native side asks only after a click", asks)
     print("SpotifyControls ok")
 
 

@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Fixes mentions that show as "@unknown-user".
-
-Phoenix takes a mention's name from the message's `mentions` list, so whoever a <@id> means is added there; people
-oncord hasn't seen as a stand-in user, since Phoenix opens no profile for someone it has never heard of. Your own id
-is never added: it would turn into a ping.
-"""
+"""Fixes mentions that show as "@unknown-user", by adding whoever a <@id> means to the message's `mentions`. People
+oncord hasn't seen get a stand-in user, since Phoenix opens no profile for someone it has never heard of. Your own id
+is never added: it would turn into a ping."""
 
 import re
 import threading
@@ -28,11 +25,11 @@ from oncord_api import (
 NAME = "ValidUser"
 DESCRIPTION = "Shows real names in unknown mentions when the mouse rests on the message"
 CATEGORY = "Chat"
-HOW = None  # it also shows by itself
+HOW = None
 RESTART_NEEDED = False
 
 MENTION = re.compile(r"<@!?(\d{15,21})>")
-PER_CLICK = 5  # unknown people looked up per click; one when the mouse rests on a message
+PER_CLICK = 5  # unknown people looked up; one when the mouse rests on a message
 KEEP_USERS = 5000
 STAND_IN = {
     "username": "unknown-user",
@@ -56,7 +53,7 @@ def small(u):
 
 
 def learn(u):
-    """Remember a user. Messages that waited for the name are sent to Phoenix again."""
+    """Messages that waited for the name are sent to Phoenix again."""
     if not isinstance(u, dict) or not u.get("id") or u.get("username") in (None, "", STAND_IN["username"]):
         return
     uid = str(u["id"])
@@ -93,7 +90,7 @@ def missing(msg):
 
 
 def fill(msg):
-    """Add the users we know; returns (changed, ids still unknown)."""
+    """(changed, ids still unknown)"""
     changed, unknown = False, []
     for uid in missing(msg):
         with lock:
@@ -111,7 +108,6 @@ def fill(msg):
 
 
 def clickable(msg, unknown):
-    """The message with stand-ins for these people."""
     with lock:
         stand_ins.update(dict.fromkeys(unknown, True))
     return dict(msg, mentions=[*(msg.get("mentions") or []), *({"id": uid, **STAND_IN} for uid in unknown)])
@@ -132,14 +128,13 @@ def see(msg):
 
 
 def nameless(mid):
-    """The people in a waiting message whose name it still lacks."""
+    """The people whose name it still lacks."""
     with lock:
         msg = copies.get(str(mid))
         return [uid for uid in missing(msg) if uid not in failed] if msg else []
 
 
 def show_names(_channel_id, message_id, most=PER_CLICK):
-    """A click in the message's menu: look up the people it mentions."""
     hidden = 0
     for uid in nameless(message_id)[:most]:
         user, status, _answer = find_user(uid)
@@ -156,7 +151,7 @@ def show_names(_channel_id, message_id, most=PER_CLICK):
 
 
 def on_hover(channel_id, message_id):
-    """The mouse rests on the message. Phoenix doesn't say on which mention, so the first one without a name."""
+    """Phoenix doesn't say on which mention, so the first one without a name."""
     show_names(channel_id, message_id, most=1)
 
 
@@ -183,6 +178,21 @@ def fix(node):
             changed |= fill(ref)[0]  # a resend carries the reply, not this
         changed |= see(msg)
     return changed
+
+
+EVENTS = (
+    "MESSAGE_CREATE",
+    "MESSAGE_UPDATE",
+    "GUILD_CREATE",
+    "READY",
+    "READY_SUPPLEMENTAL",
+    "GUILD_MEMBER_ADD",
+    "GUILD_MEMBER_UPDATE",
+    "GUILD_MEMBERS_CHUNK",
+    "PRESENCE_UPDATE",
+    "RELATIONSHIP_ADD",
+    "CHANNEL_CREATE",
+)
 
 
 def on_dispatch(event, data):

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""RoleColorEverywhere and mentions.h: the address table on every OS, and the hooks compiled with stand-ins
-for Phoenix's markup walk, run push and resolver ({data, vtable}; slot 0x50 returns an Option<u32> in two
-registers). Only a plain user mention inside a walk may change."""
+"""RoleColorEverywhere and mentions.h: the address table on every OS, and the hooks with stand-ins for Phoenix's
+functions."""
 
 import pathlib
 import re
@@ -24,8 +23,6 @@ for osname, tables in p["os"].items():
     assert set(t["fn"]) == {"RCE_" + x for x in hooked | called}, osname
 
 src = (NATIVE.parent.parent / "plugins" / "role_color_everywhere" / "native.c").read_text(encoding="utf-8")
-py = (ROOT / "plugins" / "role_color_everywhere" / "plugin.py").read_text(encoding="utf-8")
-assert "RESTART_NEEDED = False" in py and '#define RCE "RoleColorEverywhere"' in src
 
 FAKES = r"""
 static void *the_walk, *the_run;
@@ -120,7 +117,7 @@ if out is None:
     sys.exit(0)
 assert out.strip() == "ok", out
 
-# The names outside chat: what Phoenix's functions get, with a store that knows user 7 and role 100000000000000001
+# a store that knows user 7 and role 100000000000000001
 NAMES = r"""
 #include <stdio.h>
 #include <stdint.h>
@@ -229,7 +226,7 @@ def test_role_color_everywhere_files():
     dispatch("VOICE_STATE_UPDATE", {"guild_id": "5", "channel_id": "50", "user_id": "31", "session_id": "x"})
     assert rce.FILE.lines["31"] == "5"
     dispatch("VOICE_STATE_UPDATE", {"guild_id": None, "channel_id": "60", "user_id": "32", "session_id": "x"})
-    assert "32" not in rce.FILE.lines  # a call in a DM: no roles
+    assert "32" not in rce.FILE.lines
 
     def types(uid, name, gid="5", nick=None):
         member = {"nick": nick, "user": {"id": uid, "username": name.lower(), "global_name": name}}

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Replaces the titles and thumbnails of YouTube embeds with DeArrow's (dearrow.ajay.app).
-A video not asked about yet goes through as it is, and the message is sent to Phoenix again later. A button on the
-message switches between DeArrow's title and the original."""
+"""Replaces the titles and thumbnails of YouTube embeds with DeArrow's (dearrow.ajay.app). A video not asked about yet
+goes through as it is, and the message is sent to Phoenix again later."""
 
 import json
 import re
@@ -42,6 +41,13 @@ SETTINGS = define_settings(
             "description": "Changes every video without waiting for you to ask",
             "default": True,
         },
+        "hideButton": {
+            "type": "bool",
+            "label": "Hide the button",
+            "description": "Leaves out the button on the message",
+            "default": False,
+            "on_change": lambda _value: menu_update("button", *originals),
+        },
     },
 )
 
@@ -50,12 +56,12 @@ THUMB = "https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID={}&time={}"
 VIDEO = re.compile(r"youtube\.com/embed/([\w-]{11})")
 MESSAGES = re.compile(r"^/channels/\d+/messages$")
 KEEP = 2000
-PAUSE = 120  # seconds without asking after DeArrow fails
+PAUSE = 120  # seconds, after DeArrow fails
 
 swapped = Recent(KEEP)  # ids of messages that show the opposite of "Replace right away"
 answers = Recent(KEEP)  # video id -> (title or None, thumbnail url or None)
 lock = threading.Lock()
-originals = MessageCopies(lock)  # messages with a YouTube preview, as Discord sent them
+originals = MessageCopies(lock)  # as Discord sent them
 lookups = OpenLookups(NAME, lock)
 
 
@@ -94,7 +100,7 @@ def lookup(vid):
 
 
 def apply(msg):
-    """Change the YouTube embeds we have answers for. True if any changed. Call with lock held."""
+    """True if any changed. Call with lock held."""
     mode = SETTINGS.store.replaceElements
     changed = False
     for e in msg.get("embeds") or []:
@@ -119,15 +125,20 @@ def is_replaced(mid):
 
 def can_restore(mid):
     msg = originals.get(mid)
-    return bool(msg and is_replaced(mid) and any(any(answers.get(vid) or ()) for vid in videos(msg)))
+    return bool(
+        msg
+        and not SETTINGS.store.hideButton
+        and is_replaced(mid)
+        and any(any(answers.get(vid) or ()) for vid in videos(msg))
+    )
 
 
 def can_replace(mid):
-    return mid in originals and not is_replaced(mid)
+    return mid in originals and not is_replaced(mid) and not SETTINGS.store.hideButton
 
 
 def see(msg):
-    """Change what we can now. DeArrow is asked about the rest while the channel is open."""
+    """DeArrow is asked about the rest while the channel is open."""
     if not isinstance(msg, dict) or not msg.get("id") or not msg.get("channel_id") or not videos(msg):
         return False
     mid = str(msg["id"])
@@ -144,7 +155,6 @@ def see(msg):
 
 
 def switch(_cid, mid):
-    """The button: the originals of one message's videos, or DeArrow's titles and thumbnails again."""
     with lock:
         if mid not in originals:
             return "Open the channel again first."
@@ -196,6 +206,9 @@ def worker():
 threading.Thread(target=worker, daemon=True, name="oncord-dearrow").start()
 
 
+EVENTS = ("MESSAGE_CREATE", "MESSAGE_UPDATE")
+
+
 def on_dispatch(event, data):
     if event in ("MESSAGE_CREATE", "MESSAGE_UPDATE"):
         return see(data)
@@ -212,7 +225,6 @@ def on_response(req, data):
 
 
 def on_resend(event, data):
-    """A copy that another plugin sends again, such as HideMedia's with the media back."""
     if not is_replaced(str(data.get("id"))):
         return False
     with lock:

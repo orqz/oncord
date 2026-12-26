@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Copies a role's colour with a click on its dot in a profile (native.c), or from the role's right-click
-menu, there all of them for a gradient."""
+"""Copies a role's colour with a click on its dot in a profile (native.c), or from the role's right-click menu, there
+all of them for a gradient."""
 
 import re
 
@@ -34,7 +34,6 @@ def copy_colour(guild_id, role_id):
 
 
 def on_command(args):
-    """A click on a role's dot: its colour, rrggbb."""
     if re.fullmatch("[0-9a-f]{6}", args):
         text = role_info.spell(int(args, 16), SETTINGS.store.format)
         notify(f"Copied {text}" if copy_text(text) else f"Couldn't reach the clipboard; here it is: {text}")

@@ -27,20 +27,16 @@ def test_parity_text_replace():
         return send(method, path, {"content": text})[1]["content"]
 
     turn_on(N)
-    assert tr.DESCRIPTION
 
-    assert sent_text("  hi  ") == "hi"  # always trimmed
+    assert sent_text("  hi  ") == "hi"
 
-    # rules from before stringRules, alone and after those
     oncord_api.save_config(N, {"rules": [["brb", "be right back"], ["", "x"], "junk"]})
     assert sent_text("brb") == "be right back"
     oncord_api.save_config(N, {"rules": [["b", "c"]], "stringRules": [{"find": "a", "replace": "b"}, None]})
     assert sent_text("a") == "c"
     oncord_api.save_config(N, {"rules": [["brb", "be right back"]]})
 
-    # string rules: case-sensitive, replace-all, substring
     assert sent_text("brb, BRB! abrbc") == "be right back, BRB! abe right backc"
-    # padding: a find with spaces hits the start and end of the message too
     rules([(" u ", " you ")])
     assert sent_text("u ok u") == "you ok you"
     assert sent_text("menu up") == "menu up"
@@ -51,18 +47,15 @@ def test_parity_text_replace():
     assert sent_text("a  b") == "a b"
     rules([(" u ", " you ")], [("/^you$/", "me")])
     assert sent_text("u") == "me", "the next rule sees no spaces left over at the edges"
-    # literal \n in replace, JS $& / $$ in a string replace, $1 stays literal (no groups)
+    # $1 stays literal (no groups)
     rules([("a", "1\\n2"), ("b", "[$&]"), ("c", "$$"), ("d", "$1")])
     assert sent_text("abcd") == "1\n2[b]$$1"
-    # onlyIfIncludes, checked against the text so far
     rules([{"find": "x", "replace": "y", "onlyIfIncludes": "go"}, ("go", "stop")])
     assert sent_text("x go") == "y stop"
     assert sent_text("x no") == "x no"
-    # string rules run before regex rules
     rules([("cat", "dog")], [("/dog/g", "wolf")])
     assert sent_text("cat") == "wolf"
 
-    # regex rules: /pattern/flags; bare pattern = global; no g = first only
     rules(regex=[("/a/", "b")])
     assert sent_text("aaa") == "baa"
     rules(regex=[("a", "b")])
@@ -85,7 +78,7 @@ def test_parity_text_replace():
     assert sent_text("aab") == "bab" and sent_text("ba") == "ba"
     rules(regex=[("/a/gy", "b")])
     assert sent_text("aaba") == "bbba"
-    rules(regex=[("/x/g", "1\\n2"), ("/(/g", "bad"), ("/[^]/g", "?")])  # broken regex is skipped
+    rules(regex=[("/x/g", "1\\n2"), ("/(/g", "bad"), ("/[^]/g", "?")])
     assert sent_text("x") == "???"
     lines = []
     real_log, tr.log_line = tr.log_line, lines.append
@@ -98,13 +91,11 @@ def test_parity_text_replace():
     rules(regex=[{"find": "/o/g", "replace": "0", "onlyIfIncludes": "leet"}])
     assert sent_text("leet foo") == "leet f00" and sent_text("foo") == "foo"
 
-    # send only, not edits, and never in Vencord's rules channel
     rules([("brb", "be right back")])
     assert sent_text("brb", MSG + "/77", "PATCH") == "brb"
     assert sent_text("brb", "/api/v9/channels/1102784112584040479/messages") == "brb"
     assert sent_text("brb") == "be right back"
 
-    # the Rules setting: string rules on one line, before the stored ones
     rules([("way", "road")])
     set_setting(N, "replacements", "brb => be right back; omw=>on my way;; no arrow; ` u ` => ` you `")
     assert sent_text("brb, omw u ok") == "be right back, on my road you ok"

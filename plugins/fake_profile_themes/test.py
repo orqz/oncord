@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""FakeProfileThemes: reading the hidden colours. No network."""
+"""FakeProfileThemes: reading the hidden colours."""
 
 import pathlib
 import sys
@@ -12,7 +12,6 @@ import oncord
 
 def test_parity_fake_profile_themes():
     ft = P["FakeProfileThemes"]
-    assert ft.DESCRIPTION
     d = ft.SETTINGS.defs["nitroFirst"]
     assert (
         d["type"] == "select"
@@ -26,7 +25,6 @@ def test_parity_fake_profile_themes():
 
     # a leading space, 3y3 characters, padded to 6 digits: what other clients write
     assert ft.decode("bio" + hide("[#ff0000,#0000ff]")) == [0xFF0000, 0xFF]
-    # decode takes 1-6 hex digits
     assert ft.decode("bio" + hide("[#f,#00ff00]")) == [0xF, 0x00FF00]
     assert ft.decode("bio" + hide("[#1234567,#0]")) is None
     assert ft.decode("plain bio") is None and ft.decode("[#ff0000,#0000ff]") is None
@@ -52,7 +50,6 @@ def test_parity_fake_profile_themes():
     set_setting("FakeProfileThemes", "nitroFirst", "true")
     assert ft.SETTINGS.store.nitroFirst is True
 
-    # profile update events too
     ev = dispatch("USER_PROFILE_UPDATE", {"user": {"id": "9"}, "user_profile": {"bio": hidden, "theme_colors": None}})
     assert ev["user_profile"]["theme_colors"] == [0x123456, 0x654321]
     # never your own profile: its editor could save them
@@ -62,7 +59,6 @@ def test_parity_fake_profile_themes():
     assert answer("/api/v9/users/@me/profile", own, "PATCH")["user_profile"]["theme_colors"] is None
 
     assert ("FakeProfileThemes", "nitroFirst") in [r[:2] for r in oncord.plugin_setting_rows()]
-    # the text for your own bio: what the plugin, and Vencord's, reads again
     copied, said = [], []
     ft.copy_text, ft.notify = lambda text: copied.append(text) or True, said.append
     set_setting("FakeProfileThemes", "primary", "#0a0B0c")

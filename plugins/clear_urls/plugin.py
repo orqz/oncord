@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Removes tracking from links in messages you send or edit.
-
-clear_urls_rules.json is a copy of the ClearURLs extension's data.min.json (LGPL-3.0, github.com/ClearURLs/Rules).
-A bad pattern could stop the proxy, so new ones come only with oncord's updates, never from the network.
-`rules` match whole parameter names, `rawRules` cut text out of the link itself.
-"""
+"""Removes tracking from links in messages you send or edit. clear_urls_rules.json is a copy of the ClearURLs
+extension's data.min.json (LGPL-3.0.txt, github.com/ClearURLs/Rules). A bad pattern could stop the proxy, so new ones
+come only with oncord's updates."""
 
 import json
 import re
@@ -19,7 +16,7 @@ DESCRIPTION = "Removes tracking from the links you send"
 CATEGORY = "Privacy"
 
 RULES = Path(__file__).with_name("clear_urls_rules.json")
-NEW_POST = re.compile(r"^/channels/\d+/threads$")  # in a forum, with its first message inside
+NEW_POST = re.compile(r"^/channels/\d+/threads$")  # in a forum
 LINK = re.compile(r"https?://[^\s<]+")
 AFTER_LINK = ".,:;\"')]|>"  # at the end of a link these belong to the sentence around it
 
@@ -27,7 +24,7 @@ providers = []
 
 
 def _any_of(patterns):
-    """One regex for all the patterns, or None. Leaves out what Python can't read: they're written for JS."""
+    """Leaves out what Python can't read: they're written for JS."""
     good = []
     for p in patterns or ():
         try:
@@ -40,8 +37,6 @@ def _any_of(patterns):
 
 @dataclass
 class Provider:
-    """A site, or a group of them, and what counts as tracking there."""
-
     name: str
     site: re.Pattern
     params: re.Pattern | None
@@ -66,7 +61,7 @@ class Provider:
 
 
 def load_rules(data):
-    """Use a ruleset in data.min.json's format. False, and the old one stays, if it has no usable provider."""
+    """data.min.json's format. False, and the old rules stay, if it has no usable provider."""
     global providers
     entries = data.get("providers") if isinstance(data, dict) else None
     found = []
@@ -80,10 +75,9 @@ def load_rules(data):
     return bool(found)
 
 
-load_rules(json.loads(RULES.read_text(encoding="utf-8")))
-
-
 def clean_link(link):
+    if not providers:  # not at the start: they take a while, also with the plugin off
+        load_rules(json.loads(RULES.read_text(encoding="utf-8")))
     for provider in providers:
         if provider.covers(link):
             link = provider.clean(link)

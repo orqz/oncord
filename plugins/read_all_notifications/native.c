@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// ReadAllNotifications: a button under Home in the server list (rail.h). Same place as Vencord's
-// readAllNotificationsButton. It only tells plugin.py about the click, which asks first. plugin.py
-// writes native-read-all.txt:
-//     @text<TAB>"Read All", or "Sure?" while its question is open
+// A button under Home in the server list (rail.h). It only tells plugin.py about the click, which
+// asks first. plugin.py writes native-read-all.txt: @text<TAB>"Read All", or "Sure?" while its
+// question is open
 
 #include "../../preload/native/panel.h"
 #include "../../preload/native/rail.h"
 #include "native.addr.h"
 
 #define RAN_NAME "ReadAllNotifications"
-#define RAN_TEXT 13          // Mana's text style: 12 px, medium
+#define RAN_TEXT 13
 #define RAN_HEIGHT 24
 #define RAN_BELOW 6
 
 static struct cr_table *ran_file;
-static char ran_shown[32];   // the button's text as last built
+static char ran_shown[32];
 
 static const char *ran_text(void) {
     const char *text = cr_opt(ran_file, "text");

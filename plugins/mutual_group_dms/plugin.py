@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows the group DMs you share with someone in their full profile, and names them from their menu.
-The groups come from READY and the channel events, so nothing is fetched."""
+"""Shows the group DMs you share with someone. They come from READY and the channel events, so nothing is fetched."""
 
 import oncord_guilds
 import profile_lines
@@ -14,9 +13,9 @@ PARTLY_NATIVE = True
 HOW = None
 
 GROUP_DM = 3
-FIRST = 5  # groups shown in a profile before "+3 more"
+FIRST = 5  # before "+3 more"
 groups = {}  # channel id -> {"name": str or None, "icon": hash or None, "recipients": [user ids]}
-users = {}  # user id -> user object
+users = {}
 sections = profile_lines.Sections("groups")
 nicknames = {}  # user id -> your friend nickname
 
@@ -40,6 +39,18 @@ def add_channel(c):
     if not ids and "recipients" not in c and "recipient_ids" not in c:
         ids = old.get("recipients", [])  # an update without the member list
     groups[c["id"]] = {"name": c.get("name"), "icon": c.get("icon"), "recipients": ids}
+
+
+EVENTS = (
+    "READY",
+    "CHANNEL_CREATE",
+    "CHANNEL_UPDATE",
+    "CHANNEL_DELETE",
+    "CHANNEL_RECIPIENT_ADD",
+    "CHANNEL_RECIPIENT_REMOVE",
+    "RELATIONSHIP_ADD",
+    "RELATIONSHIP_UPDATE",
+)
 
 
 def on_dispatch(event, data):
@@ -82,7 +93,7 @@ def on_dispatch(event, data):
 
 
 def on_switch(on):
-    """Switched on after READY: start from the DMs the shared view has seen."""
+    """Start from the DMs the shared view has seen."""
     for c in oncord_guilds.private_channels() if on else ():
         for user in c["recipients"]:
             remember(user)
@@ -111,7 +122,7 @@ def shared(uid):
 
 
 def picture(cid, g, uid):
-    """The group's own picture, or that of someone in it."""
+    """The group's own, or that of someone in it."""
     if g.get("icon"):
         return f"{CDN}/channel-icons/{cid}/{g['icon']}.png?size=80"
     for rid in [r for r in g["recipients"] if r != uid] + [uid]:
@@ -122,12 +133,11 @@ def picture(cid, g, uid):
 
 
 def show(uid):
-    """Write the profile's section."""
     rows = []
     for cid, g in groups.items():
         if uid in g["recipients"]:
             count = len(g["recipients"]) + 1  # and you
-            rows.append(profile_lines.item(group_name(g), picture(cid, g, uid), second=f"{count} members"))
+            rows.append(profile_lines.item(group_name(g), picture(cid, g, uid), f"channel {cid}", f"{count} members"))
     sections.set(uid, None, profile_lines.ROWS, f"Mutual Groups ({len(rows)})", rows, first=FIRST)
 
 

@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A button at the top of a channel that jumps to its first message (native.c), and a menu entry
-that copies a link to it.
-If Discord won't say which message is first, the link has the channel's own id: nothing in it is older."""
+"""A button that jumps to a channel's first message, and a menu entry that copies a link to it. If Discord won't say
+which one is first, the link has the channel's own id: nothing in it is older."""
 
 from oncord_api import api, copy_text, message_menu
 
 NAME = "JumpToTop"
 DESCRIPTION = "Adds a button at the top of a channel that jumps to its first message"
 CATEGORY = "Chat"
-NATIVE = True  # the button at the top of a channel
+NATIVE = True
 PARTLY_NATIVE = True
 RESTART_NEEDED = False
 HOW = None
 
 guild_of = {}  # channel id -> server id
+
+
+EVENTS = ("MESSAGE_CREATE", "CHANNEL_CREATE", "CHANNEL_UPDATE", "GUILD_CREATE")
 
 
 def on_dispatch(event, data):
@@ -29,7 +31,7 @@ def on_dispatch(event, data):
 
 
 def first_link(cid):
-    """(link to the channel's first message, None) or (None, why there's none)."""
+    """(link, None) or (None, why there's none)."""
     gid = guild_of.get(cid)
     if gid is None:
         status, ch = api("GET", f"/channels/{cid}")

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""KeywordNotify: its Keywords setting, whole words only, and what the notice says. No network."""
+"""KeywordNotify: its Keywords setting, whole words only, and what the notice says."""
 
 import pathlib
 import sys
@@ -37,7 +37,6 @@ def test_keyword_notify():
     said("phoenix", channel_id="50", guild_id="5")
     assert notes[-1] == "bob wrote Phoenix in #general, Home: phoenix", notes
 
-    # the list older versions kept moves into the setting
     oncord_api.save_config(N, {"keywords": ["old", "c++"], "words": "new"})
     assert kn.keywords() == ["old", "c++", "new"]
     assert oncord_api.config(N) == {"words": "old, c++, new"}

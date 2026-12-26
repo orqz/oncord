@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Shows the avatars of the first few people who reacted, inside each reaction.
 
-    native-reactors.txt           "message id<TAB>emoji<TAB>avatar url<TAB>name<TAB>user id<TAB>avatar url..."
-                                  and "<TAB>+41" when more people reacted than are in it
-    native-reactor-requests.txt   "message id<TAB>emoji<TAB>channel id (0: not known)<TAB>."
-
-The emoji is the emoji itself, or a custom emoji's id. The requests are reactions on screen that have nobody yet; each
-is asked for once until its count changes. Messages from Phoenix's own cache never pass through here: the ones around
-such a message are asked for once, which gives the names of custom emojis.
+native-reactors.txt: "message id<TAB>emoji<TAB>avatar url<TAB>name<TAB>user id<TAB>avatar url...", and "<TAB>+41" for
+the rest. native-reactor-requests.txt: "message id<TAB>emoji<TAB>channel id (0: not known)<TAB>." for reactions on
+screen that have nobody yet; each is asked for once until its count changes. A custom emoji is its id. Messages from
+Phoenix's own cache never pass through here, so the ones around such a message are asked for once.
 """
 
 import collections
@@ -21,7 +18,7 @@ import open_channel
 import paths
 from files import write_atomic
 from logs import log
-from oncord_api import CDN, api, default_avatar, define_settings, hooks, introduce, known_user, my_id
+from oncord_api import api, avatar_url, define_settings, hooks, introduce, known_user, my_id
 
 NAME = "WhoReacted"
 DESCRIPTION = "Shows who reacted, and sends Discord requests for that while you scroll"
@@ -57,16 +54,16 @@ SETTINGS = define_settings(
     },
 )
 
-SHOWN = 5  # avatars per reaction (the native side draws at most 5)
-MOST = 99  # the highest number after them, as in Discord
-KEEP = 3000  # reactions and messages remembered, oldest dropped first
-WORKERS = 2  # requests at a time
+SHOWN = 5  # per reaction; the native side draws at most 5
+MOST = 99  # as in Discord
+KEEP = 3000  # reactions and messages, oldest dropped first
+WORKERS = 2
 START_GAP = 0.25  # seconds between the starts of any two requests
-MAX_QUEUE = 40  # reactions that may wait; past it the oldest are dropped (asked for when they're drawn again)
-RETRY = 120.0  # seconds before a reaction is asked for again after a failure
+MAX_QUEUE = 40  # past it the oldest are dropped, and asked for when they're drawn again
+RETRY = 120.0  # seconds, after a failure
 CONTEXT = 50  # messages asked for around a message we have no copy of
-POLL = 0.1  # seconds between looks at the requests file
-OFF_POLL = 1.0  # seconds between looks at whether the plugin is on again
+POLL = 0.1  # seconds
+OFF_POLL = 1.0  # seconds, while the plugin is off
 FILE = paths.config_dir() / "native-reactors.txt"
 REQUESTS_NAME = "native-reactor-requests.txt"  # next to FILE
 
@@ -99,21 +96,13 @@ def key_of(emoji):
     return str(emoji["id"]) if emoji.get("id") else emoji.get("name") or ""
 
 
-def avatar_url(user):
-    uid = str(user.get("id") or 0)
-    if user.get("avatar"):
-        return f"{CDN}/avatars/{uid}/{user['avatar']}.webp?size=80&quality=lossless"
-    return default_avatar(uid, user.get("discriminator"))
-
-
 def person(user, *which):
     """which: 0 for a reaction, 1 for a super reaction. Someone can have both, and counts twice then."""
     return avatar_url(user), clean(user.get("global_name") or user.get("username")), str(user["id"]), which
 
 
 def tell(people):
-    """Phoenix opens a card without a name for someone it doesn't know, so it hears of everyone before their
-    avatar shows."""
+    """Phoenix opens a card without a name for someone it doesn't know."""
     with lock:
         new = [u for u in people if u.get("username") and u["id"] not in told and u["id"] != my_id()]
         if not new or not hooks["connected"]():
@@ -124,7 +113,7 @@ def tell(people):
 
 
 def rules():
-    """What the settings leave out: (different reactions on a message, people on a reaction or 0, hidden people)."""
+    """(different reactions on a message, people on a reaction or 0, hidden people)"""
     other = sys.modules.get("oncord_plugin_no_blocked_messages")
     hidden = other.hidden_people() if other and hooks["plugin_enabled"](other.NAME) else ()
     s = SETTINGS.store
@@ -146,7 +135,7 @@ def _cap(d, n=None):
 
 
 def idle():
-    """Nothing waiting or being fetched (for tests)."""
+    """For tests."""
     with lock:
         return not (visible or queued)
 
@@ -166,7 +155,7 @@ def enqueue(cid, mid, emoji):
 
 
 def want(mid, key, cid="0"):
-    """A reaction on screen with nobody yet (from the native side)."""
+    """A reaction on screen with nobody yet."""
     mid, key = str(mid), str(key)
     k = (mid, key)
     most, crowd, _hidden = rules()
@@ -194,7 +183,7 @@ def want(mid, key, cid="0"):
 
 
 def _wait_turn():
-    """Block until a request may start (START_GAP apart, after a 429's wait)."""
+    """START_GAP apart, after a 429's wait."""
     while True:
         with lock:
             now = time.monotonic()
@@ -206,7 +195,7 @@ def _wait_turn():
 
 
 def call(path):
-    """GET path, paced. A 429 holds every request here for as long as Discord says, and is retried once."""
+    """A 429 holds every request here for as long as Discord says, and is retried once."""
     for attempt in (0, 1):
         _wait_turn()
         status, data = api("GET", path)
@@ -248,8 +237,7 @@ def fetch(job):
 
 
 def context(mid):
-    """The messages around one Phoenix shows from its cache, for their reactions' emojis. Its channel: the
-    native side's, else the open one."""
+    """For a message Phoenix shows from its cache. Its channel: the native side's, else the open one."""
     with lock:
         c = channel_of.get(mid) or open_channel.current()
     status, data = call(f"/channels/{c}/messages?around={mid}&limit={CONTEXT}") if c else (404, None)
@@ -268,7 +256,7 @@ def context(mid):
             if m == mid:
                 del asking[c]
         keys = waiting.pop(mid, set())
-    for m, key in sorted(keys, reverse=True):  # the reactions on screen that waited for it, newest first
+    for m, key in sorted(keys, reverse=True):  # newest first
         want(m, key)
 
 
@@ -284,7 +272,7 @@ def lines():
         shown = [u for u in us if u[2] not in hidden]
         if not shown or not allowed(k, most, crowd):
             continue
-        # how many reacted beside the ones in `us`; not the hidden people, as far as they're known
+        # without the hidden people, as far as they're known
         left = (counts.get(k) or 0) - given(us) - nameless.get(k, 0)
         fields = [*k, *(f for url, name, uid, _which in shown for f in (url, name, uid))]
         out.append("\t".join(fields + ([f"+{min(left, MOST)}"] if left > 0 else [])))
@@ -296,7 +284,6 @@ def write():
 
 
 def keep(msg):
-    """Remember where a message is and the emojis of its reactions."""
     if not isinstance(msg, dict) or not msg.get("id"):
         return
     mid = str(msg["id"])
@@ -329,7 +316,6 @@ def save():
 
 
 def store(mid, emoji, found):
-    """Keep who reacted, for the native side."""
     k = (mid, key_of(emoji))
     with lock:
         users.pop(k, None)
@@ -340,7 +326,7 @@ def store(mid, emoji, found):
 
 
 def answered(mid, emoji, found, everyone, before):
-    """Keep what Discord said. before: the events there had been when it was asked."""
+    """before: the events there had been when it was asked."""
     k = (mid, key_of(emoji))
     with lock:
         now = latest.get(k, {})
@@ -358,7 +344,6 @@ def answered(mid, emoji, found, everyone, before):
 
 
 def forget(k):
-    """A reaction that is gone from its message."""
     for d in (users, counts, nameless, latest, kinds):
         d.pop(k, None)
     variety.get(k[0], set()).discard(k[1])
@@ -375,8 +360,7 @@ def ask_again_after(mid, emoji, seconds):
 
 
 def log_failure(doing):
-    """Log the error being handled, but only the first one: the threads go on, and it could come back many
-    times a second."""
+    """Only the first one: the threads go on, and it could come back many times a second."""
     if doing not in logged:
         logged.add(doing)
         log.exception("WhoReacted: %s failed", doing)
@@ -422,7 +406,7 @@ def worker():
 
 
 def read_requests():
-    """native-reactor-requests.txt, when it changed: reactions on screen with nobody."""
+    """When the file changed."""
     path = FILE.parent / REQUESTS_NAME
     try:
         st = path.stat()
@@ -442,13 +426,13 @@ def read_requests():
     for line in text.split("\n"):
         f = line.split("\t")
         if len(f) == 4 and f[3] == "." and f[0].isdigit() and f[1] and f[2].isdigit():
-            rows.append(f)  # (a line cut short while being written has no ".")
+            rows.append(f)  # a line cut short while being written has no "."
     for mid, key, cid, _ in reversed(rows):  # the newest drawn first
         want(mid, key, cid)
 
 
 def follow_rules():
-    """Write again when a setting or someone blocked changed."""
+    """When a setting or someone blocked changed."""
     now = rules()
     with lock:
         if now != native["rules"] and native["rules"] is not None and users:
@@ -474,7 +458,6 @@ threading.Thread(target=watcher, daemon=True, name="oncord-whoreacted-requests")
 
 
 def remember(msg):
-    """Keep a message from a list, and what it says about its reactions."""
     if not isinstance(msg, dict) or not msg.get("id") or not msg.get("channel_id"):
         return
     keep(msg)
@@ -510,7 +493,7 @@ def remember(msg):
 
 
 def reacted(data, added):
-    """Somebody reacted or took it back, on screen or not. Nothing is asked for: the event says who."""
+    """Nothing is asked for: the event says who."""
     mid, emoji, uid = str(data.get("message_id")), data["emoji"], str(data.get("user_id"))
     k, kind = (mid, key_of(emoji)), int(bool(data.get("burst") or data.get("type") == 1))
     with lock:
@@ -528,7 +511,7 @@ def reacted(data, added):
                 kinds[k] = (1,) if first else (*kinds.get(k, (0,)), 1)
             elif not kind and kinds.get(k) == (1,):
                 kinds[k] = (0, 1)
-        if mid in variety:  # else the message wasn't seen yet, nor how many reacted
+        if mid in variety:  # else nobody knows how many reacted
             if added:
                 variety[mid].add(k[1])
             counts[k] = (counts.get(k) or 0) + (1 if added else -1)
@@ -560,6 +543,18 @@ def on_response(req, data):
         for msg in data:  # newest first: what's on screen goes first
             remember(msg)
     return False
+
+
+EVENTS = (
+    "READY",
+    "MESSAGE_CREATE",
+    "MESSAGE_UPDATE",
+    "MESSAGE_DELETE",
+    "MESSAGE_REACTION_ADD",
+    "MESSAGE_REACTION_REMOVE",
+    "MESSAGE_REACTION_REMOVE_ALL",
+    "MESSAGE_REACTION_REMOVE_EMOJI",
+)
 
 
 def on_dispatch(event, data):

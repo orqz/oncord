@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Marks who is in voice in the member list, shows the channel in their full profile, and adds "Find Voice Channel" to
-their menu. native.list.c draws the marks from native-voice-marks.txt ("user id<TAB>on", "muted" or "deaf"). The small
-profile has Phoenix's own card for that.
-Phoenix's READY is partial, so for some servers nobody is seen in voice until someone joins or leaves.
-That's why the answer says "that oncord has seen"."""
+"""Marks who is in voice in the member list, and shows the channel in their full profile and menu. READY is partial,
+so for some servers nobody is seen in voice until someone joins or leaves: that's why the answer says "that oncord has
+seen"."""
 
 import threading
 import time
@@ -42,6 +40,13 @@ SETTINGS = define_settings(
             "default": True,
             "on_change": _marks,
         },
+        "profile": {
+            "type": "bool",
+            "label": "Profiles",
+            "description": "Shows the voice channel in the full profile",
+            "default": True,
+            "on_change": lambda _value: [show(uid) for uid in list(watched)],
+        },
     },
 )
 
@@ -50,7 +55,7 @@ marks = {"was": None, "at": 0.0, "timer": None}
 
 
 def write_marks():
-    """Write the file if it changes: now, or once a write is allowed again."""
+    """Now, or once a write is allowed again."""
     with marks_lock:
         wait = marks["at"] + EVERY - time.monotonic()
         if wait > 0:
@@ -93,8 +98,7 @@ def icon(gid):
 
 
 def show(uid):
-    """Write the profile's section from what the gateway sent."""
-    place = oncord_guilds.voice_of(uid)
+    place = oncord_guilds.voice_of(uid) if SETTINGS.store.profile else None
     rows = []
     if place:
         server, cid = place
@@ -106,6 +110,7 @@ def show(uid):
                 profile_lines.item(
                     channel or "A voice channel",
                     picture=icon(server),
+                    command=f"channel {cid}",
                     second=oncord_guilds.guild_name(server) or "",
                 )
             ]
@@ -134,13 +139,11 @@ def on_dispatch(event, data):
 
 
 def on_command(args):
-    """ "marks", from native.list.c: just switched on"""
     if args == "marks":
         write_marks()
 
 
 def menu_voice(uid, gid):
-    """Where they are in voice, in one line."""
     person = users.get(uid) or known_user(uid) or {}
     name = person.get("global_name") or person.get("username") or "That person"
     place = oncord_guilds.voice_of(uid)

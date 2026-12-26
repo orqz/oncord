@@ -33,6 +33,14 @@ static const struct native_build VDC_BUILDS[] = {
      .start = {
         [VDC_SIDEBAR] = START(0x53, 0x48, 0x89, 0xfb, 0x88, 0x97, 0x2e, 0x09, 0x00, 0x00, 0xba, 0x01, 0x00, 0x00, 0x00),   // push rbx; mov rbx, rdi; mov [rdi+0x92e], dl; mov edx, 1
      }},
+    {"2.0.102204",
+     .fn = {
+        [VDC_SIDEBAR]  = {0x11d79621, 0x1e, 0x2483f83836bf8040},    // the whole function
+        [VDC_NAVIGATE] = {0x11d78a93, 0x3bb, 0x09e0b54aeb730c4c},   // the whole function
+     },
+     .start = {
+        [VDC_SIDEBAR] = START(0x53, 0x48, 0x89, 0xfb, 0x88, 0x97, 0x2e, 0x09, 0x00, 0x00, 0xba, 0x01, 0x00, 0x00, 0x00),   // push rbx; mov rbx, rdi; mov [rdi+0x92e], dl; mov edx, 1
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {

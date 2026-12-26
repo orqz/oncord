@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// TypingIndicator: three dots after a server channel's name in the channel list while someone types
-// there. native-typing-indicator.txt: "channel id<TAB>how
-// many".
+// Three dots after a server channel's name in the channel list while someone types there, and their
+// pictures at the end of the row. native-typing-indicator.txt: channel id<TAB>how many (0: no
+// dots), and the addresses of up to three pictures, a space before each
 
 // The list has two kinds of rows, and a tick (redraw.h) has them drawn again when typing starts or
 // stops:
@@ -15,15 +15,21 @@
 // reach zero. The Arc Phoenix passed in is released once; its caller holds another reference.
 
 #include "../../preload/native/chat_rows.h"
+#include "../../preload/native/pictures.h"
 #include "../../preload/native/redraw.h"
 #include "native.addr.h"
 
 #define TI_NAME "TypingIndicator"
 #define TI_FILE "native-typing-indicator.txt"
-#define TI_DOTS " \xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2"   // " •••" (UTF-8)
-#define TI_ROWS 1024                    // rows remembered (power of two)
-#define TI_LONG 24                      // a longer name gets its dots in front: its end is cut off
-#define TI_ARCS 4096                    // names made, at most (each kept for good)
+#define TI_DOTS " \xe2\x80\xa2\xe2\x80\xa2\xe2\x80\xa2"
+#define TI_ROWS 1024
+#define TI_LONG 110                     // px: a wider name gets its dots in front, its end is cut off in a narrow list
+#define TI_ARCS 4096
+#define TI_FACE 16.0f
+#define TI_FACES_RIGHT 36.0f
+#define TI_SHORT 18                     // characters of a longer name that stay when there are pictures
+#define TI_NAME_LEFT 44.0f
+#define TI_DOTS_WIDE 24.0f
 #define TI_STATIC 0x18                  // a SharedString's first byte: text built into Phoenix,
 #define TI_SHARED 0x19                  // or an Arc<str>; below that, a short text's length
 #define TI_FOREVER (1ull << 62)         // our Arcs' count: never released to 0
@@ -32,8 +38,7 @@ typedef void *(*ti_render_fn)(void *out, void *row, void *window, void **cx);
 typedef void *(*ti_build_fn)(void *out, const uint8_t *props, void *window, void *cx);
 typedef void *(*ti_label_fn)(void *out, void *builder, uint64_t *arc, size_t len);
 
-// What a list keeps about its rows: a key each, and a number that changes when the row must be made
-// again
+// A key each, and a number that changes when the row must be made again
 struct ti_rev {
     uint64_t key, rev;
 };
@@ -72,14 +77,17 @@ struct ti_row {
     uint64_t id, channel;
     void *app;
     uint32_t lo, hi;
-    uint8_t dots, stale;
+    uint32_t look;
+    uint8_t stale;
 };
 static struct ti_row ti_rows[TI_ROWS];
-static size_t ti_nstale;                // rows the tick wants made again
+static int ti_can_draw;
+static size_t ti_nstale;
+static uint64_t ti_changes;
 
 static size_t ti_slot(uint64_t id) { return (size_t)((id * 0x9e3779b97f4a7c15ull) >> 23) & (TI_ROWS - 1); }
 
-// The slot for a row. If the short probe finds none free, the first one is reused.
+// If the short probe finds none free, the first one is reused.
 static struct ti_row *ti_row(uint64_t id) {
     size_t i = ti_slot(id);
     for (int k = 0; k < 8; k++, i = (i + 1) & (TI_ROWS - 1))
@@ -87,10 +95,16 @@ static struct ti_row *ti_row(uint64_t id) {
     return &ti_rows[ti_slot(id)];
 }
 
-// Is the channel in the file ?
-static int ti_typing(uint64_t channel) { return cr_get(ti_table, channel) != NULL; }
+static const char *ti_typing(uint64_t channel) { return native_on(TI_NAME) ? cr_get(ti_table, channel) : NULL; }
 
-// An Arc<str> holding text (strong, weak, bytes), made once per text.
+static uint32_t ti_look(const char *who) {
+    uint32_t h = 0x811c9dc5u;
+    if (!who) return 0;
+    for (; *who; who++) h = (h ^ (uint8_t)*who) * 0x01000193u;
+    return h | 1;
+}
+
+// strong, weak, bytes; made once per text
 struct ti_arc {
     uint64_t fnv;
     size_t len;
@@ -116,50 +130,82 @@ static uint64_t *ti_arc_of(const char *text, size_t len) {
     return a;
 }
 
-// The name with the dots, as an Arc of ours; NULL to leave it as it is.
+static float ti_width(const char *text, size_t len) {
+    float px = 0;
+    for (size_t i = 0; i < len; i++) {
+        uint8_t c = (uint8_t)text[i];
+        if (c < 0x20 || (c >= 0x80 && c < 0xc0)) continue;
+        if (c >= 0xe3) px += 20;
+        else if (strchr("iljI|.,:'!", c)) px += 5;
+        else if (strchr("ftr- ()", c)) px += 6.5f;
+        else if (c == 0xe2 || strchr("mwMW@", c)) px += 13;
+        else px += c >= 'A' && c <= 'Z' ? 11.5f : 9;
+    }
+    return px;
+}
+
 static uint64_t *ti_dotted(const char *name, size_t len) {
     char buf[256];
     size_t dots = sizeof TI_DOTS - 1;
     if (len + dots > sizeof buf) return NULL;
-    if (len > TI_LONG) {                            // "••• name"
+    if (ti_width(name, len) > TI_LONG) {
         memcpy(buf, &TI_DOTS[1], dots - 1);
         buf[dots - 1] = ' ';
         memcpy(buf + dots, name, len);
-    } else {                                        // "name •••"
+    } else {
         memcpy(buf, name, len);
         memcpy(buf + len, TI_DOTS, dots);
     }
     return ti_arc_of(buf, len + dots);
 }
 
+// The first TI_SHORT characters and "…" (UTF-8). 0 for a shorter name.
+static size_t ti_cut(char out[4 * TI_SHORT + 4], const char *text, size_t len) {
+    size_t n = 0, chars = 0;
+    for (; n < len; n++)
+        if ((text[n] & 0xc0) != 0x80 && chars++ == TI_SHORT) break;
+    if (n == len || n > 4 * TI_SHORT) return 0;
+    memcpy(out, text, n);
+    memcpy(out + n, "\xe2\x80\xa6", 3);
+    return n + 3;
+}
+
 // The same for a SharedString: its first byte is the length of a short text that follows, or says
 // that a pointer (+ 8) and a length (+ 0x10) do. The one written is ours, so nothing needs to
-// release it.
-static void ti_dot_name(uint8_t *name) {
+// release it. Returns how much of the row the name and the dots need, 0 without dots.
+static float ti_dot_name(uint8_t *name, int dots, int faces) {
     size_t len = name[0];
     const char *text = (const char *)name + 1;
-    if (len > TI_SHARED) return;
+    if (len > TI_SHARED) return 0;
     if (len >= TI_STATIC) {
         text = *(const char *const *)(name + 8) + (len == TI_SHARED ? 16 : 0);
         len = *(const size_t *)(name + 0x10);
     }
-    uint64_t *arc = ti_dotted(text, len);
-    if (!arc) return;
+    char fit[4 * TI_SHORT + 4];
+    if (faces && len < 256) {
+        size_t n = ti_cut(fit, text, len);
+        if (n) text = fit, len = n;
+    }
+    uint64_t *arc = dots ? ti_dotted(text, len) : text == fit ? ti_arc_of(text, len)
+                                                              : NULL;
+    float wide = dots ? TI_NAME_LEFT + ti_width(text, len) + TI_DOTS_WIDE : 0;
+    if (!arc) return wide;
     name[0] = TI_SHARED;
     *(uint64_t **)(name + 8) = arc;
-    *(size_t *)(name + 0x10) = len + sizeof TI_DOTS - 1;
+    *(size_t *)(name + 0x10) = len + (dots ? sizeof TI_DOTS - 1 : 0);
+    return wide;
 }
 
 static __attribute__((used)) void *ti_label(void *out, void *builder, uint64_t *arc, size_t len) {
     if ((uintptr_t)__builtin_return_address(0) != ti_name_site || !ti_channel)
         return CALL_OUT(ti_orig_label, out, builder, arc, len);
-    int dots = native_on(TI_NAME) && ti_typing(ti_channel);
+    const char *who = ti_typing(ti_channel);
     if (ti_cx) {
         struct ti_row *r = ti_row(ti_channel);
         *r = (struct ti_row){ti_channel, ti_channel, ti_cx[0], ((uint32_t *)ti_cx)[2], ((uint32_t *)ti_cx)[3],
-            (uint8_t)dots, 0};
+            ti_look(who), 0};
     }
-    uint64_t *ours = dots && arc ? ti_dotted((const char *)(arc + 2), len) : NULL;
+    uint64_t *ours = who && arc ? ti_dotted((const char *)(arc + 2), len) : NULL;
     if (!ours) return CALL_OUT(ti_orig_label, out, builder, arc, len);
     __atomic_fetch_sub(&arc[0], 1, __ATOMIC_RELEASE);        // the caller moved its reference to us
     __atomic_fetch_add(&ours[0], 1, __ATOMIC_RELAXED);       // the one we pass on
@@ -174,22 +220,51 @@ static __attribute__((used)) void *ti_build(void *out, const uint8_t *props, voi
     return r;
 }
 
-// A text channel's row. TI_ROW only reads the row, so a copy with another name does.
+// Over the row, left of the buttons it has when you point at it. `wide` is what the name and the
+// dots need: a list that's too narrow for the pictures too has the dots alone.
+static void *ti_add_faces(void *node, const char *urls, float wide) {
+    void *over = pic_faces(urls, 3, TI_FACE);
+    if (wide > 0) {
+        // With no room, the pictures wrap to a second line below the row, which is hidden, as the
+        // empty box in the first line is as high as the row.
+        void *line = NEW();
+        cr_put(cr_node_style(&line), BX_SIZE + 8, 2, 1);
+        line = ADD_FIXED(ROW(NEW()), DO(FLEX_1, line));
+        over = DO(OVERFLOW_HIDDEN, DO(FLEX_WRAP, DO(ITEMS_CENTER, ADD_FIXED(line, over))));
+    }
+    uint8_t *s = cr_node_style(&over);
+    s[CR_S_POSITION] = 1;
+    cr_put(s, CR_S_INSET, 0, 0);
+    cr_put(s, CR_S_INSET + 8, 0, ZOOMED(TI_FACES_RIGHT));
+    cr_put(s, CR_S_INSET + 16, 0, 0);
+    if (wide > 0) cr_put(s, CR_S_INSET + 24, 0, ZOOMED(wide));
+    return ADD_FIXED(node, over);
+}
+
+static const char *ti_faces(const char *who) {
+    const char *space = who ? strchr(who, ' ') : NULL;
+    return space && ti_can_draw ? space + 1 : NULL;
+}
+
+// TI_ROW only reads the row, so a copy with another name does, and it returns the row's node, which
+// the pictures go in.
 static __attribute__((used)) void *ti_text_row(const uint8_t *row, void *a, void *b, void *c, void *d, void *e,
     void *f) {
     uint64_t channel = *(const uint64_t *)(row + TI_ROW_ID);
-    int dots = native_on(TI_NAME) && ti_typing(channel);
+    const char *who = ti_typing(channel), *faces = ti_faces(who);
     if (ti_revs && ti_item < ti_revs->count) {
         uint64_t key = ti_revs->rows[ti_item].key;
-        *ti_row(key) = (struct ti_row){key, channel, ti_list_app, ti_list_id[0], ti_list_id[1], (uint8_t)dots, 0};
+        *ti_row(key) = (struct ti_row){key, channel, ti_list_app, ti_list_id[0], ti_list_id[1], ti_look(who), 0};
     }
     uint64_t copy[TI_ROW_SIZE / 8];
-    if (dots) {
+    float wide = 0;
+    if (who) {
         memcpy(copy, row, sizeof copy);
-        ti_dot_name((uint8_t *)copy + TI_ROW_NAME);
+        wide = ti_dot_name((uint8_t *)copy + TI_ROW_NAME, *who != '0' || !faces, faces != NULL);
         row = (const uint8_t *)copy;
     }
-    return ti_orig_row(row, a, b, c, d, e, f);
+    void *node = ti_orig_row(row, a, b, c, d, e, f);
+    return node && faces ? ti_add_faces(node, faces, wide) : node;
 }
 
 static __attribute__((used)) void *ti_list(void *out, void *list, void *app, size_t i) {
@@ -208,7 +283,12 @@ static struct ti_revs *ti_list_revs(const uint32_t *view, void *app) {
     ti_list_app = app;
     ti_list_id[0] = view[0];
     ti_list_id[1] = view[1];
-    if (!revs || !ti_nstale) return revs;
+    if (!revs || !ti_nstale || !revs->count) return revs;
+    // each list once after a change: a stale row can be in a server that isn't open
+    static uint64_t was[4];
+    const uint64_t now[4] = {ti_changes, (uint64_t)(uintptr_t)revs->rows, revs->count, revs->rows[0].key};
+    if (!memcmp(was, now, sizeof was)) return revs;
+    memcpy(was, now, sizeof was);
     for (uint64_t i = 0; i < revs->count; i++) {
         struct ti_row *r = ti_row(revs->rows[i].key);
         if (r->id != revs->rows[i].key || !r->stale) continue;
@@ -228,22 +308,26 @@ static __attribute__((used)) void *ti_render(void *out, void *row, void *window,
     return r;
 }
 
-// Re-read the file and redraw the rows whose dots changed.
+// While the file stays the same, looking at it is all this does.
 static void ti_tick(void) {
-    if (!ti_table) return;
-    cr_reload(ti_table);
-    int live = native_on(TI_NAME);
+    static uint64_t seen;
+    static int was_on;
+    int is_on = native_on(TI_NAME);
+    if (!ti_table || (!is_on && !was_on)) return;
+    if (!cr_news(ti_table, &seen) && is_on == was_on) return;
+    was_on = is_on;
     ti_nstale = 0;
     for (size_t i = 0; i < TI_ROWS; i++) {
         struct ti_row *r = &ti_rows[i];
         if (!r->id) continue;
-        int want = live && ti_typing(r->channel);
-        if (want != r->dots) r->stale = r->id != r->channel;
+        uint32_t want = ti_look(ti_typing(r->channel));
+        if (want != r->look) r->stale = r->id != r->channel;
         ti_nstale += r->stale;
-        if (want == r->dots) continue;
-        r->dots = (uint8_t)want;       // so it's asked for once; the draw sets it again
+        if (want == r->look) continue;
+        r->look = want;
         if (rd_notify && r->app) rd_notify(r->app, r->lo, r->hi);
     }
+    ti_changes++;
 }
 
 #if NATIVE_MAC
@@ -277,6 +361,8 @@ static void ti_install(const struct native_build *b) {
         fprintf(stderr, "[oncord] " TI_NAME ": couldn't hook the channel rows, off\n");
         return;
     }
+    if (b->fn[TI_STYLE].addr) cr_styles(b, TI_STYLE);
+    ti_can_draw = cr_node_style && pic_can() && fits(B, FLEX_1) && fits(B, FLEX_WRAP) && fits(B, OVERFLOW_HIDDEN);
     if (b->fn[TI_NOTIFY].addr) rd_set_notify(NATIVE_AT(b, TI_NOTIFY));
 #if NATIVE_LINUX
     if (b->fn[TI_WAIT].addr) rd_set_wait(b, TI_WAIT);   // the tick, hooked once for all plugins

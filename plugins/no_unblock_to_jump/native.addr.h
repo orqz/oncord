@@ -30,6 +30,14 @@ static const struct native_build NU_BUILDS[] = {
         {0x1a0d2923, FROM(0x84, 0xc0), TO(0x31, 0xc0)},    // blocked? test al, al -> xor eax, eax
         {0x1a0d29e1, FROM(0x84, 0xc0), TO(0x31, 0xc0)},    // ignored? test al, al -> xor eax, eax
      }},
+    {"2.0.102204",
+     .fn = {
+        [NU_VERDICT] = {0x1a0db6d0, 0x430, 0x04703e18e7cc2578},    // the whole function
+     },
+     .patch = {
+        {0x1a0db6f3, FROM(0x84, 0xc0), TO(0x31, 0xc0)},    // blocked? test al, al -> xor eax, eax
+        {0x1a0db7b1, FROM(0x84, 0xc0), TO(0x31, 0xc0)},    // ignored? test al, al -> xor eax, eax
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {

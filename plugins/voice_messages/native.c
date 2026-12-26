@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// VoiceMessages: "Send Voice Message" in the menu of the chat bar's "+" ("Send Sound File" below Discord's own
-// recorder), and the window it opens: record or choose a sound file, listen, send. The microphone is open from a
-// click on Record to a click on Stop, or until the window closes.
+// "Send Voice Message" in the menu of the chat bar's "+" ("Send Sound File" below Discord's own
+// recorder), and the window it opens. The microphone is open from a click on Record to a click on
+// Stop, or until the window closes.
 
 // The sound stays in memory (sound.h). It's encoded while it comes in, with the Opus encoder that Phoenix has in
 // it for its calls. A click on Send writes voice-message-<number>.tmp and hands its name to plugin.py, which
@@ -24,7 +24,7 @@
 #define VM "VoiceMessages"
 #define VM_LONGEST (10 * 60 * 50)   // frames: 10 minutes
 #define VM_FILE_LONGEST (2 * VM_LONGEST)   // of a file. Still below 10 MB, which everyone may upload
-#define VM_SHORTEST 10              // frames
+#define VM_SHORTEST 10
 #define VM_PACKET 1500              // bytes an encoded frame may take
 #define VM_AUDIO 2049               // OPUS_APPLICATION_AUDIO
 #define VM_BEAT_MS 60               // how often the window is drawn while something runs
@@ -39,24 +39,24 @@
 #define VM_RED 0xf23f43ff
 #define VM_BLUE 0x5865f2ff
 
-// A recording. The window and each thread that uses it hold it; the last one frees it.
+// The window and each thread that uses it hold it; the last one frees it.
 struct vm_clip {
     int holders;
-    int stop;                       // the window wants no more
+    int stop;
     unsigned long long file;        // the number of the file it's made from, or 0
     int recording, playing;         // a thread is at it. For a file, `recording` is reading it
-    int frames;                     // how many are done
-    int played;                     // the frame that is heard now
+    int frames;
+    int played;
     int loudest;
     int looked;                     // the window has seen that the recording ended
-    const char *why;                // why it didn't work
+    const char *why;
     int16_t *pcm;
-    size_t pcm_room;                // frames
+    size_t pcm_room;
     uint8_t *packets;
     size_t bytes, room;
     int npackets;
     int kept;                       // plugin.py has the file to send, there are no packets
-    char name[200];                 // the file's
+    char name[200];
     uint16_t level[VM_FILE_LONGEST];   // each frame's loudness (RMS)
 };
 
@@ -76,7 +76,6 @@ static void vm_let_go(struct vm_clip *c) {
     free(c);
 }
 
-// The square root, rounded down
 static uint32_t vm_root(uint64_t v) {
     uint64_t r = 0;
     for (uint64_t bit = 1ull << 31; bit; bit >>= 1)
@@ -90,7 +89,7 @@ static uint16_t vm_loudness(const int16_t *pcm) {
     return (uint16_t)vm_root(sum / SN_FRAME);
 }
 
-// Encodes a frame and adds its packet. 0 when it's in.
+// 0 when it's in
 static int vm_encode(struct vm_clip *c, void *encoder, const int16_t *pcm) {
     float samples[SN_FRAME];
     if (c->room - c->bytes < VM_PACKET + 2) {
@@ -108,7 +107,7 @@ static int vm_encode(struct vm_clip *c, void *encoder, const int16_t *pcm) {
     return 0;
 }
 
-// Adds a frame from the microphone or a file. No encoder: plugin.py has its packets. 0 when it's in.
+// No encoder: plugin.py has the packets. 0 when it's in.
 static int vm_take(struct vm_clip *c, void *encoder, const int16_t *pcm) {
     size_t at_ = (size_t)c->frames;
     if (at_ == c->pcm_room) {
@@ -154,7 +153,6 @@ static void vm_record(void *arg) {
 
 #define VM_TOO_LONG "That file is longer than 20 minutes, the most that fits in a voice message"
 
-// Reads a sound file into the clip, to its end or not at all.
 static void vm_read_file(void *arg) {
     struct vm_clip *c = arg;
     char name[80], path[600];
@@ -204,18 +202,16 @@ static void vm_play(void *arg) {
     vm_let_go(c);
 }
 
-// The window
-
 static struct cr_table *vm_table;
 static int vm_open;
 static uint64_t vm_channel;
 static struct vm_clip *vm_clip;
-static const char *vm_why;                  // shown in red
+static const char *vm_why;
 static unsigned long long vm_sending;       // the number of the file plugin.py has, or 0
 static unsigned long long vm_picking;       // the number of the file that is being chosen, or 0
-static char vm_picked[200];                 // its name, once plugin.py opens it
-static long long vm_drawn;                  // when the window was last drawn
-static long long vm_asked;                  // when it got it
+static char vm_picked[200];
+static long long vm_drawn;
+static long long vm_asked;
 
 static int vm_busy(void) { return vm_clip && (VM_GET(vm_clip->recording) || VM_GET(vm_clip->playing)); }
 
@@ -273,7 +269,6 @@ static void vm_close(void) {
     dl_own_window(0);
 }
 
-// Gives the clip to a new thread. 0 when it runs.
 static int vm_run(struct vm_clip *c, int *flag, void (*fn)(void *)) {
     VM_SET(c->stop, 0);
     VM_SET(*flag, 1);
@@ -304,7 +299,6 @@ static void vm_pick(void) {
     panel_request(VM, line);
 }
 
-// plugin.py has the file ready: it takes the place of the last recording or file.
 static void vm_start_file(void) {
     vm_drop_clip();
     struct vm_clip *c = calloc(1, sizeof *c);
@@ -351,14 +345,13 @@ static void vm_send(void) {
     LOG(VM ": handed over for sending\n");
 }
 
-// "<number> why" about the file that is on its way -> why, else NULL
+// "<number> why" -> why, or NULL if it's about another file
 static const char *vm_answer(const char *said, unsigned long long number) {
     char *end;
     if (!said || !number || strtoull(said, &end, 10) != number) return NULL;
     return *end == ' ' ? end + 1 : "";
 }
 
-// What plugin.py says about the file that is being chosen
 static void vm_look_for_file(void) {
     const char *why = vm_answer(cr_opt(vm_table, "failed"), vm_picking), *name = vm_answer(cr_opt(vm_table, "picked"), vm_picking);
     const char *ready = vm_answer(cr_opt(vm_table, "file"), vm_picking);
@@ -415,7 +408,7 @@ static void vm_clicked(uint32_t button) {
     vm_start_beat();
 }
 
-// Escape closes it. Other keys don't reach what's behind.
+// Other keys than Escape don't reach what's behind.
 static int vm_event(void *window, uint8_t *event, void *app) {
     (void)window;
     (void)app;
@@ -425,14 +418,10 @@ static int vm_event(void *window, uint8_t *event, void *app) {
     return CP_SWALLOW;
 }
 
-// Drawing
-
 static void vm_time(char out[16], int frames) {
     snprintf(out, 16, "%d:%02d", frames / 3000, frames / 50 % 60);
 }
 
-// How tall bar i is, 0 to 1. While it records the newest four frames are the last bar; later the whole clip is
-// spread over them, next to its loudest part.
 static float vm_bar(const struct vm_clip *c, int frames, int recording, int i) {
     int from, to, most = 0;
     if (recording) {
@@ -526,8 +515,6 @@ static void vm_list(struct ov_vec *v, void *window, void **cx) {
     if (dl_show(v, vm_box(style), style, vm_clicked)) vm_close();   // never recording without a window
 }
 
-// The entry in the menu of the "+"
-
 static struct me_item_fns vm_fns;
 static struct {
     const uint8_t *pane;      // the chat pane whose menu is being made, else NULL
@@ -548,7 +535,7 @@ static void vm_entry_clicked(struct me_click *d, void *menu, void *window, void 
     vm_why = NULL, vm_sending = 0, vm_picking = 0, vm_picked[0] = 0;
     vm_open = 1;
     LOG(VM ": its window opened\n");
-    if (d->b) vm_pick(), vm_start_beat();   // "Send Sound File"
+    if (d->b) vm_pick(), vm_start_beat();
     dl_own_window(1);
 }
 
@@ -559,7 +546,7 @@ static const struct {
 } VM_VTABLE = {NULL, sizeof(struct me_click), _Alignof(struct me_click), (void *)vm_entry_clicked, (void *)vm_entry_clicked,
     (void *)vm_entry_clicked};
 
-// May you send voice messages there? Phoenix asks itself the same for its own recorder: a DM, or the permission.
+// Phoenix asks itself the same for its own recorder: a DM, or the permission.
 static int vm_may(uint64_t channel, void **cx) {
     uint8_t *data = ((uint8_t *(*)(void **))NATIVE_AT(vm_b, VM_APP))(cx);
     return data && (((uintptr_t (*)(void *, uint64_t))NATIVE_AT(vm_b, VM_MAY))(data + VM_STORE, channel) & 0xff);

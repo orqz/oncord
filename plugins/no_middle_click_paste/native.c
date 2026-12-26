@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// NoMiddleClickPaste: a middle click doesn't paste the primary selection. App::read_from_primary answers None. Linux only: no other system has one.
+// A middle click doesn't paste the primary selection. Linux only: no other system has one.
 
 #include "native.addr.h"
 

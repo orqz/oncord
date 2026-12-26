@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// MoreQuickReactions: more of your most used emojis on the message hover bar. Phoenix's constant take(3) becomes the reactionCount setting at
-// start.
+// More of your most used emojis on the message hover bar. Phoenix's constant take(3) becomes the
+// reactionCount setting at start.
 
 #include "native.addr.h"
 
@@ -12,7 +12,6 @@ static int mqr_count(void) {
     return native_setting_int("MoreQuickReactions", "reactionCount", MQR_DEFAULT, 1, MQR_MOST);
 }
 
-// Copies the take's instruction from `from` to `to` with n as its count.
 static void mqr_encode(const uint8_t *from, size_t len, int n, uint8_t *to) {
     memcpy(to, from, len);
 #if NATIVE_MAC
@@ -34,7 +33,6 @@ static void mqr_install(const struct native_build *b) {
     uint8_t to[8];
     if (p->nfrom > sizeof to) return;
     mqr_encode(p->from, p->nfrom, n, to);
-    // FROM was already checked with the build
     if (native_poke((uint8_t *)(base + p->addr), to, p->nfrom))
         fprintf(stderr, "[oncord] MoreQuickReactions: couldn't patch, off\n");
     else LOG("MoreQuickReactions: %d quick reactions\n", n);

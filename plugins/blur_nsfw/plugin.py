@@ -1,11 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Blurs attachments in age-restricted channels until you click them.
-
-They are sent to Phoenix as spoilers (the IS_SPOILER flag and a SPOILER_ name), so RevealSpoilers undoes this plugin.
-A channel we don't know counts as NSFW until Discord has answered; if it's a normal one, its messages are sent to
-Phoenix again. Pins and search can't be updated afterwards: they wait for the answer (hold()) and stay blurred without
-one.
-"""
+"""Blurs attachments in age-restricted channels until you click them: they are sent to Phoenix as spoilers. A channel
+we don't know counts as NSFW until Discord has answered; its messages are sent again then. Pins and search can't be
+updated, so they wait for the answer."""
 
 import collections
 import json
@@ -53,13 +49,13 @@ CHANNELS = re.compile(r"^/guilds/(\d+)/channels$|^/channels/(\d+)$")
 THREADS = (10, 11, 12)
 HISTORY = re.compile(r"^/channels/(\d+)/messages$")
 KEEP = 300
-RETRY = 60  # seconds until a channel is asked for again after a failure
+RETRY = 60  # seconds
 FILE = data_dir() / "blur-nsfw.json"
 KEEP_ANSWERS = 3000
 CHECK_AGAIN = 7 * 24 * 3600  # seconds
 SETTLE = 0.3  # seconds Phoenix gets to take a message in before it's sent a changed one
 
-nsfw = {}  # channel id -> True / False
+nsfw = {}
 parent = {}  # thread id -> parent channel id
 asked = set()  # being asked for now
 failed = {}  # channel id -> when it may be asked for again
@@ -85,7 +81,6 @@ def load():
 
 
 def keep(cid, when):
-    """Remember what is known about this channel for the next start."""
     with lock:
         answers.pop(cid, None)
         answers[cid] = [nsfw.get(cid), parent.get(cid), when]
@@ -130,12 +125,10 @@ def is_nsfw(cid):
 
 
 def blurred(cid):
-    """A channel we don't know counts as NSFW."""
     return is_nsfw(cid) is not False and not ignored(cid)
 
 
 def outdated(cid):
-    """Is what we know only an old answer?"""
     known_since = [answers[c][2] for c in (cid, parent.get(cid)) if c in answers]
     return bool(known_since) and time.time() - min(known_since) > CHECK_AGAIN
 
@@ -160,7 +153,6 @@ def spoil(msg):
 
 
 def ask(cid, first=False):
-    """Have the channel looked up in the background."""
     with lock:
         if cid in asked or failed.get(cid, 0) > time.monotonic():
             return
@@ -197,7 +189,7 @@ def resolve(cid):
 
 
 def show_again(cid, msgs, gid):
-    """Send Phoenix the messages that are blurred and shouldn't be, or the other way round."""
+    """The messages that are blurred and shouldn't be, or the other way round."""
     want = blurred(cid)
     for msg, attachments, is_blurred, when in list(msgs):
         if is_blurred == want:
@@ -217,14 +209,13 @@ def copied(data):
 
 
 def known(cid):
-    """Can hold() stop waiting for this channel: known, or no longer being asked for?"""
+    """Can hold() stop waiting for this channel?"""
     with lock:
         return is_nsfw(cid) is not None or cid not in asked
 
 
 def spoil_held(msgs):
-    """For pins and search, which take no MESSAGE_UPDATE: waits a moment for the channels, then blurs what
-    is NSFW or still unknown."""
+    """For pins and search, which take no MESSAGE_UPDATE."""
     hold(lookups, [str(m["channel_id"]) for m in msgs], resolve, known)
     changed = False
     for m in msgs:
@@ -234,7 +225,6 @@ def spoil_held(msgs):
 
 
 def handle(msg):
-    """A message in a server channel."""
     cid = str(msg["channel_id"])
     with lock:
         blur = blurred(cid)
@@ -257,10 +247,23 @@ def on_switch(on):
 
 
 def on_request(req):
-    """Ask together with Phoenix, so the answer is there with the messages."""
+    """Together with Phoenix, so the answer is there with the messages."""
     m = HISTORY.match(req.oncord_path) if req.method == "GET" else None
     if m and is_nsfw(m[1]) is None and not ignored(m[1]) and (oncord_guilds.channel(m[1]) or {}).get("guild_id"):
         ask(m[1], first=True)
+
+
+EVENTS = (
+    "READY",
+    "GUILD_CREATE",
+    "CHANNEL_CREATE",
+    "CHANNEL_UPDATE",
+    "THREAD_CREATE",
+    "THREAD_UPDATE",
+    "MESSAGE_CREATE",
+    "MESSAGE_UPDATE",
+    "MESSAGE_DELETE",
+)
 
 
 def on_dispatch(event, data):

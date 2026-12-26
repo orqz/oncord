@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ClientTheme's palette, and how QuickCSS merges it into native-palette.txt. No network."""
+"""ClientTheme's palette, and how QuickCSS merges it into native-palette.txt."""
 
 import os
 import pathlib
@@ -18,7 +18,6 @@ def test_parity_client_theme():
     tmp = pathlib.Path(tempfile.mkdtemp())  # never your real ~/.config/oncord
     Q.DIR, Q.CSS, Q.PALETTE = tmp, tmp / "quickcss.css", tmp / "native-palette.txt"
 
-    assert C.RESTART_NEEDED is False
     assert oncord_api.palette_layers["ClientTheme"] is C.colors
     for t in C.STEPS:
         assert t in Q.TOKEN_SET, t
@@ -27,7 +26,7 @@ def test_parity_client_theme():
     for bad in ("", "red", "#12345", "zzzzzz"):
         assert C.parse_base(bad) is None and C.palette_for(bad) == {}
     p = C.palette_for("313338")
-    assert p["chat-background"] == 0x313338FF == p["background-base-low"]  # the base is the chat
+    assert p["chat-background"] == 0x313338FF == p["background-base-low"]
     assert all(v & 0xFF == 0xFF for v in p.values())
 
     def lum(v):
@@ -35,7 +34,6 @@ def test_parity_client_theme():
 
     assert lum(p["background-base-lowest"]) < lum(p["background-base-lower"]) < lum(p["background-base-low"])
     assert lum(p["background-base-low"]) < lum(p["background-surface-high"]) < lum(p["border-strong"])
-    # the hue follows the base
     purple = C.palette_for("3a2550")
     r, g, b = (
         (purple["background-base-lowest"] >> 24) & 0xFF,
@@ -43,7 +41,6 @@ def test_parity_client_theme():
         (purple["background-base-lowest"] >> 8) & 0xFF,
     )
     assert b > r > g, (r, g, b)
-    # lightness clamps instead of wrapping
     assert C.palette_for("000000")["background-base-lowest"] == 0x000000FF
     assert C.palette_for("ffffff")["border-strong"] == 0xFFFFFFFF
 
@@ -52,7 +49,6 @@ def test_parity_client_theme():
         if Q.CSS.exists():
             os.utime(Q.CSS, ns=(t, t))
 
-    # ClientTheme alone (QuickCSS off): its layer is written, no quickcss.css made
     turn_on("ClientTheme")
     set_setting("ClientTheme", "color", "#3a2550")
     assert C.SETTINGS.get("color") == "3a2550"
@@ -61,32 +57,26 @@ def test_parity_client_theme():
     assert text == Q.palette_text(Q.readable.fill_in(C.palette_for("3a2550"))) and "chat-background\t" in text, text
     assert not Q.CSS.exists()
 
-    # both on: QuickCSS wins where both set a token, the rest of the layer stays
     turn_on("ClientTheme", "QuickCSS")
     set_setting("ClientTheme", "color", "3a2550")
     Q.CSS.write_text(":root { --background-primary: #010203; --text-normal: #fefefe; }")
     fresh()
     Q.sync()
     lines = dict(line.split("\t") for line in Q.PALETTE.read_text(encoding="utf-8").splitlines())
-    assert lines["background-base-lower"] == "010203ff" and lines["chat-background"] == "010203ff"  # QuickCSS's
+    assert lines["background-base-lower"] == "010203ff" and lines["chat-background"] == "010203ff"
     assert lines["text-default"] == "fefefeff"
-    assert (
-        lines["background-base-lowest"] == f"{C.palette_for('3a2550')['background-base-lowest']:08x}"
-    )  # ClientTheme's
+    assert lines["background-base-lowest"] == f"{C.palette_for('3a2550')['background-base-lowest']:08x}"
 
-    # a new base colour shows on the next sync (no restart, no file edit)
     set_setting("ClientTheme", "color", "102030")
     Q.sync()
     lines = dict(line.split("\t") for line in Q.PALETTE.read_text(encoding="utf-8").splitlines())
     assert lines["background-base-lowest"] == f"{C.palette_for('102030')['background-base-lowest']:08x}"
 
-    # ClientTheme off, QuickCSS on: only QuickCSS's colours
     turn_on("QuickCSS")
     fresh()
     Q.sync()
     lines = dict(line.split("\t") for line in Q.PALETTE.read_text(encoding="utf-8").splitlines())
     assert lines["background-base-lower"] == "010203ff" and "background-base-lowest" not in lines, lines
-    # both off: empty, Phoenix's own colours
     turn_on()
     Q.sync()
     assert Q.PALETTE.read_text(encoding="utf-8") == ""

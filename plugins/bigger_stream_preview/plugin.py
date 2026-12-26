@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Opens the preview picture of someone's stream in Discord's picture viewer. Where that viewer can't be opened, your browser does it.
-Who streams comes from the gateway's voice states, so a stream from before the plugin was on isn't known."""
+"""Opens the preview picture of someone's stream in Discord's picture viewer, else in your browser. Who streams comes
+from the gateway's voice states."""
 
-from oncord_api import api, download, menu_update, open_link, user_menu, who
+from oncord_api import api, download, known_user, menu_update, open_link, user_menu, who
 
 NAME = "BiggerStreamPreview"
 DESCRIPTION = "Opens a stream's preview picture at full size"
@@ -34,6 +34,9 @@ def note(vs, guild_id=None):
         menu_update("user", uid)
 
 
+EVENTS = ("VOICE_STATE_UPDATE", "GUILD_CREATE", "CALL_CREATE", "CALL_UPDATE", "READY", "READY_SUPPLEMENTAL")
+
+
 def on_dispatch(event, data):
     if not isinstance(data, dict):
         return False
@@ -55,9 +58,14 @@ def on_dispatch(event, data):
     return False
 
 
+def name_of(uid):
+    """READY's voice states don't say who it is."""
+    return names.get(uid) or (who(known_user(uid)) if known_user(uid) else uid)
+
+
 def find(uid):
     """(the picture's address or None, what to say then)"""
-    name, key = names.get(uid, uid), streams.get(uid)
+    name, key = name_of(uid), streams.get(uid)
     if not key:
         return None, f"{name} isn't streaming (as far as oncord has seen)."
     status, data = api("GET", f"/streams/{key}/preview")
@@ -81,7 +89,7 @@ def menu_preview(uid, _gid):
     url, problem = find(uid)
     if problem:
         return problem
-    return None if open_link(url) else f"Stream preview of {names.get(uid, uid)}:\n{url}"
+    return None if open_link(url) else f"Stream preview of {name_of(uid)}:\n{url}"
 
 
 user_menu(

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// OpenInApp: links to Spotify, Steam, the Epic store, Tidal and Apple Music open in their desktop
-// apps.
+// Links to Spotify, Steam, the Epic store, Tidal and Apple Music open in their desktop apps.
 
-// The hook sits on Phoenix's OS hand-off (OIA_HAND), which every link reaches after Phoenix's
-// checks. So the blocked-domain check and the leaving-Discord question see the web link, and the
-// refusal of dangerous schemes sees the app link.
+// The hook sits on Phoenix's OS hand-off, which every link reaches after Phoenix's checks. So the
+// blocked-domain check and the leaving-Discord question see the web link, and the refusal of
+// dangerous schemes sees the app link.
 
 #include "native.addr.h"
+#include "../../preload/native/links.h"
 
 #define OIA_NAME "OpenInApp"
-#define OIA_MAX 2048
 
 enum {
     OIA_SPOTIFY = 1,
@@ -18,8 +17,6 @@ enum {
     OIA_TIDAL = 8,
     OIA_ITUNES = 16
 };
-
-static char oia_buf[OIA_MAX];
 
 static int oia_lower_eq(const char *a, size_t n, const char *b) {
     if (strlen(b) != n) return 0;
@@ -31,7 +28,6 @@ static int oia_lower_eq(const char *a, size_t n, const char *b) {
     return 1;
 }
 
-// The n-th path segment of `path` (after the host), as pointer and length.
 static int oia_segment(const char *path, size_t len, int n, const char **seg, size_t *slen) {
     size_t i = 0;
     for (int k = 0;; k++) {
@@ -53,7 +49,6 @@ static int oia_one_of(const char *s, size_t n, const char *const *words) {
     return 0;
 }
 
-// Whether a segment is a plain id or slug (letters, digits, '-', '_', '.').
 static int oia_slug(const char *s, size_t n) {
     if (!n || n > 200) return 0;
     for (size_t i = 0; i < n; i++) {
@@ -64,13 +59,9 @@ static int oia_slug(const char *s, size_t n) {
     return 1;
 }
 
-// The app link for `url` if `apps` allows its site: its length in out, or 0 to leave the link alone
 static size_t oia_rewrite(const char *url, size_t n, int apps, char *out, size_t cap) {
-    size_t skip = n >= 8 && oia_lower_eq(url, 8, "https://") ? 8 : n >= 7 && oia_lower_eq(url, 7, "http://") ? 7
-                                                                                                             : 0;
+    size_t skip = lk_scheme(url, n);
     if (!skip || n >= cap) return 0;
-    for (size_t i = 0; i < n; i++)              // only what a plain web link is made of
-        if (url[i] <= ' ' || url[i] > '~' || url[i] == '"' || url[i] == '\\') return 0;
     // The host is everything up to the path. A port or a login stays in it, so
     // "store.steampowered.com:x@evil.example" is never taken for Steam's.
     const char *host = url + skip;
@@ -81,7 +72,7 @@ static size_t oia_rewrite(const char *url, size_t n, int apps, char *out, size_t
     int r = 0;
     if (apps & OIA_SPOTIFY && oia_lower_eq(host, hlen, "open.spotify.com")) {
         static const char *const kinds[] = {"track", "album", "artist", "playlist", "user", "episode", "show", NULL};
-        int k = oia_segment(path, plen, 0, &a, &al) && al > 5 && oia_lower_eq(a, 5, "intl-");   // a language prefix
+        int k = oia_segment(path, plen, 0, &a, &al) && al > 5 && oia_lower_eq(a, 5, "intl-");
         if (oia_segment(path, plen, k, &a, &al) && oia_one_of(a, al, kinds) && oia_segment(path, plen, k + 1, &b, &bl) && oia_slug(b, bl))
             r = snprintf(out, cap, "spotify:%.*s:%.*s", (int)al, a, (int)bl, b);
     } else if (apps & OIA_STEAM && (oia_lower_eq(host, hlen, "store.steampowered.com") || oia_lower_eq(host, hlen, "steamcommunity.com"))) {
@@ -102,7 +93,6 @@ static size_t oia_rewrite(const char *url, size_t n, int apps, char *out, size_t
     return r > 0 && (size_t)r < cap ? (size_t)r : 0;
 }
 
-// The apps switched on, as OIA_ bits.
 static int oia_apps(void) {
     static const char *const keys[] = {"spotify", "steam", "epic", "tidal", "itunes"};
     int apps = 0;
@@ -111,33 +101,16 @@ static int oia_apps(void) {
     return apps;
 }
 
-// fn(cx, url ptr, len, seconds, nanoseconds): the last two are the click's Instant, handed on as
-// they came
-typedef void (*oia_hand_fn)(void *cx, const char *url, size_t len, uint64_t secs, uint64_t nanos);
-static oia_hand_fn oia_orig;
-
-static void oia_hook(void *cx, const char *url, size_t len, uint64_t secs, uint64_t nanos) {
-    if (url && len && len < OIA_MAX && native_on(OIA_NAME)) {
-        char in[OIA_MAX];
-        size_t at = 0;
-        for (; at < len; at += 256)   // mem_read takes a bounded amount at a time
-            if (!mem_read(in + at, url + at, len - at < 256 ? len - at : 256)) break;
-        if (at >= len) {
-            size_t n = oia_rewrite(in, len, oia_apps(), oia_buf, sizeof oia_buf);
-            if (n) {
-                LOG("OpenInApp: %.*s -> %.*s\n", (int)len, in, (int)n, oia_buf);
-                oia_orig(cx, oia_buf, n, secs, nanos);
-                return;
-            }
-        }
-    }
-    oia_orig(cx, url, len, secs, nanos);
+static size_t oia_link(const char *url, size_t len, char *out, size_t cap) {
+    size_t n = native_on(OIA_NAME) ? oia_rewrite(url, len, oia_apps(), out, cap) : 0;
+    if (n) LOG("OpenInApp: %.*s -> %.*s\n", (int)len, url, (int)n, out);
+    return n;
 }
 
 static void oia_install(const struct native_build *b) {
-    oia_orig = (oia_hand_fn)native_hook(b, OIA_HAND, (void *)oia_hook);
-    LOG("OpenInApp: %s\n", oia_orig ? "hooked the OS link hand-off" : "couldn't hook");
-    if (!oia_orig) fprintf(stderr, "[oncord] OpenInApp: couldn't hook the OS link hand-off, off\n");
+    int failed = lk_listen(b, OIA_HAND, oia_link);
+    LOG("OpenInApp: %s\n", failed ? "couldn't hook" : "hooked the OS link hand-off");
+    if (failed) fprintf(stderr, "[oncord] OpenInApp: couldn't hook the OS link hand-off, off\n");
 }
 
 NATIVE_PLUGIN(open_in_app, "OpenInApp", OIA_BUILDS, OIA_NFN, OIA_NDATA, oia_install);

@@ -13,7 +13,6 @@ from parity_common import P, answer, menu, turn_on
 def test_parity_show_connections():
     sc = P["ShowConnections"]
     turn_on("ShowConnections")
-    assert sc.DESCRIPTION
     asked = []
     sc.api = FakeApi(
         {
@@ -49,7 +48,6 @@ def test_parity_show_connections():
 
 
 def test_profile():
-    """The section in a profile: from Phoenix's own answer, with no request."""
     sc, N = P["ShowConnections"], "ShowConnections"
     sc.sections.clear()
     accounts = [

@@ -7,12 +7,14 @@
 //              (composer_autocomplete_query.rs, the function comparing the typed character with
 //              '#', ':' and '@').
 // NSE_CONVERT  the converter it runs. A match's first word is 0 for a Unicode emoji, else a custom
-//              one with its id at +0x40.
+//              one with its id at +8 and its server's name, a String, at
+//              +0x40.
 
 enum { NSE_COLLECT, NSE_CONVERT, NSE_NFN };
 enum { NSE_NDATA };
 
 #define NSE_STRIDE 0x130   // one match
+#define NSE_SERVER 0x40    // in it: the server's name {capacity, address, length}
 
 static const struct native_build NSE_BUILDS[] = {
 #if NATIVE_LINUX
@@ -29,6 +31,15 @@ static const struct native_build NSE_BUILDS[] = {
      .fn = {
         [NSE_COLLECT] = {0x10df113c, 0x40, 0x108bdb11d8ce40bc},
         [NSE_CONVERT] = {0x10e2aeda, 0x40, 0xb10968e97a0b09c1},    // checked only: what the first word means
+     },
+     .start = {
+        [NSE_COLLECT] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53,
+                              0x48, 0x81, 0xec, 0x88, 0x02, 0x00, 0x00),   // push x6; sub rsp, 0x288
+     }},
+    {"2.0.102204",
+     .fn = {
+        [NSE_COLLECT] = {0x10df747c, 0x40, 0x108bdb11d8ce40bc},
+        [NSE_CONVERT] = {0x10e3121a, 0x40, 0x5309e8b35acf0b4c},    // checked only: what the first word means
      },
      .start = {
         [NSE_COLLECT] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53,

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Decor: whose decoration shows, its image, and who Decor is asked about. No network: download is faked."""
+"""Decor: whose decoration shows, its image, and who Decor is asked about. No network."""
 
 import json
 import pathlib
@@ -60,7 +60,6 @@ def message(uid, channel="5", mid="1", **more):
 
 
 def cdn(path):
-    """The answer to a picture request, or where it is sent."""
     f = tflow.tflow()
     f.request = tutils.treq(method=b"GET", path=path.encode(), host="cdn.discordapp.com", port=443)
     f.request.headers["host"] = "cdn.discordapp.com"
@@ -78,18 +77,14 @@ def shown(uid, **more):
 
 def test_decorations():
     start()
-    assert dc.DESCRIPTION
-    # a Decor decoration overrides a real one; without one the real one stays
     dc.known["9"] = ["a_deadbeef", 9e18]
     dc.known["8"] = [None, 9e18]
     ours = shown("9", avatar_decoration_data=dict(REAL))
     assert ours["asset"] == "a_deadbeef" and ours["expires_at"] is None
     assert shown("8", avatar_decoration_data=dict(REAL)) == REAL
-    # also where nobody is asked about, like a member list
     seen = dispatch("GUILD_MEMBER_UPDATE", {"user": person("9")})["user"]["avatar_decoration_data"]
     assert seen["asset"] == "a_deadbeef"
 
-    # Phoenix asks by SKU id, so each decoration needs its own: an id of ours that stays the same
     dc.known["6"] = ["a_c0ffee", 9e18]
     other = shown("6")
     assert ours["sku_id"] != other["sku_id"] and shown("6") == other
@@ -100,7 +95,6 @@ def test_decorations():
     assert cdn(shop("1144058844004233369")) == shop("1144058844004233369"), "Discord's own go to Discord"
     assert cdn(shop("4242")).status_code == 404, "one of ours from before a restart doesn't"
 
-    # and by the asset where there is no SKU id
     r = cdn("/avatar-decoration-presets/a_deadbeef.png?size=96&passthrough=true")
     assert r.content == PNG + b"https://ugc.decor.fieryflames.dev/a_deadbeef.png", r.content
     r = cdn("/avatar-decoration-presets/a_deadbeef.png?size=96&passthrough=false")
@@ -146,12 +140,11 @@ def test_only_decors_own_pictures():
 def test_who_is_asked_about():
     start()
     dispatch("READY", {"user": person(ME), "users": [person("20")]})
-    assert asked() == [ME]  # yourself, not everyone in READY
+    assert asked() == [ME]
     dispatch("GUILD_MEMBER_LIST_UPDATE", {"ops": [{"items": [{"member": {"user": person("21")}}]}]})
     dispatch("MESSAGE_CREATE", message("22", channel="6"))
     assert asked() == []
 
-    # the authors in the channel you open, and of what is written there after
     quoted = message("30", referenced_message=message("31"), mentions=[person("32")])
     send("GET", "/api/v9/channels/5/messages?limit=50")
     answer("/api/v9/channels/5/messages", [quoted, message("33", author=person("33", bot=True))])
@@ -160,7 +153,6 @@ def test_who_is_asked_about():
     assert asked() == ["11", "30"]
     assert dc.known["11"][0] == "a_cafe" and shown("11")["asset"] == "a_cafe"
 
-    # within the 4h cooldown nobody is asked about again, but opening a profile does it right away
     dispatch("MESSAGE_CREATE", message("11"))
     assert asked() == []
     answer("/api/v9/users/11/profile", {"user": person("11"), "mutual_friends": [person("40")]})
@@ -179,7 +171,7 @@ def test_the_list_has_an_end():
     dc.known.clear()
     dc.load_cache()
     assert len(dc.known) == dc.PEOPLE
-    dc.CACHE.write_text('{"5": 3}', encoding="utf-8")  # damaged
+    dc.CACHE.write_text('{"5": 3}', encoding="utf-8")
     dc.known.clear()
     dc.load_cache()
     assert not dc.known

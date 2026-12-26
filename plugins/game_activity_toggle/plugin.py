@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Takes the game you're playing out of the presence Phoenix sends, with a button beside the microphone (native.c)
-and a setting. Music, streams and your custom status stay."""
+"""Takes the game you're playing out of the presence Phoenix sends. Music, streams and your custom status stay."""
 
 from oncord_api import PLAYING, define_settings, presence_of, resend_presence
 
@@ -39,6 +38,5 @@ def on_send(op, d):
 
 
 def on_command(args):
-    """A click on the button: what it should be now."""
     if args in ("on", "off"):
         SETTINGS.set("showCurrentGame", args == "on")

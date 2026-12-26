@@ -53,6 +53,25 @@ static const struct native_build JT_BUILDS[] = {
         [JT_TYPE] = {0x176c470, 0x10, 0x2b38d0f8467c11e3},   // TypeId of Workspace
         [JT_NAME] = {0x1966072, 0x2f, 0x8974215c17623430},   // "discord_desktop_workspace::workspace::Workspace"
      }},
+    {"2.0.102204",
+     .fn = {
+        [JT_PINS]     = {0x11db0264, 0x40, 0x6a44dd6731735911},
+        [JT_NEW]      = {0x12bfc021, 0x40, 0x0960ed21ec378efb},
+        [JT_INTO_ANY] = {0x1515c830, 0x40, 0xb04c4cade360f089},
+        [JT_TIP]      = {0x14bce490, 0x40, 0x3ebeea8d2e2a7f07},
+        [JT_UPGRADE]  = {0x166c1150, 0x40, 0x0500c022c534faaf},
+        [JT_DROP]     = {0xe6adde0, 0x40, 0x66bdc7ddfe893870},
+        [JT_UPDATE]   = {0x166a1980, 0x40, 0xafb5391bc6db0a93},
+        [JT_CHANNEL]  = {0x11d4c751, 0x40, 0x464c176bbd392877},
+        [JT_JUMP]     = {0xb6388ce, 0x40, 0xb7a733d89109c127},
+     },
+     .start = {
+        [JT_PINS] = START(0x41, 0x56, 0x53, 0x50, 0x48, 0x89, 0xc8, 0x49, 0x89, 0xd2, 0x49, 0x89, 0xf3, 0x48, 0x89, 0xfb),   // push r14, rbx, rax; mov rax, rcx; mov r10, rdx; mov r11, rsi; mov rbx, rdi
+     },
+     .data = {
+        [JT_TYPE] = {0x176cc70, 0x10, 0x2b38d0f8467c11e3},   // TypeId of Workspace
+        [JT_NAME] = {0x1966952, 0x2f, 0x8974215c17623430},   // "discord_desktop_workspace::workspace::Workspace"
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {

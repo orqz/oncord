@@ -1,7 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows a person's connected accounts (Steam, Spotify, GitHub, ...) in the small profile, and names them from
-their menu. The profile's come with the answer Phoenix asks for when it
-opens; the pictures are Phoenix's own."""
+"""Shows a person's connected accounts in the small profile, from the answer Phoenix asks for when it opens."""
 
 from urllib.parse import quote
 
@@ -17,7 +15,7 @@ NATIVE = True
 PARTLY_NATIVE = True
 
 SHOW = 8  # what fits in a notice
-FIRST = 9  # shown in the profile before "+3 more"
+FIRST = 9  # before "+3 more"
 
 # the types whose name can't be made from the type itself
 PLATFORMS = {
@@ -88,7 +86,7 @@ def picture(kind):
 
 
 def button(account):
-    """A click opens the account's page, or copies its name where there is none."""
+    """Copies the name where there is no page to open."""
     kind = account.get("type") or ""
     name = str(account.get("name") or account.get("id"))
     page = PAGES.get(kind)
@@ -108,7 +106,6 @@ def on_response(req, data):
 
 
 def on_command(args):
-    """A click on an account in a profile."""
     what, _, value = args.partition(" ")
     if what == "open":
         open_link(value)

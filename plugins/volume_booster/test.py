@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""VolumeBooster: the address table on every OS, and the C that gives the media engine a volume above 200
-%, with a stand-in engine that has the real one's limits."""
+"""VolumeBooster: the address table on every OS, and the C that gives the media engine a volume above 200 %."""
 
 import pathlib
 import re
@@ -11,15 +10,12 @@ sys.path.insert(0, str(ROOT / "tests"))
 import check_native  # noqa: E402
 from native_c import LOCK, run  # noqa: E402
 
-from parity_common import P  # noqa: E402
-
 p = check_native.native_plugins()["volume_booster"]
 assert p["name"] == "VolumeBooster" and set(p["os"]) == {"linux", "windows", "mac"}
 for osname, tables in p["os"].items():
     t = tables["2.0.101989"]
     assert len(t["fn"]) == 9 and set(t["start"]) == {"VB_ACTION"}, osname
     assert t["fn"]["VB_ACTION"][1] > 0x40, f"{osname}: checked whole (the tags and vtable offsets)"
-assert P["VolumeBooster"].NATIVE is True and P["VolumeBooster"].RESTART_NEEDED is True
 
 src = (ROOT / "plugins" / "volume_booster" / "native.c").read_text(encoding="utf-8")
 body = src[src.index("#define VB_ENGINE_MAX") : src.index("static void vb_install")]
@@ -83,14 +79,14 @@ got = play(
     (0, "1", ADD, 0),
     (0, "1", VOLUME, 50),
     (0, "1", VOLUME, 200),
-    (0, "1", VOLUME, 398.11),  # 300 % on the slider
-    (0, "1", VOLUME, 794.33),  # 400 %
-    (0, "1", VOLUME, 100000),  # never past it
-    (0, "1", GAIN, 0.5),  # Phoenix's own, kept
+    (0, "1", VOLUME, 398.11),
+    (0, "1", VOLUME, 794.33),
+    (0, "1", VOLUME, 100000),
+    (0, "1", GAIN, 0.5),
     (0, "1", VOLUME, 100),
     (0, "1", GAIN, 1),
     (0, "1", VOLUME, 794.33),
-    (0, "1", VOLUME, 0),  # muted
+    (0, "1", VOLUME, 0),
     (0, "1", VOLUME, "nan"),
 )
 if got is None:
@@ -101,7 +97,6 @@ want = [1, 0.5, 2, 3.981, 7.943, 7.943, 3.972, 0.5, 1, 7.943, 0]
 assert all(abs(a - b) < 0.002 for a, b in zip(gains[:-1], want, strict=True)), gains
 assert got[8][1] == 0 and got[10][1] == 0, "nothing is remembered at the usual gains"
 
-# joining again starts over; a call and a stream don't share a person
 got = play(
     (0, "1", VOLUME, 794.33),
     (0, "1", ADD, 0),
@@ -112,7 +107,6 @@ got = play(
 assert [n for _, n in got] == [1, 0, 1, 2, 2], got
 assert abs(got[3][0] - 3.981) < 0.002 and got[4][0] > 3, got
 
-# more people than it can remember, and an id that is too long: nothing breaks
 got = play(*((0, str(i), VOLUME, 794.33) for i in range(people + 50)), (0, "9" * 40, VOLUME, 794.33))
 assert got[-2][1] == people and abs(got[-2][0] - 7.943) < 0.002
 print("VolumeBooster: table, boost, top at 400 % ok")

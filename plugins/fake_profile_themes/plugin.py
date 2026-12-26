@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Finds the colours some people put into their bio as invisible text, and gives their profile those colours.
-
-The bio ends in a space and "[#primary,#accent]" in invisible "3y3" characters, each one U+E0000 + the ASCII character.
-Your own profile is left alone: its editor is filled from the same data and could save the fake colours as real.
-"""
+"""Finds the colours some people put into their bio as invisible text ("[#primary,#accent]", each character +
+U+E0000), and gives their profile those colours. Your own is left alone: its editor could save the fake colours as
+real."""
 
 import re
 import time
@@ -18,7 +16,7 @@ TO_HIDDEN = {c: 0xE0000 + c for c in range(0x20, 0x80)}
 
 
 def hidden_text(primary, accent):
-    """What to put at the end of a bio; primary and accent: "2a1f3d"."""
+    """primary and accent: "2a1f3d"."""
     return " " + f"[#{primary},#{accent}]".translate(TO_HIDDEN)
 
 
@@ -26,7 +24,7 @@ _copied = [float("-inf")]
 
 
 def bio_button():
-    # said here too: the settings are in front of the notice. It stays until the page is next written
+    # said here too: the settings are in front of the notice
     return [("copy", "Copied. Copy Again" if time.monotonic() - _copied[0] < 5 else "Copy Text for My Bio")]
 
 
@@ -77,7 +75,6 @@ HEXDIGITS = set("0123456789abcdefABCDEF")
 
 
 def _colour(text):
-    """The int of "#" and 1-6 hex digits, else None."""
     if text.startswith("#") and 1 <= len(text) - 1 <= 6 and set(text[1:]) <= HEXDIGITS:
         return int(text[1:], 16)
     return None
@@ -99,7 +96,7 @@ def _bracket_pair(text):
 
 
 def decode(bio):
-    """The [#primary,#accent] hidden in a bio, as two ints, or None."""
+    """The hidden colours as two ints, or None."""
     if not isinstance(bio, str):
         return None
     return _bracket_pair("".join(c for c in bio if ord(c) in FROM_HIDDEN).translate(FROM_HIDDEN))
@@ -124,6 +121,9 @@ def on_response(req, data):
     m = PROFILE.match(req.oncord_path)
     if m and someone_else(m.group(1)):
         return walk(data, theme)
+
+
+EVENTS = ("USER_PROFILE_UPDATE", "GUILD_MEMBER_PROFILE_UPDATE")
 
 
 def on_dispatch(event, data):

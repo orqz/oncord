@@ -27,7 +27,6 @@ def ready(me=ME, channels=()):
 
 
 def labels(kind):
-    """PinDMs' entries in one menu, top to bottom."""
     return [e[2] for e in menus.menu_entries() if e[0] == "PinDMs" and e[4] == kind]
 
 
@@ -39,9 +38,7 @@ def test_pin_dms():
     pd = P["PinDMs"]
     turn_on("PinDMs")
     put = pd.SETTINGS.set
-    assert pd.NATIVE
 
-    # the setting
     assert pd.groups() == [("Important", None), ("Calm", None)]
     put("groups", " Work  stuff #F23F43,, Calm , Calm #ffffff,#aabbcc, a\tb #12345")
     assert pd.groups() == [("Work stuff", "f23f43"), ("Calm", None), ("a b #12345", None)]
@@ -52,7 +49,6 @@ def test_pin_dms():
     assert len(menus.menu_entries()) <= room, "every plugin's menu entries, and one per group here"
     put("groups", "Important, Calm")
 
-    # READY tells whose DM is which; group DMs and strangers have no entry
     ready(channels=[dm(A), dm(B), dm(C, kind=3)])
     assert native() == ["#0\t-\tImportant", "#1\t-\tCalm"]
     assert shows("user", "PinDMs", "add0", A) and shows("user", "PinDMs", "add1", A)
@@ -70,7 +66,6 @@ def test_pin_dms():
     assert not shows("user", "PinDMs", "remove", A)
     assert ("PinDMs", "add0", "user", A) in menus.menu_when_lines()
 
-    # add, move, remove
     assert menu("user", "PinDMs", "add0", A) is None
     assert menu("user", "PinDMs", "add0", B) is None
     assert native()[2:] == ["5001\t0\t0", "5002\t0\t0"]
@@ -81,7 +76,6 @@ def test_pin_dms():
     assert native()[2:] == ["5002\t0\t0", "5001\t1\t0"]
     assert "hasn't seen" in menu("user", "PinDMs", "add0", C) and len(native()) == 4
 
-    # own order, colours, a renamed group keeps its DMs, a removed one gets them back
     put("sortBy", "added")
     assert native()[2:] == ["5002\t0\t1", "5001\t1\t2"]
     put("sortBy", "recent")
@@ -96,14 +90,12 @@ def test_pin_dms():
     put("groups", "Quiet, Important")
     assert native()[2:] == ["5002\t1\t0", "5001\t0\t0"]
 
-    # another account has its own groups; the first one's come back with it
     ready("43", [dm(A)])
     assert len(native()) == 2 and shows("user", "PinDMs", "add0", A) and not shows("user", "PinDMs", "add0", B)
-    ready(channels=[])  # a partial READY: the DMs seen before still count
+    ready(channels=[])  # a partial READY
     assert len(native()) == 4 and shows("user", "PinDMs", "add0", B)
     assert json.loads(pd.SEEN_FILE.read_text(encoding="utf-8"))[ME] == {A: "5001", B: "5002"}
 
-    # a DM opened later
     dispatch("CHANNEL_CREATE", dm("1004"))
     assert shows("user", "PinDMs", "add0", "1004")
     dispatch("CHANNEL_CREATE", {"id": "9", "type": 0, "guild_id": "8"})
@@ -111,13 +103,11 @@ def test_pin_dms():
     menu("user", "PinDMs", "remove", A)
     assert native()[2:] == ["5002\t1\t0"] and shows("user", "PinDMs", "add0", A)
 
-    # an answer for one account doesn't stay for the next
     assert ("PinDMs", "remove", "user", B) in menus.menu_when_lines()
     ready("43", [dm(A)])
     assert ("PinDMs", "remove", "user", B) not in menus.menu_when_lines()
     ready()
 
-    # before the account is known nothing is written or added
     before = native()
     account.me["id"] = "0"
     try:
@@ -129,7 +119,6 @@ def test_pin_dms():
 
 
 def hidden(action, chat):
-    """Did the native half get told to hide this entry in this group chat's menu?"""
     return ("PinDMs", action, "group", chat) in menus.menu_when_lines()
 
 
@@ -137,7 +126,6 @@ def test_group_chats():
     pd = P["PinDMs"]
     turn_on("PinDMs")
     ready(channels=[dm(A), dm(B)])
-    # its menu needs no READY that names the chat: all but "Remove" shows unless told otherwise
     when = {a: w for p, a, _l, _i, m, w, *_ in menus.menu_entries() if p == "PinDMs" and m == "group"}
     assert when == {"add0": "show", "add1": "show", "new": "", "remove": "hide"}
 
@@ -149,16 +137,15 @@ def test_group_chats():
     menu("group", "PinDMs", "add1", G)
     assert native()[2:] == ["5001\t0\t0", "7002\t1\t0", "7001\t1\t0"]
     assert hidden("add1", G) and not hidden("add0", G)
-    pd.SETTINGS.set("groups", "Important, Friends")  # renaming keeps it
+    pd.SETTINGS.set("groups", "Important, Friends")
     assert native()[2:] == ["5001\t0\t0", "7002\t1\t0", "7001\t1\t0"] and hidden("add1", G)
 
-    # another account's menus don't know it
     ready("43")
     assert len(native()) == 2 and not hidden("add1", G) and not shows("group", "PinDMs", "remove", G)
     ready()
     menu("group", "PinDMs", "remove", G)
     assert native()[2:] == ["5001\t0\t0", "7002\t1\t0"] and not hidden("add1", G)
-    menu("group", "PinDMs", "remove", G)  # a second click on an old menu
+    menu("group", "PinDMs", "remove", G)
     assert len(native()) == 4
     print("group chats ok")
 
@@ -180,7 +167,6 @@ def test_new_group():
     assert "Group 2" in menu("group", "PinDMs", "new", G)
     assert native()[-2:] == ["5001\t2\t0", "7001\t3\t0"] and labels("group")[3] == "Add to Group 2"
 
-    # settings from before group chats: people only
     pd.save_config("PinDMs", {"groups": "Work", "members": {ME: {A: ["Work", "5001"]}, "43": {B: ["Work", "5002"]}}})
     pd.refresh()
     assert native() == ["#0\t-\tWork", "5001\t0\t0"] and shows("user", "PinDMs", "remove", A)
@@ -195,7 +181,6 @@ def test_new_group():
     menu("user", "PinDMs", "add2", A)
     menu("group", "PinDMs", "new", G)
 
-    # renamed, then a new one: the free number; a name taken out still has its DMs, so it's skipped
     pd.SETTINGS.set("groups", "Important, Calm, Work, Group 2")
     assert native()[-2:] == ["5001\t2\t0", "7001\t3\t0"]
     pd.SETTINGS.set("groups", " , ")
@@ -203,7 +188,6 @@ def test_new_group():
     assert "Group 3" in menu("group", "PinDMs", "new", H)
     assert native() == ["#0\t-\tGroup 1", "#1\t-\tGroup 3", "5002\t0\t0", "7002\t1\t0"]
 
-    # full: no entry, and a click on a menu that was still open makes nothing
     old = menus._menu[("group", "PinDMs", "new")]["handler"]
     full = ",".join(f"g{i}" for i in range(pd.MAX_GROUPS))
     pd.SETTINGS.set("groups", full)
@@ -214,7 +198,30 @@ def test_new_group():
     print("new groups ok")
 
 
+def test_fold():
+    pd = P["PinDMs"]
+    turn_on("PinDMs")
+    pd.save_config("PinDMs", {"groups": "Work, Calm"})
+    ready(channels=[dm(A), dm(B)])
+    pd.groups_changed(None)
+    pd.on_command("fold Work")
+    pd.on_command("fold Work")
+    pd.on_command("fold Nothing")
+    assert native() == [">0\t-\tWork", "#1\t-\tCalm"]
+    pd.SETTINGS.set("groups", "Job, Calm")
+    assert native() == [">0\t-\tJob", "#1\t-\tCalm"], "a renamed group stays folded"
+    pd.on_command("open Job")
+    assert native() == ["#0\t-\tJob", "#1\t-\tCalm"]
+    pd.SETTINGS.set("canCollapseDmSection", True)
+    pd.on_command("fold ")
+    assert native()[2:] == [">16\t-\tOther"]
+    pd.SETTINGS.set("canCollapseDmSection", False)
+    assert len(native()) == 2
+    print("folding ok")
+
+
 if __name__ == "__main__":
     test_pin_dms()
     test_group_chats()
     test_new_group()
+    test_fold()

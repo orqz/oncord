@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Adds an activity of your own to the presence Phoenix sends.
-
-Discord wants asset ids for pictures: a link goes through POST /applications/<id>/external-assets ("mp:..."), any
-other key is looked up in the application's own art, both in the background. A part that isn't complete is left out.
-"""
+"""Adds an activity of your own to the presence Phoenix sends. Discord wants asset ids for pictures: a link goes
+through POST /applications/<id>/external-assets, any other key is looked up in the application's own art."""
 
 import datetime
 import re
@@ -50,7 +47,7 @@ TIMESTAMP_OPTIONS = [
 ]
 
 
-# checks of the fields: each returns what the value must be if it isn't, else None
+# each returns what the value must be if it isn't, else None
 
 
 def _max(n, required=False):
@@ -74,7 +71,7 @@ def _url(v):
 
 
 def _host(v):
-    """The lower-case host of an http(s) link, or "" if v isn't one."""
+    """ "" if v isn't an http(s) link."""
     try:
         u = urllib.parse.urlsplit(v.strip())
     except ValueError:
@@ -115,7 +112,7 @@ def _n(label, desc):
     return {"type": "number", "label": label, "description": desc, "default": 0, "check": _positive}
 
 
-# The keys are in people's saved profiles, so they can't change.
+# the keys are in people's saved profiles, so they can't change
 PROFILE_DEFS = {
     "label": _s("Profile name", "What you call this activity in the list"),
     "type": {
@@ -161,7 +158,7 @@ _LEGACY = ("name", "type", "details", "state", "url", "timer", "since")
 
 
 def _cfg():
-    """config(NAME), with the old one-activity config moved into a profile."""
+    """With the old one-activity config moved into a profile."""
     cfg = config(NAME)
     if "profiles" not in cfg and any(k in cfg for k in _LEGACY):
         old = {k: cfg.pop(k) for k in _LEGACY if k in cfg}
@@ -191,14 +188,13 @@ def selected_profile(cfg=None):
 
 
 def changed():
-    """After an edit: the timer's "now" starts again."""
+    """The timer's "now" starts again."""
     _restart_timer()
     resend_presence()
 
 
 @contextmanager
 def _editing():
-    """The config to change; afterwards it's saved and the new activity is sent."""
     cfg = _cfg()
     if not cfg.get("profiles"):
         cfg["profiles"] = []
@@ -227,15 +223,13 @@ def add_profile():
 
 
 def edit_profile(key, value):
-    """Set a field of the selected profile, making one if there is none."""
     with _editing() as cfg:
         profile = selected_profile(cfg) or _add(cfg, "default", value if key == "appName" else "Default")
         profile[key] = value
 
 
 class RpcSettings(PluginSettings):
-    """The selected profile's fields as settings, for the native page. Only enablePresence is a normal one;
-    picking "add" in selectedProfileId makes a new profile."""
+    """The selected profile's fields as settings. Picking "add" in selectedProfileId makes a new one."""
 
     def _refresh(self):
         cfg = _cfg()
@@ -311,17 +305,16 @@ SETTINGS = RpcSettings(
 
 
 _assets = {}  # (app id, key) -> asset id ("mp:..." or a number)
-_failed = {}  # the same -> when it may be looked up again
+_failed = {}  # when it may be looked up again
 _pending = set()
 RETRY = 300  # seconds
 
 
-def _run(fn):  # tests swap this for a direct call
+def _run(fn):
     threading.Thread(target=fn, daemon=True).start()
 
 
 def _fetch_asset(app_id, key):
-    """The asset id of one picture link or art name, or None."""
     if key.startswith("mp:"):
         return key
     if re.match(r"^https?://", key):
@@ -336,7 +329,7 @@ def _fetch_asset(app_id, key):
 
 
 def asset(app_id, key):
-    """The asset id if it's known. Otherwise None, and it's looked up in the background."""
+    """None if it isn't known yet: then it's looked up in the background."""
     k = (app_id, key)
     if k not in _assets and k not in _pending and _failed.get(k, 0) <= time.monotonic():
         _pending.add(k)
@@ -360,7 +353,7 @@ def asset(app_id, key):
     return _assets.get(k)
 
 
-_since = None  # ms, when the session started or the activity was last edited: a timer from "now" counts from it
+_since = None  # ms; a timer from "now" counts from it
 
 
 def _restart_timer():
@@ -385,7 +378,7 @@ def _timer(p):
     return {"start": _since - int((clock - today).total_seconds()) * 1000}
 
 
-# fields that belong together: Discord's name for the size, picture, text, link; and a button's text, link
+# Discord's name for the size, picture, text, link; and a button's text, link
 PICTURES = (
     ("large", "imageBig", "imageBigTooltip", "imageBigURL"),
     ("small", "imageSmall", "imageSmallTooltip", "imageSmallURL"),
@@ -403,13 +396,11 @@ def _pictures(p, app_id):
 
 
 def _buttons(p):
-    """[(text, link)]. Discord wants two separate lists, so a half-filled button would shift the other's
-    link."""
+    """[(text, link)]. Discord wants two separate lists, so a half-filled button would shift the other's link."""
     return [(p[text], p[link]) for text, link in BUTTONS if p.get(text) and p.get(link)]
 
 
 def activity():
-    """The activity Discord gets, or None if there is nothing to show."""
     p = selected_profile()
     if not p or not p.get("appName"):
         return None

@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Tints Discord's surfaces with one base colour.
-
-The base is the chat background; the other surfaces shift its lightness by STEPS. The colours are a layer in
-oncord_api.palette_layers, which QuickCSS merges also while it is off.
-"""
+"""Tints Discord's surfaces with one base colour: the chat background, from which the other surfaces shift by
+STEPS."""
 
 import colorsys
 import re
@@ -20,7 +17,7 @@ SETUP = "pick a colour in its settings"
 CATEGORY = "Appearance"
 RESTART_NEEDED = False
 
-DEFAULT_COLOR = "313338"  # the classic dark chat grey, so the default looks like stock dark
+DEFAULT_COLOR = "313338"  # the classic dark chat grey
 
 SETTINGS = define_settings(
     NAME,
@@ -34,7 +31,7 @@ SETTINGS = define_settings(
     },
 )
 
-# token -> lightness step from the base, in percentage points (HSL)
+# lightness step from the base, in percentage points (HSL)
 STEPS = {
     "chat-background": 0.0,
     "chat-background-default": 0.0,
@@ -71,7 +68,7 @@ def parse_base(text):
 
 
 def palette_for(base):
-    """The base colour (text) -> {token: 0xRRGGBBAA}; {} if it isn't a colour."""
+    """{token: 0xRRGGBBAA}; {} if base isn't a colour."""
     rgb = parse_base(base)
     if rgb is None:
         return {}

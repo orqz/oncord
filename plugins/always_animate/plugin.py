@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Keeps animated emojis, GIFs, stickers, avatars, server icons and server banners moving.
-
-Discord's own checks still count: with reduced motion on, nothing moves. Phoenix plays only what is on screen, so only
-that costs anything: on Linux about 6% of one CPU core for one avatar and 16% for a screen full of them.
-"""
+"""Keeps animated emojis, GIFs, stickers, avatars, server icons and server banners moving. Phoenix plays only what is
+on screen, and nothing with reduced motion on."""
 
 from oncord_api import define_settings
 

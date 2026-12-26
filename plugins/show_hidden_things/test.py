@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ShowHiddenThings: timeouts, paused invites, mod view. No network."""
+"""ShowHiddenThings: timeouts, paused invites, mod view."""
 
 import pathlib
 import sys
@@ -16,7 +16,6 @@ from parity_common import ME, P, answer, dispatch, menu, set_setting, turn_on  #
 def test_parity_show_hidden_things():
     N = "ShowHiddenThings"
     pl = P[N]
-    assert pl.DESCRIPTION
     turn_on(N)
     soon = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
     past = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
@@ -81,7 +80,7 @@ def test_parity_show_hidden_things():
 
 
 def test_servers_ready_leaves_out():
-    """READY says nothing of a server that didn't change: its paused invites are asked for, once."""
+    """READY says nothing of a server that didn't change."""
     N, asked = "ShowHiddenThings", []
     pl = P[N]
     turn_on(N)
@@ -111,7 +110,6 @@ def test_servers_ready_leaves_out():
 
 
 def test_marks_in_the_member_list():
-    """native.c's file: who is timed out where, without those whose timeout ended"""
     N = "ShowHiddenThings"
     pl = P[N]
     turn_on(N)
@@ -130,7 +128,7 @@ def test_marks_in_the_member_list():
     timeout("2", "5", 600)
     timeout("1", "6", 0.2)
     assert says() == "5\t1 2\n6\t1\n", says()
-    assert wait_for(lambda: says() == "5\t1 2\n"), says()  # no event says that one ended
+    assert wait_for(lambda: says() == "5\t1 2\n"), says()
     timeout("2", "5", 0)
     assert says() == "5\t1\n", says()
     set_setting(N, "showTimeouts", False)
@@ -139,7 +137,6 @@ def test_marks_in_the_member_list():
 
 
 def test_marks_in_chat():
-    """native.chat.c's file: the messages of people who are timed out there, and until when"""
     N = "ShowHiddenThings"
     pl = P[N]
     turn_on(N)
@@ -155,7 +152,7 @@ def test_marks_in_chat():
         return {"id": mid, "channel_id": gid + "0", "guild_id": gid, "author": {"id": uid}, "member": member}
 
     dispatch("GUILD_CREATE", {"id": "1", "channels": [{"id": "10"}]})
-    for cid in ("10", "20"):  # on screen
+    for cid in ("10", "20"):
         answer(f"/api/v9/channels/{cid}/messages?limit=50", [])
     dispatch("MESSAGE_CREATE", message("100", "7", timeout=end.isoformat()))
     dispatch("MESSAGE_CREATE", message("101", "8"))

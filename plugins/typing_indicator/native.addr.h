@@ -25,7 +25,19 @@
 //            is the call at TI_NAME_SITE in TI_BUILD (its return address: the call's end).
 
 // TI_NOTIFY and TI_WAIT (Linux only) are redraw.h's, as in call_timer/native.addr.h.
-enum { TI_RENDER, TI_BUILD, TI_LABEL, TI_LIST, TI_ROW, TI_REVS, TI_NOTIFY, TI_TOUCH, TI_NFN, TI_WAIT = TI_NFN };
+enum {
+    TI_RENDER,
+    TI_BUILD,
+    TI_LABEL,
+    TI_LIST,
+    TI_ROW,
+    TI_REVS,
+    TI_NOTIFY,
+    TI_TOUCH,
+    TI_NFN,
+    TI_WAIT = TI_NFN,
+    TI_STYLE   // optional, for the pictures: SpotifyControls' SC_NODE_STYLE
+};
 enum { TI_NAME_SITE, TI_NDATA };
 #define TI_PROPS_ID 0xd8
 #define TI_VIEW_REVS 0x1c0
@@ -44,6 +56,7 @@ static const struct native_build TI_BUILDS[] = {
         [TI_REVS]   = {0xdb2669c, 0xd4, 0xa4a302df28ceac7c},     // whole
         [TI_NOTIFY] = {0x166a2580, 0x40, 0xcdcc3d5dd8ee6ac9},
         [TI_TOUCH]  = {0xdb75b29, 0xd4, 0x6475baf4929cbaf3},     // whole
+        [TI_STYLE]  = {0xb1079c2, 0x7a, 0x0cbba21df3cd5971},   // whole
         [TI_WAIT]   = {0x189ef94a, 0x40, 0x7f5fe6232d446847},
      },
      .start = {
@@ -68,6 +81,7 @@ static const struct native_build TI_BUILDS[] = {
         [TI_REVS]   = {0xdb269dc, 0xd4, 0x027a87d7614ecdd5},     // whole
         [TI_NOTIFY] = {0x166a28c0, 0x40, 0x4baa27acc4c3e513},
         [TI_TOUCH]  = {0xdb75e69, 0xd4, 0xd679212381bacf50},     // whole
+        [TI_STYLE]  = {0xb107d02, 0x7a, 0xfbdeebf5bc4e650e},   // whole
         [TI_WAIT]   = {0x189efe6a, 0x40, 0x8606e28c191b5e47},
      },
      .start = {
@@ -82,6 +96,31 @@ static const struct native_build TI_BUILDS[] = {
      .data = {
         [TI_NAME_SITE] = {0xdb896fe, 0x6, 0x3e18b79248055586},   // call [rip+x] -> TI_LABEL, the name's
      }},
+    {"2.0.102204",
+     .fn = {
+        [TI_RENDER] = {0xdbbb84f,  0x40, 0x0a3d77471a20b0b2},
+        [TI_BUILD]  = {0xdb882a5,  0x40, 0xef20b8820db8f858},
+        [TI_LABEL]  = {0xdab652a,  0x40, 0x4fa8e1b27eaefcb8},
+        [TI_LIST]   = {0xdb2952a, 0x131f, 0xa5d9e50b549408ad},   // whole
+        [TI_ROW]    = {0xdb03628, 0x235b, 0x9d094edabbccd691},   // whole
+        [TI_REVS]   = {0xdb2899c, 0xd4, 0xd90e48e5207bca66},     // whole
+        [TI_NOTIFY] = {0x166abf00, 0x40, 0x26239ce9b9833bed},
+        [TI_TOUCH]  = {0xdb77e29, 0xd4, 0x7877bdb8ce999d97},     // whole
+        [TI_WAIT]   = {0x189f94aa, 0x40, 0xad12dfb8e3576917},
+        [TI_STYLE]  = {0xb109cc2, 0x7a, 0x57b2ca4ab89491df},   // whole
+     },
+     .start = {
+        [TI_RENDER] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x58, 0x06, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x658
+        [TI_BUILD]  = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x00, 0x10, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x1000
+        [TI_LABEL]  = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x53, 0x48, 0x81, 0xec, 0xf8, 0x02, 0x00, 0x00, 0x49, 0x89, 0xcf),   // push rbp, r15, r14, rbx; sub rsp, 0x2f8; mov r15, rcx
+        [TI_LIST]   = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x18, 0x05, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x518
+        [TI_ROW]    = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x08, 0x06, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x608
+        [TI_REVS]   = START(0x41, 0x56, 0x53, 0x48, 0x83, 0xec, 0x48, 0x48, 0x89, 0xf3, 0x48, 0x89, 0xfe, 0x4c, 0x8d, 0x74, 0x24, 0x20),   // push r14, rbx; sub rsp, 0x48; mov rbx, rsi; mov rsi, rdi; lea r14, [rsp+0x20]
+        [TI_WAIT]   = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x53, 0x48, 0x83, 0xec, 0x18, 0x48, 0x89, 0xf3, 0x49, 0x89, 0xfe),   // push rbp, r15, r14, rbx; sub rsp, 0x18; mov rbx, rsi; mov r14, rdi
+     },
+     .data = {
+        [TI_NAME_SITE] = {0xdb8b6be, 0x6, 0x2a1f4ce7fbdae011},   // call [rip+x] -> TI_LABEL, the name's
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {
@@ -92,6 +131,7 @@ static const struct native_build TI_BUILDS[] = {
         [TI_ROW]    = {0x3c207e7, 0x2573, 0x42ac149fbad75d1f},   // whole
         [TI_REVS]   = {0x3c47a90, 0xd8, 0x43e52812127bb03e},     // whole
         [TI_TOUCH]  = {0x3d11a42, 0xbb, 0x840248d303b46356},     // whole
+        [TI_STYLE]  = {0x7947d3f, 0x7d, 0x3ae37d0a47d64b44},   // whole
         [TI_NOTIFY] = {0xb929330, 0x40, 0x8e002300204e6eb8},
      },
      .start = {
@@ -114,6 +154,7 @@ static const struct native_build TI_BUILDS[] = {
         [TI_ROW]    = {0x3c207e7, 0x2573, 0x778aa2e58b51d477},   // whole
         [TI_REVS]   = {0x3c47a90, 0xd8, 0x5cf12151d9f9061d},     // whole
         [TI_TOUCH]  = {0x3d11a42, 0xbb, 0x840248d303b46356},     // whole
+        [TI_STYLE]  = {0x7947d3f, 0x7d, 0xd9200f3f07180cbc},   // whole
         [TI_NOTIFY] = {0xb929330, 0x40, 0x8e002300204e6eb8},
      },
      .start = {
@@ -137,6 +178,7 @@ static const struct native_build TI_BUILDS[] = {
         [TI_ROW]    = {0x102c80cc4, 0x1b04, 0x20bbb53f7110837f},   // whole
         [TI_REVS]   = {0x102c99d1c, 0xec, 0x0c0f57edb93774b4},     // whole
         [TI_TOUCH]  = {0x102c1df30, 0xe0, 0x5c410ded059059d0},     // whole
+        [TI_STYLE]  = {0x105e987a0, 0x9c, 0x8de5ce92f50e181c},   // whole
         [TI_NOTIFY] = {0x10a9e8e0c, 0x40, 0x52321b65838ca427},
      },
      .start = {
@@ -159,6 +201,7 @@ static const struct native_build TI_BUILDS[] = {
         [TI_ROW]    = {0x102c80cc4, 0x1b04, 0x33e746a54f2ddce8},   // whole
         [TI_REVS]   = {0x102c99d1c, 0xec, 0xd65bb3105f41c3fd},     // whole
         [TI_TOUCH]  = {0x102c1df30, 0xe0, 0xa5ef72a991db16e2},     // whole
+        [TI_STYLE]  = {0x105e987a0, 0x9c, 0xbd1174aff46e6498},   // whole
         [TI_NOTIFY] = {0x10a9e8e0c, 0x40, 0x52321b65838ca427},
      },
      .start = {

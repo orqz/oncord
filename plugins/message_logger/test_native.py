@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""MessageLogger's native half: the file it reads, which pieces of a message's text get a mark, and the
-colour a mark turns into. Phoenix's own functions are stand-ins."""
+"""MessageLogger's native half: the file it reads, which pieces of a message's text get a mark, and its colour."""
 
 import os
 import pathlib
@@ -17,11 +16,7 @@ assert table["name"] == "MessageLogger" and set(table["os"]) == {"linux", "windo
 src = (ROOT / "plugins" / "message_logger" / "native.c").read_text(encoding="utf-8")
 cr = (NATIVE / "chat_rows.h").read_text(encoding="utf-8")
 
-body = src[
-    src.index("#define MLOG_NAME") : src.index(
-        "// ---------------------------------------------------------------- the detours"
-    )
-]
+body = src[src.index("#define MLOG_NAME") : src.rindex("#if NATIVE_MAC", 0, src.index("oncord_mlog_orig_prep"))]
 CODE = (
     r"""
 #include <stdint.h>

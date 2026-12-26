@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// TypingTweaks: with four or more people typing, "**Ana**, **Ben**, and **3 others** are
-// typing...".
+// With four or more people typing, "**Ana**, **Ben**, and **3 others** are typing...".
 
 // typing_line makes the chat's line from a list of names, typing_text the one for a list of
 // channels. For more than three we pass a copy with three: the first two and "N others", which is
-// always English. The names are text only, so there are no pictures or colours.
+// always English.
 
 #include "native.addr.h"
 

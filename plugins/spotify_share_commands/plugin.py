@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Sends a link to the song you're playing for .track, .album and .artist.
-
-A dot, because "/" opens Discord's own command picker. The song comes from your Spotify activity; one from another
-device has no album or artist ids, so those are asked from Spotify with SpotifyControls' token, once per track.
-"""
+"""Sends a link to the song you're playing for /track, /album and /artist. An activity from another device has no
+album or artist ids, so those are asked from Spotify, once per track."""
 
 import sys
 import threading
@@ -13,6 +10,8 @@ import urllib.parse
 from logs import log
 from oncord_api import (
     SEND_MESSAGE,
+    Send,
+    SlashCommand,
     block,
     json_body,
     later,
@@ -20,33 +19,37 @@ from oncord_api import (
     notify,
     presence_of,
     set_json_body,
+    slash_option,
     spotify_in,
     typed_command,
     user_action,
 )
 
 NAME = "SpotifyShareCommands"
-DESCRIPTION = "Sends what you're listening to when you type .track, .album or .artist"
+DESCRIPTION = "Shares the song you're playing with /track, /album and /artist"
 SETUP = "connect Spotify to your Discord account"
 LABEL = "Spotify Sharing"
 CATEGORY = "Chat"
 
 KINDS = ("track", "album", "artist")
 STALE_MS = 10_000  # a song that ended this long ago with none after it: stopped
-LOOKUP_WAIT = 4.0  # seconds a message waits for Spotify
+LOOKUP_WAIT = 4.0  # seconds
 TRACKS = "https://api.spotify.com/v1/tracks/"
 state = {"activity": None}
 lock = threading.Lock()
-looked_up = {}  # track id -> {"album": id or None, "artist": id or None}, from Spotify
+looked_up = {}  # track id -> {"album": id or None, "artist": id or None}
 asking = {}  # track id -> {"done": Event, "why": text or None} while Spotify is asked
 
 
 def remember_sessions(sessions):
-    """All your sessions, on every device, so no Spotify in them means nothing is playing."""
+    """On every device, so no Spotify in them means nothing is playing."""
     if isinstance(sessions, list):
         state["activity"] = next(
             (a for s in sessions if isinstance(s, dict) for a in [spotify_in(s.get("activities"))] if a), None
         )
+
+
+EVENTS = ("READY", "SESSIONS_REPLACE", "PRESENCE_UPDATE")
 
 
 def on_dispatch(event, data):
@@ -62,8 +65,7 @@ def on_dispatch(event, data):
 
 
 def on_send(op, d):
-    """A Spotify activity in Phoenix's own presence is the current song. One without doesn't clear it:
-    another device may be playing."""
+    """An own presence without Spotify doesn't clear the song: another device may be playing."""
     p = presence_of(op, d)
     a = spotify_in(p.get("activities")) if p else None
     if a:
@@ -85,12 +87,11 @@ def current():
 
 
 def controls():
-    """SpotifyControls' module, which has the Spotify token and the calls."""
+    """It has the Spotify token and the calls."""
     return sys.modules.get("oncord_plugin_spotify_controls")
 
 
 def ask_spotify(track_id, job):
-    """Look up the track's album and first artist. Runs in lookup()'s thread."""
     try:
         sc = controls()
         if sc is None:
@@ -120,7 +121,7 @@ def ask_spotify(track_id, job):
 
 
 def lookup(track_id):
-    """(ids, None) or (None, why). Asks Spotify once per track, waits at most LOOKUP_WAIT."""
+    """(ids, None) or (None, why). Waits at most LOOKUP_WAIT."""
     with lock:
         if track_id in looked_up:
             return looked_up[track_id], None
@@ -167,7 +168,7 @@ def link(kind, a):
 
 
 def must_ask(kind, a):
-    """Is the album or artist neither in the activity nor looked up before?"""
+    """Is it neither in the activity nor looked up before?"""
     meta = a.get("metadata") or {}
     tid = a.get("sync_id")
     if kind == "track" or known_id(kind, meta) or meta.get("type") == "episode" or not tid:
@@ -177,7 +178,7 @@ def must_ask(kind, a):
 
 
 def finish(req, body, m, a):
-    """Put the link in the message, or block it and say why."""
+    """Puts the link in the message, or blocks it and says why."""
     kind, said = m[0].lower(), m[1]
     url, why = link(kind, a) if a else (None, "Nothing is playing on your Spotify.")
     if url is None:
@@ -186,6 +187,24 @@ def finish(req, body, m, a):
     body["content"] = f"{said} {url}" if said else url
     set_json_body(req, body)
     return None
+
+
+def share(kind, values):
+    a = current()
+    url, why = link(kind, a) if a else (None, "Nothing is playing on your Spotify.")
+    return Send(f"{values.get('message') or ''} {url}".strip()) if url else why
+
+
+def slash_commands():
+    return [
+        SlashCommand(
+            kind,
+            f"Sends the {kind} you're playing on Spotify",
+            lambda _channel_id, values, kind=kind: share(kind, values),
+            [slash_option("message", "Text before the link")],
+        )
+        for kind in KINDS
+    ]
 
 
 def on_request(req):
@@ -199,6 +218,5 @@ def on_request(req):
         return None
     a = current()
     if a and must_ask(m[0].lower(), a):
-        # only this message waits for Spotify, not the proxy
         return later(lambda: finish(req, body, m, a))
     return finish(req, body, m, a)

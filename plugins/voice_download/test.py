@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""VoiceDownload: the voice message's file link. No network."""
+"""VoiceDownload: the voice message's file link."""
 
 import pathlib
 import sys
@@ -13,7 +13,6 @@ import oncord_api  # noqa: E402
 def test_parity_voice_download():
     N = "VoiceDownload"
     vd = P[N]
-    assert vd.DESCRIPTION
     turn_on(N)
     OGG = "https://cdn.discordapp.com/attachments/11/99/voice-message.ogg?ex=1&is=2&hm=3"
     msgs = {

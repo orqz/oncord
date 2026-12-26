@@ -15,7 +15,6 @@ def test_parity_read_all_notifications():
     calls = []
     pl.api = FakeApi(calls=calls, miss=(200, {}), fresh=True)
     turn_on(NAME)
-    assert pl.DESCRIPTION
     assert pl.SETTINGS.store.includeDMs is False
 
     dispatch(
@@ -45,7 +44,6 @@ def test_parity_read_all_notifications():
             },
         },
     )
-    # a thread you're not in, and a joined one later archived
     dispatch("THREAD_CREATE", {"id": "t2", "type": 11, "guild_id": "g", "last_message_id": "50", "owner_id": "77"})
     dispatch("THREAD_CREATE", {"id": "t3", "type": 11, "guild_id": "g", "last_message_id": "60", "owner_id": ME})
     dispatch("MESSAGE_ACK", {"channel_id": "t3", "message_id": "60"})
@@ -56,7 +54,6 @@ def test_parity_read_all_notifications():
     dispatch("MESSAGE_ACK", {"channel_id": "v1", "message_id": "8"})
 
     def click():
-        """The entry and its yes; returns what each said."""
         asked = menu("server", NAME, "all", "5")
         return asked, menu("server", NAME, "all-yes", "5")
 
@@ -68,7 +65,6 @@ def test_parity_read_all_notifications():
     assert {r["channel_id"]: r["message_id"] for r in calls[0][2]["read_states"]} == {"c1": "20", "t1": "40"}
     assert sum(1 for e, _ in sent if e == "MESSAGE_ACK") == 2
     assert menu("server", NAME, "all", "5") == "Nothing unread."
-    # DMs only with the oncord extra
     set_setting(NAME, "includeDMs", True)
     assert menu("server", NAME, "all", "5") == "Nothing unread.", "no read mark: Discord never said it's unread"
     dispatch("MESSAGE_ACK", {"channel_id": "d1", "message_id": "29"})
@@ -79,8 +75,7 @@ def test_parity_read_all_notifications():
     dispatch("MESSAGE_CREATE", {"id": "70", "channel_id": "c1", "guild_id": "g", "author": {"id": "77"}})
     assert pl.unread() == []
 
-    # A partial READY lists only channels with new messages. Nothing more is asked for, and a channel without
-    # a read mark is left alone, unless it has a ping for you.
+    # A partial READY lists only channels with new messages, and a channel without a read mark is left alone.
     import oncord_api
 
     asked_for = []
@@ -111,7 +106,6 @@ def test_parity_read_all_notifications():
         },
     )
     assert pl.unread() == [("700", "9"), ("702", "9"), ("704", "9")], pl.unread()
-    # what Phoenix marks itself counts too
     send("POST", "/api/v9/channels/700/messages/9/ack", {"token": None})
     assert [c for c, _ in pl.unread()] == ["702", "704"]
     send("POST", "/api/v9/channels/700/messages/8/ack", {"manual": True, "mention_count": 0})
@@ -120,7 +114,6 @@ def test_parity_read_all_notifications():
     calls.clear()
     asked = menu("server", NAME, "all", "5")
     assert asked.startswith("Mark 2 channels as read"), asked
-    # read since the question, or newer than it: left alone
     dispatch("MESSAGE_ACK", {"channel_id": "700", "message_id": "9"})
     dispatch("MESSAGE_CREATE", {"id": "20", "channel_id": "702", "guild_id": "p", "author": {"id": "77"}})
     assert menu("server", NAME, "all-yes", "5") == "Done: 1 channel now read."
@@ -131,7 +124,6 @@ def test_parity_read_all_notifications():
     assert asked_for == [], asked_for
     print("ReadAllNotifications parity ok")
 
-    # The button under Home: the first click asks, a second one within the time is the yes
     file, told = pl.FILE.path, []
     pl.notify = told.append
 
@@ -140,10 +132,10 @@ def test_parity_read_all_notifications():
 
     assert button() == "Read All"
     calls.clear()
-    assert pl.on_button("Sure?") is None and calls == []  # nothing was asked
+    assert pl.on_button("Sure?") is None and calls == []
     assert pl.on_button("Read All").startswith("Mark 1 channel as read"), "the question"
     assert button() == "Sure?" and calls == []
-    assert pl.on_button("Read All") is None and pl.on_button("Sure?") is None and calls == []  # a double click
+    assert pl.on_button("Read All") is None and pl.on_button("Sure?") is None and calls == []
     pl.question["since"] -= 2
     pl.on_command("click Sure?")
     assert wait_for(lambda: told == ["Done: 1 channel now read."]), told

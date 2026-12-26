@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Linux: turns a sound file into samples with the libraries most systems have. plugin.py runs it as a program of its
-own, `python -I decode.py FILE SECONDS >OUT`, so a broken file can only end this and not the proxy.
-
-libsndfile (PulseAudio's libraries need it) reads wav, flac, ogg and opus, and since 1.1 mp3. libmpg123 reads mp3.
-OUT starts with what native.file.h calls struct vf_head. It exits with 1 if neither could read the file, and stops
-after SECONDS of sound."""
+"""Linux: turns a sound file into samples, `python -I decode.py FILE SECONDS >OUT`, in a program of its own, so a
+broken file can't end the proxy. libsndfile reads wav, flac, ogg and opus, since 1.1 mp3; libmpg123 reads mp3. OUT
+starts with native.file.h's struct vf_head. It exits with 1 if neither could read the file."""
 
 import ctypes
 import os
@@ -97,7 +94,7 @@ def main(path, seconds):
             try:
                 way(os.fsencode(path), int(seconds), out)
                 out.flush()
-            except (OSError, AttributeError):  # not this way: no library, too old, another kind of file
+            except (OSError, AttributeError):  # no library, too old, another kind of file
                 continue
             if out.tell() > HEAD.size:
                 return 0

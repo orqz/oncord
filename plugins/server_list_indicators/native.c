@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// ServerListIndicators: how many friends are online and how many servers you're in, under the Home
-// button (rail.h). plugin.py writes
-// native-server-list-indicators.txt:
-//     @friends<TAB>"3 online"        (empty: not shown)
-//     @servers<TAB>"42 servers"
+// How many friends are online and how many servers you're in, under the Home button. plugin.py
+// writes native-server-list-indicators.txt:
+// @friends<TAB>"3 online"        (empty: not shown)
+// @servers<TAB>"42 servers"
 
 #include "../../preload/native/rail.h"
 #include "native.addr.h"
 
-#define SLI_TEXT 14          // Mana's text style: 12 px, semibold
-#define SLI_LINE 16          // its height
+#define SLI_TEXT 14
+#define SLI_LINE 16
 #define SLI_BELOW 4
 
 static const char *const SLI_KEYS[] = {"friends", "servers"};

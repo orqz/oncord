@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""AlwaysAnimate's native part, compiled on its own: which patches each setting puts in, and when the banner's clock is
-wound up again."""
+"""AlwaysAnimate's native part, compiled on its own: which patches each setting puts in, and when the banner's clock
+is wound up again."""
 
 import pathlib
 import re

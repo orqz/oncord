@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Puts dots on channels where someone is typing.
-Someone counts as typing for 10 seconds after TYPING_START, or until their message arrives.
-native-typing-indicator.txt has "channel id<TAB>how many", with the filters applied."""
+"""Puts dots on channels where someone is typing: for 10 seconds after TYPING_START, or until their message arrives.
+native-typing-indicator.txt has "channel id<TAB>how many and their pictures"."""
 
 import threading
 import time
 
 import chat_rows
-from oncord_api import OpenedChannel, define_settings, my_id
+from oncord_api import OpenedChannel, avatar_url, define_settings, known_user, my_id
 
 NAME = "TypingIndicator"
 DESCRIPTION = "Shows dots on the channels where someone is typing"
@@ -51,11 +50,21 @@ SETTINGS = define_settings(
             "default": False,
             "on_change": _rewrite,
         },
+        "indicatorMode": {
+            "type": "select",
+            "label": "What to show",
+            "description": "Voice channels always have the dots",
+            "options": [("both", "Pictures and dots"), ("dots", "Dots"), ("avatars", "Pictures")],
+            "default": "both",
+            "on_change": _rewrite,
+        },
     },
 )
 
 TYPING_FOR = 10
+FACES = 3  # pictures per channel
 MAX_ENTRIES = 2000
+pictures = {}  # user id -> address, of the people in typing
 typing = {}  # (channel id, user id) -> (until, guild id)
 blocked, ignored = set(), set()
 muted_channels, muted_guilds = set(), set()
@@ -75,18 +84,38 @@ def marked(now):
     return out
 
 
+def rows_of(now):
+    """{channel id: how many (0: no dots) and the addresses}."""
+    mode = SETTINGS.store.indicatorMode
+    out = {}
+    for cid, n in marked(now).items():
+        who = [u for (c, u), (until, gid) in list(typing.items()) if c == cid and until > now and shown(cid, u, gid)]
+        urls = [pictures[u] for u in who if u in pictures] if mode != "dots" else []
+        out[cid] = " ".join([str(0 if mode == "avatars" and urls else n), *urls[:FACES]])
+    return out
+
+
+def picture(uid, member):
+    """A TYPING_START in a server comes with who it is."""
+    user = member.get("user") if isinstance(member, dict) else None
+    user = user if isinstance(user, dict) and user.get("id") else known_user(uid)
+    return avatar_url(user) if user else ""
+
+
 def write_rows():
-    """Write the file if it changed, and run again when the next person stops counting as typing."""
+    """Runs again when the next person stops counting as typing."""
     now = time.time()
     for k, v in list(typing.items()):
         if v[0] <= now:
             typing.pop(k, None)
-    rows = marked(now)
+    rows = rows_of(now)
+    for uid in set(pictures) - {uid for _cid, uid in typing}:
+        pictures.pop(uid, None)
     with _rows_lock:
         if rows != _rows["written"]:
             FILE.clear()
-            for cid, n in rows.items():
-                FILE.set(cid, n)
+            for cid, who in rows.items():
+                FILE.set(cid, who)
             FILE.write()
             _rows["written"] = rows
         if _rows["timer"]:
@@ -125,6 +154,17 @@ def note_guild_settings(s):
             (muted_channels.add if o.get("muted") else muted_channels.discard)(str(o["channel_id"]))
 
 
+EVENTS = (
+    "TYPING_START",
+    "MESSAGE_CREATE",
+    "READY",
+    "RELATIONSHIP_ADD",
+    "RELATIONSHIP_UPDATE",
+    "RELATIONSHIP_REMOVE",
+    "USER_GUILD_SETTINGS_UPDATE",
+)
+
+
 def on_dispatch(event, data):
     if not isinstance(data, dict):
         return False
@@ -134,6 +174,9 @@ def on_dispatch(event, data):
             return False
         key = (str(data["channel_id"]), uid)
         if key in typing or len(typing) < MAX_ENTRIES:
+            url = picture(uid, data.get("member"))
+            if url:
+                pictures[uid] = url
             typing[key] = (time.time() + TYPING_FOR, data.get("guild_id"))
             write_rows()
     elif event == "MESSAGE_CREATE":

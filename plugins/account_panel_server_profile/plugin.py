@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Opens your profile in the open server with a right click on your avatar or name at the bottom left.
-native.c does it with Phoenix's own profile window; this half only tells it who you are."""
+"""Opens your profile in the open server with a right click on your avatar or name at the bottom left. native.c does
+it with Phoenix's own profile window; this half only tells it who you are."""
 
 import chat_rows
 from oncord_api import define_settings, my_id
@@ -30,6 +30,9 @@ FILE = chat_rows.ChatFile("account-panel")
 def note(me):
     if me and FILE.option("me", me):
         FILE.write()
+
+
+EVENTS = ("READY",)
 
 
 def on_dispatch(event, data):

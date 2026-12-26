@@ -1,13 +1,24 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Changes the sticker the wave button sends.
-A greeting (POST /channels/{id}/greet) can only have one sticker, so several go as a normal reply instead."""
+"""Greets someone with the sticker you pick in the menu of their welcome message. A greeting (POST
+/channels/{id}/greet) can only have one sticker, so several go as a normal reply."""
 
-from oncord_api import define_settings, json_body, set_json_body
+import oncord_guilds
+from oncord_api import (
+    Recent,
+    api,
+    define_settings,
+    json_body,
+    menu_update,
+    message_menu,
+    messages_in,
+    set_json_body,
+    someone_else,
+)
 
 NAME = "GreetStickerPicker"
-DESCRIPTION = "Sends the welcome sticker you chose instead of a random one"
-SETUP = "pick a sticker in its settings"
+DESCRIPTION = "Lets you pick the sticker that welcomes someone"
 CATEGORY = "Chat"
+HOW = "Right-click a welcome message, then Greet"
 RESTART_NEEDED = False
 
 STICKERS = [
@@ -26,7 +37,7 @@ SETTINGS = define_settings(
         "sticker": {
             "type": "select",
             "label": "Sticker",
-            "description": "Which welcome sticker is sent",
+            "description": "Which one the wave button under a welcome message sends",
             "default": "client",
             "options": [("client", "Client's pick")] + [(n, d) for n, _, d in STICKERS],
         },
@@ -91,3 +102,65 @@ def on_request(req):
         body["sticker_ids"] = stickers
         set_json_body(req, body)
     return None
+
+
+JOINED = 7  # message type
+NO_GREETINGS = 1 << 3  # system_channel_flags: no wave button
+welcomes = Recent(2000)  # message id -> server id
+quiet = set()  # servers without the button
+
+
+def note_server(g):
+    props = g.get("properties") if isinstance(g.get("properties"), dict) else g
+    if g.get("id") and isinstance(props.get("system_channel_flags"), int):
+        (quiet.add if props["system_channel_flags"] & NO_GREETINGS else quiet.discard)(str(g["id"]))
+
+
+def note_messages(messages):
+    for m in messages:
+        if m.get("type") == JOINED and someone_else((m.get("author") or {}).get("id")):
+            gid = m.get("guild_id") or (oncord_guilds.channel(str(m["channel_id"])) or {}).get("guild_id")
+            welcomes[str(m["id"])] = str(gid or "")
+            menu_update("message", m["id"])
+
+
+EVENTS = ("READY", "GUILD_CREATE", "GUILD_UPDATE", "MESSAGE_CREATE")
+
+
+def on_dispatch(event, data):
+    if event not in EVENTS or not isinstance(data, dict):
+        return False
+    if event == "MESSAGE_CREATE":
+        note_messages([data])
+    else:
+        for g in (data.get("guilds") or []) if event == "READY" else [data]:
+            if isinstance(g, dict):
+                note_server(g)
+    return False
+
+
+def on_response(req, data):
+    note_messages(messages_in(data=data, path=req.oncord_path))
+    return False
+
+
+def can_greet(mid):
+    return mid in welcomes and welcomes[mid] not in quiet
+
+
+def greeter(sticker):
+    def greet(cid, mid):
+        ref = {"channel_id": cid, "message_id": mid}
+        if welcomes.get(mid):
+            ref["guild_id"] = welcomes[mid]
+        status, data = api("POST", f"/channels/{cid}/greet", {"sticker_ids": [sticker], "message_reference": ref})
+        if status in (200, 201, 204):
+            return None
+        why = data.get("message") if isinstance(data, dict) else None
+        return f"Couldn't greet them: {why or f'Discord said {status}' if status else 'no answer from Discord'}."
+
+    return greet
+
+
+for name, sticker, label in STICKERS:
+    message_menu(NAME, name, label, greeter(sticker), icon="Sticker", when=can_greet, submenu="Greet")

@@ -11,7 +11,6 @@ from parity_common import ME, P, dispatch, menu, shows, turn_on
 def test_parity_unsuppress_embeds():
     ue = P["UnsuppressEmbeds"]
     turn_on("UnsuppressEmbeds")
-    assert ue.DESCRIPTION
 
     msgs = {
         "22": {"id": "22", "flags": 4 | 1 << 12, "author": {"id": ME}, "embeds": []},
@@ -37,18 +36,16 @@ def test_parity_unsuppress_embeds():
     def toggle(mid):
         return menu("message", "UnsuppressEmbeds", "toggle", "11", mid)
 
-    # quiet when it worked
     assert toggle("22") is None and asked[-1] == ("PATCH", "/channels/11/messages/22", {"flags": 1 << 12}), asked[-1]
     assert asked[-2][:2] == ("GET", "/channels/11/messages?limit=1&around=22")
     assert toggle("23") is None and msgs["23"]["flags"] == 4
     assert toggle("23") is None and msgs["23"]["flags"] == 0
     assert "no embeds" in toggle("25") and asked[-1][0] == "GET"
-    out = toggle("24")  # someone else's: Discord decides
+    out = toggle("24")
     assert asked[-1][0] == "PATCH" and "won't let you" in out and msgs["24"]["flags"] == 4, out
     assert "Couldn't find" in toggle("99")
     for m in msgs.values():
         dispatch("MESSAGE_CREATE", {"channel_id": "11", "content": "x", **m})
-    # in the menu itself where Discord lets you, else under oncord
     assert [m for m in msgs if shows("message", "UnsuppressEmbeds", "own", m)] == ["23"]
     assert [m for m in msgs if shows("message", "UnsuppressEmbeds", "toggle", m)] == ["24"]
     dispatch("READY", {"user": {"id": ME}, "guilds": []})

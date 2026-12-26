@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows avatars, banners and icons big, from the menus of people, servers, group chats and messages: in a
-dialog with buttons for your browser and the link, or in the browser where oncord can't draw one.
-Picture hashes are noted from what Discord sends Phoenix; others are asked for (GET /users/{id}/profile,
-GET /guilds/{id}). Animated pictures are always WebP, whatever the format setting."""
+"""Shows avatars, banners and icons big, in a dialog or in the browser. Picture hashes are noted from what Discord
+sends Phoenix; others are asked for. Animated pictures are always WebP, whatever the format setting."""
 
 import re
 
@@ -114,7 +112,7 @@ def note_group(c):
 
 
 def note_pictures(gid, uid, avatar, banner):
-    """Remember someone's pictures in one server, or that they have none there."""
+    """None: they have none there."""
     old = member_avatars.get(uid) or {}
     here = dict(old)  # a copy, as a menu may be reading the old one
     here.pop(gid, None)
@@ -200,7 +198,6 @@ def profile(data):
 
 
 def user_icons(uid):
-    """Links to every picture of theirs that oncord knows."""
     rec = know_user(uid)
     if not rec:
         return f"Don't know user {uid}."
@@ -225,7 +222,7 @@ def user_icons(uid):
 
 
 def menu_avatar(cid, mid):
-    """Open the author's avatar, or answer with their links if no browser opens."""
+    """Answers with the links if no browser opens."""
     msg, _problem = fetch_message(cid, mid)
     author = (msg or {}).get("author")
     if not isinstance(author, dict) or not author.get("id"):
@@ -243,7 +240,7 @@ message_menu(NAME, "avatar", "View Author's Avatar", menu_avatar, icon="UserCirc
 
 
 def opened(link, what, height=100):
-    """Show a picture in a dialog, else in your browser, or answer with its link. height: % of its width."""
+    """In a dialog, else in your browser, or answers with the link. height: % of its width."""
     buttons = [("Open Original", f"open {link}"), ("Copy Link", f"copy {link}")]
     if dialogs.show(NAME, what, picture=link, height=height, buttons=buttons) or open_link(link):
         return None
@@ -251,7 +248,6 @@ def opened(link, what, height=100):
 
 
 def on_command(args):
-    """A click on a button of the dialog."""
     what, _, link = args.partition(" ")
     if what == "open":
         open_link(link)
@@ -260,7 +256,7 @@ def on_command(args):
 
 
 def know_user(uid, banner=False):
-    """The person's record, asking Discord when it's missing what we need."""
+    """Asks Discord when it's missing what we need."""
     rec = users.get(uid) or {}
     if "avatar" not in rec or (banner and "banner_checked" not in rec):
         status, data = fetch_profile(uid)
@@ -281,7 +277,7 @@ def menu_user_avatar(uid, _gid):
 
 
 def menu_server_avatar(uid, gid):
-    """Their avatar in this server, or in one where they have one."""
+    """Or in a server where they have one."""
     name = (users.get(uid) or {}).get("name") or uid
     known = {g: m["avatar"] for g, m in member_avatars.get(uid, {}).items() if m["avatar"]}
     if not known:
@@ -300,7 +296,6 @@ def menu_decoration(uid, _gid):
 
 
 def menu_user_banner(uid, gid):
-    """Open their banner in that server, else their own."""
     rec = know_user(uid, banner=True)
     if not rec:
         return f"Couldn't read user {uid}."

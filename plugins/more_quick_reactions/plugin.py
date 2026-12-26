@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Puts more than three quick reactions on the message hover bar.
-Three is a constant in Phoenix's code, which native.c changes when Phoenix starts."""
+"""Puts more than three quick reactions on the message hover bar. Three is a constant in Phoenix's code."""
 
 from oncord_api import define_settings
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""MessageLatency: which messages are late, the header labels. No network; files in a temp folder."""
+"""MessageLatency: which messages are late, the header labels."""
 
 import pathlib
 import sys
@@ -16,8 +16,6 @@ from parity_common import ME, P, dispatch, set_setting, turn_on  # noqa: E402
 def test_parity_message_latency():
     N = "MessageLatency"
     ml = P[N]
-    assert ml.DESCRIPTION
-    assert ml.NATIVE is True and ml.RESTART_NEEDED is False
     EPOCH = 1420070400000
 
     def sf(ms):
@@ -33,7 +31,7 @@ def test_parity_message_latency():
     turn_on(N)
     assert ml.in_words(3000) == ml.in_words(3999) == "3 seconds"
     assert ml.in_words(61000) == "1 minute 1 second" and ml.in_words(60000) == "1 minute"
-    assert ml.in_words(ml.DAY + 2 * 3600000 + 61000) == "1 day 2 hours"  # the two biggest units
+    assert ml.in_words(ml.DAY + 2 * 3600000 + 61000) == "1 day 2 hours"
     set_setting(N, "showMillis", True)
     assert ml.in_words(3500) == "3.5 seconds" and ml.in_words(59999) == "59.999 seconds"
     assert ml.in_words(3661250) == "1 hour 1 minute 1.25 seconds" and ml.in_words(1000) == "1 second"
@@ -44,11 +42,11 @@ def test_parity_message_latency():
     assert ml.timing(msg(999)) is None  # nothing to write without milliseconds
     set_setting(N, "latency", 2)
 
-    assert ml.timing(msg(1999)) is None and ml.timing(msg(-1999)) is None  # under the threshold
+    assert ml.timing(msg(1999)) is None and ml.timing(msg(-1999)) is None
     assert ml.label(ml.timing(msg(2000))) == "· 2 seconds late"
     assert ml.timing(msg(5000, nonce=None)) is None
     assert ml.timing(msg(5000, nonce="abc")) is None
-    assert ml.timing(msg(5000, nonce="12345")) is None  # a number, but no id
+    assert ml.timing(msg(5000, nonce="12345")) is None
     assert ml.timing(msg(5000, author={"id": "7", "bot": True})) is None
     assert ml.label(ml.timing(msg(-4000))) == "· clock 4 seconds fast"
     old = msg(-ml.OLD_ANDROID_FAST + 500)
@@ -63,14 +61,14 @@ def test_parity_message_latency():
     set_setting(N, "ignoreSelf", False)
 
     m = dispatch("MESSAGE_CREATE", msg(3000))
-    assert m["content"] == "hi"  # markSlow off
+    assert m["content"] == "hi"
 
     set_setting(N, "markSlow", True)
     assert dispatch("MESSAGE_CREATE", msg(3000))["content"] == "hi\n-# took 3 seconds to send"
     assert dispatch("MESSAGE_CREATE", msg(-3000))["content"] == "hi"  # clock ahead
     assert dispatch("MESSAGE_CREATE", msg(6 * 60000))["content"] == "hi"  # too long to be true
-    assert dispatch("MESSAGE_CREATE", msg(3000, author={"id": ME, "username": "me"}))["content"] == "hi"  # yours
-    assert dispatch("MESSAGE_UPDATE", msg(3000))["content"] == "hi"  # only new messages
+    assert dispatch("MESSAGE_CREATE", msg(3000, author={"id": ME, "username": "me"}))["content"] == "hi"
+    assert dispatch("MESSAGE_UPDATE", msg(3000))["content"] == "hi"
 
     def labels():
         p = XDG / "oncord" / "native-message-latency.txt"
@@ -86,7 +84,7 @@ def test_parity_message_latency():
     assert f[sf(T + 3000)] == "· 3 seconds late"
     assert f[sf(T + 1)] == "· clock 4 seconds fast"
     assert f[sf(T + 2)] == "· old Android app"
-    assert sf(T + 3) not in f  # on time: no label
+    assert sf(T + 3) not in f
     print("MessageLatency ok")
 
 

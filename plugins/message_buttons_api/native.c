@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// MessageButtonsAPI: plugins' buttons on the bar over a message and notes under it (message_bar.h).
 
 #include "../../preload/native/message_bar.h"
 #include "native.addr.h"

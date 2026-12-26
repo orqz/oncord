@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""NoProfileThemes: other people's cards are plain, also with a banner picture. No network."""
+"""NoProfileThemes: other people's cards are plain, also with a banner picture."""
 
 import pathlib
 import sys
@@ -25,7 +25,7 @@ def opened(p):
 def test_no_profile_themes():
     grey = [P[N].GREY] * 2
     turn_on(N)
-    p = opened(profile())  # no banner: no theme is the plain card
+    p = opened(profile())
     assert p["user_profile"] == {"theme_colors": None, "profile_effect": None, "banner": None, "bio": "hi"}
     assert p["guild_member_profile"]["theme_colors"] is None
     for p in (opened(profile(banner="a1")), opened(profile(server_banner="b2"))):

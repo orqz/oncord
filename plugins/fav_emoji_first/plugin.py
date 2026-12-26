@@ -1,12 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Puts your favourite emojis first in the ":" suggestions.
+"""Puts your favourite emojis first in the ":" suggestions. They are in FrecencyUserSettings (settings-proto type 2),
+which Phoenix gets when the emoji picker is opened first.
 
-native.c sorts the suggestions; this half tells it the favourites. They are in FrecencyUserSettings (settings-proto
-type 2, field numbers from dolfies/discord-protos), which Phoenix gets when the emoji picker is opened first, and in
-what it saves when you add one. They are kept, so that they are there after a restart.
-
-This once raised the favourites' scores in those settings instead, which Phoenix doesn't sort by. Such
-scores (emoji-scores.json) still don't get into the account: a save has the real ones put back, until Phoenix has them.
+Older versions raised the favourites' scores in those settings. Such scores (emoji-scores.json) still don't get into
+the account: a save has the real ones put back.
 """
 
 import base64
@@ -27,7 +24,7 @@ CATEGORY = "Chat"
 NATIVE = True
 
 PATH = re.compile(r"^/users/@me/settings-proto/2$")
-FAVORITES, FRECENCY = 5, 6  # favorite_emojis, emoji_frecency; in its FrecencyItems 3 is the frecency, 4 the score
+FAVORITES, FRECENCY = 5, 6  # field numbers; in emoji_frecency's FrecencyItems 3 is the frecency, 4 the score
 MASK64 = (1 << 64) - 1
 
 FILE = data_dir() / "emoji-scores.json"
@@ -56,10 +53,9 @@ def load_favs():
         return {}
 
 
-favs_of = load_favs()  # account id -> its favourites: an id, or a name
+favs_of = load_favs()  # account id -> an id, or a name
 
-# account id -> {emoji key: [its own frecency, its own score (None: it has none), the frecency we gave, the
-# score]}
+# account id -> {emoji key: [its own frecency, its own score (None: it has none), the frecency we gave, the score]}
 raised = load()
 
 
@@ -68,8 +64,7 @@ def save():
 
 
 def account():
-    """Whose settings these are. Not known after the proxy restarted under a running Discord, but the file
-    may tell."""
+    """Not known after the proxy restarted under a running Discord, but the file may tell."""
     return my_id() or (next(iter(raised)) if len(raised) == 1 else None)
 
 
@@ -162,7 +157,7 @@ def favorites(top):
 
 
 def emoji_entries(top):
-    """{key: FrecencyItem fields} from emoji_frecency, in order."""
+    """{key: FrecencyItem fields}, in order."""
     entries = {}
     for num, wt, v in top:
         if num == FRECENCY and wt == 2:
@@ -199,7 +194,7 @@ def write_native(me):
 
 
 def learn(blob, whole):
-    """Take the favourites out of settings Phoenix gets or saves. whole: what isn't in them is empty."""
+    """whole: what isn't in them is empty."""
     me = my_id()
     top = fields(blob)
     if me is None or not (whole or any(num == FAVORITES for num, _wt, _v in top)):
@@ -227,7 +222,7 @@ def own_scores(top):
 
 
 def lower_favorites(blob):
-    """Put back the account's own scores in settings Phoenix saves. None: nothing of ours was in them."""
+    """None: nothing of ours was in the settings."""
     me = account()
     if me is None:
         raise ValueError("whose settings are these?")
@@ -239,7 +234,7 @@ def lower_favorites(blob):
         item = entries.get(key)
         if item is None:
             continue
-        # no longer a favourite: it has scores of its own again, unless they are still exactly ours
+        # it has scores of its own again, unless they are still exactly ours
         if favs is not None and key not in favs and get_int(item, 3) != our_f and get_int(item, 4) != our_s:
             continue
         item = set_int(set_int(item, 3, own_f), 4, own_s)
@@ -255,6 +250,9 @@ def on_response(req, data):
     if req.method == "GET" and PATH.match(req.oncord_path) and isinstance(data, dict) and data.get("settings"):
         learn_from(data["settings"])
     return False
+
+
+EVENTS = ("READY", "USER_SETTINGS_PROTO_UPDATE")
 
 
 def on_dispatch(event, data):
@@ -293,13 +291,12 @@ def on_request(req):
 
 
 def ask():
-    """The account's settings from Discord, or None."""
     status, data = api("GET", "/users/@me/settings-proto/2")
     return data.get("settings") if status == 200 and isinstance(data, dict) else None
 
 
 def give_back(me):
-    """Give Phoenix the account's own emoji scores. False if they aren't known."""
+    """False if the account's own scores aren't known."""
     settings = ask()
     if settings is None:
         return False

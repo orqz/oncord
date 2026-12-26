@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows on a reply's preview when the message it answers was sent.
-
-"[3:45 PM]" if both are from the same day, else "[Yesterday at 3:45 PM]", "[Last Monday at 3:45 PM]" or "[12/18/2026]".
-"15:45" and "18 Dec 2026" where Discord writes them so (core/clock.py).
-native-reply-timestamps.txt must have it before Phoenix draws the reply.
-"""
+"""Shows on a reply's preview when the message it answers was sent. native-reply-timestamps.txt must have it before
+Phoenix draws the reply."""
 
 import datetime
 
@@ -32,7 +28,7 @@ def short_time(t):
 
 
 def calendar(t, now=None):
-    """The day a message was sent as you'd say it now; a date after a week."""
+    """ "Yesterday", "Last Monday"; a date after a week."""
     now = now or datetime.datetime.now()
     days = (t.date() - now.date()).days
     if days == 0:
@@ -45,7 +41,7 @@ def calendar(t, now=None):
 
 
 def text_of(m, now=None):
-    """A reply's preview text, or None (not a reply, or its message unknown)."""
+    """None if m isn't a reply, or its message is unknown."""
     if not m or not m.ref:
         return None
     ref, base = local(chat_rows.created_ms(m.ref)), local(chat_rows.created_ms(m.id))

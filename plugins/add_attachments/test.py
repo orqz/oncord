@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""AddAttachments with a made-up picker and a made-up Discord: which messages, the question, what is sent, and what
-goes wrong. No window, no network."""
+"""AddAttachments with a made-up picker and a made-up Discord. No window, no network."""
 
 import pathlib
 import sys
@@ -93,14 +92,14 @@ def test_added():
         {"id": "0", "filename": "cat.png", "uploaded_filename": "x/cat.png"},
         {"id": "1", "filename": "list.txt", "uploaded_filename": "x/list.txt"},
     ]})  # fmt: skip
-    yes()  # the same button once more
+    yes()
     assert len(aa.api.calls) == 2 and not notes
 
 
 def test_not_added():
     new_api()
     for files, says in (
-        ([], None),  # cancelled
+        ([], None),
         ([None], "zenity"),
         ([CAT] * 10, "room for 9 files more"),
         ([EMPTY], "empty is empty"),
@@ -142,7 +141,6 @@ def test_not_added():
 
 
 def test_without_dialog():
-    """Where Phoenix can't draw one: the notice, and "Yes" in the menu."""
     global dialog_works
     dialog_works = False
     new_api()
@@ -154,7 +152,6 @@ def test_without_dialog():
 
 
 def test_other_names():
-    """AnonymiseFileNames renames these files too, while it's on."""
     new_api()
     aa.add("11", "22", [(CAT, 1200)])
     assert aa.api.calls[0][2]["files"][0]["filename"] == "cat.png"

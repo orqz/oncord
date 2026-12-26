@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CallTimer: a row in the user panel (panel.h) with how long you've been in the voice call.
-// plugin.py writes native-call-timer.txt:
-//     @since<TAB>Unix ms you joined (empty: not in a call)
-//     @format<TAB>stopwatch | human   ("1d 02:03:04" / "1d 2h 3m 4s")
+// A row in the user panel with how long you've been in the voice call. plugin.py writes
+// native-call-timer.txt:
+// @since<TAB>Unix ms you joined (empty: not in a call)
+// @format<TAB>stopwatch | human   ("1d 02:03:04" / "1d 2h 3m 4s")
 
 #include "../../preload/native/panel.h"
 #include "native.addr.h"
 
 static struct cr_table *ct_file;
 
-// Vencord's two formats. Keep in step with format_duration in plugin.py.
+// Keep in step with format_duration in plugin.py.
 static void ct_format(char *out, size_t n, long long ms, int human) {
     long long days = ms / 86400000, hours = ms % 86400000 / 3600000;
     long long minutes = ms % 3600000 / 60000, seconds = ms % 60000 / 1000;
@@ -36,7 +36,7 @@ static void ct_fill(struct panel_row *r) {
     char t[64];
     ct_format(t, sizeof t, ms, format && !strcmp(format, "human"));
     snprintf(r->text, sizeof r->text, "In voice for %s", t);
-    r->rgba = 0x23a55aff;   // Discord's "Voice Connected" green
+    r->rgba = 0x23a55aff;
 }
 
 static void ct_install(const struct native_build *b) {

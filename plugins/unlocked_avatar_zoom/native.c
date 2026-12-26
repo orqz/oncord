@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// UnlockedAvatarZoom: the avatar crop slider goes to 4x instead of 2x. Patched at start: the slider's range and the zoom the picture takes.
+// The avatar crop slider goes to 4x instead of 2x: its range and the zoom the picture takes.
 
 #include "native.addr.h"
 

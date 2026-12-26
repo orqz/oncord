@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// AddAttachments: its question as a dialog (dialog.h).
 
 #include "../../preload/native/dialog.h"
 #include "native.addr.h"

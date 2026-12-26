@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// StickerPaste: a sticker you pick waits above the chat bar, also when there's no text yet.
-// Phoenix does that itself for a message that has text, a file or a sticker already. Here its answer to "does
-// this sticker wait?" is always yes.
+// A sticker you pick waits above the chat bar, also when there's no text yet. Phoenix does that
+// itself for a message that has something already; here its answer to "does this sticker wait?" is
+// always yes.
 
 #include "native.addr.h"
 
-// store: the account's data, place: where you picked it (0 the sticker picker, 1 the suggestions), text and
-// len: what the message says so far
+// place: where you picked it (0 the sticker picker, 1 the suggestions), text and len: what the
+// message says so far
 typedef uint32_t (*sp_chat_fn)(void *store, uint64_t channel, uint32_t place, const char *text, size_t len);
 typedef uint32_t (*sp_post_fn)(void *store, uint64_t channel, uint32_t kind, uint32_t place, const char *text, size_t len);
 static sp_chat_fn sp_chat_orig;

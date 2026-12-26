@@ -25,6 +25,13 @@ static const struct native_build IL_BUILDS[] = {
      .patch = {
         {0x196324c8, FROM(0x0f, 0x85), TO(0x90, 0xe9)},    // jne false -> nop; jmp false
      }},
+    {"2.0.102204",
+     .fn = {
+        [IL_ONLY_LINK] = {0x1963ba60, 0xa0, 0x0139de9dfdbb33db},    // the whole function
+     },
+     .patch = {
+        {0x1963ba68, FROM(0x0f, 0x85), TO(0x90, 0xe9)},    // jne false -> nop; jmp false
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {

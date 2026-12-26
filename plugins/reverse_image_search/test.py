@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ReverseImageSearch: the engines' links. No network."""
+"""ReverseImageSearch: the engines' links."""
 
 import pathlib
 import sys
@@ -13,14 +13,11 @@ import oncord_api  # noqa: E402
 def test_parity_reverse_image_search():
     N = "ReverseImageSearch"
     rs = P[N]
-    assert rs.DESCRIPTION
     # names that saved settings may hold
     assert {"Google", "Yandex", "SauceNAO", "IQDB", "Bing", "TinEye", "ImgOps"} <= set(rs.ENGINES)
-    # encodeURIComponent
     assert rs.encode("https://a.b/c d?x=1&y=(2)!*'~") == "https%3A%2F%2Fa.b%2Fc%20d%3Fx%3D1%26y%3D(2)!*'~"
     turn_on(N)
 
-    # files before embeds, an embed's picture before its thumbnail, nothing that isn't a picture
     zip_file = {"url": "https://cdn/a.zip", "content_type": "application/zip"}
     thumb = {"type": "image", "thumbnail": {"url": "https://i.imgur.com/x.jpg"}}
     rich = {"type": "rich", "image": {"url": "https://e/big.png"}, "thumbnail": {"url": "https://e/small.png"}}
@@ -30,7 +27,6 @@ def test_parity_reverse_image_search():
     assert rs.first_picture({"embeds": [{"type": "rich"}, thumb]}) == "https://i.imgur.com/x.jpg"
     assert rs.first_picture({"attachments": [zip_file], "embeds": None}) is None
 
-    # the menu entry: the message's first picture, on the chosen engine
     opened, PIC = (
         [],
         {
@@ -61,7 +57,6 @@ def test_parity_reverse_image_search():
     dispatch("MESSAGE_CREATE", dict(PIC))
     dispatch("MESSAGE_CREATE", {**PIC, "id": "72", "attachments": []})
     assert shows("message", N, "search", "71") and not shows("message", N, "search", "72")
-    # the picture's own menu: that picture, any engine
     for name, address in rs.ENGINES.items():
         assert menu("picture", N, name.lower(), "11", "71", target="https://cdn/2.png?a=1") is None
         assert opened[-1] == address + "https%3A%2F%2Fcdn%2F2.png%3Fa%3D1", name

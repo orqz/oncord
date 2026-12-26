@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A Translate button on messages, which shows the translation under the message, and a switch in the chat bar
-(native.c) that translates what you send. Through Google Translate's keyless gtx endpoint."""
+"""Translates messages, and with its switch in the chat bar what you send, through Google Translate's keyless gtx
+endpoint."""
 
 import json
 import re
@@ -28,7 +28,7 @@ NAME = "Translate"
 DESCRIPTION = "Translates messages with Google Translate, and your own before you send them"
 CATEGORY = "Chat"
 HOW = None
-NATIVE = True  # the button in the chat bar
+NATIVE = True
 PARTLY_NATIVE = True
 RESTART_NEEDED = False
 
@@ -58,9 +58,8 @@ SETTINGS = define_settings(
 
 URL = "https://translate.googleapis.com/translate_a/single"
 SEND_TIMEOUT = 5  # seconds: your message waits for it
-NOTICE = 250  # characters of a translation that fit in a notice
+NOTICE = 250  # characters that fit in a notice
 
-# Google's language codes (a subset of Vencord's languages.ts)
 LANGUAGES = {
     "af": "Afrikaans",
     "ar": "Arabic",
@@ -125,7 +124,7 @@ LANGUAGES = {
 
 
 def lang_code(text):
-    """A language code or name ("es", "Spanish", "chinese") as Google's code, or None."""
+    """ "es", "Spanish", "chinese" -> Google's code, or None."""
     t = text.strip()
     for code, name in LANGUAGES.items():
         if t.lower() in (code.lower(), name.lower()):
@@ -139,7 +138,7 @@ def lang_name(code):
 
 
 def google(text, target, timeout=8):
-    """(translation, detected source code) from Google; raises on failure."""
+    """(translation, detected source code); raises on failure."""
     q = urllib.parse.urlencode({"client": "gtx", "sl": "auto", "tl": target, "dt": "t", "q": text})
     data = json.loads(download(URL + "?" + q, timeout=timeout))
     # [[["translated", "original", ...], ...], null, "detected", ...]
@@ -228,13 +227,13 @@ def translate(cid, mid):
     return out
 
 
-# What must arrive as it was written: mentions, emojis, timestamps, commands and links
+# what must arrive as it was written: mentions, emojis, timestamps, commands and links
 MARKS = re.compile(r"<(?:@[!&]?|#|a?:\w+:|t:|/[^:>\n]+:|id:)[^<>\s]*>|https?://[^\s<>]+|@everyone|@here")
 SPACE = r"\s*"
 
 
 def keep_marks(text, out):
-    """`out` with the marks of `text` as they were (Google may put spaces into them), or None if one is lost."""
+    """Google may put spaces into the marks. None if one is lost."""
     marks = MARKS.findall(text)
     for mark in set(marks):
         if mark not in out and mark[0] == "<":
@@ -281,7 +280,6 @@ def on_request(req):
 
 
 def on_command(args):
-    """A click on the icon native.c draws."""
     if args not in ("on", "off"):
         return
     SETTINGS.set("autoTranslate", args == "on")

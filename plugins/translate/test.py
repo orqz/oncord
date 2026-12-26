@@ -20,7 +20,6 @@ def test_parity_translate():
     assert tr.NAME == "Translate"
     real_google = tr.google
 
-    # the real request + parser, on a canned Google answer
     class R(io.BytesIO):
         def __enter__(self):
             return self
@@ -82,7 +81,6 @@ def test_parity_translate():
     def boom(*a, **k):
         raise OSError("down")
 
-    # in a notice, or on the clipboard when it's long
     got = []
     tr.copy_text = lambda t: got.append(t) or True
     tr.google = fake_google
@@ -97,7 +95,6 @@ def test_parity_translate():
     tr.google = boom
     assert "Couldn't translate" in translate()
 
-    # under the message, where Phoenix can show it: the button then takes it away
     tr.google = fake_google
     notes = {}
     tr.message_note = lambda _p, mid, text, foot="": notes.update({mid: (text, foot)}) or True
@@ -148,7 +145,6 @@ def test_own_messages():
         assert sent(text, "x") == text
     assert len(asked) == n and not said, "nothing to translate, nothing sent to Google"
 
-    # mentions, emojis and links arrive whole or the message stays as it was
     text = "<@123> schau <:Cloud:55> https://a.example/Haus <t:17:R> <@123> @here"
     good = "<@123> regarde <:Cloud:55> https://a.example/Haus <t:17:R> <@123> @here"
     assert sent(text, good) == good
@@ -157,7 +153,6 @@ def test_own_messages():
     for bad in (good.replace("Haus", "Maison"), good.replace("<@123>", "", 1), good + " @everyone", good + " <@9>"):
         assert sent(text, bad) == text and "broke" in said.pop()[1], bad
 
-    # already in that language, no answer, refused, too long
     answer["src"] = "fr"
     assert sent("salut", "salut !") == "salut" and not said
     answer["src"] = "de"

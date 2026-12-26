@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""NoNameplates: only the nameplate goes, and never your own. No network."""
+"""NoNameplates: only the nameplate goes, and never your own."""
 
 import pathlib
 import sys

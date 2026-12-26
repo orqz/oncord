@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// MutualGroupDMs: the group chats you share, in the full profile (profile.h).
 
 #include "../../preload/native/profile.h"
 #include "native.addr.h"

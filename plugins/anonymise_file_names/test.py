@@ -15,7 +15,6 @@ def test_parity_anonymise_file_names():
     SLOT = "/api/v9/channels/9/attachments"
     MSG = "/api/v9/channels/9/messages"
 
-    assert pl.DESCRIPTION
     defs = pl.SETTINGS.defs
     assert defs["anonymiseByDefault"]["default"] is True
     assert defs["anonymiseByDefault"]["description"] == "Renames every file you upload"
@@ -44,14 +43,13 @@ def test_parity_anonymise_file_names():
         assert s == m, (s, m)
         return s
 
-    # Random Characters: 7 characters, extension case kept
     (n,) = upload("IMG_my_house.JPG")
     assert re.fullmatch(r"[0-9a-z]{7}\.JPG", n), n
     (n,) = upload("backup.tar.gz")
     assert re.fullmatch(r"[0-9a-z]{7}\.tar\.gz", n), n
     (n,) = upload("README")
     assert re.fullmatch(r"[0-9a-z]{7}", n), n
-    # only a file type is kept: not a dotfile's name, nor a name with a dot in it
+    # not a dotfile's name, nor a name with a dot in it
     for name, ext in {
         ".bashrc": "",
         "Letter to Dr. Smith": "",
@@ -64,7 +62,6 @@ def test_parity_anonymise_file_names():
     # a spoiler stays a spoiler
     (n,) = upload("SPOILER_secret.png")
     assert re.fullmatch(r"SPOILER_[0-9a-z]{7}\.png", n), n
-    # the same file uploaded again gets a new name
     names = {upload("same.png")[0] for _ in range(5)}
     assert len(names) > 1, names
 
@@ -99,14 +96,12 @@ def test_parity_anonymise_file_names():
 
 
 def test_button_per_file():
-    """native.c's button: it counts files its own way, and the slot's name says which one a message has."""
     pl = P["AnonymiseFileNames"]
     turn_on("AnonymiseFileNames")
     for k, v in (("anonymiseByDefault", True), ("method", 0), ("randomisedLength", 7)):
         set_setting("AnonymiseFileNames", k, v)
 
     def send_files(command, *fids):
-        """Add the files, click their buttons, send: the names in the message."""
         names = []
         for fid in fids:
             _, b = send("POST", "/api/v9/channels/9/attachments", {"files": [{"id": fid, "filename": "cat.png"}]})
@@ -116,7 +111,7 @@ def test_button_per_file():
         for c in command:
             pl.on_command(c)
         files = [{"id": str(i), "filename": "cat.png", "uploaded_filename": f"slot{f}/x"} for i, f in enumerate(fids)]
-        for _ in range(2):  # Phoenix may send it again
+        for _ in range(2):
             _, b = send("POST", "/api/v9/channels/9/messages", {"content": "", "attachments": [dict(a) for a in files]})
             got = [a["filename"] for a in b["attachments"]]
         return names, got
@@ -128,7 +123,6 @@ def test_button_per_file():
     set_setting("AnonymiseFileNames", "anonymiseByDefault", False)
     names, got = send_files(["rename 8"], "7", "8")
     assert names == ["cat.png", "cat.png"] and got[0] == "cat.png" and got[1] != "cat.png", (names, got)
-    # Phoenix starts again and counts from 1
     pl.on_command("start")
     assert send_files([], "8")[1] == ["cat.png"]
     for bad in ("", "rename", "rename x", "keep -1", "drop 8"):

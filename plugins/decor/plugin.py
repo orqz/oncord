@@ -1,11 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows the avatar decorations people made with Decor (decor.fieryflames.dev).
-
-Decor is asked only about people who write in the channel you have open and those whose profile you open. Phoenix gets
-a decoration's picture by its SKU id, so each has a made-up one, and on_cdn answers for it. An asset "a_<hash>" is
-animated, its still image has no "a_". It can also be a whole URL: only Decor's own host counts, any other would learn
-who is looking.
-"""
+"""Shows the avatar decorations people made with Decor (decor.fieryflames.dev). Phoenix gets a decoration's picture by
+its SKU id, so each has a made-up one. An asset can also be a whole URL: only Decor's own host counts, any other would
+learn who is looking."""
 
 import hashlib
 import json
@@ -29,10 +25,10 @@ CATEGORY = "Profiles"
 API = "https://decor.fieryflames.dev/api/users?ids="
 CDN_URL = "https://ugc.decor.fieryflames.dev/"
 KEEP = 4 * 3600
-PEOPLE = 5000  # how many are remembered, the newest
+PEOPLE = 5000
 MADE_UP = 2**52  # SKU ids below this are ours: Discord's own passed it in January 2015
-PAUSE = 300  # seconds without asking after Decor fails
-MAX_ANSWER = 1024 * 1024  # bytes
+PAUSE = 300  # seconds, after Decor fails
+MAX_ANSWER = 1024 * 1024
 CACHE = cache_dir() / "decor.json"
 BY_SKU = re.compile(r"^/media/v1/collectibles-shop/(\d+)/(static|animated)$")
 PRESET = re.compile(r"^/avatar-decoration-presets/([A-Za-z0-9_]+)\.(png|webp|gif)$")  # what has no SKU id
@@ -70,7 +66,7 @@ def raw_token(url):
 
 
 def decoration_for(asset, real=None):
-    """The avatar_decoration_data Phoenix gets, None for an asset we don't show. real: the person's own."""
+    """None for an asset we don't show. real: the person's own."""
     if not isinstance(asset, str):
         return None
     if asset.startswith(CDN_URL):
@@ -84,13 +80,13 @@ def decoration_for(asset, real=None):
 
 
 def made_up_sku(asset, real):
-    """The same each time, as Phoenix keeps pictures, and below MADE_UP."""
+    """The same each time, as Phoenix keeps pictures."""
     key = json.dumps([asset, real and [real.get("sku_id"), real.get("asset")]])
     return str(int(hashlib.sha1(key.encode()).hexdigest()[:13], 16) or 1)
 
 
 def want(uid, force=False):
-    """Have Decor asked about this person, unless it was in the last KEEP seconds."""
+    """Not if it was asked in the last KEEP seconds."""
     if not uid:
         return
     with _lock:
@@ -116,7 +112,7 @@ def decorate(user):
         return False
     now = user.get("avatar_decoration_data")
     real = now
-    if isinstance(now, dict) and now.get("sku_id") in by_sku:  # decorated before
+    if isinstance(now, dict) and now.get("sku_id") in by_sku:
         real = by_sku[now["sku_id"]][1]
     data = decoration_for(entry[0], real)
     if data is None or now == data:
@@ -146,14 +142,13 @@ def on_dispatch(event, data):
 
 
 def on_resend(event, data):
-    """Messages another plugin sends again."""
     return apply(data)
 
 
 def on_response(req, data):
     path = req.oncord_path
     m = PROFILE.match(path)
-    if m:  # a profile was opened
+    if m:
         want(m.group(1), force=True)
     elif opened.HISTORY.match(path):
         want_authors(messages_in(path=path, data=data))
@@ -184,11 +179,11 @@ def _ask_once():
     try:
         write_atomic(CACHE, text)
     except OSError:
-        pass  # asked again after a restart
+        pass
 
 
 def _ask():
-    """The lookup thread: at most one request a second."""
+    """At most one request a second."""
     while True:
         _wake.wait()
         _wake.clear()
@@ -200,7 +195,7 @@ threading.Thread(target=_ask, daemon=True, name="oncord-decor").start()
 
 
 def image_url(asset, animate):
-    """A raw decoration's own link, or a file at Decor, whose still version has no "a_"."""
+    """At Decor the still version of "a_<hash>" has no "a_"."""
     if asset in raw_urls:
         return raw_urls[asset]
     name = asset if animate else asset.removeprefix("a_")
@@ -234,8 +229,7 @@ def on_cdn(req):
 
 
 def real_picture(req, real, kind):
-    """For when Decor's picture can't be had: the person's real decoration, or none. Discord never sees the
-    made-up id."""
+    """For when Decor's picture can't be had. Discord never sees the made-up id."""
     sku = str((real or {}).get("sku_id") or "")
     log.info("Decor: no picture for a decoration, %s", "showing the real one" if sku.isdecimal() else "showing none")
     if not sku.isdecimal():

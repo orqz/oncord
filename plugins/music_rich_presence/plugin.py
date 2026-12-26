@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows what you're scrobbling as your activity.
-
-A thread asks Last.fm or ListenBrainz every 16 s. An activity has to belong to an application, so the user needs one of
-their own. Links and the cover come from the track's Last.fm page, or for ListenBrainz from the listen's MusicBrainz
-ids, else a MusicBrainz search, else the thumbnail of a YouTube origin link.
-"""
+"""Shows what you're scrobbling as your activity, from Last.fm or ListenBrainz. An activity has to belong to an
+application, so the user needs one of their own."""
 
 import json
 import re
@@ -38,10 +34,10 @@ RESTART_NEEDED = False
 LASTFM_NO_ART = "2a96cbd8b46e442fc41c2b86b821562f"
 INTERVAL = 16  # seconds, like the two below
 TIMEOUT = 10
-MAX_ANSWER = 4 * 1024 * 1024  # bytes of JSON; a longer one is cut off, so it isn't JSON any more
+MAX_ANSWER = 4 * 1024 * 1024  # bytes; a longer one is cut off, so it isn't JSON any more
 CACHE_TTL = 15 * 60
-GONE = 6 * 3600  # seconds before a picture that isn't there or was refused is asked for again
-NO_ANSWER = 5 * 60  # the same when there was no answer: offline, too many requests
+GONE = 6 * 3600  # before a picture that isn't there or was refused is asked for again
+NO_ANSWER = 5 * 60  # the same when there was no answer
 FAILURES = (OSError, ValueError)  # no answer, or not the JSON it should be
 
 
@@ -57,7 +53,7 @@ YT_HOSTS = {
 
 
 def youtube_id(link):
-    """The video id of a YouTube link (watch?v=, youtu.be/, embed/, live/, v/), or None."""
+    """watch?v=, youtu.be/, embed/, live/, v/"""
     if not link:
         return None
     try:
@@ -208,7 +204,7 @@ SETTINGS = define_settings(
 state = {"activity": None, "thread": None, "others": []}
 _assets = Recent(500)  # (application id, URL or name) -> asset id
 _failed = Recent(500)  # the same, and "caa:<id>" for a cover -> when it may be asked for again
-_cache = {}  # key -> (time, value): cover art and MusicBrainz lookups
+_cache = {}  # key -> (time, value)
 _told = {"why": None}  # the reason last shown, so it's said once
 lock = threading.Lock()
 
@@ -231,7 +227,7 @@ def cached(key, fn):
 
 
 def failed(key):
-    """Did this picture fail a while ago, so it isn't asked for yet?"""
+    """A while ago, so it isn't asked for yet."""
     return time.monotonic() < _failed.get(key, 0)
 
 
@@ -244,7 +240,6 @@ def note_failure(key, for_good=True):
     _failed[key] = time.monotonic() + (GONE if for_good else NO_ANSWER)
 
 
-# Last.fm
 class KeyRefused(Exception):
     pass
 
@@ -254,7 +249,7 @@ def lastfm_url(path):
 
 
 def lastfm_track():
-    """The track Last.fm marks as playing now, or None. KeyRefused when the API key is turned down."""
+    """The track playing now, or None. KeyRefused when the API key is turned down."""
     s = SETTINGS.store
     q = urllib.parse.urlencode(
         {
@@ -300,7 +295,6 @@ def lastfm_track():
     }
 
 
-# ListenBrainz
 def lb_url(path):
     custom = SETTINGS.store.scrobblerBackend == "listenbrainz-compatible"
     return (SETTINGS.store.instanceBaseURL.rstrip("/") if custom else "https://listenbrainz.org") + path
@@ -402,13 +396,12 @@ def listenbrainz_track():
     return out
 
 
-# the activity
 def app_id():
     return SETTINGS.store.applicationId.strip()
 
 
 def asset(key):
-    """The asset id for a URL or an asset name of your application. Blocks: poll thread only."""
+    """Blocks: poll thread only."""
     app = app_id()
     k = (app, key)
     if k in _assets or failed(k):
@@ -429,7 +422,7 @@ def asset(key):
     return value
 
 
-# nameFormat -> what it is made of; the others use the statusName setting
+# the others use the statusName setting
 NAME_FORMATS = {
     "service-name": "{service}",
     "artist-first": "{artist} - {title}",
@@ -463,8 +456,8 @@ def status_name(t):
 
 
 def artwork(t, service, title):
-    """The activity's pictures. "<service>-large", "<service>-small" and "placeholder" are names of
-    pictures the user uploads to their application."""
+    """ "<service>-large", "<service>-small" and "placeholder" are names of pictures the user uploads to their
+    application."""
     s = SETTINGS.store
     logo, cover = service + "-large", t.get("imageURL")
     if not s.showAlbumCover or not cover or LASTFM_NO_ART in cover:
@@ -478,7 +471,7 @@ def artwork(t, service, title):
 
 
 def filled(d):
-    """d without its empty values (0 is a value), texts cut to what Discord takes."""
+    """Without empty values (0 is a value), texts cut to what Discord takes."""
     return {
         k: v[:TEXT_MAX] if isinstance(v, str) and not k.endswith(("_url", "_image")) else v
         for k, v in d.items()
@@ -527,7 +520,7 @@ def missing():
 
 
 def tell(why):
-    """Show a setup problem once; quiet again until it changes."""
+    """Once; quiet again until it changes."""
     if why and why != _told["why"]:
         oncord_api.notify(f"{LABEL} is idle: {why}.")
     _told["why"] = why
@@ -546,7 +539,7 @@ def poll_once():
 
 
 def tick():
-    """Poll once; send the presence again only if the activity changed."""
+    """Sends the presence again only if the activity changed."""
     a = poll_once()
     with lock:
         old, state["activity"] = state["activity"], a

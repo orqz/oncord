@@ -1,18 +1,28 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows someone's permissions in their profile, and copies them with their roles from their menu.
-Next to each permission is the highest role that gives it, or the lowest with permissionsSortOrder. Channel
-overwrites and timeouts aren't counted."""
+"""Shows someone's permissions in their profile, and what each role gives. Next to each permission is the highest role
+that gives it, or the lowest with permissionsSortOrder. Channel overwrites and timeouts aren't counted."""
 
 import threading
 
+import dialogs
 import oncord_guilds
 import profile_lines
-from oncord_api import api, copy_text, define_settings, known_user, user_action, user_menu, who
+from oncord_api import (
+    SlashCommand,
+    api,
+    copy_text,
+    define_settings,
+    known_user,
+    server_menu,
+    user_action,
+    user_menu,
+    who,
+)
 
 NAME = "PermissionsViewer"
-DESCRIPTION = "Shows someone's permissions in their profile and the roles that give them"
+DESCRIPTION = "Shows the permissions of people, roles and channels"
 CATEGORY = "Servers & Members"
-HOW = None
+HOW = "Open a profile, a person's or server's menu, or /permissions"
 RESTART_NEEDED = False
 NATIVE = True
 PARTLY_NATIVE = True
@@ -109,7 +119,7 @@ def compute(g, member_roles, uid):
 
 
 def sorted_roles(g, member_roles):
-    """Their roles plus @everyone, highest first."""
+    """With @everyone, highest first."""
     gid = g.get("id")
     mine = [r for r in g.get("roles") or [] if r.get("id") == gid or r.get("id") in member_roles]
     return sorted(mine, key=lambda r: (r.get("position") or 0, r.get("id") == gid), reverse=True)
@@ -129,13 +139,13 @@ def permission_rows(g, roles, perms):
     return rows
 
 
-FIRST = 6  # shown in a profile before "+12 more"
+FIRST = 6  # before "+12 more"
 sections = profile_lines.Sections("permissions")
 seen = {}  # (person, server) -> their role ids, from the last profile answers
 
 
 def labels(g, member_roles, uid):
-    """The section's labels, each with the colour of the role that gives it. First what not everyone can do."""
+    """First what not everyone can do."""
     perms, why = compute(g, member_roles, uid)
     if why:
         return [profile_lines.item("Everything ({})".format("owner" if uid == g.get("owner_id") else why))]
@@ -151,7 +161,7 @@ def labels(g, member_roles, uid):
 
 
 def show(uid, gid, g=None):
-    """Write the section. Without the server's roles it is a button that asks Discord for them."""
+    """Without the server's roles it is a button that asks Discord for them."""
     member_roles = seen[uid, gid]
     g = g or oncord_guilds.guild(gid)
     if g and g.get("roles_known", True) and g.get("roles"):
@@ -182,9 +192,12 @@ def fetch(uid, gid):
 
 
 def on_command(args):
-    """A click on "Show Permissions"."""
     what, uid, gid = (args.split(" ") + ["", ""])[:3]
-    if what == "show" and (uid, gid) in seen:
+    if what == "roles":  # uid is a server's id here
+        threading.Thread(
+            target=user_action(page_of), args=(uid, int(gid or 0)), daemon=True, name="oncord-roles"
+        ).start()
+    elif what == "show" and (uid, gid) in seen:
         threading.Thread(target=fetch, args=(uid, gid), daemon=True, name="oncord-permissions").start()
 
 
@@ -224,4 +237,102 @@ def menu_copy(uid, gid):
     return f"Copied: {name} has {len(rows)} permissions here."
 
 
+ROWS = dialogs.MAX_ROWS
+
+
+def names_of(value):
+    return " · ".join(label for b, label in PERMISSIONS.items() if value & (1 << b))
+
+
+def role_row(g, r, everyone):
+    """What a role gives that not everybody has."""
+    own = bits(r.get("permissions"))
+    if r.get("id") == g.get("id"):
+        text = names_of(own) or "Nothing"
+    elif own & ADMINISTRATOR:
+        text = "Everything (Administrator)"
+    else:
+        text = names_of(own & ~everyone) or "Nothing more than @everyone"
+    return "", role_name(g, r), "", text
+
+
+def role_rows(g, roles):
+    everyone = next((bits(r.get("permissions")) for r in g.get("roles") or [] if r.get("id") == g.get("id")), 0)
+    return [role_row(g, r, everyone) for r in roles]
+
+
+def page_of(gid, page=0):
+    status, g = api("GET", f"/guilds/{gid}")
+    if status != 200 or not isinstance(g, dict):
+        return f"Couldn't read the server ({status})."
+    rows = role_rows(g, sorted_roles(g, {r.get("id") for r in g.get("roles") or []}))
+    pages = -(-len(rows) // ROWS)
+    page = min(max(page, 0), pages - 1)
+    buttons = [("Previous", f"roles {gid} {page - 1}")] if page else []
+    buttons += [("Next", f"roles {gid} {page + 1}")] if page + 1 < pages else []
+    text = f"{len(rows)} roles" + (f", page {page + 1} of {pages}" if pages > 1 else "")
+    title = f"Roles of {g.get('name') or gid}"
+    if dialogs.show(NAME, title, text, rows=rows[page * ROWS :][:ROWS], buttons=buttons, place=f"{gid} {page}"):
+        return None
+    return NO_WINDOW
+
+
+NO_WINDOW = "oncord can't draw a window in this Discord."
+
+
+def menu_view(uid, gid):
+    if not gid:
+        return "Permissions belong to a server: use it on someone in one."
+    status, g = api("GET", f"/guilds/{gid}")
+    status, member = api("GET", f"/guilds/{gid}/members/{uid}") if status == 200 else (status, None)
+    if status != 200 or not isinstance(g, dict) or not isinstance(member, dict):
+        return f"Couldn't read their roles ({status})."
+    person = known_user(uid)
+    rows = role_rows(g, sorted_roles(g, member.get("roles") or []))[:ROWS]
+    text = "Owns this server, so has every permission" if uid == g.get("owner_id") else ""
+    if dialogs.show(NAME, f"Permissions of {who(person) if person else uid}", text, rows=rows, place=f"{gid} {uid}"):
+        return None
+    return NO_WINDOW
+
+
+def overwrite_row(roles, gid, o):
+    """A row, and where it goes: roles first, the highest on top."""
+    oid = str(o.get("id"))
+    if o.get("type") in (1, "1", "member"):
+        person = known_user(oid)
+        kind, name, place = "Person", who(person) if person else oid, 1
+    else:
+        role = roles.get(oid) or {}
+        kind, name = "", "@everyone" if oid == gid else role.get("name") or oid
+        place = -(role.get("position") or 0) - (oid != gid)
+    parts = [("Allowed", names_of(bits(o.get("allow")))), ("Denied", names_of(bits(o.get("deny"))))]
+    text = ". ".join(f"{what}: {names}" for what, names in parts if names)
+    return place, name, kind, text
+
+
+def view_channel(cid, _values=None):
+    status, c = api("GET", f"/channels/{cid}")
+    if status != 200 or not isinstance(c, dict):
+        return f"Couldn't read the channel ({status})."
+    gid = str(c.get("guild_id") or "")
+    if not gid:
+        return "Permissions belong to a server: use it in a channel of one."
+    roles = oncord_guilds.roles(gid, ask=True)
+    rows = [overwrite_row(roles, gid, o) for o in c.get("permission_overwrites") or [] if isinstance(o, dict)]
+    rows = sorted((r for r in rows if r[3]), key=lambda r: r[0])
+    if not rows:
+        return "This channel changes nothing: everyone has what their roles give them."
+    more = f"The first {ROWS} of {len(rows)}. " if len(rows) > ROWS else ""
+    text = more + "What this channel changes for roles and people"
+    if dialogs.show(NAME, f"Permissions in #{c.get('name') or cid}", text, rows=[("", *r[1:]) for r in rows[:ROWS]]):
+        return None
+    return NO_WINDOW
+
+
+def slash_commands():
+    return [SlashCommand("permissions", "Shows what this channel allows and denies", view_channel)]
+
+
 user_menu(NAME, "copy", "Copy Permissions", menu_copy)
+user_menu(NAME, "view", "View Permissions", menu_view)
+server_menu(NAME, "view", "View Permissions", page_of)

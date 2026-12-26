@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Blocks Discord's analytics and metrics.
-
-Analytics are {"events": [{"type", "properties"}]} posted to /science. With allowBadgeTracking the events that badges
-count stay in: games, and your own streams. Crash reports sent straight
-to sentry.io don't pass oncord's proxy, so they can't be stopped here.
-"""
+"""Blocks Discord's analytics and metrics. With allowBadgeTracking the events that badges count stay in: games, and
+your own streams. Crash reports sent straight to sentry.io don't pass oncord's proxy."""
 
 import re
 

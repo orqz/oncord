@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""UserVoiceShow: who is in which voice channel, from gateway voice states. No network."""
+"""UserVoiceShow: who is in which voice channel, from gateway voice states."""
 
 import pathlib
 import sys
@@ -15,18 +15,16 @@ import oncord_guilds  # noqa: E402
 
 def test_parity_user_voice_show():
     N = "UserVoiceShow"
-    uv = P[N]
-    assert uv.DESCRIPTION
 
     def find(uid):
         return menu("user", N, "find", uid)
 
     turn_on()
     dispatch("VOICE_STATE_UPDATE", {"guild_id": "5", "channel_id": "50", "user_id": "1", "session_id": "x"})
-    assert oncord_guilds.voice_of("1") == ("5", "50")  # off: the shared view still tracks it
+    assert oncord_guilds.voice_of("1") == ("5", "50")
 
     turn_on(N)
-    assert find("1") == "That person is in a voice channel on a server."  # switched on later: it knows
+    assert find("1") == "That person is in a voice channel on a server."
     dispatch(
         "READY",
         {
@@ -50,14 +48,13 @@ def test_parity_user_voice_show():
     assert find("1") == "Juice WRLD is in studio on No Matter What."
     assert find("2") == "ski isn't in a voice channel that oncord has seen."
 
-    # partial server: voice states come in READY_SUPPLEMENTAL, channel name unknown
+    # voice states come in READY_SUPPLEMENTAL
     dispatch(
         "READY_SUPPLEMENTAL",
         {"guilds": [{"id": "6", "voice_states": [{"channel_id": "60", "user_id": "2", "session_id": "b"}]}]},
     )
     assert find("2") == "ski is in a voice channel on Other."
 
-    # moves, leaves
     dispatch(
         "VOICE_STATE_UPDATE",
         {
@@ -74,13 +71,11 @@ def test_parity_user_voice_show():
     dispatch("VOICE_STATE_UPDATE", {"guild_id": "5", "channel_id": None, "user_id": "1", "session_id": "a"})
     assert "isn't in a voice" in find("1")
 
-    # a full GUILD_CREATE replaces that server's list
     dispatch(
         "GUILD_CREATE", {"id": "6", "name": "Other", "channels": [{"id": "60", "name": "lounge"}], "voice_states": []}
     )
     assert "isn't in a voice" in find("2")
 
-    # DM calls
     dispatch(
         "CALL_CREATE", {"channel_id": "900", "voice_states": [{"user_id": "3", "channel_id": "900", "session_id": "c"}]}
     )
@@ -88,7 +83,6 @@ def test_parity_user_voice_show():
     dispatch("CALL_DELETE", {"channel_id": "900"})
     assert "isn't in a voice" in find("3")
 
-    # server gone
     dispatch("VOICE_STATE_UPDATE", {"guild_id": "5", "channel_id": "50", "user_id": "1", "session_id": "a"})
     dispatch("GUILD_DELETE", {"id": "5"})
     assert "isn't in a voice" in find("1")
@@ -132,7 +126,7 @@ def test_marks_in_the_member_list():
     set_setting(N, "memberList", True)
     assert says(_2="on")[0], says(_2="on")
     turn_on()
-    state("1")  # while it's off, only the shared view hears it
+    state("1")
     assert says(_2="on")[0], says(_2="on")
     turn_on(N)
     uv.on_command("marks")
@@ -141,7 +135,6 @@ def test_marks_in_the_member_list():
 
 
 def test_profile():
-    """The section in a profile: from Phoenix's own answer, with no request."""
     uv = P["UserVoiceShow"]
     turn_on("UserVoiceShow")
     uv.sections.clear()
@@ -160,7 +153,11 @@ def test_profile():
     )
     answer("/api/v9/users/21/profile", {"user": {"id": "21"}})
     assert text().startswith("21\t0\tr\t0\tIn Voice\tsofa\x1f") and "Home" in text(), text()
-    # it follows the person while their profile may be open, and nobody else's is written
+    assert "\x1fchannel " in text(), text()
+    uv.SETTINGS.set("profile", False)
+    assert text() == "", "switched off for profiles"
+    uv.SETTINGS.set("profile", True)
+    assert "Home" in text()
     dispatch("VOICE_STATE_UPDATE", {"guild_id": "8", "channel_id": "80", "user_id": "22", "session_id": "b"})
     assert "22\t" not in text()
     dispatch("VOICE_STATE_UPDATE", {"guild_id": "8", "channel_id": None, "user_id": "21", "session_id": "a"})

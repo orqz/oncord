@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ReplaceGoogleSearch: engines and encoding. No network."""
+"""ReplaceGoogleSearch: engines and encoding."""
 
 import pathlib
 import sys
@@ -15,22 +15,19 @@ import oncord_api  # noqa: E402
 def test_parity_replace_google_search():
     N = "ReplaceGoogleSearch"
     pl = P[N]
-    assert pl.DESCRIPTION
     turn_on(N)
     message, opened = {"id": "2"}, []
     oncord_api.api = FakeApi({("GET", "/channels/1/messages?limit=1&around=2"): (200, [message])})
     pl.open_link = lambda url: opened.append(url) or True
 
     def search(text):
-        """The address the menu entry opens for a message with this text."""
         message["content"] = text
         assert menu("message", N, "search", "1", "2") is None
         return opened[-1]
 
-    # Google until you choose another
     assert search("  cats & dogs?  ") == "https://www.google.com/search?q=cats%20%26%20dogs%3F"
     set_setting(N, "replacementEngine", "custom")
-    assert search("x") == "https://www.google.com/search?q=x"  # no engine of your own yet
+    assert search("x") == "https://www.google.com/search?q=x"
     set_setting(N, "customEngineName", "Mine")
     set_setting(N, "customEngineURL", "https://mine.example/?q=")
     assert search("it's (fine)") == "https://mine.example/?q=it's%20(fine)"
@@ -48,7 +45,6 @@ def test_parity_replace_google_search():
     message["content"] = "x"
     assert menu("message", N, "search", "1", "2") == "Couldn't open your browser."
 
-    # marked text; Google is Discord's own entry
     pl.open_link = lambda url: opened.append(url) or True
 
     def label():

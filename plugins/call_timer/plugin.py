@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows how long you've been in a call, in the panel at the bottom left.
-Only the voice state of this Phoenix's own session (named in READY) counts, not of your other devices."""
+"""Shows how long you've been in a call. Only the voice state of this Phoenix's own session counts, not of your other
+devices."""
 
 import time
 
@@ -42,6 +42,9 @@ def joined(channel):
     if channel != state["channel"]:
         state.update(channel=channel, since=int(time.time() * 1000) if channel else None)
         _write()
+
+
+EVENTS = ("READY", "VOICE_STATE_UPDATE")
 
 
 def on_dispatch(event, data):

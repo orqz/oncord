@@ -1,3 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// All it uses is the extra sections in a profile, whose table several plugins share.
+// It uses oncord's dialog and the extra sections in a profile, whose tables several plugins share.
+#include "../../preload/native/dialog.addr.h"
 #include "../../preload/native/profile.addr.h"

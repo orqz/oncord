@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Decides whether your replies start with the ping on or off.
-
-native.c sets the "@ ON" / "@ OFF" of the reply bar from native-no-reply-mention.txt: the ids of messages whose author
-is on the list. Where it can't, the reply is changed when it's sent (allowed_mentions.replied_user); the bar then
-keeps saying "@ ON", and replied_user=false counts as "Shift was held". An author we never saw counts as not listed.
-"""
+"""Decides whether your replies start with the ping on or off. Where native.c can't set the reply bar, the reply is
+changed when it's sent; the bar then keeps saying "@ ON", and replied_user=false counts as "Shift was held"."""
 
 import chat_rows
 import oncord_guilds
@@ -82,14 +78,14 @@ def write_listed():
 
 
 def tell_native(mid):
-    """The same for one new message, before Phoenix gets it."""
+    """One new message, before Phoenix gets it."""
     ids = list_ids()
     if FILE.set(mid, "1" if ids and is_listed(*authors[mid], ids) else None):
         FILE.write()
 
 
 def note_roles(guild, user, new):
-    """A member's roles; True if that puts them on the list or takes them off."""
+    """True if that puts them on the list or takes them off."""
     old = roles.get((guild, user)) or ()
     roles[(guild, user)] = new
     ids = id_list(SETTINGS.store.roleList) if old != new else ()
@@ -110,7 +106,7 @@ def note_message(m, guild_id=None):
 
 
 def note_member(g, member):
-    """True if it changed who is on the list (note_roles)."""
+    """True if it changed who is on the list."""
     if g and isinstance(member, dict) and isinstance(member.get("roles"), list):
         uid = (member.get("user") or {}).get("id") or member.get("user_id")
         if uid:

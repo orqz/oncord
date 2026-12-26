@@ -30,7 +30,7 @@ def joined(gid):
 
 
 def owner_of(gid, g):
-    """The owner's name, from their profile if oncord hasn't seen them."""
+    """From their profile if oncord hasn't seen them."""
     uid = g.get("owner_id")
     if not uid:
         return ""
@@ -76,7 +76,6 @@ def menu_info(gid):
 
 
 def on_command(args):
-    """A click on a button of the dialog."""
     what, _, value = args.partition(" ")
     if what == "copy":
         notify(f"Copied: {value}" if copy_text(value) else value)

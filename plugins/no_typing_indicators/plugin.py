@@ -8,6 +8,9 @@ DESCRIPTION = "Hides who is typing"
 CATEGORY = "Chat"
 
 
+EVENTS = ("TYPING_START",)
+
+
 def on_dispatch(event, data):
     if event == "TYPING_START":
         return DROP

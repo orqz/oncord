@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// ShowHiddenChannels: a server's channel list also has the channels you can't open.
+// A server's channel list also has the channels you can't open.
 
 // SHC_LIST      makes the list as if you owned the server, only when SHC_BUILDER asks for the
 //               sidebar (SHC_SIDEBAR): "jump to the next channel" uses the same builder and must
@@ -17,7 +17,7 @@
 #define SHC_NAME "ShowHiddenChannels"
 #define SHC_FILE "native-hidden-channels.txt"
 #define SHC_MARK " (No Access)"
-#define SHC_MAX 4096                    // hidden channels, in all servers opened
+#define SHC_MAX 4096
 #define SHC_FOREVER (1ull << 62)        // our Arcs' count: never released to 0
 #ifndef SHC_BY_VISIBLE                  // SHC_VISIBLE is hooked, as there's no SHC_VIEWER to call
 #define SHC_BY_VISIBLE NATIVE_MAC
@@ -49,23 +49,22 @@ static shc_sidebar_fn shc_orig_sidebar;
 static shc_model_fn shc_orig_model;
 static shc_nav_fn shc_orig_nav;
 
-// Is this thread making the sidebar's list? Phoenix makes lists on several threads at the same
-// time.
+// Phoenix makes lists on several threads at the same time.
 THREAD_VAR(int, shc_in_sidebar)
 
 struct shc_channel {
     uint64_t id, server;
-    unsigned list;       // the list that noted it (shc_begun)
+    unsigned list;
     uint64_t *name;      // "name (No Access)", an Arc of ours; NULL: Phoenix's own text
     size_t len;
-    char *line;          // its line in the file
+    char *line;
 };
-static char shc_busy;           // the lock of the table and the names, never held for long: drawing a row waits for it
+static char shc_busy;           // for the table and the names, never held for long: drawing a row waits for it
 static struct shc_channel shc_all[SHC_MAX];
 static size_t shc_n;
-static char shc_file_busy;      // the lock of the file, taken before shc_busy where both are needed
-static int shc_written;         // the file says what the table does
-static unsigned shc_begun;      // lists begun so far: threads can finish them in another order
+static char shc_file_busy;      // for the file, taken before shc_busy where both are needed
+static int shc_written;
+static unsigned shc_begun;      // threads can finish them in another order
 
 static struct shc_channel *shc_find(uint64_t id) {
     for (size_t i = 0; i < shc_n; i++)
@@ -94,7 +93,7 @@ static void shc_who(char *out, size_t n, const uint8_t *ch) {
                 people += !denied;
                 continue;
             }
-            if (at + 40 < n)   // room left for the tabs and the count
+            if (at + 40 < n)
                 at += (size_t)snprintf(out + at, n - at, "%llu,", (unsigned long long)o[0]);
         }
         if (at + 2 < n) at += (size_t)snprintf(out + at, n - at, "\t");
@@ -102,7 +101,7 @@ static void shc_who(char *out, size_t n, const uint8_t *ch) {
     if (at + 12 < n) snprintf(out + at, n - at, "%u", people);
 }
 
-// The names given out, each once and kept: a drawn row may still hold one.
+// Given out once each and kept: a drawn row may still hold one.
 struct shc_name {
     struct shc_name *next;
     size_t len;
@@ -126,7 +125,6 @@ static uint64_t *shc_arc(const char *text, size_t len) {
     return k ? k->arc : NULL;
 }
 
-// Fills c for one hidden channel. 0 without memory.
 static int shc_describe(struct shc_channel *c, uint64_t id, uint64_t server, const uint8_t *ch) {
     int obfuscated = (*(const uint64_t *)(ch + SHC_CH_FLAGS) & SHC_OBFUSCATED) != 0;
     const uint64_t *arc = *(const uint64_t *const *)(ch + SHC_CH_NAME);
@@ -153,9 +151,9 @@ static int shc_describe(struct shc_channel *c, uint64_t id, uint64_t server, con
     return 1;
 }
 
-// Finds the rows Phoenix itself would have left out (found has room for n). 0 if one couldn't be
-// noted. A category you can't see is also listed when it has a channel you can; those come right
-// after it. Without a lock, as this asks Phoenix.
+// The rows Phoenix itself would have left out (found has room for n). 0 if one couldn't be noted. A
+// category you can't see is also listed when it has a channel you can; those come right after it.
+// Without a lock, as this asks Phoenix.
 static int shc_look(void *store, uint64_t server, const uint8_t *rows, size_t n, struct shc_channel *found, size_t *nfound) {
     shc_can_see_fn can_see = (shc_can_see_fn)NATIVE_AT(shc_b, SHC_CAN_SEE);
     for (size_t i = 0; i < n; i++) {
@@ -173,9 +171,9 @@ static int shc_look(void *store, uint64_t server, const uint8_t *rows, size_t n,
     return 1;
 }
 
-// Puts what list number `list` found of a server in the table. What a list begun later noted stays:
-// a channel too many is only not opened, one too few could be asked for. Takes the lines. -1 if
-// there's no room, 1 if the table changed.
+// Puts what list number `list` found in the table. What a list begun later noted stays: a channel
+// too many is only not opened, one too few could be asked for. Takes the lines. -1 if there's no
+// room, 1 if the table changed.
 static int shc_merge(uint64_t server, unsigned list, struct shc_channel *found, size_t n) {
     int changed = 0;
     size_t kept = 0;
@@ -185,7 +183,7 @@ static int shc_merge(uint64_t server, unsigned list, struct shc_channel *found, 
             int later = (int)(c.list - list) > 0;
             size_t k = 0;
             while (k < n && (found[k].id != c.id || !found[k].line)) k++;
-            char *old = later ? k < n ? found[k].line : NULL : c.line;   // which of the two goes
+            char *old = later ? k < n ? found[k].line : NULL : c.line;
             changed |= !later && (k == n || strcmp(found[k].line, c.line));
             if (!later && k < n) {
                 c = found[k];
@@ -209,7 +207,6 @@ static int shc_merge(uint64_t server, unsigned list, struct shc_channel *found, 
     return changed;
 }
 
-// The file's text: this Phoenix's pid, then a line per channel.
 static char *shc_text(void) {
     size_t size = 32, at;
     for (size_t i = 0; i < shc_n; i++) size += strlen(shc_all[i].line);
@@ -224,7 +221,6 @@ static char *shc_text(void) {
     return text;
 }
 
-// Writes the file in one step. 0 if it couldn't.
 static int shc_write(const char *path, const char *text) {
     char tmp[520];
     snprintf(tmp, sizeof tmp, "%s.tmp", path);
@@ -235,7 +231,7 @@ static int shc_write(const char *path, const char *text) {
     return !fclose(f) && !bad && !rename(tmp, path);
 }
 
-// Notes what a list found, in the table and the file. 0 if it couldn't: then none may be listed.
+// 0 if it couldn't: then none may be listed.
 static int shc_note(uint64_t server, unsigned list, struct shc_channel *found, size_t n) {
     char path[512];
     path_of(path, sizeof path, SHC_FILE);
@@ -260,7 +256,7 @@ static int shc_note(uint64_t server, unsigned list, struct shc_channel *found, s
         shc_n = kept;
         unlock(&shc_busy);
     }
-    static size_t logged = (size_t)-1;   // the list is made again on every change in it
+    static size_t logged = (size_t)-1;
     if (ok && total != logged) {
         LOG(SHC_NAME ": listed, %zu hidden channels in the servers opened so far\n", total);
         logged = total;
@@ -269,7 +265,6 @@ static int shc_note(uint64_t server, unsigned list, struct shc_channel *found, s
     return ok;
 }
 
-// Makes the viewer the server's owner. 0 if nobody is signed in or there's no such server.
 static int shc_own(uint8_t *ctx) {
     if (*(uint32_t *)(ctx + SHC_CTX_YOU) != 1 || *(uint64_t *)(ctx + SHC_CTX_HAS_OWNER) == 2) return 0;
     *(uint64_t *)(ctx + SHC_CTX_HAS_OWNER) = 1;
@@ -278,8 +273,7 @@ static int shc_own(uint8_t *ctx) {
     return 1;
 }
 
-// Puts every channel's row in out (Vec: room, items, number) and returns 1, or Phoenix's own list
-// and returns 0.
+// Every channel's row in out (Vec: room, items, number) and 1, or Phoenix's own list and 0.
 #if SHC_BY_VISIBLE
 enum {
     SHC_AS_YOU,
@@ -334,7 +328,7 @@ SHC_HOOK void *shc_list(void *out, void *store, uint64_t server, uint64_t opt, u
     struct shc_channel *found = calloc(rows[2] ? rows[2] : 1, sizeof *found);
     int ok = found && shc_look(store, server, (const uint8_t *)rows[1], rows[2], found, &n) &&
         shc_note(server, list, found, n);
-    for (size_t i = 0; i < n; i++) free(found[i].line);   // those the table didn't take
+    for (size_t i = 0; i < n; i++) free(found[i].line);
     free(found);
     if (!ok) {
         LOG(SHC_NAME ": couldn't note the hidden channels, not listed\n");
@@ -357,7 +351,7 @@ SHC_HOOK uint64_t *shc_model(uint64_t *out, void *store, uint64_t x, uint64_t se
     if (out[0] == SHC_MODEL_NONE) return out;
     lock(&shc_busy);
     const struct shc_channel *c = shc_find(out[SHC_MODEL_ID / 8]);
-    uint64_t *marked = c ? c->name : NULL;   // never freed
+    uint64_t *marked = c ? c->name : NULL;
     size_t len = c ? c->len : 0;
     unlock(&shc_busy);
     if (!marked) return out;
@@ -397,8 +391,8 @@ static void shc_install(const struct native_build *b) {
     shc_b = b;
     char path[512];
     path_of(path, sizeof path, SHC_FILE);
-    remove(path);   // the last Phoenix's
-    if (!native_on(SHC_NAME)) return;   // read at start only
+    remove(path);
+    if (!native_on(SHC_NAME)) return;
     // The list goes last: without the others it must stay Phoenix's own.
     shc_orig_nav = (shc_nav_fn)native_hook(b, SHC_NAVIGATE, (void *)shc_navigate);
     if (shc_orig_nav) shc_orig_model = (shc_model_fn)native_hook(b, SHC_MODEL, SHC_DETOUR(model));

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// QuickReply: Ctrl+Up/Down (Cmd on macOS) moves a reply up and down the messages on screen, with
-// Shift it edits your own; Ctrl+Down past the newest closes the reply.
+// Ctrl+Up/Down (Cmd on macOS) moves a reply up and down the messages on screen, with Shift it edits
+// your own; Ctrl+Down past the newest closes the reply.
 
 // Phoenix draws a row again only when it changed, but places every row in view each time the list
 // is laid out (QR_PLACE): that is what's on screen, see qr_shown. A row that changed by itself is
@@ -14,23 +14,22 @@
 #include "native.addr.h"
 
 #define QR_NAME "QuickReply"
-#define QR_ROWS 512              // rows remembered, on screen or not
-#define QR_LISTS 8               // message lists remembered (chat, thread, ...)
+#define QR_ROWS 512
+#define QR_LISTS 8
 #define QR_STACK 0x2e30          // in the window: the views being drawn, Vec<entity id> (QR_VIEW reads it)
-#define QR_IDLE 30000            // ms without a step: start from the newest again
+#define QR_IDLE 30000
 
-// A row of a message list: a gpui view (its entity) that shows one message.
 struct qr_row {
     uint64_t entity, id;
     float x;                     // its left edge in the window: which list it's in
     uint32_t last;               // when it was placed last (qr_clock), 0 never
-    uint32_t drawn;              // qr_views when its message was drawn last
+    uint32_t drawn;
     uint8_t edit, reply;
 };
 static struct qr_row qr_rows[QR_ROWS];
 static size_t qr_nrows;
-static uint32_t qr_clock;        // counts rows placed
-static uint32_t qr_views = 1;    // counts views placed
+static uint32_t qr_clock;
+static uint32_t qr_views = 1;
 struct qr_list {
     float x;
     uint32_t frame;              // the last one that placed a row of it, 0: a free place
@@ -38,17 +37,17 @@ struct qr_list {
 };
 static struct qr_list qr_lists[QR_LISTS];
 static uint32_t qr_frame = 1;
-static float qr_x;               // the list the pane's handle came from
+static float qr_x;
 static int qr_have_x;
-// The view placed last. A message's row that is new or changed is drawn right after.
+// A message's row that is new or changed is drawn right after it's placed.
 static struct {
     uint64_t entity;
     float x;
     int alone;
 } qr_next;
 static void *qr_window;
-static uint64_t qr_target;      // the message the last step went to
-static int qr_edit;             // that step was an edit
+static uint64_t qr_target;
+static int qr_edit;
 static long long qr_last;
 static const struct native_build *qr_b;
 
@@ -59,7 +58,6 @@ struct qr_listener {
 };
 typedef void(CP_ABI *qr_listen_fn)(const struct qr_listener *self, const void *event, void *window, void *app);
 
-// Closes the reply bar, as its X button does. 1 if it ran.
 static int qr_cancel(void *window, void *app) {
     if (!qr_b || !cp_have_pane || !app || !cp_handle_ok(cp_pane)) return 0;
     struct qr_listener l;
@@ -68,8 +66,6 @@ static int qr_cancel(void *window, void *app) {
     ((qr_listen_fn)NATIVE_AT(qr_b, QR_LISTEN))(&l, NULL, window, app);
     return 1;
 }
-
-// The rows on screen
 
 static int qr_same_x(float a, float b) { return a - b < 1 && b - a < 1; }
 
@@ -83,7 +79,7 @@ static struct qr_row *qr_add(uint64_t entity) {
     size_t at = 0;
     if (qr_nrows < QR_ROWS)
         at = qr_nrows++;
-    else   // the one placed longest ago goes
+    else
         for (size_t i = 1; i < qr_nrows; i++)
             if (qr_rows[i].last < qr_rows[at].last) at = i;
     qr_rows[at] = (struct qr_row){.entity = entity};
@@ -100,21 +96,21 @@ static struct qr_list *qr_list_at(float x) {
     return &qr_lists[at];
 }
 
-// A list put this row at x. Lists place from the top or from the bottom, so only the frame says
-// which rows belong together. `alone`: not the list did it.
+// Lists place from the top or from the bottom, so only the frame says which rows belong together.
+// `alone`: not the list did it.
 static void qr_place(struct qr_row *r, float x, int alone) {
     if (!alone) {
         struct qr_list *l = qr_list_at(x);
         if (l->frame != qr_frame) l->go = qr_clock + 1;
         l->frame = qr_frame;
     }
-    if (r->last && qr_have_x && qr_same_x(r->x, qr_x)) qr_x = x;   // the list moved sideways
+    if (r->last && qr_have_x && qr_same_x(r->x, qr_x)) qr_x = x;
     r->x = x;
     r->last = ++qr_clock;
 }
 
-// A message was drawn in this view. Rows drawn only to be measured aren't placed. A deleted message
-// fades out inside the row above it, right after that row's own: only the first one counts.
+// Rows drawn only to be measured aren't placed. A deleted message fades out inside the row above
+// it, right after that row's own: only the first one counts.
 static void qr_drawn(uint64_t entity, uint64_t id, int edit, int reply) {
     if (!entity) return;
     struct qr_row *r = qr_find(entity);
@@ -141,14 +137,13 @@ static int qr_alive(uint64_t entity) {
     return (uint32_t)slot[1] == (uint32_t)entity && slot[0];
 }
 
-// On screen, in the list the pane belongs to? Not once that list was laid out without it.
+// Not once the pane's list was laid out without it.
 static int qr_shown(const struct qr_row *r) {
     if (!r->last || !qr_have_x || !qr_same_x(r->x, qr_x) || r->last < qr_list_at(qr_x)->go) return 0;
     return qr_alive(r->entity);
 }
 
-// Can a step land on this row? The hover bar shows Edit in place of Reply on your own messages, so
-// replies take either.
+// The hover bar shows Edit in place of Reply on your own messages, so replies take either.
 static int qr_can(const struct qr_row *r, int edit) {
     return edit ? r->edit : r->reply || r->edit;
 }
@@ -159,7 +154,7 @@ static int qr_on_screen(uint64_t id) {
     return 0;
 }
 
-// The message to step to from `from` (0: none yet), up (older) or down. 0 when there's none.
+// From `from` (0: none yet), up (older) or down. 0 when there's none.
 static uint64_t qr_pick(uint64_t from, int up, int edit) {
     int from_shown = qr_on_screen(from);
     uint64_t best = 0;
@@ -167,7 +162,7 @@ static uint64_t qr_pick(uint64_t from, int up, int edit) {
         const struct qr_row *r = &qr_rows[i];
         if (!qr_can(r, edit) || !qr_shown(r)) continue;
         if (!from_shown) {
-            if (up && r->id > best) best = r->id;                       // the newest
+            if (up && r->id > best) best = r->id;
         } else if (up ? r->id < from && r->id > best : r->id > from && (!best || r->id < best)) {
             best = r->id;
         }
@@ -175,17 +170,14 @@ static uint64_t qr_pick(uint64_t from, int up, int edit) {
     return best;
 }
 
-// Has a step down from `from` gone past the newest message on screen? Then the reply is closed.
 static int qr_past_newest(uint64_t from, int up, int edit) {
     return !up && !edit && qr_on_screen(from);
 }
 
-// Hooks
-
 // The window's stack of views: capacity, pointer, length.
 static int qr_stack(uint64_t *v) { return qr_window && mem_read(v, (const uint8_t *)qr_window + QR_STACK, 24); }
 
-// The view being drawn, as Window::current_view() has it; 0 if it can't be read.
+// As Window::current_view() has it; 0 if it can't be read.
 static uint64_t qr_view(void) {
     uint64_t v[3], entity = 0;
     if (!qr_stack(v)) return 0;
@@ -197,10 +189,10 @@ static void qr_on_row(uint64_t id, int edit, int reply) {
     uint64_t entity = qr_view();
     qr_drawn(entity, id, edit, reply);
     const struct qr_row *r = qr_find(entity);
-    if (r && r->last && (!qr_have_x || !qr_same_x(r->x, qr_x))) cp_last_scan = 0;   // another list: look whose it is
+    if (r && r->last && (!qr_have_x || !qr_same_x(r->x, qr_x))) cp_last_scan = 0;
 }
 
-// The pane's handle was found above the row being drawn: that row's list is the pane's.
+// The handle was found above the row being drawn: that row's list is the pane's.
 static void qr_on_pane(void) {
     uint64_t entity = qr_view();
     const struct qr_row *r = qr_find(entity);
@@ -209,7 +201,7 @@ static void qr_on_pane(void) {
     qr_have_x = 1;
 }
 
-// Is this return address in the code that redraws one view inside a kept one?
+// In the code that redraws one view inside a kept one?
 static int qr_alone(uintptr_t ret) {
     for (int i = QR_ALONE; i <= QR_ALONE_IN; i++)
         if (ret - (uintptr_t)RAW(NATIVE_AT(qr_b, i)) < qr_b->fn[i].len) return 1;
@@ -218,13 +210,16 @@ static int qr_alone(uintptr_t ret) {
 
 // Before any view is placed: its entity (generation, index), bounds in the window, the window, who asked.
 CP_HIDDEN __attribute__((used, noinline)) void oncord_qr_place(uint32_t gen, uint32_t index, const float *bounds, void *window, uintptr_t ret) {
+    static void *readable;   // checked once: a safe read takes two system calls, too many for every view
+    uint64_t v[3];
     qr_window = window;
+    if (readable != window && qr_stack(v)) readable = window;
     qr_views++;
     qr_next.entity = gen | (uint64_t)index << 32;
     qr_next.x = bounds[0];
     qr_next.alone = qr_alone(ret);
-    uint64_t v[3];
-    if (qr_stack(v) && !v[2]) qr_frame++;   // in no other view: the window's own, a frame begins
+    const uint64_t *stack = (const uint64_t *)((const uint8_t *)window + QR_STACK);
+    if (readable == window && !stack[2]) qr_frame++;   // in no other view: the window's own, a frame begins
     struct qr_row *r = qr_find(qr_next.entity);
     if (r) qr_place(r, qr_next.x, qr_next.alone);
 }
@@ -335,7 +330,7 @@ static int qr_event(void *window, uint8_t *event, void *app) {
     memcpy(&len, event + CP_KEY_LEN, sizeof len);
     char k[8] = {0};
     if (len < 2 || len >= sizeof k || !mem_read(k, key, len)) return 0;
-    if (!strcmp(k, "escape") || !strcmp(k, "enter")) qr_target = 0;   // closed or sent
+    if (!strcmp(k, "escape") || !strcmp(k, "enter")) qr_target = 0;
     if (!event[CP_KEY_CMD] || event[CP_KEY_ALT] || event[CP_KEY_NOT_CMD]) return 0;
     int up = !strcmp(k, "up");
     if (!up && strcmp(k, "down")) return 0;
@@ -344,13 +339,13 @@ static int qr_event(void *window, uint8_t *event, void *app) {
     long long now = oncord_now_ms();
     if (now - qr_last > QR_IDLE || edit != qr_edit) qr_target = 0;
     uint64_t to = qr_pick(qr_target, up, edit);
-    if (!to && qr_past_newest(qr_target, up, edit)) {   // down past the newest
+    if (!to && qr_past_newest(qr_target, up, edit)) {
         if (!qr_cancel(window, app)) return 0;
         LOG("QuickReply: reply closed\n");
         qr_target = 0;
         return 1;
     }
-    if (!to) {   // why not, for the log: what's on screen
+    if (!to) {
         int shown = 0, can = 0;
         for (size_t i = 0; i < qr_nrows; i++)
             if (qr_shown(&qr_rows[i])) shown++, can += qr_can(&qr_rows[i], edit);

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// ShowHiddenThings: a mark after the names of people who are timed out, in chat (chat_rows.h).
 // plugin.py writes native-hidden-chat.txt: message id<TAB>when its author's timeout ends, in unix
-// seconds. A row keeps the mark of the moment it was built. Where
-// ShowTimeoutDuration writes the time after a name, there is no second clock.
+// seconds. A row keeps the mark of the moment it was built. Where ShowTimeoutDuration writes the
+// time after a name, there is no second clock.
 
 #include "../../preload/native/chat_rows.h"
 #include "../../preload/native/redraw.h"
@@ -14,10 +13,9 @@ static void *htc_label(void *line, uint64_t message) {
     if (native_on("ShowTimeoutDuration") && cr_get(htc_times, message)) return line;
     const char *ends = cr_get(htc_file, message);
     if (!ends || (long long)strtoull(ends, NULL, 10) * 1000 <= rd_wall_ms()) return line;
-    return cr_after_name(line, cr_icon("icons/ClockX.svg", 0xf23f43ff));   // Discord's danger red
+    return cr_after_name(line, cr_icon("icons/ClockX.svg", 0xf23f43ff));
 }
 
-// 0 when names in chat get marks
 static int htc_install(const struct native_build *b) {
     if (!fits(B, NODE_NEW) || !fits(B, SVG_NEW_STR) || !fits(B, SVG_CHILD)) return -1;
     htc_file = cr_table("native-hidden-chat.txt");

@@ -12,7 +12,6 @@ pl = P[N]
 turn_on(N)
 MSG = "/api/v9/channels/9/messages"
 
-assert pl.DESCRIPTION
 assert not hasattr(pl, "download"), "the rules come with oncord, never from the network"
 
 
@@ -21,19 +20,16 @@ def out(text, method="POST", path=MSG):
     return b["content"]
 
 
-# the amazon provider's rules drop the tracking parameters, its /ref= raw rule that path segment
+# the raw rule for /ref= drops that path segment
 before = (
     "https://www.amazon.de/dp/B0OCRD1234/ref=oncord_test_7?crid=QWERTY42&keywords=green+tea"
     "&qid=1766300000&sprefix=green&pd_rd_r=00000000-aaaa-bbbb-cccc-111111111111&pf_rd_p=demo&th=1"
 )
 assert out(before) == "https://www.amazon.de/dp/B0OCRD1234", out(before)
-# parameters the rules don't know stay
 assert out("https://www.amazon.de/dp/B0OCRD1234?psc=1&qid=5") == "https://www.amazon.de/dp/B0OCRD1234?psc=1"
 
-# global rules apply on any site, and to edits
 assert out("see https://shop.com/p?id=5&utm_source=nl&fbclid=1 now") == "see https://shop.com/p?id=5 now"
 assert out("https://shop.com/p?utm_campaign=x&a=b", "PATCH", MSG + "/77") == "https://shop.com/p?a=b"
-# a link ends before trailing punctuation / ) / ] / | / quotes
 assert out("(https://shop.com/p?a=1&gclid=2).") == "(https://shop.com/p?a=1)."
 assert (
     out("[x](https://shop.com/?utm_medium=e), 'https://shop.com/?fbclid=1'")
@@ -43,24 +39,18 @@ assert out("<https://shop.com/?fbclid=1>") == "<https://shop.com/>"
 # a rule is for the whole name, ignoring case: amazon's "th" and "qid" aren't in "path" and "myqid"
 assert out("https://shop.com/?UTM_Source=1&%66bclid=2&k=v") == "https://shop.com/?k=v"
 assert out("https://www.amazon.de/s?path=1&th=1&myqid=2") == "https://www.amazon.de/s?path=1&myqid=2"
-# nothing to remove: left exactly as typed
 for same in ("https://Shop.com/ref=abc", "https://Shop.com?a=%7e~&&b#x?fbclid=1", "https://shop.com/?", "https://)"):
     assert out(same) == same, same
-# raw rules work without parameters too
 assert out("https://www.amazon.com/dp/X/ref=abc") == "https://www.amazon.com/dp/X"
 assert out("no links here") == "no links here"
-# site providers
 assert out("https://youtu.be/abc?si=TRACK&t=10") == "https://youtu.be/abc?t=10"
 assert out("https://x.com/a/status/1?s=20&t=xx") == "https://x.com/a/status/1"
 assert out("https://open.spotify.com/track/1?si=abc") == "https://open.spotify.com/track/1"
-# exceptions skip a provider
 assert out("https://accounts.google.com/o?utm_source=x") == "https://accounts.google.com/o?utm_source=x"
-# what stays isn't encoded again, and fragments stay
 assert out("https://shop.com/p?q=a+b&fbclid=1#top") == "https://shop.com/p?q=a+b#top"
 assert out("https://Shop.com?q=a%20b~&fbclid=1&e=") == "https://Shop.com?q=a%20b~&e="
 assert out("https://shop.com?fbclid=1") == "https://shop.com"
 
-# a ruleset in data.min.json's format
 assert pl.load_rules(
     {
         "providers": {

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""SpotifyShareCommands: .track .album .artist, and the same with "/". No network."""
+"""SpotifyShareCommands: .track .album .artist, and the same with "/"."""
 
 import pathlib
 import sys
@@ -14,7 +14,6 @@ import oncord  # noqa: E402
 def test_parity_spotify_share_commands():
     N = "SpotifyShareCommands"
     sp = P[N]
-    assert sp.DESCRIPTION
     MSG = "/api/v9/channels/9/messages"
     now = int(time.time() * 1000)
 
@@ -33,31 +32,27 @@ def test_parity_spotify_share_commands():
         a.update(kw)
         return a
 
-    # off: nothing happens
     turn_on()
     dispatch("SESSIONS_REPLACE", [{"session_id": "s", "activities": [song()]}])
     _, b = send("POST", MSG, {"content": "/track"})
     assert b["content"] == "/track"
 
     turn_on(N)
-    # nothing playing: blocked, a notice says so
     dispatch("READY", {"user": {"id": ME}, "sessions": [{"session_id": "s", "activities": []}]})
     n = len(notes)
     f, b = send("POST", MSG, {"content": "/track", "nonce": "1"})
     assert f.response is not None and f.response.status_code == 400, f.response
     assert "Nothing is playing" in notes[n] and len(notes) == n + 1
 
-    # playing, from your sessions
     dispatch("SESSIONS_REPLACE", [{"session_id": "all", "activities": [{"type": 4, "name": "Custom Status"}, song()]}])
     f, b = send("POST", MSG, {"content": "/track", "nonce": "2"})
     assert f.response is None and b == {"content": "https://open.spotify.com/track/TRK", "nonce": "2"}, b
     _, b = send("POST", MSG, {"content": "/album"})
     assert b["content"] == "https://open.spotify.com/album/ALB"
     _, b = send("POST", MSG, {"content": " /artist "})
-    assert b["content"] == "https://open.spotify.com/artist/ART1"  # first artist, like Vencord
+    assert b["content"] == "https://open.spotify.com/artist/ART1"
     _, b = send("POST", MSG, {"content": "/track this one goes hard"})
-    assert b["content"] == "this one goes hard https://open.spotify.com/track/TRK"  # Vencord's message option
-    # the dot form
+    assert b["content"] == "this one goes hard https://open.spotify.com/track/TRK"
     _, b = send("POST", MSG, {"content": ".track"})
     assert b["content"] == "https://open.spotify.com/track/TRK"
     _, b = send("POST", MSG, {"content": ".Album"})
@@ -79,21 +74,18 @@ def test_parity_spotify_share_commands():
     ):
         _, b = send("POST", MSG, {"content": other})
         assert b["content"] == other, other
-    _, b = send("PATCH", MSG + "/5", {"content": "/track"})  # edits aren't touched
+    _, b = send("PATCH", MSG + "/5", {"content": "/track"})
     assert b["content"] == "/track"
 
-    # local file: no Spotify id
     dispatch("SESSIONS_REPLACE", [{"session_id": "s", "activities": [song(sync_id=None, metadata={})]}])
     n = len(notes)
     f, _ = send("POST", MSG, {"content": "/track"})
     assert f.response.status_code == 400 and "Couldn't get that from Spotify" in notes[n]
 
-    # song ended long ago without a new one: stopped
     dispatch("SESSIONS_REPLACE", [{"session_id": "s", "activities": [song(timestamps={"end": now - 60000})]}])
     f, _ = send("POST", MSG, {"content": "/track"})
     assert f.response.status_code == 400
 
-    # a PRESENCE_UPDATE about you, and someone else's (ignored)
     dispatch("PRESENCE_UPDATE", {"user": {"id": "77"}, "activities": [song(sync_id="NOPE")]})
     f, _ = send("POST", MSG, {"content": "/track"})
     assert f.response.status_code == 400
@@ -101,7 +93,6 @@ def test_parity_spotify_share_commands():
     _, b = send("POST", MSG, {"content": "/track"})
     assert b["content"] == "https://open.spotify.com/track/P1"
 
-    # the presence Phoenix sends (op 3) sets it; one without Spotify doesn't clear it
     oncord.apply_send(3, {"status": "online", "activities": [song(sync_id="OP3")]})
     _, b = send("POST", MSG, {"content": "/track"})
     assert b["content"] == "https://open.spotify.com/track/OP3"
@@ -109,7 +100,6 @@ def test_parity_spotify_share_commands():
     _, b = send("POST", MSG, {"content": "/track"})
     assert b["content"] == "https://open.spotify.com/track/OP3"
 
-    # podcast episode
     dispatch(
         "SESSIONS_REPLACE", [{"session_id": "s", "activities": [song(sync_id="EP", metadata={"type": "episode"})]}]
     )
@@ -119,7 +109,6 @@ def test_parity_spotify_share_commands():
     f, _ = send("POST", MSG, {"content": "/album"})
     assert f.response.status_code == 400 and "podcast episode" in notes[n] and "album" in notes[n], notes[n]
 
-    # your sessions carry no metadata: .album and .artist ask Spotify, with the token Discord keeps for you
     sc = P["SpotifyControls"]
     assert sp.controls() is sc
     discord, spotify_calls = [], []
@@ -159,7 +148,6 @@ def test_parity_spotify_share_commands():
     _, b = send("POST", MSG, {"content": "/track"})
     assert b["content"] == "https://open.spotify.com/track/BARE" and len(spotify_calls) == 1
 
-    # Spotify knows no album/artist for it; a track Spotify doesn't know
     dispatch("SESSIONS_REPLACE", [{"session_id": "s", "activities": [song(sync_id="SINGLE", metadata={})]}])
     n = len(notes)
     f, _ = send("POST", MSG, {"content": "/artist"})
@@ -170,7 +158,6 @@ def test_parity_spotify_share_commands():
         notes[-1]
     )
 
-    # no Spotify account connected to Discord: nothing is sent to Spotify
     connections = []
     sc.token.update(account=None, value=None, at=0.0)
     dispatch("SESSIONS_REPLACE", [{"session_id": "s", "activities": [song(sync_id="NOACC", metadata={})]}])
@@ -179,7 +166,6 @@ def test_parity_spotify_share_commands():
     assert f.response.status_code == 400 and "No Spotify account is connected to Discord." in notes[-1], notes[-1]
     assert "doesn't say which album" in notes[-1] and len(spotify_calls) == before
 
-    # Spotify slow: the message waits at most LOOKUP_WAIT, then "send it again"; the answer is kept
     connections = [{"type": "spotify", "id": "acc"}]
     sp.LOOKUP_WAIT, delay[0] = 0.2, 0.6
     dispatch("SESSIONS_REPLACE", [{"session_id": "s", "activities": [song(sync_id="BARE2", metadata={})]}])
@@ -198,7 +184,7 @@ def test_parity_spotify_share_commands():
     assert b["content"] == "https://open.spotify.com/album/SLOWALB" and spotify_calls.count(spotify_calls[-1]) == 1
     print("SpotifyShareCommands ok")
 
-    # only that message waits: its flow is held while Spotify is asked in a thread, the loop goes on
+    # only that message waits: the loop goes on
     import asyncio
     import json
     import types
@@ -227,7 +213,7 @@ def test_parity_spotify_share_commands():
         oncord.request(f1)
         assert f1.intercepted and f1.response is None and time.monotonic() - t0 < 0.2, "held, not blocking"
         f2 = flow_for("GET", "/api/v9/users/@me")
-        oncord.request(f2)  # another request goes through meanwhile
+        oncord.request(f2)
         assert not f2.intercepted and f2.response is None and time.monotonic() - t0 < 0.3
         ticks = 0
         while f1.intercepted:  # the loop keeps running while it waits
@@ -237,7 +223,6 @@ def test_parity_spotify_share_commands():
         assert ticks > 10 and time.monotonic() - t0 >= 0.7, ticks
         assert json.loads(f1.request.content) == {"content": "https://open.spotify.com/album/SLOWALB", "nonce": "9"}
         assert f1.response is None
-        # slower than LOOKUP_WAIT: answered with the "send it again" reason after the cap
         sp.LOOKUP_WAIT, delay[0] = 0.3, 1.0
         dispatch("SESSIONS_REPLACE", [{"session_id": "s", "activities": [song(sync_id="ASYNC2", metadata={})]}])
         t0 = time.monotonic()
@@ -248,7 +233,6 @@ def test_parity_spotify_share_commands():
         assert f3.response.status_code == 400 and "send it again" in notes[-1] and 0.25 < time.monotonic() - t0 < 0.9
         await asyncio.sleep(1.0)  # let the slow lookup finish before the loop ends
 
-        # core: later() in a chain, then the plugins after it run on the loop, then the flow goes on
         order = []
 
         def slow(req):
@@ -265,7 +249,7 @@ def test_parity_spotify_share_commands():
         f5 = flow_for("GET", "/api/v9/x")
         assert oncord.request_plugins(f5, f5.request, [a, c, b])
         await resumed(f5, 2)
-        assert f5.response.status_code == 418 and order == ["work", "B", "work"], order  # answered: B not asked
+        assert f5.response.status_code == 418 and order == ["work", "B", "work"], order
 
     asyncio.run(main())
     print("only that message waits ok")

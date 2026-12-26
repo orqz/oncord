@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// SendTimestamps' button in the chat bar and its window: a month to pick the day from, a field for the
-// time, and how each way to write it looks. Insert types the timestamp into the chat bar; nothing is sent.
+// A button in the chat bar and its window: a month to pick the day from, a field for the time, and
+// how each way to write it looks. Insert types the timestamp into the chat bar; nothing is sent.
 
 #include "../../preload/native/dialog.h"
 #include "../../preload/native/chat_rows.h"
@@ -17,7 +17,6 @@
 #define ST_WEEKS 6
 #define ST_CELLS (7 * ST_WEEKS)
 #define ST_MAX_TIME 16
-// Its buttons (DL_CLOSE is the X)
 enum {
     ST_INSERT_IT,
     ST_COPY,
@@ -30,10 +29,8 @@ enum {
 static struct composer_rows st_rows = {{NULL, ST_UPGRADE, ST_DROP, ST_UPDATE}, ST_INSERT,
     ST_PANE_TYPE, ST_PANE_NAME, ST_EDITOR_NAME, ST_VTABLE, ST_EDITOR};
 
-// The calendar
-
 struct st_time {
-    int year, month, day, hour, minute;   // month and day from 1
+    int year, month, day, hour, minute;
 };
 
 static long st_days(int y, int m, int d) {   // since 1 January 1970. The year starts in March here, so 29 February is its last day
@@ -56,7 +53,7 @@ extern void __attribute__((ms_abi)) GetLocalTime(uint16_t *parts);
 extern int __attribute__((ms_abi)) TzSpecificLocalTimeToSystemTime(const void *zone, const uint16_t *local, uint16_t *utc);
 #endif
 
-static struct st_time st_now(void) {   // on this PC's clock
+static struct st_time st_now(void) {
 #if NATIVE_WINDOWS
     uint16_t p[8] = {0};   // year, month, day of the week, day, hour, minute, ...
     GetLocalTime(p);
@@ -139,7 +136,7 @@ static int st_clock_says(const char *key, int without) {
     return said ? *said == '1' : without;
 }
 
-// How Phoenix writes such a timestamp, in English
+// As Phoenix writes it, in English
 static void st_look(char *out, size_t n, char letter, const struct st_time *t, long long in) {
     char clock[24], date[40];
     int h = t->hour % 12 ? t->hour % 12 : 12;
@@ -159,16 +156,14 @@ static void st_look(char *out, size_t n, char letter, const struct st_time *t, l
     else st_from_now(out, n, in);
 }
 
-// The window
-
-static int st_can;                          // it can open
+static int st_can;
 static int st_open;
-static struct st_time st_at, st_shown;      // the chosen time, and the month on show
-static int st_format = 4;                   // f, as a timestamp without one looks
-static const char *st_typed_time;           // the field's text, keep()'s
-static int st_bad;                          // it's no time
-static uint8_t st_pane[CB_HANDLE] __attribute__((aligned(8)));   // whose button was clicked
-static uint64_t st_before, st_field_focus;  // what had the keyboard when it opened, and the field
+static struct st_time st_at, st_shown;
+static int st_format = 4;
+static const char *st_typed_time;
+static int st_bad;
+static uint8_t st_pane[CB_HANDLE] __attribute__((aligned(8)));
+static uint64_t st_before, st_field_focus;
 static void *st_window, *st_app;
 
 static void st_close(void) {
@@ -193,7 +188,6 @@ static void st_insert(void) {
     if (!composer_type(&st_rows, app, st_pane, typed)) LOG(ST ": no message box to type into\n");
 }
 
-// The day in cell i of the month on show, or 0
 static int st_cell_day(int i) {
     int day = i + 1 - st_weekday(st_days(st_shown.year, st_shown.month, 1));
     return day > 0 && day <= st_month_days(st_shown.year, st_shown.month) ? day : 0;
@@ -254,7 +248,7 @@ static int st_fill(struct chat_button *b) {
 static void st_click(void *app, const uint8_t *pane) {
     st_at = st_now();
     st_at.minute = 0;
-    if (++st_at.hour == 24) {   // the next full hour is tomorrow
+    if (++st_at.hour == 24) {
         st_at.hour = 0;
         if (++st_at.day > st_month_days(st_at.year, st_at.month)) st_at.day = 1, st_add_months(&st_at, 1);
     }
@@ -268,13 +262,11 @@ static void st_click(void *app, const uint8_t *pane) {
     st_typed_time = keep(text), st_bad = 0;
     st_shown = st_at;
     memcpy(st_pane, pane, sizeof st_pane);
-    st_window = NULL;           // the first draw notes the keyboard
+    st_window = NULL;
     st_24 = st_clock_says("hours24", 0), st_american = st_clock_says("american", 1);
     st_open = 1;
     dl_own_window(1);
 }
-
-// Drawing
 
 static void *st_sized(void *node, float width, float height) {
     uint8_t *s = cr_node_style(&node);
@@ -286,7 +278,7 @@ static void *st_sized(void *node, float width, float height) {
 static void *st_button(unsigned item, const char *label, int on, float width, void *style) {
     char id[32];
     snprintf(id, sizeof id, "oncord-time-%u", item);
-    uint8_t size = width > ST_DAY ? MEDIUM : SMALL;   // a small one leaves room for two digits
+    uint8_t size = width > ST_DAY ? MEDIUM : SMALL;
     void *b = F(MIN_W, F(PAD, dl_button_sized(size, item, keep(id), label, on ? BLUE : BARE, 0xffff, style), 0), 0);
     return st_sized(b, width, ST_DAY);
 }
@@ -332,7 +324,6 @@ static void *st_formats(void *style, uint32_t faint) {
     return st_sized(all, ST_FORMATS_WIDTH, 0);
 }
 
-// A part of the box, with `above` and `below` it empty
 static void *st_part(void *node, float width, float above, float below) {
     void *col = COL(NEW());
     if (above > 0) col = ADD_FIXED(col, st_sized(NEW(), 0, above));
@@ -389,7 +380,7 @@ static void st_list(struct ov_vec *v, void *window, void **cx) {
     if (!cx || !st_open || !dl_can_draw()) return;
     uint64_t focus = cb_focused(window);
     if (!st_window) st_before = focus, st_field_focus = 0;
-    else if (!st_field_focus && focus && focus != st_before) st_field_focus = focus;   // the field took it when it was drawn
+    else if (!st_field_focus && focus && focus != st_before) st_field_focus = focus;
     st_window = window, st_app = cx[0];
     void *style = theme_style(cx[0]);
     buf scrim, box, any;
@@ -397,10 +388,10 @@ static void st_list(struct ov_vec *v, void *window, void **cx) {
     if (!s) return;
     dl_fill(s);
     s[CR_S_DISPLAY] = 1;
-    s[CR_S_ALIGN_ITEMS] = 4;   // center
+    s[CR_S_ALIGN_ITEMS] = 4;
     s[DL_S_JUSTIFY] = 4;
     memset(s + DL_S_BACKGROUND, 0, 0x48);
-    cr_put(s, DL_S_BACKGROUND + 16, 0, 0.7f);   // black, 70 %
+    cr_put(s, DL_S_BACKGROUND + 16, 0, 0.7f);
     if (st_box(box, style)) {
         st_open = dl_own = 0;
         return;
@@ -411,7 +402,6 @@ static void st_list(struct ov_vec *v, void *window, void **cx) {
     if (dl_vec_push(v, any)) st_open = dl_own = 0;
 }
 
-// Escape closes it and Enter inserts. Other keys go to the field, and to nothing behind the window.
 static int st_event(void *window, uint8_t *event, void *app) {
     (void)app;
     if (!st_open || *(uint32_t *)event != CP_TAG_KEY_DOWN) return 0;

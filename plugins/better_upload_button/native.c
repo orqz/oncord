@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// BetterUploadButton: a click on the chat bar's "+" opens the file picker, Shift+click the menu.
-// Nothing is sent until you press Enter.
+// A click on the chat bar's "+" opens the file picker, Shift+click the menu. Nothing is sent until
+// you press Enter.
 
 // When the "+" popover's content is built (BUB_BUILD_A/B) right after a plain left press, we run
 // the menu's "Upload a File" (BUB_OPEN) and give the popover the empty element. It's built again on
@@ -9,7 +9,7 @@
 
 #include "native.addr.h"
 
-#define BUB_RECENT 1500          // ms from the press to the popover's build
+#define BUB_RECENT 1500
 #define BUB_GONE 1000            // ms without a build before the popover counts as closed
 #define BUB_CLOSING 500          // ms after a press or Escape in the menu in which it may still be built
 
@@ -24,21 +24,18 @@ struct bub_press {
     uint64_t n;
     long long at;
     uint8_t shift;
-    uint8_t menu;      // Phoenix's menu is open
+    uint8_t menu;
     uint8_t in_menu;   // it was, at this press
     long long closed;  // when a press or Escape came in it, 0 after a press elsewhere
 };
 
-// The press the dialog was opened for. spent: its popover has closed, so one built later (opened
-// from the keyboard, say) gets Phoenix's menu.
+// spent: its popover has closed, so one built later (from the keyboard, say) gets Phoenix's menu.
 struct bub_used {
     uint64_t press;
     long long last;
     uint8_t spent;
 };
 
-// What a popover build does: 0 Phoenix's menu, 1 the empty element, 2 open the dialog, then the
-// empty element
 static int bub_decide(const struct bub_press *p, struct bub_used *u, long long now) {
     long long prev = u->last;
     u->last = now;
@@ -81,7 +78,7 @@ static int bub_event(void *window, uint8_t *event, void *app) {
         bub_press.shift = event[CP_MOUSE_SHIFT] != 0;
         bub_press.closed = bub_press.in_menu ? bub_press.at : 0;
     }
-    return 0;                    // the press goes on to Phoenix as usual
+    return 0;
 }
 
 static void *bub_build(int which, void *out, uint8_t *closure, void *window, void *cx) {

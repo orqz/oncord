@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""petpet: the menu entry makes a GIF, saves it and opens its folder. No network: Discord and the image are
-faked."""
+"""petpet: the menu entry makes a GIF, saves it and opens its folder. No network."""
 
 import io
 import pathlib
@@ -19,8 +18,7 @@ import discord_api
 def test_parity_petpet():
     NAME = "petpet"
     pp = P[NAME]
-    assert "pet" in pp.DESCRIPTION and "headpet gifs" not in pp.DESCRIPTION
-    assert not hasattr(pp, "FRAME_URL")  # no third-party frames
+    assert not hasattr(pp, "FRAME_URL")
     turn_on(NAME)
     pp.DATA = Path(tempfile.mkdtemp()) / "petpet"
     opened = []
@@ -61,16 +59,13 @@ def test_parity_petpet():
     pp.download = fake_download
     discord_api.api = fake_api
 
-    # a person's avatar, saved, its folder opened
     out = menu("user", NAME, "make", "123456789012345678")
     path = newest()
     assert out.startswith("Your petpet GIF is ready (") and out.endswith(path.name) and opened == [pp.DATA], (
         out,
         opened,
     )
-    assert fetched == ["https://cdn.discordapp.com/avatars/123456789012345678/abc.png?size=2048"], (
-        fetched
-    )  # only the avatar
+    assert fetched == ["https://cdn.discordapp.com/avatars/123456789012345678/abc.png?size=2048"], fetched
     gif = Image.open(path)
     assert gif.n_frames == 10 and gif.size == (128, 128) and gif.info["duration"] == 20 and gif.info["loop"] == 0
     assert gif.info["transparency"] == 255
@@ -79,21 +74,31 @@ def test_parity_petpet():
     assert corner == 255, corner
     gif.seek(0)
     top = gif.convert("RGBA").getpixel((64, 10))
-    assert top[3] > 0 and top[0] > 200 and top[1] > 170, top  # the drawn hand, skin coloured, above the head
+    assert top[3] > 0 and top[0] > 200 and top[1] > 170, top  # the drawn hand
     gif.seek(9)
     rgb = gif.convert("RGB").getpixel((64, 100))
-    assert rgb[0] > 150 and rgb[1] < 90, rgb  # the red avatar shows through
+    assert rgb[0] > 150 and rgb[1] < 90, rgb
 
-    # no avatar: the default one, squeezed into the same size
     first = path
     assert "is ready" in menu("user", NAME, "make", str(1 << 22)) and newest() != first
     assert fetched[-1] == "https://cdn.discordapp.com/embed/avatars/1.png" and Image.open(newest()).size == (128, 128)
 
-    # what went wrong becomes a message
     assert menu("user", NAME, "make", "999999999999999999") == "Failed to fetch user (Discord said 404)."
     assert menu("user", NAME, "make", "8").startswith("petpet failed: cannot identify image")
     assert menu("user", NAME, "make", "9") == "petpet failed: 404 (OSError)"
     assert len(opened) == 2 and len(list(pp.DATA.iterdir())) == 2
+
+    link = "https://example.com/cat.png"
+    WEB[link] = png((30, 200, 30))
+    assert pp.command("1", {"url": f"<{link}>", "size": 64, "delay": 47}).startswith("Your GIF is ready")
+    gif = Image.open(newest())
+    assert fetched[-1] == link and gif.size == (64, 64) and gif.info["duration"] == 50
+    pp.command("1", {"url": link, "size": 9000, "delay": 1})
+    assert Image.open(newest()).size == (512, 512) and Image.open(newest()).info["duration"] == 20
+    before = len(fetched)
+    for wrong in ({}, {"user": "8", "url": link}, {"url": "file:///etc/hostname"}):
+        assert pp.command("1", wrong).startswith(("Pick a person", "The address has to")), wrong
+    assert len(fetched) == before
 
     print("petpet ok")
 

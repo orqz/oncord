@@ -41,6 +41,17 @@ static const struct native_build CS_BUILDS[] = {
         {0x14ef02d3, FROM(0x0f, 0xb6, 0xc0), TO(0x31, 0xc0, 0x90)},   // movzx eax, al (then the table of shapes) -> xor eax, eax; nop
         {0x1548e850, FROM(0x89, 0xd5), TO(0x31, 0xed)},           // mov ebp, edx -> xor ebp, ebp
      }},
+    {"2.0.102204",
+     .fn = {
+        [CS_MARK]     = {0x15517080, 0x400, 0xfb808ec653e8dc94},   // the whole function
+        [CS_AVATAR]   = {0x14ef8320, 0x2680, 0xf133d013dd6d4484},  // the whole function
+        [CS_GEOMETRY] = {0x15497e90, 0x710, 0x6c56c75d73bfac37},   // the whole function
+     },
+     .patch = {
+        {0x155170a1, FROM(0x40, 0x0f, 0xb6, 0xc6), TO(0x31, 0xc0, 0x66, 0x90)},   // movzx eax, sil (then the table of shapes) -> xor eax, eax; nop
+        {0x14ef9923, FROM(0x0f, 0xb6, 0xc0), TO(0x31, 0xc0, 0x90)},   // movzx eax, al (then the table of shapes) -> xor eax, eax; nop
+        {0x15497ea0, FROM(0x89, 0xd5), TO(0x31, 0xed)},           // mov ebp, edx -> xor ebp, ebp
+     }},
 #elif NATIVE_WINDOWS
     // status in r8: mov ebx, r8d; mov rsi, rcx; test r8b, r8b; sete dil; the
     // shape table reads bl.

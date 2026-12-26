@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""WhoReacted's native half: which emoji a pill is for, and that a row is drawn again once when who
-reacted, the switch or a setting changed; the file it reads; and which clicks open a profile."""
+"""WhoReacted's native half: which emoji a pill is for, when a row is drawn again, the file, and which clicks open a
+profile."""
 
 import pathlib
 import sys
@@ -128,7 +128,7 @@ def test_pills():
         "emoji ''",
         "emoji ''",
         "known",
-        "again 1/5 app 1",  # only the row whose reactors changed, once
+        "again 1/5 app 1",
         "one more",
         "again 1/5 app 1",
         "drawn",
@@ -138,12 +138,12 @@ def test_pills():
         "another person with the same picture",
         "again 1/5 app 1",
         "can't write there",
-        "again 1/5 app 1",  # gone
-        "again 1/6 app 1",  # the setting is new, so the pill of 13, where you can write, may be asked for
-        "again 1/5 app 1",  # back
+        "again 1/5 app 1",
+        "again 1/6 app 1",
+        "again 1/5 app 1",
         "again 1/6 app 1",
         "a setting",
-        "again 1/6 app 1",  # nobody known yet: drawn again so that it's asked for
+        "again 1/6 app 1",
         "asked before: 0",
         "off",
         "again 1/5 app 1",
@@ -151,7 +151,6 @@ def test_pills():
 
 
 def test_file():
-    """Each line's people with their ids, and the number after them."""
     code = (
         FILES
         + """
@@ -181,7 +180,7 @@ int main(int argc, char **argv) {
         path = pathlib.Path(d) / "reactors.txt"
         path.write_text(
             f"1\tx\tu1\tann\t1\n2\tx\tu1\tann\t1\t+3\n3\tx\t{five}\n4\tx\t{five}\t+99\n"
-            "5\tx\tu1\tann\tu2\tbob\n6\tx\tu1\n",  # 5: as it was before the ids
+            "5\tx\tu1\tann\tu2\tbob\n6\tx\tu1\n",
             encoding="utf-8",
             newline="\n",
         )
@@ -192,7 +191,6 @@ int main(int argc, char **argv) {
 
 
 def test_clicks():
-    """A left click that starts and ends on the same avatar opens the profile, and Phoenix gets no half of it."""
     pane = (NATIVE / "chat_pane.h").read_text(encoding="utf-8")
     card = (NATIVE / "person_card.h").read_text(encoding="utf-8")
     mouse = (NATIVE / "mouse.h").read_text(encoding="utf-8")
@@ -281,7 +279,7 @@ int main(void) {
     left, right = 2, 3
     cases = {  # on, the setting, ready, button, pressed at, let go at, scrolled in between, no move to there before
         (1, 1, 1, left, 105, 105, 0, 0): "taken opens 501 at 105 taken",
-        (1, 1, 1, left, 122, 122, 0, 0): "taken opens 502 at 122 taken",  # both are there, this one is seen
+        (1, 1, 1, left, 122, 122, 0, 0): "taken opens 502 at 122 taken",
         (1, 1, 1, left, 90, 90, 0, 0): "passed passed",  # the emoji
         (1, 1, 1, left, 150, 150, 0, 0): "passed passed",  # the number
         (1, 1, 1, left, 105, 130, 0, 0): "taken taken",
@@ -301,7 +299,6 @@ int main(void) {
 
 
 def test_shut():
-    """Whether you can write where a message is, from its row."""
     pane = (NATIVE / "chat_pane.h").read_text(encoding="utf-8")
     code = (
         "#include <stdint.h>\n#define CP_SHUT 3\nstatic uint64_t cp_shut[CP_SHUT];\n"

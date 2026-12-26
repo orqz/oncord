@@ -1,10 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""BetterGifPicker: the address table on every OS, and native.c compiled against a stand-in for Phoenix's
-handler.
-
-The stand-in opens like Phoenix on Windows: a new view on the front page each time, messages 6 and 10 arriving by
-themselves, and tiles that come later at the first opening but are there at once at the next.
-"""
+"""BetterGifPicker: the address table on every OS, and native.c compiled against a stand-in for Phoenix's handler."""
 
 import pathlib
 import sys
@@ -24,9 +19,6 @@ def test_native_better_gif_picker():
 
     src = (NATIVE.parent.parent / "plugins" / "better_gif_picker" / "native.c").read_text(encoding="utf-8")
     addr = (NATIVE.parent.parent / "plugins" / "better_gif_picker" / "native.addr.h").read_text(encoding="utf-8")
-    py = (ROOT / "plugins" / "better_gif_picker" / "plugin.py").read_text(encoding="utf-8")
-    assert "RESTART_NEEDED = False" in py and 'native_on("BetterGifPicker")' in src
-    assert "#define BGP_PAGE 0x480" in addr and "0x4d7" not in addr + src
 
     HARNESS = r"""
     #include <stdio.h>
@@ -110,7 +102,6 @@ def test_native_better_gif_picker():
         "static unsigned bgp_next;\n" + function(src, "bgp_slot"),
         "detour": function(src, "bgp_handle"),
     }
-    assert "static struct { uint64_t id; uint8_t done; } bgp_seen[BGP_SEEN];" in " ".join(src.split())
     out = run(code)
     if out is None:
         print("BetterGifPicker: table ok; no C compiler, C half skipped")

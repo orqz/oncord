@@ -56,6 +56,22 @@ static const struct native_build GP_BUILDS[] = {
         [GP_VTABLE] = {0x1ad63be8, 0x18, 0xf1ce125072bc1815},   // {no drop, 0x18, 8}
         [GP_EDITOR] = {0xea3f44a, 0x7, 0x1a373e12caf1bef9},   // lea rsi, [rdi + 0x1a90], in GifPaste's GP_SEND
      }},
+    {"2.0.102204",
+     .fn = {
+        [GP_SEND]   = {0xea413d9,  0x40, 0x685e6cf710be3980},
+        [GP_UPDATE] = {0x166a1980, 0x40, 0xafb5391bc6db0a93},
+        [GP_INSERT] = {0xe847c7f,  0xcb, 0xd683854e7d2e131e},   // whole
+        [GP_DROP_GIF]  = {0xe6a8c10, 0x68, 0x924a3f16e32a2b2e},   // whole
+        [GP_DROP_TEXT] = {0xe66bb61, 0x37, 0xa99867f5559ca13e},   // whole
+     },
+     .start = {
+        [GP_SEND] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0xd8, 0x03, 0x00, 0x00),   // push rbp; push r15; push r14; push r13; push r12; push rbx; sub rsp, 0x3d8
+     },
+     .data = {
+        [GP_NAME] = {0x1981722, 0x36, 0x7567670630a6b87b},
+        [GP_VTABLE] = {0x1ad6c728, 0x18, 0xf1ce125072bc1815},   // {no drop, 0x18, 8}
+        [GP_EDITOR] = {0xea4140a, 0x7, 0x1a373e12caf1bef9},   // lea rsi, [rdi + 0x1a90], in GifPaste's GP_SEND
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {

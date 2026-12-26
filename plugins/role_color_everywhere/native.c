@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// RoleColorEverywhere: names in the colour of their role, in mentions (mentions.h), voice channels,
-// the lists of who reacted and who voted, and a role's own colour on its heading in the member list.
+// Names in the colour of their role, in mentions, voice channels, the lists of who reacted and who
+// voted, and a role's own colour on its heading in the member list.
 
 // Phoenix has every colour in its store. A mention's comes from the walk's own resolver, the others
 // are looked up here, with the store locked for reading as Phoenix's own code does.
@@ -15,8 +15,6 @@ static struct cr_table *rce_file;     // "user id<TAB>server", for people in voi
 static struct cr_table *rce_typing;   // "fnv1a of a name<TAB>server user", for people typing
 
 static int rce_place(const char *key) { return native_on(RCE) && native_setting_on(RCE, key, 1); }
-
-// The store
 
 typedef void *(*rce_read_fn)(void *out, const void *client, const void *location);
 typedef void (*rce_drop_fn)(void *guard);
@@ -53,7 +51,6 @@ static uint64_t rce_pair(uintptr_t store, uint64_t server, uint64_t user) {
 }
 #endif
 
-// A member's or (user 0) a role's colour in a server, 0xRRGGBB, or 0
 static uint32_t rce_colour(const void *client, uint64_t server, uint64_t user, uint64_t role) {
     if (!client || !*(const uintptr_t *)client || !server) return 0;
     _Alignas(16) uint64_t guard[8] = {0};
@@ -77,20 +74,18 @@ static uint32_t rce_colour(const void *client, uint64_t server, uint64_t user, u
     return rgb;
 }
 
-// Mentions
-
 static int rce_style(uint64_t user, uint8_t *style) {
     if (!rce_place("mentions")) return 0;
-    if (mn_u32(style + MN_VARIANT_AT) != MN_PLAIN) return 0;   // not asked when it can't be used
+    if (mn_u32(style + MN_VARIANT_AT) != MN_PLAIN) return 0;
     return mn_recolour(style, mn_member_colour(user));
 }
 
-// Voice channels: the names Phoenix draws with a DisplayName called "voice-user-name" and so on
+// The names Phoenix draws with a DisplayName called "voice-user-name" and so on
 
 typedef uint8_t *(*rce_session_fn)(uint32_t low, uint32_t high, void *app);
 
-// The session, or NULL. It belongs to a view: one of those being drawn, else the last that had it.
-// (Phoenix looks a view up by its id, so one that is gone has none.)
+// Or NULL. It belongs to a view: one of those being drawn, else the last that had it. (Phoenix
+// looks a view up by its id, so one that is gone has none.)
 #define RCE_VIEWS_AT 0x2e30   // in the window: the views being drawn, a Vec (capacity, pointer, length)
 static struct {
     void *app;
@@ -129,9 +124,7 @@ static int rce_voice_name(const uint8_t *self, const uint8_t *window, void *app,
     return rgb != 0;
 }
 
-// Role headings
-
-THREAD_VAR(uint32_t, rce_heading_rgba)   // for the text of the heading being made
+THREAD_VAR(uint32_t, rce_heading_rgba)
 static mn_fwd_fn rce_orig_heading;
 typedef void *(*rce_text_fn)(void *node, uint32_t rgba);
 static rce_text_fn rce_orig_text;
@@ -162,7 +155,7 @@ static void *rce_heading(MN_PARAMS) {
     return r;
 }
 
-// Who reacted, who voted: the row says whose name it draws, and the next name text takes the colour
+// The row says whose name it draws, and the next name text takes the colour.
 
 THREAD_VAR(uint32_t, rce_name_rgba)
 typedef void *(*rce_row_fn)(void *out, const uint64_t *state, size_t index);
@@ -182,7 +175,6 @@ static void rce_next_name(const char *place, uint64_t tag, uint64_t server, uint
     *rce_name_rgba() = rgb ? rgb << 8 | 0xff : 0;
 }
 
-// The user of person `index` in a list of them
 static uint64_t rce_person(const uint8_t *people, size_t index) {
     if (!people || index >= *(const size_t *)(people + 0x20)) return 0;
     return *(const uint64_t *)(*(const uint8_t *const *)(people + 0x18) + index * 0x28 + 0x10);
@@ -238,7 +230,7 @@ void oncord_rce_reactor_stub(void);
 #define RCE_REACTOR_DETOUR ((void *)rce_reactor)
 #endif
 
-// The typing line: its bold pieces are names, and Python says whose
+// Its bold pieces are names, and Python says whose.
 
 typedef void *(*rce_line_fn)(void *pieces, size_t count, void *theme, uintptr_t d);
 typedef void *(*rce_piece_fn)(void *out, void *text, const void *style);

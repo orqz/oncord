@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// BetterGifPicker: the GIF picker opens on your favourites.
+// The GIF picker opens on your favourites.
 
-// Once a new picker view has its tiles, its message handler (BGP_HANDLE, hooked) is given the
-// message of a click on Favorites. Once per view, so Back still shows the front page. Views are
-// told apart by entity id, as addresses get reused. Never send the message from a render: the
-// handler is where Phoenix updates the view.
+// Once a new picker view has its tiles, its message handler (BGP_HANDLE) is given a click on
+// Favorites. Once per view, so Back still shows the front page. Views are told apart by entity id,
+// as addresses get reused. Never send the message from a render: the handler is where Phoenix
+// updates the view.
 
 #include "native.addr.h"
 
-// The Favorites tile's index in a view, or -1 if it isn't there (yet).
 static long bgp_favorites_tile(const uint8_t *view) {
     const uint8_t *tiles = view ? *(const uint8_t *const *)(view + BGP_TILES) : NULL;
     if (!tiles) return -1;
@@ -20,7 +19,7 @@ static long bgp_favorites_tile(const uint8_t *view) {
     return -1;
 }
 
-// The latest views, and whether each is done with (favourites opened, or you did something in it)
+// done: favourites opened, or you did something in it
 #define BGP_SEEN 16
 static struct {
     uint64_t id;
@@ -49,7 +48,7 @@ static void bgp_handle(void *view, const void *msg, void *cx) {
     s = bgp_slot(id);
     if (bgp_seen[s].done || ((const uint8_t *)view)[BGP_PAGE] != BGP_PAGE_FRONT) return;
     long tile = bgp_favorites_tile(view);
-    if (tile < 0) return;          // no tiles yet, try again at the next message
+    if (tile < 0) return;
     bgp_seen[s].done = 1;
     uint64_t click[BGP_MSG_SIZE / 8] = {BGP_MSG_TILE, (uint64_t)tile};
     bgp_orig(view, click, cx);

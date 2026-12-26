@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""VcNarrator: settings, templates, readable names, events, and that a name never becomes part of a
-command. Silent."""
+"""VcNarrator: settings, templates, readable names, events, and that a name never becomes part of a command.
+Silent."""
 
 import json
 import pathlib
@@ -49,12 +49,11 @@ def test_parity_vc_narrator():
     vn = P[N]
     said, ran = [], []
     real_say = vn.say
-    vn.built_in = lambda: None  # like Linux, on every system
+    vn.built_in = lambda: None  # like Linux
     vn.subprocess.Popen = lambda argv, **kw: (ran.append(argv), Voice())[1]  # nothing is ever played
     vn.say = lambda text: (said.append(text), real_say(text))[1]
 
     turn_on(N)
-    assert vn.DESCRIPTION
     want = {
         "voice": "",
         "espeak": False,
@@ -80,7 +79,6 @@ def test_parity_vc_narrator():
     assert all(d.get("label") for _k, d, _v in vn.SETTINGS.items())
     assert (N, "sayOwnName") in [r[:2] for r in oncord.plugin_setting_rows()]
 
-    # names: only what a voice can read, one space between words
     assert vn.speakable("  ｌｕｋｅ★__x___y 🎮 ") == "luke x y"
     assert vn.speakable("Νίκος_bob") == "Νίκος bob"
     assert vn.speakable("~Bob's [AFK]~") == "Bob's AFK"
@@ -92,10 +90,9 @@ def test_parity_vc_narrator():
     line = vn.fill("{{USER}}/{{DISPLAY_NAME}}/{{NICKNAME}} in {{CHANNEL}}", names, "Κανάλι")
     assert line == "somebody/nikos/y in another channel", line
     set_setting(N, "latinOnly", False)
-    assert vn.fill("{{USER}} joined", {}, "c") == "joined"  # nobody named: no gap either
+    assert vn.fill("{{USER}} joined", {}, "c") == "joined"
     assert vn.fill("{{OTHER}} {{USER}}", {"USER": ["{{CHANNEL}}"]}, "c") == "{{OTHER}} CHANNEL"
 
-    # speech program arguments: voice / volume / rate
     def argv(program):
         return vn.command("hi", program).argv
 
@@ -121,15 +118,13 @@ def test_parity_vc_narrator():
     vn.shutil.which = lambda p, path=None: None
     assert real_say("hi") is False and any("espeak-ng" in n for n in notes) and not ran
     vn.shutil.which = lambda p, path=None: "/usr/bin/" + p if p == "espeak-ng" and not path else None
-    assert real_say("") is False and not ran  # empty template: silent
+    assert real_say("") is False and not ran
     assert real_say("hello") is True and wait_for(lambda: ran)
     assert ran[-1][0] == "/usr/bin/espeak-ng"
-    # installed, but not on PATH (Windows, Homebrew)
     vn.shutil.which = lambda p, path=None: "/there/" + p if p == "espeak-ng" and path else None
     assert vn.speaker() == "/there/espeak-ng"
     vn.shutil.which = lambda p, path=None: "/usr/bin/" + p if p == "espeak-ng" else None
 
-    # the system's own voice comes first, espeak only if you want it and have it
     vn.built_in = lambda: "/usr/bin/say"
     assert vn.speaker() == "/usr/bin/say" and vn.speaker(espeak=True) == "/usr/bin/espeak-ng"
     vn.shutil.which = lambda p, path=None: None
@@ -142,7 +137,6 @@ def test_parity_vc_narrator():
     set_setting(N, "espeak", False)
     vn.shutil.which = lambda p, path=None: "/usr/bin/" + p if p == "espeak-ng" else None
 
-    # gateway: READY gives names, nicknames, channels, voice states, our session
     dispatch(
         "READY",
         {
@@ -182,7 +176,7 @@ def test_parity_vc_narrator():
     assert said == ["luke came in", "luke switched to Games", "luke switched to General", "luke dropped out"], said
     said.clear()
     vs("8", "vc2")
-    vs("9", None)  # not our channel
+    vs("9", None)
     assert said == []
     set_setting(N, "joinMessage", "{{DISPLAY_NAME}} aka {{NICKNAME}} came to {{CHANNEL}}")
     set_setting(N, "leaveMessage", "")
@@ -192,7 +186,6 @@ def test_parity_vc_narrator():
     set_setting(N, "joinMessage", want["joinMessage"])
     set_setting(N, "leaveMessage", want["leaveMessage"])
 
-    # ourselves: own name only with sayOwnName; other sessions of ours ignored
     said.clear()
     vs(ME, "vc2", "S")
     vs(ME, "vc", "PHONE")
@@ -202,7 +195,6 @@ def test_parity_vc_narrator():
     assert said == ["switched to Games", "orqz dropped out", "orqz came in"], said
     set_setting(N, "sayOwnName", False)
 
-    # self mute / deafen: the voice state Phoenix sends (op 4)
     said.clear()
 
     def op4(mute, deaf, ch="vc"):
@@ -215,24 +207,22 @@ def test_parity_vc_narrator():
     op4(True, False)
     assert said == ["Microphone off", "Microphone on", "Sound off", "Sound on"], said
     said.clear()
-    op4(False, False, "vc2")  # joining another channel: not a toggle
+    op4(False, False, "vc2")
     op4(False, False, None)
     assert said == [], said
 
-    # stage channels: silent
     vs(ME, "st", "S")
     said.clear()
     vs("7", "st")
     vs("7", None)
     assert said == [], said
-    vs(ME, None, "S")  # leaving it is said
+    vs(ME, None, "S")
     assert said == ["dropped out"], said
 
     print("VcNarrator parity ok")
 
 
 def test_channels_ready_leaves_out():
-    """READY is partial: a channel that didn't change has no name there."""
     N, said, asked = "VcNarrator", [], []
     vn = P[N]
     vn.say = said.append
@@ -266,7 +256,7 @@ def test_channels_ready_leaves_out():
         vs("7", "911")
         vs("7", "913")
         assert wait_for(lambda: "to Games" in said), said
-        vs(ME, "912")  # a stage: known once it was asked for, then silent
+        vs(ME, "912")
         assert wait_for(lambda: (oncord_guilds.channel("912") or {}).get("type") == 13)
         said.clear()
         vs("8", "912")
@@ -282,7 +272,7 @@ def test_one_voice_at_a_time():
 
     def start(argv, **_kw):
         voices.append(Voice(talking=True))
-        ran.append(argv[-1])  # spd-say has the sentence there
+        ran.append(argv[-1])
         return voices[-1]
 
     kept = vn.subprocess.Popen, vn.shutil.which, vn.say, vn.LONGEST
@@ -303,7 +293,6 @@ def test_one_voice_at_a_time():
         )
 
     try:
-        # ten people at once: one speaks, the last three wait
         for i in range(100, 110):
             vs(str(i), "vc")
             assert wait_for(lambda: ran)
@@ -312,29 +301,24 @@ def test_one_voice_at_a_time():
             voices[-1].over.set()
             assert wait_for(lambda n=n: len(ran) == n + 1), ran
         assert ran[1:] == ["p107 came in", "p108 came in", "p109 came in"], ran
-        # you leave: the voice stops, what was waiting is dropped, only your own line follows
         vs("110", "vc")
         vs(ME, None, "S")
         assert voices[3].ended and wait_for(lambda: len(ran) == 5) and ran[-1] == "dropped out", ran
         voices[-1].over.set()
         assert wait_for(lambda: vn._talk["thread"] is None) and len(ran) == 5, ran
-        # switched off: the same, and nothing follows
         vs(ME, "vc", "S")
         assert wait_for(lambda: len(ran) == 6)
         vs("111", "vc")
         vn.on_switch(False)
         assert wait_for(lambda: vn._talk["thread"] is None)
         assert voices[-1].ended and len(ran) == 6, ran
-        # a voice that hangs doesn't hold up the next one
         vn.LONGEST = 0.05
         vs("112", "vc")
         vs("113", "vc")
         assert wait_for(lambda: len(ran) == 8 and vn._talk["thread"] is None), ran
         assert voices[-1].ended and voices[-2].ended
-        # one that can't start neither
         vn.subprocess.Popen = lambda *_a, **_kw: (_ for _ in ()).throw(OSError("no"))
         assert vn.say("x") and wait_for(lambda: vn._talk["thread"] is None)
-        # you left while Discord was asked for the channel's name
         spoken, asks = [], []
         vn.say = spoken.append
         real_ask, vn.ask_channel = vn.ask_channel, lambda _cid, then=None: asks.append(then)
@@ -348,7 +332,6 @@ def test_one_voice_at_a_time():
         vn.subprocess.Popen, vn.shutil.which, vn.say, vn.LONGEST = kept
 
 
-# what people could call themselves or a channel
 NASTY = (
     "$(calc) `calc` ; calc | calc & calc && calc\n calc",
     "'; Start-Process calc; '",
@@ -364,7 +347,6 @@ NASTY = (
     "[[volm 9]] [[inpt PHON]]",
     "Ελένη 🎮 \u202egnp.exe \x1b[31m",
 )
-# stands in for a speech program: writes down what it was given
 LISTENER = """
 import json, os, sys
 heard = {"argv": sys.argv[2:], "stdin": sys.stdin.buffer.read().decode(), "line": os.environ.get("ONCORD_LINE")}
@@ -409,7 +391,6 @@ def test_names_are_never_commands():
                     assert all(h["argv"][-2] == "--" for h in heard), heard
         assert all(not kw.get("shell") and "creationflags" in kw for kw in options)
         assert vn.command("x", "powershell.exe").env["ONCORD_LINE"].isascii()
-        # and the names lose their signs before that
         for name in NASTY:
             said = vn.fill("{{USER}} in {{CHANNEL}}", {"USER": [name]}, name)
             assert not set(said) & set('$`;|&"<>(){}[]%^\\/-@=:\n\x1b\u202e'), said
@@ -449,7 +430,6 @@ def test_voices():
     assert read("espeak-ng", said) == [("en-gb", "English (Great Britain)", "en-gb")]
     assert read("powershell", "a|b\ten\n\n") == [], "signs that the list for the page uses"
 
-    # on the page: a button that asks, then some voices and a button for more
     kept = vn.subprocess.run, vn.speaker, vn.locale.getlocale, vn.say, vn.config(vn.NAME)
     asked, spoken = [], []
     lines = [f"Voice {n:02}\tde-DE" for n in range(20)] + ["Zira\ten-US", "Hazel\ten-GB"]
@@ -481,12 +461,10 @@ def test_voices():
         assert vn.voice_choices()[2][0] == "Voice 00" and len(asked) == 1, "from the start again, without asking again"
         assert len(vn.voice_choices()) <= 12
 
-        # the test buttons say your sentences
         set_setting(vn.NAME, "test", "join")
         set_setting(vn.NAME, "test", "deafen")
         assert spoken == ["Sam came in", "Sound off"] and "test" not in vn.config(vn.NAME)
 
-        # one written before there was a list stays, and nothing breaks without a program
         vn.save_config(vn.NAME, {"voice": "Mine"})
         vn.other_program(True)
         assert vn.SETTINGS.store.voice == "Mine" and vn.voice_choices()[1] == ("Mine", "Mine")

@@ -1,11 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Tells you when a new device logs in to your account, and shows the names you gave your devices.
-
-A reconnect sends READY again, so two checks are always MIN_INTERVAL apart: it mustn't look like polling. The very
-first check only learns what is there. `known` in the config has the id hashes of the sessions seen last,
-`devices` what the settings page says about them and `names` your names. A name only changes the answer Phoenix gets for
-its Devices page: Discord never sees it.
-"""
+"""Tells you when a new device logs in to your account, and shows the names you gave your devices. Discord never sees
+those. A reconnect sends READY again, so two checks are always MIN_INTERVAL apart: it mustn't look like polling."""
 
 import threading
 import time
@@ -31,7 +26,6 @@ def rename(device, name):
 
 
 def name_rows():
-    """A name for each device, on the settings page."""
     names, devices = table("names"), table("devices")
     text = (
         "Only you see them, on Discord's Devices page" if devices else "Open Devices in Discord's settings to fill this"
@@ -68,8 +62,8 @@ SETTINGS = define_settings(
     more=name_rows,
 )
 
-MIN_INTERVAL = 10  # minutes between two checks, whatever checkInterval says
-state = {"loop": False, "checked": -1e9}  # checked: when, in time.monotonic()
+MIN_INTERVAL = 10  # minutes, whatever checkInterval says
+state = {"loop": False, "checked": -1e9}  # time.monotonic()
 
 
 def sessions_in(data):
@@ -78,7 +72,6 @@ def sessions_in(data):
 
 
 def fetch():
-    """Your sessions, or None if Discord didn't tell."""
     status, data = api("GET", "/auth/sessions")
     return sessions_in(data) if status == 200 and isinstance(data, dict) else None
 
@@ -90,7 +83,6 @@ def about(session):
 
 
 def learn(cfg, sessions):
-    """Puts the devices there are into cfg, and forgets the names of those that are gone."""
     cfg["devices"] = {s["id_hash"]: about(s) for s in sessions}
     cfg["names"] = {d: n for d, n in table("names").items() if d in cfg["devices"]}
     return cfg
@@ -119,7 +111,7 @@ def loop():
         while True:
             time.sleep(max(MIN_INTERVAL, SETTINGS.store.checkInterval) * 60)
             if not (hooks["plugin_enabled"](NAME) and SETTINGS.store.backgroundCheck):
-                return  # switched off: the next READY starts it again
+                return  # the next READY starts it again
             if time.monotonic() - state["checked"] < MIN_INTERVAL * 60:
                 continue  # a READY check just ran
             state["checked"] = time.monotonic()
@@ -130,7 +122,7 @@ def loop():
 
 
 def on_response(req, data):
-    """Phoenix opened its Devices page. The system stays, since its icon depends on it."""
+    """The system stays, since its icon depends on it."""
     if req.method != "GET" or req.oncord_path != "/auth/sessions" or not (sessions := sessions_in(data)):
         return False
     with lock:
@@ -144,6 +136,9 @@ def on_response(req, data):
             where = " · ".join(str(ci[k]) for k in ("platform", "location") if ci.get(k))
             s["client_info"] = {**ci, "platform": names[s["id_hash"]], "location": where}
     return bool(names)
+
+
+EVENTS = ("READY",)
 
 
 def on_dispatch(event, data):

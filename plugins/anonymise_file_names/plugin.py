@@ -1,12 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Renames the files you upload, keeping only their type.
-
-Phoenix names a file twice, when it asks for an upload slot and in the message (or new forum post), and both must get
-the same new name. A "SPOILER_" in front stays: it makes the file a spoiler.
-
-The slot is asked for as soon as you add a file. native.c's button on the file chooses until you send, so the message
-has the last word. It counts files with other ids than the slots' ones, but names the slot it uses.
-"""
+"""Renames the files you upload, keeping only their type. Phoenix names a file twice, for its upload slot and in the
+message, and both must get the same new name. A "SPOILER_" in front stays."""
 
 import re
 import secrets
@@ -19,17 +13,17 @@ NAME = "AnonymiseFileNames"
 DESCRIPTION = "Gives the files you upload random names"
 HOW = None
 CATEGORY = "Privacy"
-NATIVE = True  # the button on each file above the chat bar
+NATIVE = True
 PARTLY_NATIVE = True
 RESTART_NEEDED = False
 
 RANDOM, CONSISTENT, TIMESTAMP = 0, 1, 2
 CHARS = string.ascii_lowercase + string.digits
 MAX_LENGTH = 64
-# only what looks like a file type: in "Letter to Dr. Smith" the end is part of the name
+# in "Letter to Dr. Smith" the end is part of the name
 EXTENSION = re.compile(r"(?i)(?<=.)(\.tar)?\.[a-z0-9]{1,12}$")
 UPLOAD_SLOTS = re.compile(r"^/channels/\d+/attachments$")
-NEW_POST = re.compile(r"^/channels/\d+/threads$")  # in a forum, with its first message inside
+NEW_POST = re.compile(r"^/channels/\d+/threads$")  # in a forum
 SPOILER = "SPOILER_"
 
 SETTINGS = define_settings(
@@ -63,9 +57,9 @@ SETTINGS = define_settings(
     },
 )
 
-_names = {}  # original name -> new name, so the slot and the message agree
+_names = {}  # original name -> new name
 _slots = {}  # an upload slot's name -> the id Phoenix gave the file
-_chosen = {}  # that id -> what its button was set to: a new name or not
+_chosen = {}  # that id -> what its button was set to
 
 
 def random_stem():
@@ -81,7 +75,6 @@ STEMS = {
 
 
 def new_name(name):
-    """Nothing of the old name stays but its extension."""
     kept = EXTENSION.search(name)
     return STEMS[SETTINGS.store.method]() + (kept[0] if kept else "")
 
@@ -96,7 +89,7 @@ def anon(name):
 
 
 def wanted(attachment, done):
-    """Does this file get a new name? Its button decides, and the setting for the files it wasn't used on."""
+    """Its button decides, and the setting for the files it wasn't used on."""
     fid = _slots.get(attachment.get("uploaded_filename")) if done else None
     return _chosen.get(fid, SETTINGS.store.anonymiseByDefault)
 
@@ -138,7 +131,6 @@ def on_request(req):
 
 
 def on_response(req, data):
-    """Which file each slot is for."""
     if req.method != "POST" or not UPLOAD_SLOTS.match(req.oncord_path) or not isinstance(data, dict):
         return
     for slot in data.get("attachments") or []:
@@ -149,7 +141,7 @@ def on_response(req, data):
 
 
 def on_command(args):
-    """A click on a file's button: "rename 3" or "keep 3". "start": a new Phoenix, which counts from 1 again."""
+    """ "rename 3" or "keep 3". "start": a new Phoenix, which counts from 1 again."""
     what, _, fid = args.partition(" ")
     if what == "start":
         _chosen.clear()

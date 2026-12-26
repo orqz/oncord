@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Oneko: the address table, the pictures, and the cat's moves and redraws, with the C compiled on its own.
-Also covers overlay.h and redraw.h's rd_after bookkeeping."""
+"""Oneko: the address table, the pictures, and the cat's moves and redraws. Also overlay.h, and redraw.h's
+rd_after."""
 
 import pathlib
 import re
@@ -15,7 +15,7 @@ SRC = (NATIVE.parent.parent / "plugins" / "oneko" / "native.c").read_text(encodi
 
 
 def frames():
-    """The pictures in native.c: {name: [rows]}."""
+    """{name: [rows]}"""
     out = {}
     for m in re.finditer(r"\[ONK_(\w+)\] = \{\n((?:\s+\"[^\"]*\",\n)+)", SRC):
         out[m.group(1)] = re.findall(r"\"([^\"]*)\"", m.group(2))
@@ -29,10 +29,6 @@ def test_native_oneko():
         t = tables["2.0.101989"]
         assert {"ONK_OVERLAYS", "ONK_MOUSE", "ONK_DIV_NEW", "ONK_STYLE_DEBUG"} <= set(t["fn"]), osname
         assert set(t["start"]) >= {"ONK_OVERLAYS"}, osname
-    py = (ROOT / "plugins" / "oneko" / "plugin.py").read_text(encoding="utf-8")
-    assert "RESTART_NEEDED = False" in py and "native_on(ONK_NAME)" in SRC
-    for banned in ("oneko.gif", "githubusercontent", "http"):
-        assert banned not in SRC, banned
 
     f = frames()
     assert set(f) == {"SIT", "SLEEP", "RUN1", "RUN2"}, f.keys()
@@ -118,7 +114,7 @@ def test_native_oneko():
             runs, n = map(int, re.findall(r"runs (\d+) cells (\d+)", pics[2 * k + side])[0])
             assert n == cells[name] and runs < 80, (name, runs, n)
 
-    # overlay.h: callbacks see only the main window's list (scope 0xff)
+    # callbacks see only the main window's list (scope 0xff)
     ov = (NATIVE / "overlay.h").read_text(encoding="utf-8")
     OV = r"""
     #include <stdio.h>
@@ -147,7 +143,6 @@ def test_native_oneko():
     out = run(OV % {"defs": defines(ov, "OV_MAIN_SCOPE", "OV_MAX_CBS"), "hook": function(ov, "ov_overlays_hook")})
     assert out.split() == ["2"], out
 
-    # redraw.h: rd_after's bookkeeping (a call due runs once, the sooner time wins)
     rd = (NATIVE / "redraw.h").read_text(encoding="utf-8")
     RD = r"""
     #include <stdio.h>

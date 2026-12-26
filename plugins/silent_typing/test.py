@@ -13,7 +13,6 @@ def test_parity_silent_typing():
     turn_on("SilentTyping")
     s = stp.SETTINGS.store
     assert (s.isEnabled, s.showTypingIn) == (True, "")
-    assert stp.DESCRIPTION
     T = "/api/v9/channels/9/typing"
     f, _ = send("POST", T)
     assert f.response is not None and f.response.status_code == 204
@@ -35,12 +34,19 @@ def test_parity_silent_typing():
 
 def test_chat_bar_button():
     p = P["SilentTyping"]
-    assert p.NATIVE and p.PARTLY_NATIVE
     for args, want in (("on", True), ("off", False), ("", False), ("on", True)):
         p.on_command(args)
         assert p.SETTINGS.store.isEnabled is want, args
 
 
+def test_command():
+    p = P["SilentTyping"]
+    (command,) = p.slash_commands()
+    for values, want in (({"value": False}, False), ({}, True), ({}, False), ({"value": True}, True)):
+        assert command.run("9", values) and p.SETTINGS.store.isEnabled is want, values
+
+
 if __name__ == "__main__":
     test_parity_silent_typing()
     test_chat_bar_button()
+    test_command()

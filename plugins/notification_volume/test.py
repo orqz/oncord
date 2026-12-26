@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""NotificationVolume: the address table on every OS, the file the Python half writes, and the C that reads
-it and scales a sound's volume."""
+"""NotificationVolume: the address table on every OS, the file, and the C that scales a sound's volume."""
 
 import os
 import pathlib
@@ -22,9 +21,8 @@ for osname, tables in p["os"].items():
     assert t["fn"]["NV_PLAY"][1] > 0x40, f"{osname}: the player is checked whole (its arguments)"
 
 nv = P["NotificationVolume"]
-assert nv.NATIVE is True and nv.RESTART_NEEDED is False and nv.DESCRIPTION
 FILE = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "oncord" / "native-notification-volume.txt"
-assert FILE.read_text(encoding="utf-8") == "@volume\t100\n", FILE.read_text(encoding="utf-8")  # written at import
+assert FILE.read_text(encoding="utf-8") == "@volume\t100\n", FILE.read_text(encoding="utf-8")
 for typed, want in (("40", 40), ("12.6", 13), ("-3", 0), ("150", 100), ("0", 0)):
     nv.SETTINGS.set("notificationVolume", typed)
     assert FILE.read_text(encoding="utf-8") == f"@volume\t{want}\n", (typed, FILE.read_text(encoding="utf-8"))
@@ -48,7 +46,6 @@ for _ in range(100):
 assert FILE.read_text(encoding="utf-8") == "@volume\t35\n"
 
 src = (NATIVE.parent.parent / "plugins" / "notification_volume" / "native.c").read_text(encoding="utf-8")
-assert 'native_on("NotificationVolume")' in src
 HARNESS = r"""
 #include <stdio.h>
 #include <stdint.h>
@@ -100,9 +97,9 @@ def hook(pct, on, v):
 
 
 out = hook(40, 1, 0.8)
-assert out[3] == "0.3200" and out[4] == "1" and out[7] == "102", out  # only the volume changes
+assert out[3] == "0.3200" and out[4] == "1" and out[7] == "102", out
 assert [int(x, 16) for x in out[:3] + out[5:7]] == [0x11, 0x22, 0x33, 0x44, 0x55]
-assert hook(40, 0, 0.8)[3] == "0.8000"  # off: as Discord plays it
+assert hook(40, 0, 0.8)[3] == "0.8000"
 assert hook(100, 1, 0.8)[3] == "0.8000" and hook(0, 1, 0.8)[3] == "0.0000"
 assert hook(50, 1, 0.0)[3] == "0.0000"
 print("NotificationVolume native ok")

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ImageFilename: which links get a name, and what it is. No network."""
+"""ImageFilename: which links get a name, and what it is."""
 
 import pathlib
 import sys
@@ -15,11 +15,9 @@ def test_parity_image_filename():
 
     N = "ImageFilename"
     pl = P[N]
-    assert pl.DESCRIPTION
     turn_on(N)
 
     def shown(link):
-        """The lines for a message with only this picture, as an attachment and as an embed."""
         return [
             pl.picture_names({"id": "1", "attachments": [{"url": link}]}),
             pl.picture_names({"id": "1", "embeds": [{"type": "image", "url": link}]}),

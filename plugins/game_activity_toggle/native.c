@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// GameActivityToggle: a button left of the microphone, or above it (panel.h), for the plugin's setting. A click
-// writes "!GameActivityToggle<TAB>on" or "off" to native-requests.txt, and plugin.py sets it.
+// A button in the user panel for the plugin's setting. A click writes "!GameActivityToggle<TAB>on"
+// or "off" to native-requests.txt, and plugin.py sets it.
 
 #include "../../preload/native/panel.h"
 #include "native.addr.h"
@@ -8,7 +8,6 @@
 #define GAT "GameActivityToggle"
 #define GAT_SETTLE_MS 3000
 
-// What a click asked for shows at once, until the setting has it (or didn't take it).
 static int gat_wanted = -1;
 static long long gat_until;
 

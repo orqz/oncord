@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""VoiceMessages: the file native.c leaves, the .ogg made from it, and the requests. No microphone, no Discord."""
+"""VoiceMessages: the file native.c leaves, the .ogg made from it, and the requests."""
 
 import base64
 import pathlib
@@ -19,7 +19,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 SRC = (HERE / "native.c").read_text(encoding="utf-8")
 FRAMES = 700
 
-# An encoder that makes a packet of a known length: frame n has 200 + n % 100 bytes, and 20 ms by its first byte
+# frame n has 200 + n % 100 bytes, and 20 ms by its first byte
 HARNESS = r"""
 #include <stdint.h>
 #include <stdio.h>
@@ -61,7 +61,6 @@ int main(int argc, char **argv) {
 
 
 def recording(path):
-    """The file native.c writes for FRAMES frames that get louder."""
     if not CC or sys.platform == "win32":
         levels = [i * 40 for i in range(FRAMES)]
         packets = [b"\xfc" + bytes([i % 256]) * (199 + i % 100) for i in range(FRAMES + 1)]
@@ -131,7 +130,6 @@ int main(void) {
 
 
 def test_closing():
-    """A click beside the window never drops a recording. The X and Cancel do, and free the microphone."""
     if not CC:
         return
     dialog = (HERE.parents[1] / "preload" / "native" / "dialog.h").read_text(encoding="utf-8")
@@ -199,8 +197,6 @@ def test_waveform():
 
 
 class Discord:
-    """What the plugin asks for, and answers for it."""
-
     def __init__(self, upload=None, message=(200, {"id": "9"}), broken=False):
         self.asked, self.put, self.message, self.broken = [], [], message, broken
         slot = {"id": 0, "upload_url": "https://storage.example/x", "upload_filename": "a/voice-message.ogg"}
@@ -218,7 +214,6 @@ class Discord:
 
 
 def send(discord, make=recording, *kept):
-    """A click on Send, up to the answer the window gets."""
     import chat_rows
 
     p = P["VoiceMessages"]
@@ -256,7 +251,6 @@ def test_send():
 
 
 def test_send_file():
-    """An Ogg Opus file goes out as it is, and can be sent again if that failed."""
     turn_on("VoiceMessages")
     p = P["VoiceMessages"]
 
@@ -291,7 +285,6 @@ def test_failures():
 
 
 def test_only_send():
-    """Nothing but native.c's own line starts it."""
     p, started = P["VoiceMessages"], []
     before, p.threading.Thread = p.threading.Thread, lambda **k: started.append(k["args"]) or _Idle()
     try:

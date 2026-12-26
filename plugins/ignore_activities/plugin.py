@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Keeps chosen activities out of the presence Phoenix sends.
-
-An id in the list always shows in Whitelist mode. Anything else is hidden if its type is switched off, its id is listed
-in Blacklist mode, or its name is in "Games to hide" or switched on in the list of those seen lately. Custom statuses
-always stay.
-"""
+"""Keeps chosen activities out of the presence Phoenix sends. In Whitelist mode the listed ids always show, in
+Blacklist mode they never do. Custom statuses always stay."""
 
 import threading
 
@@ -16,7 +12,7 @@ SETUP = "choose what to hide in its settings"
 CATEGORY = "Privacy"
 
 WHITELIST, BLACKLIST = 0, 1
-CUSTOM_STATUS = 4  # an activity's type
+CUSTOM_STATUS = 4  # activity type
 
 
 SEEN_MOST = 15
@@ -32,7 +28,7 @@ def tidy(name):
 
 
 def by_name():
-    """The names switched on in the list, as older versions saved them too."""
+    """As older versions saved them too."""
     return [tidy(e["name"]) for e in ignored() if not e.get("id")]
 
 
@@ -42,7 +38,7 @@ def seen():
 
 
 def remember(activities):
-    """Puts new names in front. What was seen is only kept on this computer."""
+    """What was seen is only kept on this computer."""
     new = [tidy(a.get("name")) for a in activities if isinstance(a, dict) and a.get("type") != CUSTOM_STATUS]
     with lock:
         old = seen()
@@ -65,7 +61,6 @@ def hide(name, on):
 
 
 def switches():
-    """A switch for each game and app seen lately, and for each hidden with one."""
     names = list({n.casefold(): n for n in reversed(seen() + by_name())}.values())[::-1]
     text = (
         "Switch on what others shouldn't see" if names else "Play something with this plugin on, and it shows up here"
@@ -156,15 +151,14 @@ SWITCHES = {  # activity type -> the setting that hides it
 
 
 def ignored():
-    """What older versions saved: [{"id", "name"}], id None for one added by name. The oldest kept only
-    names."""
+    """What older versions saved: [{"id", "name"}], id None for one added by name. The oldest kept only names."""
     cfg = config(NAME)
     entries = [e for e in cfg.get("ignoredActivities", []) if isinstance(e, dict) and e.get("name")]
     return entries + [{"id": None, "name": n} for n in cfg.get("names", []) if isinstance(n, str)]
 
 
 class Filter:
-    """Everything that decides what stays, read once for a whole presence."""
+    """Read once for a whole presence."""
 
     def __init__(self):
         listed = id_list(SETTINGS.store.idsList)

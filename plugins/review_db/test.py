@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ReviewDB: what is asked for and when, what a stranger's text turns into, the window. Made-up answers, no network."""
+"""ReviewDB: what is asked for and when, what a stranger's text turns into, the window. No network."""
 
 import io
 import json
@@ -25,7 +25,6 @@ WARNING = review(0, "Be kind", "0", type=3, timestamp=0)
 
 def test_parity_review_db():
     rd = P[N]
-    assert "gets the ID" in rd.DESCRIPTION
     rd.sections.path = pathlib.Path(tempfile.mkdtemp()) / "native-profile-reviews.txt"
     turn_on(N)
     asked, shown, told, opened = [], [], [], []
@@ -48,12 +47,10 @@ def test_parity_review_db():
     rd.open_link = lambda url: opened.append(url) or True
     real_show, rd.dialogs.show = rd.dialogs.show, show
     try:
-        # opening a profile asks for nothing: the button says what a click does
         req = types.SimpleNamespace(oncord_path="/users/50/profile", path="/api/v9/users/50/profile", method="GET")
         assert rd.on_response(req, {"user": {"id": "50"}}) is False
         assert asked == [] and "See Reviews" in rd.sections.path.read_text(encoding="utf-8")
 
-        # a click does, once: then the answer is kept, also for the button
         long = "word " * 100
         people["50"] = {"success": True, "reviewCount": 60, "reviews": [WARNING, review(1), review(2, long)]}
         rd.on_command("open 50 user")
@@ -72,14 +69,12 @@ def test_parity_review_db():
         assert asked[-1].endswith("offset=25&flags=0") and shown[-1]["place"] != d["place"]
         assert [b[0] for b in shown[-1]["buttons"]] == ["Write a Review", "Previous", "Next"]
 
-        # writing is the website's
         rd.on_command("write 50")
         assert opened == ["https://reviewdb.mantikafasi.dev/users/50"]
         for bad in ("write x", "write", "open", "open x user", "open 50 user x", ""):
             rd.on_command(bad)
         assert len(opened) == 1 and len(shown) == 3
 
-        # settings
         dispatch("READY", {"relationships": [{"id": "71", "type": 2}, {"id": "72", "type": 1}]})
         people["51"] = {
             "success": True,
@@ -97,7 +92,6 @@ def test_parity_review_db():
         for key, value in (("showWarning", True), ("hideTimestamps", False)):
             set_setting(N, key, value)
 
-        # answers without a window
         people.update(
             {"52": {"success": True, "hasOptedOut": True, "reviews": []}, "53": 429, "54": 500, "55": OSError()}
         )
@@ -113,7 +107,6 @@ def test_parity_review_db():
         assert not menu("server", N, "reviews", "58")
         assert shown[-1]["text"] == "Nobody has written one so far" and shown[-1]["rows"] == []
 
-        # what strangers write
         assert rd.plain("a\tb\nc \u202eexe.gnp <a:hi:123>", 99) == "a b c exe.gnp :hi:"
         assert rd.plain("e" + "\u0301" * 50, 99) == "e\u0301\u0301"
         odd = {
@@ -126,7 +119,6 @@ def test_parity_review_db():
         assert not rd.FACE.match("https://cdn.discordapp.com.evil.test/avatars/1/a.png")
         rd.row({"id": 1, "sender": "x"}, "")
 
-        # the count in profiles, only when switched on
         set_setting(N, "countInProfiles", True)
         n = len(asked)
         rd.count_later("51")
@@ -134,7 +126,6 @@ def test_parity_review_db():
         assert len(asked) == n + 1 and "2 reviews" in rd.sections.path.read_text(encoding="utf-8")
         set_setting(N, "countInProfiles", False)
 
-        # where no window can be drawn
         rd.dialogs.show = lambda *a, **k: False
         assert menu("user", N, "reviews", "50").startswith("This person: 60 reviews. The newest: nice")
     finally:

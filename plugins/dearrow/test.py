@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""DeArrow: a video nobody sent a title for is a normal answer, and after a real failure the others wait. No network."""
+"""DeArrow: a video without a title is a normal answer, and after a real failure the others wait. No network."""
 
 import json
 import pathlib
@@ -8,7 +8,7 @@ import time
 import urllib.error
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from parity_common import P, dispatch, go_to, menu, sent, shows, turn_on
+from parity_common import P, dispatch, go_to, menu, sent, set_setting, shows, turn_on
 
 da = P["Dearrow"]
 asked = []
@@ -64,7 +64,6 @@ def test_dearrow():
     wait_for(lambda: updated() == ["2", "5"])
     assert asked.count("broken--vid") == 1
 
-    # one video back to its own title, and to DeArrow's again
     def title():
         return [d["embeds"][0]["title"] for e, d in sent if d["id"] == "2"][-1]
 
@@ -76,6 +75,8 @@ def test_dearrow():
     assert not da.on_resend("MESSAGE_UPDATE", copy)
     menu("button", "Dearrow", "replace", "0", "2")
     assert title() == "Calm" and da.on_resend("MESSAGE_UPDATE", copy) and copy["embeds"][0]["title"] == "Calm"
+    set_setting("Dearrow", "hideButton", True)
+    assert not shows("button", "Dearrow", "original", "2")
 
 
 if __name__ == "__main__":

@@ -1,29 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Oneko: a small cat runs after the mouse pointer inside Discord's window and falls asleep next to
-// it. The pictures and the movement are oncord's own.
+// A small cat runs after the mouse pointer inside Discord's window and falls asleep next to it. The
+// pictures and the movement are oncord's own.
 
-// The cat is an absolutely placed div at the start of the overlay list (overlay.h), a plain div per
-// run of pixels, so popouts and menus draw over it and it takes no clicks. The mouse position is in
-// the Window (ONK_MOUSE). The sign-in screen has none to read, so there it sits in a corner.
-
-// While it runs it asks for a redraw every ONK_STEP_MS; otherwise redraw.h's tick only looks at the
-// mouse.
+// The cat is at the start of the overlay list (overlay.h), a plain div per run of pixels, so
+// popouts and menus draw over it and it takes no clicks. The sign-in screen has no mouse position
+// to read, so there it sits in a corner.
 
 #include "native.addr.h"
 #include "../../preload/native/redraw.h"
 #include "../../preload/native/overlay.h"
 
 #define ONK_NAME "Oneko"
-#define ONK_VIEW 2              // redraw.h's slot: the workspace (panel.h has 0, InAppNotices 1)
+#define ONK_VIEW 2
 
-#define ONK_W 20                // a picture, in its pixels
+#define ONK_W 20
 #define ONK_H 14
-#define ONK_PX 2.0f             // screen px (logical) per picture pixel
-#define ONK_STEP_MS 80          // one running step
-#define ONK_STRIDE 7.0f         // px per step: about 90 px a second
-#define ONK_WAKE 40.0f          // how far the pointer must be before the cat gets up
-#define ONK_NAP_MS 8000         // sitting this long, it sleeps
-#define ONK_CORNER 24.0f        // signed out: from the window's bottom-left corner
+#define ONK_PX 2.0f
+#define ONK_STEP_MS 80
+#define ONK_STRIDE 7.0f
+#define ONK_WAKE 40.0f
+#define ONK_NAP_MS 8000
+#define ONK_CORNER 24.0f
 #define ONK_FAR 20000.0f        // a position past this is not a real one
 
 enum {
@@ -107,21 +104,20 @@ struct onk_hsla {
 };
 static const char onk_keys[] = "owsp";
 static __attribute__((unused)) const struct onk_hsla onk_palette[] = {
-    {0.6667f, 0.0492f, 0.2392f, 1.0f},   // o  #3a3a40
-    {0.0000f, 0.0000f, 0.9569f, 1.0f},   // w  #f4f4f4
-    {0.6667f, 0.0753f, 0.8176f, 1.0f},   // s  #cdcdd4
-    {0.9762f, 0.6140f, 0.7765f, 1.0f},   // p  #e9a3ad
+    {0.6667f, 0.0492f, 0.2392f, 1.0f},
+    {0.0000f, 0.0000f, 0.9569f, 1.0f},
+    {0.6667f, 0.0753f, 0.8176f, 1.0f},
+    {0.9762f, 0.6140f, 0.7765f, 1.0f},
 };
 
 struct onk_cat {
-    float x, y;            // its top-left corner, window px
-    int frame, left;       // what it shows, and mirrored (running left)
-    int running, placed;   // placed: it has a position at all
-    long long still;       // since when it has sat still
+    float x, y;
+    int frame, left;
+    int running, placed;
+    long long still;
 };
 static __attribute__((unused)) struct onk_cat onk;
 
-// Where the cat sits for a pointer at (mx, my): just left of it, its feet a little under it
 static __attribute__((unused)) void onk_spot(float mx, float my, float *tx, float *ty) {
     *tx = mx - ONK_W * ONK_PX - 4.0f;
     *ty = my - ONK_H * ONK_PX + 8.0f;
@@ -135,11 +131,10 @@ static __attribute__((unused)) float onk_sqrt(float v) {
     return r;
 }
 
-// Moves the cat one step towards a pointer at (mx, my). 1 when a redraw is due.
 static __attribute__((unused)) int onk_step(struct onk_cat *c, float mx, float my, long long now) {
     float tx, ty;
     onk_spot(mx, my, &tx, &ty);
-    if (!c->placed) {   // the first time: there already
+    if (!c->placed) {
         c->x = tx, c->y = ty, c->frame = ONK_SIT, c->left = 0, c->running = 0, c->placed = 1, c->still = now;
         return 1;
     }
@@ -152,7 +147,7 @@ static __attribute__((unused)) int onk_step(struct onk_cat *c, float mx, float m
             return 1;
         } else return 0;
     }
-    if (d2 <= ONK_STRIDE * ONK_STRIDE) {   // there: sit
+    if (d2 <= ONK_STRIDE * ONK_STRIDE) {
         c->x = tx, c->y = ty, c->frame = ONK_SIT, c->running = 0, c->still = now;
         return 1;
     }
@@ -165,8 +160,7 @@ static __attribute__((unused)) int onk_step(struct onk_cat *c, float mx, float m
     return 1;
 }
 
-// Calls put(x, y, len, colour index) for each run of one colour in a picture, mirrored if left.
-// Returns the number of runs.
+// Calls put for each run of one colour in a picture, mirrored if left. Returns the number of runs.
 typedef void (*onk_put_fn)(void *ctx, int x, int y, int len, int colour);
 static __attribute__((unused)) int onk_runs(int frame, int left, onk_put_fn put, void *ctx) {
     int n = 0;
@@ -203,8 +197,6 @@ static void onk_px(uint8_t *s, int field, float v) {
     memcpy(s + field + 4, &v, 4);
 }
 
-// Absolute, at (x, y) from its parent's top-left (from_bottom: bottom-left), w x h, and a colour or
-// none
 static void onk_place(uint8_t *s, float x, float y, float w, float h, int from_bottom, const struct onk_hsla *bg) {
     s[ONK_S_POSITION] = 1;
     onk_px(s, ONK_S_INSET + (from_bottom ? 16 : 0), y);
@@ -223,7 +215,7 @@ typedef void *(*onk_into_any_fn)(void *out, void *from);
 typedef void (*onk_push_fn)(void *children, void *any);
 typedef void *(*onk_alloc_fn)(size_t size, size_t align);
 typedef void (*onk_dealloc_fn)(void *p, size_t size, size_t align);
-typedef uint8_t onk_buf[0x400] __attribute__((aligned(16)));   // more than a Div
+typedef uint8_t onk_buf[0x400] __attribute__((aligned(16)));
 
 static uint8_t *onk_div(uint8_t *out) {
     CALL_OUT((onk_div_new_fn)NATIVE_AT(onk_b, ONK_DIV_NEW), out, (void *)(base + B->div_location));
@@ -245,7 +237,7 @@ static void onk_put_div(void *ctx, int x, int y, int len, int colour) {
     ((onk_push_fn)NATIVE_AT(onk_b, ONK_CHILDREN_PUSH))((uint8_t *)ctx + ONK_DIV_CHILDREN, any);
 }
 
-// Adds an element at the Vec's start, growing it the way Rust would.
+// Grows the Vec the way Rust would.
 static int onk_vec_front(struct ov_vec *v, const void *any) {
     if (v->len > v->cap || v->cap > 1 << 16 || (v->cap && !v->ptr)) return 0;   // not a Vec we know
     if (v->len == v->cap) {
@@ -264,15 +256,14 @@ static int onk_vec_front(struct ov_vec *v, const void *any) {
     return 1;
 }
 
-static const uint8_t *onk_window;   // the main window, from the last overlay list
-static long long onk_last_drawn;    // a cat was put in a list (0: none since off)
-static int onk_stepping;            // a step is due (rd_after)
-static int onk_redraws;             // asked for, since the last log line
+static const uint8_t *onk_window;
+static long long onk_last_drawn;
+static int onk_stepping;
+static int onk_redraws;
 static long long onk_log_at;
 
 static int onk_on(void) { return native_on(ONK_NAME); }
 
-// The pointer's position; 0 if there is no real one.
 static int onk_mouse(float *mx, float *my) {
     float p[2];
     if (!onk_window || !mem_read(p, onk_window + ONK_MOUSE_POS, sizeof p)) return 0;
@@ -293,7 +284,6 @@ static void onk_redraw(void) {
 }
 
 static void onk_tick(void);
-// A running step, ONK_STEP_MS after the last one.
 static void onk_run_step(void) {
     onk_stepping = 0;
     float mx, my;
@@ -302,7 +292,6 @@ static void onk_run_step(void) {
     if (onk.running && !rd_after(ONK_STEP_MS, onk_run_step)) onk_stepping = 1;
 }
 
-// redraw.h's tick: takes the cat away when switched off, else sees if it should run or fall asleep
 static void onk_tick(void) {
     if (!onk_on()) {
         if (onk_last_drawn) {
@@ -318,7 +307,6 @@ static void onk_tick(void) {
     if (onk.running && !rd_after(ONK_STEP_MS, onk_run_step)) onk_stepping = 1;
 }
 
-// overlay.h's callback, once the main window's overlays are built.
 static void onk_list_cb(struct ov_vec *v, void *window, void **cx) {
     if (!onk_on()) return;
     rd_start();

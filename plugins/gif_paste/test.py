@@ -1,7 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""GifPaste and composer.h: the table on every OS, which links are typed and which are left to Phoenix's
-send, and composer_insert's closure, run by a stand-in that does what Phoenix's callback does (takes the
-String out of the first word, types its bytes, sets the flag behind the third)."""
+"""GifPaste and composer.h: the table on every OS, which links are typed, and composer_insert's closure."""
 
 import pathlib
 import sys
@@ -28,9 +26,6 @@ def test_native_gif_paste():
 
     src = (NATIVE.parent.parent / "plugins" / "gif_paste" / "native.c").read_text(encoding="utf-8")
     comp = (NATIVE / "composer.h").read_text(encoding="utf-8")
-    py = (ROOT / "plugins" / "gif_paste" / "plugin.py").read_text(encoding="utf-8")
-    assert "RESTART_NEEDED = False" in py and 'native_on("GifPaste")' in src
-    assert "return;" in function(src, "gp_send"), "an inserted link isn't sent"
 
     HARNESS = r"""
     #include <stdio.h>

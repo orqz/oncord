@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Draws names in their role's colour in more places.
-The colours are in Phoenix; native.c looks them up when it draws a name. native-role-colors.txt has
-"user id<TAB>server id" for people in voice, since their names don't say which server they're in, and
-native-role-colors-typing.txt has "name<TAB>server id user id" for people typing, the name as its fnv1a."""
+"""Draws names in their role's colour in more places. The colours are in Phoenix; the files tell native.c the server
+of people in voice ("user id<TAB>server id") and of those typing ("name<TAB>server id user id", the name as its
+fnv1a)."""
 
 import time
 

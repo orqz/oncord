@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ShowHiddenChannels: the list and the clicks (native.c with stand-ins for Phoenix's functions), the
-notices, and that nothing about a listed channel reaches Discord."""
+"""ShowHiddenChannels: the list and the clicks, the notices, and that nothing about a listed channel reaches
+Discord."""
 
 import json
 import os
@@ -36,7 +36,7 @@ def write(rows, pid=None):
 
 
 def gate(payload):
-    """What Discord would get of a gateway message from Phoenix, or None."""
+    """What Discord would get, or None."""
 
     class Msg:
         content = json.dumps(payload).encode()
@@ -72,7 +72,6 @@ def test_requests_stay_here():
     f, _ = send("GET", f"/api/v9/channels/{OPEN}/messages?limit=50")
     assert f.response is None
 
-    # requests about many channels go on without the hidden ones
     f, out = send(
         "POST",
         "/api/v9/read-states/ack-bulk",
@@ -85,7 +84,6 @@ def test_requests_stay_here():
     assert f.response is None and out == {"channels": [OPEN]}
     f, _ = send("POST", "/api/v9/channels/preload-messages", {"channels": [HIDDEN]})
     assert f.response.status_code == 200 and f.response.json() == []
-    # a message of yours that names one is yours to send
     f, out = send("POST", f"/api/v9/channels/{OPEN}/messages", {"content": f"see <#{HIDDEN}>"})
     assert f.response is None and out["content"] == f"see <#{HIDDEN}>"
 
@@ -105,7 +103,6 @@ def test_gateway_stays_here():
 
 
 def test_goes_on_while_off():
-    """The list may still show them until the restart."""
     turn_on()
     write(HIDDEN_ROWS)
     assert send("GET", f"/api/v9/channels/{HIDDEN}/messages")[0].response.status_code == 403
@@ -161,7 +158,6 @@ def test_notices():
     ]
     assert menu("server", NAME, "hidden", G) == "Hidden in Mock: 2 text channels, 1 voice channel"
     assert "no hidden channels seen" in menu("server", NAME, "hidden", "900000000000001999")
-    # Discord's rules: a role kept out, one let in, everyone let in
     c = {"guild": G, "allowed": [], "denied": [STAFF]}
     by_id = {r["id"]: r for r in roles}
     assert p.roles_that_see(c, by_id) == ["Guest", "Admin", "@everyone"]
@@ -368,23 +364,23 @@ def test_native(folder, sanitizer=None, by_visible=False):
         "20|1|4|o|||0|",
         "21|1|2|o|||0|",
         "again: 4 noted",
-        "1 name kept",  # not one more for each list
+        "1 name kept",
         "jump: 2 rows, 4 noted",
         "12|1|0|o|||0|",
         named,
         "20|1|4|o|||0|",
         "21|1|2|o|||0|",
         "11 'general'",
-        "12 'general'",  # Phoenix's own text stays
+        "12 'general'",
         "13 'staff (No Access)'",
         "counts 2 1",
         "request ShowHiddenChannels about 12",
         "open 11 1",
         "unknown server: 2 rows",
-        "threads: 8 noted",  # two servers
+        "threads: 8 noted",
         "13 opens: 7 noted",
         "a newer list was first: 8 noted",
-        "can't write: 2 rows, 4 noted",  # the other server's
+        "can't write: 2 rows, 4 noted",
     ], out
 
 

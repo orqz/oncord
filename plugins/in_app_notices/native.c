@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// InAppNotices: oncord's notices as banners in the bottom-right corner of Discord's window. The
-// proxy appends "title<TAB>body" lines to native-notices.txt; those from before the start don't
-// count.
+// oncord's notices as banners in the bottom-right corner of Discord's window. The proxy appends
+// "title<TAB>body" lines to native-notices.txt; those from before the start don't count.
 
-// Signed in, the banners go at the end of the workspace's overlay list (OVERLAYS), over everything;
-// signed out, on the sign-in screen (AUTH_PAGE). They're plain divs, so they take no clicks. While
-// one counts down the workspace is notified each frame. A tick on the UI thread finds a notice that
-// arrives while nothing moves.
+// Signed in, the banners go at the end of the workspace's overlay list (OVERLAYS); signed out, on
+// the sign-in screen (AUTH_PAGE). They're plain divs, so they take no clicks. While one counts down
+// the workspace is notified each frame.
 
 // native-notices-active gets this Phoenix's pid the first time either hook runs, 0 if we gave up:
 // the proxy then uses system notifications.
@@ -14,17 +12,17 @@
 #include "native.addr.h"
 #include "../../preload/native/redraw.h"
 #include "../../preload/native/text_colour.h"
-#include "../../preload/native/overlay.h"   // the overlay and sign-in hooks, shared with Oneko
-#define IAN_VIEW 1   // redraw.h's slot: the workspace whose overlays we draw on (panel.h has 0)
+#include "../../preload/native/overlay.h"
+#define IAN_VIEW 1
 
 #define IAN_NAME "InAppNotices"
 #define IAN_DURATION_MS 5000
-#define IAN_SHOWN 3          // the newest at once; the others wait
-#define IAN_KEEP 16          // kept, shown or waiting; past it the oldest go
+#define IAN_SHOWN 3
+#define IAN_KEEP 16
 #define IAN_WIDTH 360.0f
 #define IAN_MARGIN 16.0f
-#define IAN_TITLE_STYLE 3    // Mana text style: a switch label's (semibold)
-#define IAN_BODY_STYLE 15    // Mana text style: a description's
+#define IAN_TITLE_STYLE 3
+#define IAN_BODY_STYLE 15
 
 // Div: the boxed Interactivity at +8, its StyleRefinement at +0x448 (DIV_FLEX's code), children at
 // +0x40. StyleRefinement, from its Debug (STYLE_DEBUG):
@@ -49,13 +47,13 @@
 
 static const struct native_build *ian_b;
 static char ian_path[512], ian_active_path[512];
-static long long ian_offset = -1;   // native-notices.txt: what was read of it
+static long long ian_offset = -1;
 static long long ian_next_poll;
 
 struct ian_notice {
     const char *title, *body;
     long long since;
-};   // since: first drawn (0: waiting)
+};
 static struct ian_notice ian_q[IAN_KEEP];
 static int ian_n;
 
@@ -65,15 +63,13 @@ static uint32_t ian_bits(float f) {
     return u;
 }
 
-// ---------------------------------------------------------------- the file
-
 static void ian_add(const char *line, size_t n) {
-    const char *tab = strchr(line, '\t');   // (line ends in a \n and a NUL)
+    const char *tab = strchr(line, '\t');   // line ends in a \n and a NUL
     if (tab && tab >= line + n) tab = NULL;
     size_t tn = tab ? (size_t)(tab - line) : n;
     // interned: Phoenix may keep a text it drew (its layout caches)
     const char *title = intern(line, tn).p, *body = intern(tab ? tab + 1 : "", tab ? n - tn - 1 : 0).p;
-    if (ian_n == IAN_KEEP) {   // full: the oldest goes
+    if (ian_n == IAN_KEEP) {
         memmove(ian_q, ian_q + 1, sizeof *ian_q * (IAN_KEEP - 1));
         ian_n--;
     }
@@ -81,7 +77,6 @@ static void ian_add(const char *line, size_t n) {
     LOG("InAppNotices: %s\n", title);
 }
 
-// Read what was appended since last time. 1: a notice came.
 static int ian_poll(void) {
     struct stat st;
     if (stat(ian_path, &st) != 0) {
@@ -91,7 +86,7 @@ static int ian_poll(void) {
     if (ian_offset < 0) {
         ian_offset = st.st_size;
         return 0;
-    }   // what was there before Phoenix started
+    }
     if (st.st_size == ian_offset) return 0;
     if (st.st_size < ian_offset) ian_offset = 0;                 // the proxy started it again
     FILE *f = fopen(ian_path, "r");
@@ -102,7 +97,7 @@ static int ian_poll(void) {
     ssize_t n;
     int added = 0;
     while ((n = getline(&line, &cap, f)) > 0) {
-        if (line[n - 1] != '\n') break;            // half written: next time
+        if (line[n - 1] != '\n') break;
         long long start = at;
         at += n;
         if (start < ian_offset) continue;
@@ -121,7 +116,6 @@ static int ian_poll(void) {
 
 static int ian_on(void) { return native_on(IAN_NAME); }
 
-// native-notices-active: this Phoenix's pid while it draws notices, 0 once it can't
 static int ian_gave_up;
 static void ian_say_active(int pid) {
     FILE *f = fopen(ian_active_path, "w");
@@ -131,7 +125,6 @@ static void ian_say_active(int pid) {
     }
 }
 
-// Drop banners whose time ran out. 1: at least one went.
 static int ian_expire(long long now) {
     int gone = 0;
     for (int i = 0; i < ian_n;)
@@ -144,7 +137,7 @@ static int ian_expire(long long now) {
 }
 
 #if NATIVE_WINDOWS
-// The UI thread's timer: notices show and go even when Phoenix draws nothing by itself
+// Notices show and go even when Phoenix draws nothing by itself.
 static void __attribute__((ms_abi)) ian_tick(HWND_ h, uint32_t msg, uintptr_t id, uint32_t ms) {
     (void)h;
     (void)msg;
@@ -161,13 +154,11 @@ static void __attribute__((ms_abi)) ian_tick(HWND_ h, uint32_t msg, uintptr_t id
 }
 #endif
 
-// ---------------------------------------------------------------- colours
-
 struct ian_hsla {
     float h, s, l, a;
 };
 
-static struct ian_hsla ian_hsla(uint32_t rgba) {   // 0xRRGGBBAA, as the theme has them
+static struct ian_hsla ian_hsla(uint32_t rgba) {
     float r = (rgba >> 24 & 255) / 255.0f, g = (rgba >> 16 & 255) / 255.0f, b = (rgba >> 8 & 255) / 255.0f;
     float mx = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
     struct ian_hsla c = {0, 0, (mx + mn) / 2, (rgba & 255) / 255.0f};
@@ -197,7 +188,6 @@ static const char *const ian_token_names[IAN_NCOLOURS] = {
     "background-brand",
 };
 static const uint32_t ian_fallback[IAN_NCOLOURS] = {
-    // Discord's dark theme
     0x121214ff,
     0x2e2e34ff,
     0xfbfbfbff,
@@ -224,7 +214,6 @@ static void ian_find_tokens(void) {
                 ian_tokens[k] = i;
 }
 
-// The colours as 0xRRGGBBAA, from a theme state (what THEME returns) or the fixed ones.
 static void ian_rgba(const uint8_t *theme, uint32_t *out) {
     const uint32_t *t = theme ? theme_colours(theme + THEME_COLOURS) : NULL;
     for (int k = 0; k < IAN_NCOLOURS; k++)
@@ -238,8 +227,6 @@ static void ian_colours(void **cx, uint32_t *rgba, struct ian_hsla *out) {
     ian_rgba(theme, rgba);
     for (int k = 0; k < IAN_NCOLOURS; k++) out[k] = ian_hsla(rgba[k]);
 }
-
-// ---------------------------------------------------------------- building
 
 typedef uint8_t ian_buf[0x400] __attribute__((aligned(16)));   // bigger than a Div (0x88) or a Text (0x328)
 typedef void *(*ian_div_new_fn)(void *out, const void *location);
@@ -283,7 +270,6 @@ static void ian_push_div(uint8_t *parent, uint8_t *child) {
     ian_push(parent, any);
 }
 
-// One of Mana's texts, in one of Discord's text styles and our colour.
 static void ian_push_text(uint8_t *parent, const char *s, uint32_t style, uint32_t rgba) {
     static ian_buf t;
     uint8_t text[24] __attribute__((aligned(8)));   // SharedString: a &'static str (tag 24)
@@ -300,11 +286,11 @@ static void ian_push_text(uint8_t *parent, const char *s, uint32_t style, uint32
     ian_push(parent, any);
 }
 
-// The looks, written into a StyleRefinement: a Div's or a node's, the fields are the same
-static void ian_style_stack(uint8_t *s) {   // bottom right, the banners top to bottom
+// A Div's or a node's, the fields are the same.
+static void ian_style_stack(uint8_t *s) {
     ian_u8(s, IAN_S_POSITION, 1);
-    ian_len(s, IAN_S_INSET + 8, IAN_PX(IAN_MARGIN));    // right
-    ian_len(s, IAN_S_INSET + 16, IAN_PX(IAN_MARGIN));   // bottom
+    ian_len(s, IAN_S_INSET + 8, IAN_PX(IAN_MARGIN));
+    ian_len(s, IAN_S_INSET + 16, IAN_PX(IAN_MARGIN));
     ian_len(s, IAN_S_SIZE, IAN_PX(IAN_WIDTH));
     ian_u8(s, IAN_S_DISPLAY, 1);
     ian_u8(s, IAN_S_DIRECTION, 1);
@@ -327,7 +313,7 @@ static void ian_style_card(uint8_t *s, const struct ian_hsla *c) {
     ian_background(s, c[IAN_BG]);
 }
 
-static void ian_style_bar(uint8_t *s, float left, const struct ian_hsla *c) {   // what is left of its time
+static void ian_style_bar(uint8_t *s, float left, const struct ian_hsla *c) {
     ian_len(s, IAN_S_SIZE, IAN_FRACTION(left));
     ian_len(s, IAN_S_SIZE + 8, IAN_PX(3));
     for (int k = 0; k < 4; k++) ian_len(s, IAN_S_RADII + 8 * k, IAN_PX(2));
@@ -349,8 +335,6 @@ static int ian_card(uint8_t *out, const struct ian_notice *q, float left, const 
     return 1;
 }
 
-// Which banners show now (the newest IAN_SHOWN), each started when first drawn, and how much of its
-// time is left. Returns the first index shown, or -1.
 static int ian_frame(long long now) {
     if (now >= ian_next_poll) {
         ian_next_poll = now + 250;
@@ -373,8 +357,8 @@ static float ian_left(const struct ian_notice *q, long long now) {
     return left < 0 ? 0 : left;
 }
 
-// One more at the end of a Vec<AnyElement>, grown the way Rust does, as Rust frees it later with
-// the same size and alignment
+// One more at the end of the Vec, grown the way Rust does, as Rust frees it later with the same
+// size and alignment
 static int ian_vec_push(struct ov_vec *v, const void *any) {
     if (v->len > v->cap || v->cap > 1 << 16 || (v->cap && !v->ptr)) return 0;   // not a Vec we know
     if (v->len == v->cap) {
@@ -391,7 +375,6 @@ static int ian_vec_push(struct ov_vec *v, const void *any) {
     return 1;
 }
 
-// The banners, after Phoenix's own overlays.
 static void ian_draw(struct ov_vec *v, void **cx) {
     long long now = oncord_now_ms();
     int first = ian_frame(now);
@@ -403,14 +386,14 @@ static void ian_draw(struct ov_vec *v, void **cx) {
     uint8_t *s = ian_div(stack);
     if (!s) return;
     ian_style_stack(s);
-    for (int i = first; i < ian_n; i++)   // the newest at the bottom, nearest the corner
+    for (int i = first; i < ian_n; i++)
         if (ian_card(card, &ian_q[i], ian_left(&ian_q[i], now), rgba, c)) ian_push_div(stack, card);
     uint8_t any[32] __attribute__((aligned(16)));
     CALL_OUT((ian_into_any_fn)NATIVE_AT(ian_b, IAN_DIV_INTO_ANY), any, stack);
-    if (!ian_vec_push(v, any)) {   // (leaks the element, never seen)
+    if (!ian_vec_push(v, any)) {   // leaks the element, never seen
         LOG("InAppNotices: the overlay list isn't a Vec we know, giving up\n");
         ian_gave_up = 1;
-        ian_say_active(0);   // the proxy goes back to system notifications
+        ian_say_active(0);
         return;
     }
     // another frame soon, for the bar and to go on time (cx is the workspace's Context)
@@ -418,14 +401,12 @@ static void ian_draw(struct ov_vec *v, void **cx) {
         ((ian_notify_fn)NATIVE_AT(ian_b, IAN_APP_NOTIFY))(*cx, ((uint32_t *)cx)[2], ((uint32_t *)cx)[3]);
 }
 
-// ---------------------------------------------------------------- the sign-in screen
-
-// A node view, as oncord's page is: its builder (AUTH_PAGE) returns the root node, and the banners
-// go in as its last child. Its first argument is the theme state, as THEME returns it. The view
-// redraws by itself, for its text cursor.
+// Its builder (AUTH_PAGE) returns the root node, and the banners go in as its last child. Its first
+// argument is the theme state, as THEME returns it. The view redraws by itself, for its text
+// cursor.
 
 typedef uint8_t *(*ian_node_style_fn)(void **node);
-static int ian_nodes;   // the node functions are all there (checked at install)
+static int ian_nodes;
 
 static uint8_t *ian_nstyle(void **node) {
     return ((ian_node_style_fn)NATIVE_AT(ian_b, IAN_NODE_STYLE))(node);
@@ -470,17 +451,15 @@ static void *ian_nbanners(const uint8_t *theme) {
 }
 
 static void ian_started(void);
-static void *ian_auth_cb(void *root, void *theme) {   // after the sign-in page is built (overlay.h)
+static void *ian_auth_cb(void *root, void *theme) {
     ian_started();
     void *stack = ian_nbanners(theme);
     return stack ? ((node2_fn)at(NODE_ADD))(root, stack) : root;
 }
 
-// ---------------------------------------------------------------- the hooks
-
 #if NATIVE_LINUX || NATIVE_MAC
-// redraw.h's tick: a new notice, or one whose time ran out, makes the workspace draw again. While
-// banners show, ian_draw asks for the frames after that.
+// A new notice, or one whose time ran out, makes the workspace draw again. While banners show,
+// ian_draw asks for the frames after that.
 static void ian_rd_tick(void) {
     int on = ian_on();
     int changed = ian_poll() && on;
@@ -493,7 +472,6 @@ static void ian_rd_tick(void) {
 }
 #endif
 
-// The first frame either hook sees, on Phoenix's UI thread
 static void ian_started(void) {
     static int started;
     if (started) return;
@@ -504,11 +482,10 @@ static void ian_started(void) {
 #if NATIVE_WINDOWS
     if (!SetTimer(NULL, 0, 250, ian_tick)) LOG("InAppNotices: no timer\n");
 #else
-    rd_start();   // Linux: the Poller::wait hook; macOS: dispatch_after_f on the main queue
+    rd_start();
 #endif
 }
 
-// After the main window's overlays are built (overlay.h).
 static void ian_list_cb(struct ov_vec *v, void *window, void **cx) {
     (void)window;
     ian_started();
@@ -520,7 +497,7 @@ static void ian_install(const struct native_build *b) {
     ian_b = b;
     path_of(ian_path, sizeof ian_path, "native-notices.txt");
     path_of(ian_active_path, sizeof ian_active_path, "native-notices-active");
-    ian_poll();   // from here on: what was there before is old
+    ian_poll();
     ian_find_tokens();
     if (b->fn[IAN_APP_NOTIFY].addr) rd_set_notify(NATIVE_AT(b, IAN_APP_NOTIFY));
 #if NATIVE_LINUX
@@ -535,7 +512,6 @@ static void ian_install(const struct native_build *b) {
         return;
     }
     LOG("InAppNotices: hooked the overlays, reading %s\n", ian_path);
-    // signed out: the sign-in screen (optional, as are the parts it needs)
 #if NATIVE_MAC
     static const int need[] = {NODE_NEW, NODE_ADD, TRANSLATE};
     ian_nodes = b->fn[IAN_AUTH_PAGE].addr && b->fn[IAN_NODE_STYLE].addr && b->fn[IAN_NTEXT_STYLE].addr &&

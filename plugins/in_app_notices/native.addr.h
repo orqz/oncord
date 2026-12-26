@@ -42,9 +42,6 @@ enum { IAN_NDATA };
 
 static const struct native_build IAN_BUILDS[] = {
 #if NATIVE_LINUX
-    // OVERLAYS is called with scope 0xff by 0x11d5fde6, 0x11d6002f, 0x11ac500f and 0x11dd4172, with
-    // 2 by 0xc632ff0 (a popout). TEXT_NEW is called by 0x10c01ad3 with style 0xf. AUTH_PAGE's other
-    // copy is 0x117b76c0.
     {"2.0.101989",
      .fn = {
         [IAN_OVERLAYS]      = {0x11d602de, 0x40,  0x418829492f88fd55},
@@ -93,10 +90,31 @@ static const struct native_build IAN_BUILDS[] = {
         [IAN_AUTH_PAGE] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x38, 0x02, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x238
         [IAN_WAIT] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x53, 0x48, 0x83, 0xec, 0x18, 0x48, 0x89, 0xf3, 0x49, 0x89, 0xfe),   // push rbp, r15, r14, rbx; sub rsp, 0x18; mov rbx, rsi; mov r14, rdi
      }},
+    {"2.0.102204",
+     .fn = {
+        [IAN_OVERLAYS]      = {0x11d6695e, 0x40,  0x418829492f88fd55},
+        [IAN_DIV_NEW]       = {0x16724d20, 0x40,  0x1b924889bd0f4e09},
+        [IAN_DIV_INTO_ANY]  = {0x165025f0, 0x40,  0x792f79cac22cc95d},
+        [IAN_CHILDREN_PUSH] = {0x165c55a0, 0x40,  0x5efcd8ff4eda605d},
+        [IAN_RUST_ALLOC]    = {0xfdea7c6,  0x40,  0xcfadda9f189402e3},
+        [IAN_RUST_DEALLOC]  = {0xfdea825,  0x2d,  0xaa74eb0aca2d7d99},   // the whole function
+        [IAN_DIV_FLEX]      = {0x16769aa0, 0x40,  0xa393f23a3493e445},
+        [IAN_TEXT_NEW]      = {0x15252a50, 0x180, 0x959ed3a7258fce61},   // the whole function
+        [IAN_TEXT_INTO_ANY] = {0x15724920, 0x40,  0xbda7488934f47106},
+        [IAN_STYLE_DEBUG]   = {0x16752130, 0xab0, 0xa5b7d1799c82c9d4},   // the whole function
+        [IAN_TEXT_DEBUG]    = {0x1673b410, 0x3e0, 0xd0ac6c431ca891cd},   // the whole function
+        [IAN_APP_NOTIFY]    = {0x166abf00, 0x40,  0x26239ce9b9833bed},
+        [IAN_THEME]         = {0x155adf90, 0x40,  0x464b9174d9959dfc},
+        [IAN_AUTH_PAGE]     = {0x11963640, 0x40,  0x1643ec55e52bd45a},
+        [IAN_NODE_STYLE]    = {0xb109cc2,  0x7a,  0x57b2ca4ab89491df},   // the whole function
+        [IAN_WAIT]          = {0x189f94aa, 0x40,  0xad12dfb8e3576917},   // as call_timer/native.addr.h's PANEL_WAIT
+     },
+     .start = {
+        [IAN_OVERLAYS] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x78, 0x09, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x978
+        [IAN_AUTH_PAGE] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x38, 0x02, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x238
+        [IAN_WAIT] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x53, 0x48, 0x83, 0xec, 0x18, 0x48, 0x89, 0xf3, 0x49, 0x89, 0xfe),   // push rbp, r15, r14, rbx; sub rsp, 0x18; mov rbx, rsi; mov r14, rdi
+     }},
 #elif NATIVE_WINDOWS
-    // OVERLAYS is called with scope 0xff by 0x89e7b76, 0x89e7e2c and 0x8a52acc, with 2 by
-    // 0x2103150; window and cx come on the stack ([rsp + 0x28], [rsp + 0x30]). AUTH_PAGE's other
-    // copy is 0x8539b75.
     {"2.0.101989",
      .fn = {
         [IAN_OVERLAYS]      = {0x89e80df,  0x40,  0x9bb0155d1f2a8a5c},

@@ -12,7 +12,6 @@ def test_parity_no_super_reactions():
     turn_on(NAME)
     assert pl.SETTINGS.store.forceNormalReactions is True
     R = "/api/v9/channels/9/messages/5/reactions/%F0%9F%91%8D/@me"
-    # off: super reactions are sent as they are
     set_setting(NAME, "forceNormalReactions", False)
     f, _ = send("PUT", R + "?location=Message&type=1")
     assert "type=1" in f.request.path, f.request.path

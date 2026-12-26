@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Turns times you write into Discord timestamps.
-
-`18:30`, `24:00`, `12:00 AM` or `0:13PM` in backticks becomes <t:UNIX:t>: that time today in your time zone, or tomorrow
-if it has passed. The clock in the chat bar opens a window to pick any time (native.c). oncordShortTimestamps also turns
-<t:18:30> and <t:9:05:R> into today's timestamp, in edits too.
-"""
+"""Turns times in backticks into Discord timestamps: that time today in your time zone, or tomorrow if it has passed.
+oncordShortTimestamps also turns <t:18:30> and <t:9:05:R> into today's."""
 
 import re
 from datetime import datetime, time, timedelta
@@ -14,7 +10,7 @@ from oncord_api import copy_text, define_settings, json_body, notice, outgoing_m
 NAME = "SendTimestamps"
 DESCRIPTION = "Turns times you write into timestamps for everyone's time zone"
 CATEGORY = "Chat"
-NATIVE = True  # the button in the chat bar
+NATIVE = True
 PARTLY_NATIVE = True
 RESTART_NEEDED = False
 HOW = None
@@ -38,13 +34,13 @@ SETTINGS = define_settings(
 )
 
 BACKTICK = re.compile(r"`(\d{1,2}):(\d{2}) ?(AM|PM)?`", re.I)
-NEW_POST = re.compile(r"^/channels/\d+/threads$")  # in a forum, with its first message inside
+NEW_POST = re.compile(r"^/channels/\d+/threads$")  # in a forum
 CODE = re.compile(r"<t:\d+:[tTdDfFsSR]>")  # what the window makes
 SHORT = re.compile(r"<t:([01]?\d|2[0-3]):([0-5]\d)(?::([tTdDfFR]))?>")
 
 
 def minutes_into_day(hour, minute, half):
-    """Minutes after midnight for a written time (24:00 is 1440), None if no clock shows it."""
+    """24:00 is 1440. None if no clock shows it."""
     if minute > 59 or hour > (12 if half else 24):
         return None
     if half:
@@ -54,7 +50,7 @@ def minutes_into_day(hour, minute, half):
 
 
 def next_unix(minutes, now):
-    """When the clock next shows this time, as a unix time. The minute we are in counts."""
+    """As a unix time. The minute we are in counts."""
     midnight = datetime.combine(now.date(), time())
     # counted without a time zone, so a clock change in between doesn't shift the hour
     today, tomorrow = (int((midnight + timedelta(days=d, minutes=minutes)).timestamp()) for d in (0, 1))
@@ -101,7 +97,7 @@ def on_request(req):
 
 
 def on_command(args):
-    """The window's Copy: "copy <t:UNIX:f>"."""
+    """ "copy <t:UNIX:f>"."""
     what, _, code = args.partition(" ")
     if what == "copy" and CODE.fullmatch(code):
         notice(f"Copied {code}" if copy_text(code) else f"Couldn't reach the clipboard; here it is: {code}", NAME)

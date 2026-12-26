@@ -69,6 +69,36 @@ static const struct native_build MM_BUILDS[] = {
      .start = {
         [MM_BUILD] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x00, 0x10, 0x00, 0x00),   // push rbp; push r15; push r14; push r13; push r12; push rbx; sub rsp, 0x1000
      }},
+    {"2.0.102204",
+     .fn = {
+        [MM_BUILD]     = {0xe9b8c2a,  0x40,  0xd8bb7b739bd7e94b},
+        [MM_PROPS]     = {0x14047566, 0x40,  0xa56e3d62f3087d4c},
+        [MM_WITH_ID]   = {0x11acd1f6, 0x40,  0x628cfea22a362295},
+        [MM_WITH_ICON] = {0x11da5ca1, 0x40,  0x3b430e663ebceb45},
+        [MM_GROW]      = {0x11dac620, 0x40,  0xa5efa7e08cdfbc4e},
+        [MM_CORE]      = {0xe7342ed,  0x8f,  0xa4bd550cbf391033},   // whole
+        [MM_FLATTEN]   = {0x11c029fa, 0x1c9, 0xd45cfce47607f47b},   // whole
+        [MM_SUBNEW]    = {0xe732a00,  0x91,  0xf5d4a2ec3833b14c},   // whole
+        [MM_SOURCE]    = {0x16476135, 0x164, 0x6274ffa49c68102f},   // whole
+     },
+     .start = {
+        [MM_BUILD] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x00, 0x10, 0x00, 0x00),   // push rbp; push r15; push r14; push r13; push r12; push rbx; sub rsp, 0x1000
+     }},
+    {"2.0.102217",
+     .fn = {
+        [MM_BUILD]     = {0xe6f6363,  0x40,  0xec201c4d46e7ca73},
+        [MM_PROPS]     = {0x14a890e3, 0x40,  0xa56e3d62f3087d4c},
+        [MM_WITH_ID]   = {0x123715bf, 0x40,  0x46fcdbdc6a27a124},
+        [MM_WITH_ICON] = {0x1262b3aa, 0x40,  0x8d1c9d66fe1c3ad6},
+        [MM_GROW]      = {0x10150800, 0x40,  0xc9928f8e810ef8e9},
+        [MM_CORE]      = {0xe468005,  0x8f,  0x7cb5c73155f999f6},   // whole
+        [MM_FLATTEN]   = {0x1249c7d4, 0x1c9, 0x3787b0d336334259},   // whole
+        [MM_SUBNEW]    = {0xe46656b,  0x91,  0x3f7d24a45b8077b8},   // whole
+        [MM_SOURCE]    = {0x17046755, 0x164, 0xb609ce794a000057},   // whole
+     },
+     .start = {
+        [MM_BUILD] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x00, 0x10, 0x00, 0x00),   // push rbp; push r15; push r14; push r13; push r12; push rbx; sub rsp, 0x1000
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {
@@ -99,6 +129,21 @@ static const struct native_build MM_BUILDS[] = {
      },
      .start = {
         [MM_BUILD] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0xb8, 0x08, 0x12, 0x00, 0x00),   // push rbp; push r15; push r14; push r13; push r12; push rsi; push rdi; push rbx; mov eax, 0x1208
+     }},
+    {"2.0.102217",
+     .fn = {
+        [MM_BUILD]     = {0x5956c5a,  0x40,  0x0c135c34a3c475a8},
+        [MM_PROPS]     = {0xad30738,  0x40,  0xcb070d5ef96b60a2},
+        [MM_WITH_ID]   = {0x904330c,  0x40,  0x3daf07bf4988fbd6},
+        [MM_WITH_ICON] = {0x91fa48d,  0x40,  0x59706a9f3fbd602c},
+        [MM_GROW]      = {0x65dcc40,  0x40,  0xb05e452c6cea3518},
+        [MM_CORE]      = {0x57d488e,  0x80,  0xbaf7a2d497417efc},   // whole
+        [MM_FLATTEN]   = {0x91017ca,  0x1a0, 0xc0fcedd1ad25a550},   // whole
+        [MM_SUBNEW]    = {0x2443c9e,  0x8a,  0x1186941fd1db233a},   // whole
+        [MM_SOURCE]    = {0xfd91452, 0x16f, 0x0645d351f658d562},   // whole
+     },
+     .start = {
+        [MM_BUILD] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0xb8, 0x38, 0x11, 0x00, 0x00),   // push rbp; push r15; push r14; push r13; push r12; push rsi; push rdi; push rbx; mov eax, 0x1138
      }},
 #elif NATIVE_MAC
     {"2.0.101989",

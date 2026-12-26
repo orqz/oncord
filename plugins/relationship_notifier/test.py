@@ -16,8 +16,6 @@ def test_parity_relationship_notifier():
     rn = P[RN]
     turn_on(RN)
 
-    # settings: keys, defaults, texts
-    assert rn.DESCRIPTION
     want = {
         "offlineRemovals": (True, "Reports at the start what you lost in the meantime"),
         "friends": (True, "Reports friends who removed you"),
@@ -71,20 +69,17 @@ def test_parity_relationship_notifier():
     assert notes == [], "first start: nothing saved yet"
     assert rn.groups["900"] == "bob1987, amy", "unnamed group = recipient usernames"
 
-    # live: friend removes you (username, not display name; no emoji/bold)
     dispatch("RELATIONSHIP_REMOVE", {"id": "7", "type": 1})
     assert notes == ["bob1987 unfriended you."], notes
     dispatch("RELATIONSHIP_REMOVE", {"id": "9", "type": 1})
     assert notes[-1] == "oldie#1234 unfriended you.", notes
-    # friend request cancelled (type 3)
+    # type 3
     dispatch("RELATIONSHIP_REMOVE", {"id": "10", "type": 3})
     assert notes[-1] == "req took back their friend request.", notes
-    # you remove someone yourself: nothing
     notes.clear()
     send("DELETE", "/api/v9/users/@me/relationships/8")
     dispatch("RELATIONSHIP_REMOVE", {"id": "8", "type": 1})
     assert notes == []
-    # server: outage is not a removal; leaving yourself is not; a kick is
     dispatch("GUILD_DELETE", {"id": "500", "unavailable": True})
     send("DELETE", "/api/v9/users/@me/guilds/501")
     dispatch("GUILD_DELETE", {"id": "501"})
@@ -94,7 +89,6 @@ def test_parity_relationship_notifier():
     dispatch("CHANNEL_DELETE", {"id": "900", "type": 3})
     assert notes[-1] == "Someone took you out of the group DM bob1987, amy.", notes
 
-    # settings off: no message
     set_setting(RN, "friends", False)
     set_setting(RN, "servers", False)
     set_setting(RN, "groups", False)
@@ -112,12 +106,10 @@ def test_parity_relationship_notifier():
     for k in ("friends", "servers", "groups", "friendRequestCancels"):
         set_setting(RN, k, True)
 
-    # RELATIONSHIP_UPDATE: an incoming request becomes a friend
     dispatch("RELATIONSHIP_ADD", {"id": "14", "type": 3, "user": {"id": "14", "username": "pal", "discriminator": "0"}})
     dispatch("RELATIONSHIP_UPDATE", {"id": "14", "type": 1})
     assert "14" in rn.friends and "14" not in rn.requests
 
-    # offline removals: saved per account in config
     known = json.loads(oncord.CONFIG.read_text(encoding="utf-8"))["config"][RN]["known"][ME]
     assert (
         known["guilds"] == {"500": "Gaymer Bears"}
@@ -126,7 +118,6 @@ def test_parity_relationship_notifier():
     )
     assert known["groups"] == {"901": "squad"}
     dispatch("RELATIONSHIP_ADD", {"id": "15", "type": 3, "user": {"id": "15", "username": "acc", "discriminator": "0"}})
-    # next start: squad, Gaymer Bears (not in an outage), pal and both requests are gone; 15 is now a friend
     ready([{"id": "15", "type": 1}], [], [], [{"id": "15", "username": "acc", "discriminator": "0"}])
     assert notes == [
         "While you were away, pal stopped being your friend.",
@@ -134,27 +125,22 @@ def test_parity_relationship_notifier():
         "While you were away, you left or lost the server Gaymer Bears.",
         "While you were away, the group DM squad dropped you.",
     ], notes
-    # a server in an outage at READY isn't "gone"
     dispatch("GUILD_CREATE", {"id": "600", "name": "Flaky"})
     ready([{"id": "15", "type": 1}], [{"id": "600", "unavailable": True}], [])
     assert notes == [], notes
-    # each kind has its own switch, also for what happened while away
     dispatch("CHANNEL_CREATE", {"id": "910", "type": 3, "name": "quiet"})
     set_setting(RN, "groups", False)
     ready([{"id": "15", "type": 1}], [], [])
     assert notes == ["While you were away, you left or lost the server Flaky."], notes
     set_setting(RN, "groups", True)
-    # unnamed groups: a few of the people in it, then how many more; people without a known name are only counted
     crowd = [{"id": str(i), "username": f"u{i}"} for i in range(20, 26)]
     assert rn.group_name({"recipients": crowd}) == "u20, u21, u22, u23 and 2 more"
     assert rn.group_name({"recipient_ids": ["20", "99"]}) == "u20 and 1 more"
     assert rn.group_name({"recipient_ids": []}) == "without a name"
-    # offlineRemovals off: no diff
     dispatch("GUILD_CREATE", {"id": "601", "name": "X"})
     set_setting(RN, "offlineRemovals", False)
     ready([], [], [])
     assert notes == [], notes
-    # another account has its own lists
     set_setting(RN, "offlineRemovals", True)
     notes.clear()
     dispatch("READY", {"user": {"id": "43"}, "relationships": [], "guilds": [], "private_channels": []})
@@ -192,7 +178,6 @@ def test_parity_relationship_notifier():
     dispatch("GUILD_UPDATE", {"id": "701", "name": "Chess Club"})
     dispatch("GUILD_DELETE", {"id": "701"})
     assert notes[-1] == "You're out of the server Chess Club (kicked, banned or it was deleted).", notes
-    # switched on after READY: it starts from the servers the shared view has seen
     rn.guilds.clear()
     rn.me[0] = None
     turn_on()

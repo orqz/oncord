@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows your Discord notifications in VR through XSOverlay.
-
-Phoenix doesn't say which messages notify you, so should_notify() works it out from your notification settings in READY
-and core/oncord_guilds.py. They go to XSOverlay's WebSocket API, or with preferUDP (older builds) as a UDP packet. While
-the WebSocket doesn't answer, nothing is sent or downloaded and it's tried again every RETRY seconds.
-"""
+"""Shows your Discord notifications in VR through XSOverlay. Phoenix doesn't say which messages notify you, so
+should_notify() works it out from your notification settings. While XSOverlay doesn't answer, nothing is sent or
+downloaded."""
 
 import base64
 import json
@@ -26,7 +23,7 @@ LABEL = "XSOverlay"
 CATEGORY = "Utility"
 
 HOST = "127.0.0.1"
-RETRY = 10  # seconds between tries to reach XSOverlay's WebSocket
+RETRY = 10  # seconds
 UDP_PORT = 42069
 DM, GROUP_DM = 1, 3
 ALL, MENTIONS, NOTHING = 0, 1, 2
@@ -157,8 +154,7 @@ def channel_of(msg):
 
 
 def should_notify(msg):
-    """Would Discord notify you of this message? None: only if the server's default setting is "all
-    messages", and that isn't known yet."""
+    """None: only if the server's default setting is "all messages", and that isn't known yet."""
     me = str(my_id() or "")
     author = msg.get("author") or {}
     if str(author.get("id")) == me:
@@ -181,7 +177,7 @@ def should_notify(msg):
     if _muted(override) or _muted(entry):
         return False
     if not gid:
-        return True  # DMs and group DMs notify for every message
+        return True
     level = override.get("message_notifications")
     if level not in (ALL, MENTIONS, NOTHING):
         level = entry.get("message_notifications")
@@ -223,7 +219,7 @@ def colour(text):
 
 
 def place_of(msg, c, author):
-    """Where a message was written, as in "bea in ...". "" for a DM: the author says it all."""
+    """ "bea in ...". "" for a DM: the author says it all."""
     if c.get("guild_id"):
         name, server = channel_name(msg.get("channel_id")), guild_name(c["guild_id"])
         if name and server:
@@ -236,7 +232,7 @@ def place_of(msg, c, author):
 
 
 def title_of(msg, c):
-    """Who wrote and where, read as a sentence: "bea replied in #general (Basement)"."""
+    """ "bea replied in #general (Basement)"."""
     author = (msg.get("author") or {}).get("username") or "?"
     place = place_of(msg, c, author)
     return author + (" replied" if msg.get("referenced_message") else "") + (f" in {place}" if place else "")
@@ -246,13 +242,12 @@ TOKEN = re.compile(r"<(@!?|@&|#|a?:\w+:)(\d+)>")  # <@id> <@!id> <@&role> <#chan
 
 
 def bold_colour(text, hex_colour):
-    """Bold and coloured, in the TextMeshPro rich text XSOverlay draws."""
+    """In the TextMeshPro rich text XSOverlay draws."""
     return f"<b><color={hex_colour}>{text}</color></b>"
 
 
 def content_of(msg, c):
-    """The notification text: the message with mentions spelled out and coloured, emoji as :name:, then
-    what else it carries in brackets."""
+    """Mentions spelled out and coloured, emoji as :name:, then what else it carries in brackets."""
     ping = "#" + colour(SETTINGS.store.pingColor)
     chan_ping = "#" + colour(SETTINGS.store.channelPingColor)
     users = {str(u.get("id")): u.get("username") for u in msg.get("mentions") or [] if isinstance(u, dict)}
@@ -271,7 +266,7 @@ def content_of(msg, c):
             return bold_colour("@" + (users.get(ref) or "someone"), ping) if users else m.group(0)
         if kind == "#":
             return bold_colour("#" + (channel_name(ref) or "a channel"), chan_ping)
-        return ":" + kind.strip(":").split(":")[-1] + ":"  # emoji
+        return ":" + kind.strip(":").split(":")[-1] + ":"
 
     text = TOKEN.sub(spell, msg.get("content") or "")
     extras = []
@@ -292,7 +287,7 @@ def height_of(content):
 
 
 def timeout_of(content):
-    """Seconds on screen with lengthBasedTimeout: 3, plus 1 per 90 characters, at most 8."""
+    """Seconds with lengthBasedTimeout: 3, plus 1 per 90 characters, at most 8."""
     return round(min(8.0, 3 + len(content) / 90), 1)
 
 
@@ -323,12 +318,12 @@ def notification(title, content, icon=None):
 
 
 class WebSocket:
-    """Just enough of a WebSocket client to send XSOverlay text messages."""
+    """Just enough of a client to send XSOverlay text messages."""
 
     def __init__(self):
         self.sock = None
         self.port = None
-        self.down_until = 0.0  # after a failed connect, wait before trying again
+        self.down_until = 0.0
 
     def close(self):
         if self.sock is not None:
@@ -383,7 +378,7 @@ class WebSocket:
         self.sock, self.port = s, port
 
     def ensure(self, port):
-        """Connected to XSOverlay on this port, or ConnectionError/OSError."""
+        """ConnectionError/OSError if it can't."""
         if self.port == port and self.alive():
             return
         if time.time() < self.down_until:
@@ -431,8 +426,7 @@ def ws_port():
 
 
 def reachable():
-    """Checked before downloading the avatar, so nothing is fetched while XSOverlay is closed. UDP can't
-    tell: always yes."""
+    """Checked before downloading the avatar. UDP can't tell: always yes."""
     if SETTINGS.store.preferUDP:
         return True
     try:
@@ -461,7 +455,7 @@ jobs = queue.Queue(maxsize=100)
 
 
 def add(job):
-    """Queue a notification; when XSOverlay can't keep up, the oldest one goes."""
+    """When XSOverlay can't keep up, the oldest one goes."""
     while True:
         try:
             return jobs.put_nowait(job)
@@ -478,7 +472,7 @@ def worker():
         try:
             job()
         except OSError:
-            pass  # XSOverlay went away; reachable() looks for it again
+            pass  # reachable() looks for it again
         except Exception as e:
             log_line(f"XSOverlay: a notification failed ({what(e)})")
 
@@ -509,6 +503,9 @@ def call_job(data):
     name = (c.get("name") or "").strip() or ", ".join(people) or channel_name(cid) or "Someone"
     if reachable():
         send_to_overlay(notification(f"Call from {name}", "Ringing"))
+
+
+EVENTS = ("READY", "USER_GUILD_SETTINGS_UPDATE", "MESSAGE_CREATE", "CALL_CREATE", "CALL_UPDATE", "CALL_DELETE")
 
 
 def on_dispatch(event, data):

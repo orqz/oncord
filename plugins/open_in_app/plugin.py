@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Opens links to Spotify, Steam and others in their desktop apps.
-native.c changes the link when Phoenix hands it to the OS; the message still shows, and copies, the web
-link."""
+"""Opens links to Spotify, Steam and others in their desktop apps. native.c changes the link when Phoenix hands it to
+the OS; the message still shows, and copies, the web link."""
 
 from oncord_api import define_settings
 

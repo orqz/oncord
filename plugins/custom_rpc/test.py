@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""CustomRPC's settings, profiles and the activity it sends. No network."""
+"""CustomRPC's settings, profiles and the activity it sends."""
 
 import json
 import pathlib
@@ -34,11 +34,9 @@ def test_parity_custom_rpc():
         acts = phoenix_sends(3, pres())["activities"]
         return acts[0] if acts else None
 
-    # setting keys, defaults and options
     s = R.SETTINGS
     assert s.defs["enablePresence"]["default"] is True
     assert s.defs["enablePresence"]["description"] == "Shows this activity on your profile"
-    assert R.DESCRIPTION
     assert dict(s.defs["type"]["options"]) == {
         0: "Playing",
         1: "Streaming",
@@ -54,7 +52,6 @@ def test_parity_custom_rpc():
     ]
     assert all("label" in d for d in s.defs.values())
 
-    # api() is faked
     calls = []
 
     def fake_api(method, path, body=None, timeout=10):
@@ -71,13 +68,11 @@ def test_parity_custom_rpc():
     turn_on("CustomRPC")
     assert mine() is None, "no profile yet"
 
-    # only a name
     set_setting("CustomRPC", "appName", "Hollow Knight")
     assert mine() == {"application_id": "0", "name": "Hollow Knight", "type": 0, "flags": 1}
     cfg = oncord_api.config("CustomRPC")
     assert len(cfg["profiles"]) == 1 and cfg["profiles"][0]["label"] == "Hollow Knight"
 
-    # every field
     for k, v in [
         ("appID", "1234567890123456789"),
         ("details", "Path of Pain"),
@@ -127,7 +122,6 @@ def test_parity_custom_rpc():
     n = len(calls)
     mine()
     assert len(calls) == n, "assets are cached"
-    # unresolved asset: sent without the image for now, resolved in the background
     later = []
     R._run = later.append
     set_setting("CustomRPC", "imageBig", "https://i.imgur.com/new.png")
@@ -135,7 +129,7 @@ def test_parity_custom_rpc():
     later[0]()
     assert mine()["assets"]["large_image"] == "mp:external/abc/w.png"
     R._run = lambda fn: fn()
-    # a lookup that failed isn't repeated with every presence, only after some minutes
+    # a lookup that failed isn't repeated with every presence
     working, tries = R.oncord_api.api, []
     R.oncord_api.api = lambda *a, **k: (tries.append(a), (500, None))[1]
     set_setting("CustomRPC", "imageBig", "https://i.imgur.com/late.png")
@@ -144,16 +138,13 @@ def test_parity_custom_rpc():
     R._failed = dict.fromkeys(R._failed, 0)
     mine()
     assert mine()["assets"]["large_image"].startswith("mp:")
-    # a button needs its text and its link, and the other keeps its own link
     set_setting("CustomRPC", "buttonOneURL", "")
     assert mine()["buttons"] == ["Wiki"] and mine()["metadata"] == {"button_urls": ["https://wiki.x"]}
     set_setting("CustomRPC", "buttonTwoText", "")
     assert not {"buttons", "metadata"} & mine().keys()
-    # party only with both sizes
     set_setting("CustomRPC", "partyMaxSize", "")
     assert "party" not in mine()
 
-    # streaming url only when type is Streaming
     set_setting("CustomRPC", "streamLink", "https://twitch.tv/me")
     assert "url" not in mine()
     set_setting("CustomRPC", "type", "streaming")
@@ -161,7 +152,6 @@ def test_parity_custom_rpc():
     set_setting("CustomRPC", "type", "listening")
     assert mine()["type"] == 2
 
-    # validation: refused with a reason, the old value stays
     def refused(key, value):
         before = s.get(key)
         try:
@@ -207,11 +197,9 @@ def test_parity_custom_rpc():
     set_setting("CustomRPC", "enablePresence", True)
     assert mine()["name"] == "Hollow Knight"
 
-    # activity replaces Phoenix's own copy, others kept
     other = {"name": "Spotify", "type": 2}
     acts = phoenix_sends(3, pres([{"name": "Hollow Knight", "type": 2}, other]))["activities"]
     assert len(acts) == 2 and acts[0]["flags"] == 1 and acts[1] == other
-    # identify (op 2) too
     assert phoenix_sends(2, {"token": "x", "presence": pres()})["presence"]["activities"][0]["name"] == "Hollow Knight"
 
     set_setting("CustomRPC", "selectedProfileId", "add")
@@ -236,7 +224,6 @@ def test_parity_custom_rpc():
     set_setting("CustomRPC", "details", "")
     assert "details" not in mine()
 
-    # the old one-activity config moves into a profile
     oncord_api.save_config(
         "CustomRPC",
         {
@@ -253,7 +240,6 @@ def test_parity_custom_rpc():
     cfg = oncord_api.config("CustomRPC")
     assert "name" not in cfg and cfg["profiles"][0]["streamLink"] == "https://twitch.tv/o"
 
-    # the settings page has the profile fields
     rows = [r[1] for r in oncord.plugin_setting_rows() if r[0] == "CustomRPC"]
     assert "appName" in rows and "enablePresence" in rows and "name" not in rows, rows
     turn_on()

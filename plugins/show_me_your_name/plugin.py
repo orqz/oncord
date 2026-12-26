@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows usernames next to nicknames above messages.
-
-The finished name is written into the message: the member's nick in servers, the author's display name in DMs. Phoenix
-copies a nick into its member store and from there into the Change Nickname box. That is why your own messages are never
-changed, and why on_request takes our name out of a nickname you save.
-"""
+"""Shows usernames next to nicknames above messages. Where native.c can't draw them, they are written into the
+message's nick. Phoenix copies a nick into its member store and from there into the Change Nickname box, so your own
+messages are never changed, and on_request takes our name out of a nickname you save."""
 
 import re
+import time
 
+import chat_rows
+import oncord_native
 from oncord_api import MEMBER_PATH, Recent, define_settings, drop_ours, fits, someone_else, top_messages
 
 NAME = "ShowMeYourName"
 DESCRIPTION = "Shows other people's usernames next to nicknames or in place of them"
 CATEGORY = "Appearance"
+NATIVE = True
+PARTLY_NATIVE = True
 
 SETTINGS = define_settings(
     NAME,
@@ -23,8 +25,8 @@ SETTINGS = define_settings(
             "description": "Which names show and in which order",
             "default": "user-nick",
             "options": [
-                ("user-nick", "user name (nickname)"),
-                ("nick-user", "nickname (user name)"),
+                ("user-nick", "Username + grey nickname"),
+                ("nick-user", "Nickname + grey username"),
                 ("user", "Username only"),
                 ("nick", "Nickname only"),
             ],
@@ -57,8 +59,12 @@ SETTINGS = define_settings(
 
 MESSAGE_PATHS = re.compile(r"/messages|/pins")
 friend_nicks = {}  # user id -> your nickname for that friend
+FILE = chat_rows.ChatFile("show-me-your-name")
+SEP = "\x1f"
+CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
+_drawn = {"asked": -1e9, "on": False, "new": False}
 written = Recent(5000)  # user id -> the names we wrote for them
-dm_channels = set()  # DM and group DM channel ids
+dm_channels = set()
 
 
 def note_relationship(r):
@@ -78,45 +84,80 @@ def note_channel(c):
         dm_channels.add(c["id"])
 
 
+def in_dm(m):
+    return not isinstance(m.get("member"), dict) and not m.get("guild_id") and m.get("channel_id") in dm_channels
+
+
 def nickname_of(m):
-    """What you'd call the author here: the first name there is, best one first."""
+    """The first name there is, best one first."""
     author, member = m["author"], m.get("member")
-    in_server = isinstance(member, dict)
-    server = member.get("nick") if in_server else None
+    server = member.get("nick") if isinstance(member, dict) else None
     friend = friend_nicks.get(author.get("id"))
-    in_dm = not in_server and not m.get("guild_id") and m.get("channel_id") in dm_channels
     best = {
         "always": (friend, server),
         "fallback": (server, friend),
-        "dms": (friend if in_dm else None, server),
+        "dms": (friend if in_dm(m) else None, server),
     }[SETTINGS.store.friendNicknames]
     return next(filter(None, (*best, author.get("global_name"), author["username"])))
 
 
-def name_for(m):
-    """The name to show for the author. The mode's id says which names, in order."""
+def names_for(m):
+    """(the name to show, a second one or None). The mode's id says which names, in order."""
     author = m["author"]
     account = SETTINGS.store.displayNames and author.get("global_name") or author["username"]
     names = {"user": account, "nick": nickname_of(m)}
     first, *second = (names[part] for part in SETTINGS.store.mode.split("-"))
     if not second:
-        return first
+        return first, None
     if first.casefold() == second[0].casefold():
-        return names["nick"]
-    return f"{first} ({second[0]})"
+        return names["nick"], None
+    return first, second[0]
+
+
+def can_draw():
+    """Asked every few seconds at most."""
+    now = time.monotonic()
+    if now - _drawn["asked"] > 5:
+        _drawn.update(asked=now, on=oncord_native.plugin_active("show-me-your-name"))
+    return _drawn["on"]
+
+
+def theirs(m):
+    author = m.get("author") if isinstance(m, dict) else None
+    return isinstance(author, dict) and bool(author.get("username")) and someone_else(author.get("id"))
+
+
+def parts(m):
+    """As native.c wants them; all empty for you."""
+    if not theirs(m):
+        return ["", "", "", ""]
+    author = m["author"]
+    names = (author["username"], author.get("global_name"), friend_nicks.get(author.get("id")), in_dm(m) and "1")
+    return [CONTROL.sub(" ", str(x or "")) for x in names]
+
+
+def note(m):
+    """And of the one it replies to."""
+    if not m.get("id") or not isinstance(m.get("author"), dict):
+        return  # an update without its author: the line stays
+    ref = m.get("referenced_message")
+    if isinstance(ref, dict):
+        ref = parts({"channel_id": m.get("channel_id"), "guild_id": m.get("guild_id"), **ref})
+    names = [*parts(m), *(ref or [])]
+    _drawn["new"] |= FILE.set(m["id"], SEP.join(names) if any(names) else None)
 
 
 def rename(m):
-    if not isinstance(m, dict) or not isinstance(m.get("author"), dict) or not m["author"].get("username"):
-        return False
-    if not someone_else(m["author"].get("id")):
+    if not theirs(m):
         return False
     uid = str(m["author"]["id"])
     member = m.get("member")
     now = member.get("nick") if isinstance(member, dict) else m["author"].get("global_name")
     if now and now in written.get(uid, ()):
         return False  # already ours: a copy sent again
-    name = name_for(m)
+    name, second = names_for(m)
+    if second:
+        name = f"{name} ({second})"
     if isinstance(member, dict):  # a server message shows the member's nick
         if (member.get("nick") or m["author"].get("global_name") or m["author"]["username"]) == name:
             return False
@@ -131,11 +172,31 @@ def rename(m):
 
 
 def fix_message(m):
+    if can_draw():
+        note(m)
+        return False
     changed = rename(m)
     ref = m.get("referenced_message")
     if isinstance(ref, dict) and SETTINGS.store.inReplies:
         changed |= rename(ref)
     return changed
+
+
+def write():
+    if _drawn["new"]:
+        _drawn["new"] = False
+        FILE.write()
+
+
+EVENTS = (
+    "READY",
+    "RELATIONSHIP_ADD",
+    "RELATIONSHIP_UPDATE",
+    "RELATIONSHIP_REMOVE",
+    "CHANNEL_CREATE",
+    "MESSAGE_CREATE",
+    "MESSAGE_UPDATE",
+)
 
 
 def on_dispatch(event, data):
@@ -159,17 +220,20 @@ def on_dispatch(event, data):
     if event in ("MESSAGE_CREATE", "MESSAGE_UPDATE"):
         if not data.get("guild_id") and data.get("channel_id"):
             dm_channels.add(data["channel_id"])  # no guild_id on a gateway message: a DM
-        return fix_message(data)
+        changed = fix_message(data)
+        write()
+        return changed
     return False
 
 
 def on_resend(event, data):
-    """A copy of a message that another plugin sends again."""
-    return fix_message(data)
+    changed = fix_message(data)
+    write()
+    return changed
 
 
 def on_request(req):
-    """You save someone's nickname: the box may have been filled with our name."""
+    """The box may have been filled with our name."""
     m = MEMBER_PATH.match(req.oncord_path)
     if m and req.method == "PATCH":
         drop_ours(req, {"nick": written.get(m.group(1), ())})
@@ -190,4 +254,5 @@ def on_response(req, data):
     changed = False
     for m in top_messages(data):
         changed |= fix_message(m)
+    write()
     return changed

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows the file names of a message's pictures: rest the mouse on the picture button over the message, or use its menu.
-Tenor, Giphy and Imgur GIFs show the whole link, as their file names say nothing."""
+"""Shows the file names of a message's pictures. Tenor, Giphy and Imgur GIFs show the whole link, as their file names
+say nothing."""
 
 from urllib.parse import unquote, urlsplit
 
@@ -35,11 +35,11 @@ SETTINGS = define_settings(
 
 PICTURE_TYPES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif")
 GIF_SITES = ("tenor.com", "giphy.com", "imgur.com")
-has_images = Recent(5000)  # message id -> whether there is something to show for it
+has_images = Recent(5000)  # message id -> whether there is something to show
 
 
 def split(link):
-    """(host, file name) of a link; two empty texts if it isn't one."""
+    """(host, file name); two empty texts if it isn't a link."""
     try:
         parts = urlsplit(str(link))
         host = parts.hostname
@@ -53,7 +53,7 @@ def is_picture(name):
 
 
 def attached(msg):
-    """(link, file name) of each attached picture. Discord says the name, so any image type counts."""
+    """(link, file name). Discord says the name, so any image type counts."""
     for a in msg.get("attachments") or []:
         if isinstance(a, dict) and a.get("url"):
             name = a.get("filename") or split(a["url"])[1]
@@ -62,7 +62,7 @@ def attached(msg):
 
 
 def embedded(msg):
-    """(link, file name) of each picture in the embeds, "" where the link has no picture's name."""
+    """(link, file name), "" where the link has no picture's name."""
     for e in msg.get("embeds") or []:
         if not isinstance(e, dict):
             continue
@@ -81,7 +81,6 @@ def from_gif_site(link):
 
 
 def picture_names(msg):
-    """A line for each picture that has something to say."""
     pictures = dict([*attached(msg), *embedded(msg)])
     whole = SETTINGS.store.showFullUrl
     lines = [link if from_gif_site(link) or (name and whole) else name for link, name in pictures.items()]

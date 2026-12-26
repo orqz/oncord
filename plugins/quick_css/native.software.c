@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Is there no graphics card, so that Phoenix draws with the processor (llvmpipe on Linux, WARP on Windows)? Asked
-// the way Phoenix finds its card, once, in a thread: starting a card's driver can take a tenth of a second.
+// Is there no graphics card, so that Phoenix draws with the processor (llvmpipe on Linux, WARP on
+// Windows)? Asked once, in a thread: starting a card's driver can take a tenth of a second.
 
 static int software_answer;   // 0: not known yet, 1: there is a card, 2: there is none
 
@@ -69,7 +69,7 @@ static int software_only(void) {
     return n && !cards;
 }
 #else
-static int software_only(void) { return 0; }   // every Mac has one
+static int software_only(void) { return 0; }
 #endif
 
 static void software_find(void) {
@@ -104,7 +104,8 @@ static void software_start(void) {
 
 static int software(void) { return __atomic_load_n(&software_answer, __ATOMIC_ACQUIRE) == 2; }
 
-// UI thread, now and then. Asks once there is a gradient. 1, once: there is no card, so draw everything again.
+// UI thread, now and then. Asks once there is a gradient. 1, once: there is no card, so draw
+// everything again.
 static int software_news(int gradients) {
     static int asked, told;
     if (gradients && !asked++) software_start();

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// NoReplyMention: a reply starts with its ping on or off as the settings say.
+// A reply starts with its ping on or off as the settings say.
 
 // A click on Reply works out whether the ping starts on and whether the reply bar offers the
-// switch. We change only the first, on the way to the function that opens the bar, so the bar shows
-// what will be sent. With Shift held the ping starts off; without a switch it stays as it is.
+// switch. We change only the first, so the bar shows what will be sent. With Shift held the ping
+// starts off; without a switch it stays as it is.
 
 // native-no-reply-mention.txt has the messages by people on the list.
 // native-no-reply-mention-active gets this Phoenix's pid once the hook is in.
@@ -17,11 +17,10 @@ typedef void (*nrm_start_fn)(void *pane, uint64_t message, uint32_t ping, uint32
 static nrm_start_fn nrm_orig_start;
 static struct cr_table *nrm_table;
 
-// Does the reply start with its ping on? ping, offer: what Phoenix decided.
 static int nrm_ping(int ping, int offer, int listed, int ping_listed, int shift_pings) {
     int usual = listed == ping_listed;
     if (ping) return usual;
-    return offer && shift_pings && !usual;   // Shift was held
+    return offer && shift_pings && !usual;
 }
 
 static void nrm_start(void *pane, uint64_t message, uint32_t ping, uint32_t offer) {

@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""FakeNitro: what is sent instead of emojis and stickers that need Nitro, and native.c with stand-ins for
-Phoenix's functions. How the pickers look needs a signed-in live test."""
+"""FakeNitro: what is sent instead of emojis and stickers that need Nitro, what links to them show, and the native
+code with stand-ins for Phoenix's functions."""
 
 import os
 import pathlib
+import re
 import sys
 import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 import check_native
 from helpers import remove  # noqa: E402
-from native_c import FILES, LOCK, run
+from native_c import FILES, LOCK, NATIVE, function, run, struct
 
-from parity_common import P, notes, send, set_setting, turn_on
+from parity_common import P, dispatch, notes, send, set_setting, turn_on
 
 import oncord_guilds
+import oncord_native
 
 FOLDER = pathlib.Path(__file__).resolve().parent
 NAME = "FakeNitro"
@@ -30,8 +32,8 @@ LINES = [
     f"emojis\t{DM}\t0\t1\t0\t0",
     f"emoji\t{WAVE}\t{OTHER}\t0",
     f"emoji\t{SPIN}\t{OTHER}\t1",
-    f"emoji\t{DANCE}\t{HERE}\t1",  # moves, from this server
-    f"emoji\t{MINE}\t{HERE}\t0",  # was picked in a DM
+    f"emoji\t{DANCE}\t{HERE}\t1",
+    f"emoji\t{MINE}\t{HERE}\t0",
     f"stickers\t{CHAT}\t{HERE}\t1\t0",
     f"sticker\t{PNG}\t{OTHER}\t1",
     f"sticker\t{APNG}\t{OTHER}\t2",
@@ -64,10 +66,9 @@ def sticker(sticker_id, ending="png", size=160):
 
 
 def post(content, channel=CHAT, **more):
-    """What Discord gets for a message, and the notices shown."""
     del notes[:]
     f, out = send("POST", f"/api/v9/channels/{channel}/messages", {"content": content, "nonce": "1", **more})
-    assert f.response is None  # it always goes out, once
+    assert f.response is None
     return out
 
 
@@ -89,24 +90,28 @@ def start():
 def test_table():
     t = check_native.native_plugins()["fake_nitro"]
     assert t["name"] == NAME and set(t["os"]) == {"linux", "windows", "mac"}
-    for builds in t["os"].values():
-        assert set(builds["2.0.101989"]["start"]) == {"FNIT_EMOJI", "FNIT_WHERE", "FNIT_STICKER"}
+    mentions = check_native.native_plugins()["mention_avatars"]["os"]
+    for system, builds in t["os"].items():
+        for version, b in builds.items():
+            assert set(b["start"]) == {"FNIT_EMOJI", "FNIT_WHERE", "FNIT_STICKER", "FNIT_PREP"}
+            other = mentions[system][version]
+            assert b["fn"]["FNIT_PREP"] == other["fn"]["MA_PREP"], (system, version)
+            assert b["start"]["FNIT_PREP"] == other["start"]["MA_PREP"], (system, version)
+            for site in ("D_SITE1", "D_SITE2") if system == "windows" else ():
+                assert b["data"][f"FNIT_{site}"] == other["data"][f"MA_{site}"], version
 
 
 def test_emojis():
     start()
-    # alone: the bare address, of which Discord shows only the picture
     assert said(E_WAVE) == picture(WAVE, "wave")
     assert said(E_SPIN) == picture(SPIN, "spin_it", ending="gif")
     assert said(f"hi {E_WAVE}!") == f"hi {L_WAVE}!"
     assert notes == []
-    # several, side by side, twice the same, and with ones that may stay
     assert said(E_WAVE + E_SPIN) == L_WAVE + L_SPIN
     assert said(f"{E_WAVE} {E_WAVE}") == f"{L_WAVE} {L_WAVE}"
     assert (
         said(f"{E_MINE} a {E_WAVE}\n> {E_SPIN} ||{E_WAVE}|| 👋") == f"{E_MINE} a {L_WAVE}\n> {L_SPIN} ||{L_WAVE}|| 👋"
     )
-    # moving ones need Nitro in their own server too
     assert said(f"x {E_DANCE}") == "x " + link(DANCE, "dance", ending="gif")
     unchanged(E_MINE)
     unchanged(f"{E_FREE} {E_MINE} text")  # FREE: never seen as locked
@@ -142,7 +147,6 @@ def test_code_and_links():
     unchanged(f"[see {E_WAVE}](https://example.com) {E_SPIN}", notice=p.IN_LINK)
     unchanged(f"[see {E_MINE}](https://example.com)")
     assert said(f"[see](https://example.com) {E_WAVE}") == f"[see](https://example.com) {L_WAVE}"
-    # an address right before it doesn't swallow the link
     assert said(f"https://example.com/a{E_WAVE}") == f"https://example.com/a {L_WAVE}"
 
 
@@ -153,30 +157,29 @@ def test_too_long_and_no_previews():
     unchanged("x" * (room + 1) + E_WAVE, notice=p.TOO_LONG)
     unchanged("👋" * (room // 2 + 1) + E_WAVE, notice=p.TOO_LONG)  # Discord's clients count these as two
     unchanged(f"x {E_WAVE}", notice=p.NO_LINKS, flags=4)
-    assert said(f"x {E_WAVE}", flags=4096) == f"x {L_WAVE}"  # @silent
+    assert said(f"x {E_WAVE}", flags=4096) == f"x {L_WAVE}"
 
 
 def test_edits_replies_and_posts():
     start()
     path = f"/api/v9/channels/{CHAT}/messages/900000000000009000"
     assert send("PATCH", path, {"content": f"x {E_WAVE}"})[1] == {"content": f"x {L_WAVE}"}
-    assert send("PATCH", path, {"content": f"x {L_WAVE}"})[1] == {"content": f"x {L_WAVE}"}  # editing it again
+    assert send("PATCH", path, {"content": f"x {L_WAVE}"})[1] == {"content": f"x {L_WAVE}"}
     assert send("PATCH", path, {"flags": 4})[1] == {"flags": 4}
     reply = {"message_reference": {"channel_id": CHAT, "message_id": "5"}, "allowed_mentions": {"replied_user": False}}
     assert post(f"x {E_WAVE}", **reply) == {"content": f"x {L_WAVE}", "nonce": "1", **reply}
     forum = {"name": f"title {E_WAVE}", "message": {"content": f"x {E_WAVE}", "sticker_ids": [PNG]}}
     out = send("POST", f"/api/v9/channels/{CHAT}/threads", forum)[1]
     assert out == {"name": forum["name"], "message": {"content": f"x {L_WAVE}\n[sticker]({sticker(PNG)})"}}
-    # nothing else that has text in it
     status = {"custom_status": {"text": E_WAVE}, "content": E_WAVE}
     assert send("PATCH", "/api/v9/users/@me/settings", status)[1] == status
 
 
 def test_with_nitro():
     start()
-    write([f"emojis\t{CHAT}\t{HERE}\t1\t1\t1", f"stickers\t{CHAT}\t{HERE}\t1\t1"])  # locked for nobody
+    write([f"emojis\t{CHAT}\t{HERE}\t1\t1\t1", f"stickers\t{CHAT}\t{HERE}\t1\t1"])
     unchanged(f"{E_WAVE} {E_SPIN}", sticker_ids=[PNG])
-    write([*LINES, f"emojis\t{CHAT}\t{HERE}\t1\t1\t1", f"stickers\t{CHAT}\t{HERE}\t1\t1"])  # bought just now
+    write([*LINES, f"emojis\t{CHAT}\t{HERE}\t1\t1\t1", f"stickers\t{CHAT}\t{HERE}\t1\t1"])
     unchanged(f"{E_WAVE} {E_SPIN}", sticker_ids=[PNG])
     oncord_guilds.on_dispatch("CHANNEL_CREATE", {"id": UNSEEN, "guild_id": HERE, "type": 0})
     unchanged(f"{E_WAVE} {E_SPIN}", UNSEEN, sticker_ids=[PNG])
@@ -192,8 +195,7 @@ def test_stickers():
     assert out["sticker_ids"] == [OURS]
     assert out["content"] == f"[sticker]({sticker(PNG)})\n[sticker]({sticker(GIF, 'gif')})"
     unchanged("hi", sticker_ids=[OURS])
-    unchanged("hi", sticker_ids=["749054660769218631"])  # one of Discord's own, never locked
-    # all or nothing
+    unchanged("hi", sticker_ids=["749054660769218631"])
     unchanged(f"hi {E_WAVE}", notice=p.NO_PICTURE, sticker_ids=[PNG, LOTTIE])
     unchanged("", NO_LINKS, p.NO_LINKS, sticker_ids=[PNG])
     unchanged("", UNSEEN, sticker_ids=[PNG])
@@ -219,7 +221,7 @@ def test_only_what_is_known():
     start()
     write(pid=2**22 + 12345)  # above any pid Linux gives out: a Phoenix that isn't running any more
     unchanged(f"x {E_WAVE}")
-    write([*LINES[:4], "emoji\tx\ty\tz", "emoji", "", "what\t1", LINES[4][:-3]], end="")  # broken or half written
+    write([*LINES[:4], "emoji\tx\ty\tz", "emoji", "", "what\t1", LINES[4][:-3]], end="")
     unchanged(f"x {E_WAVE}")
     remove(p.FILE)
     unchanged(f"x {E_WAVE}")
@@ -316,6 +318,7 @@ int main(int argc, char **argv) {
 
 def test_native():
     code = (FOLDER / "native.c").read_text(encoding="utf-8").replace('#include "native.addr.h"', "")
+    code = code.replace('#include "native.links.h"', "#define fnl_install(b) ((void)(b))")
     header = (FOLDER / "native.addr.h").read_text(encoding="utf-8")
     ids = {"here": HERE, "other": OTHER, "chat": CHAT, "nolinks": NO_LINKS, "unsure": UNSURE, "dm": DM}
     ids |= {"wave": WAVE, "spin": SPIN, "png": PNG, "gif": GIF}
@@ -335,7 +338,7 @@ def test_native():
             "full 1 255",
         ], out
         text = (pathlib.Path(folder) / "native-fake-nitro.txt").read_text(encoding="utf-8")
-        # this program has ended, so its pid is replaced by one that runs
+        # so its pid is replaced by one that runs
         start()
         p.FILE.write_text(str(os.getpid()) + "\n" + text.split("\n", 1)[1], encoding="utf-8")
         assert said(f"{E_WAVE} {E_SPIN}", sticker_ids=[PNG]) == f"{L_WAVE} {L_SPIN}\n[sticker]({sticker(PNG)})"
@@ -350,8 +353,7 @@ def test_native():
         slow_file(program.replace(header + code, "#define fputs slow_fputs\n" + header + code + "\n#undef fputs\n"))
 
 
-# Phoenix asks about the same emojis on several threads while the disk is slow: each is written once, all may
-# be used, and the threads that wait don't keep a processor busy.
+# Phoenix asks about the same emojis on several threads while the disk is slow
 THREADS = r"""
 #include <pthread.h>
 static int locked;
@@ -386,6 +388,303 @@ def slow_file(program):
         lines = (pathlib.Path(folder) / "native-fake-nitro.txt").read_text(encoding="utf-8").splitlines()[1:]
     assert not locked and sorted(lines) == sorted(f"emoji\t{i}\t5\t0" for i in range(1, 41)), (locked, lines)
     assert cpu < 100, f"{cpu} ms of processor time spent waiting for about 200 ms of writing"
+
+
+ACTIVE, STICKERS = oncord_native.DIR / "native-fake-nitro-active", oncord_native.DIR / "native-fake-nitro-stickers.txt"
+OTHER_PICTURE = "https://example.com/a.png"
+
+
+def seen(event, content, *embeds, message_id="900000000000009100", **more):
+    data = {"id": message_id, "channel_id": CHAT, "content": content, "author": {"id": "1"}, "timestamp": "x"}
+    data["embeds"] = [{"type": "image", "url": url} for url in embeds]
+    out = dispatch(event, {**data, **more})
+    assert out["content"] == content
+    return out
+
+
+def left(event, content, *embeds, **more):
+    return [e["url"] for e in seen(event, content, *embeds, **more)["embeds"]]
+
+
+def linked():
+    lines = STICKERS.read_text(encoding="utf-8").splitlines() if STICKERS.exists() else []
+    return {line.split("\t")[0] for line in lines}
+
+
+def test_previews():
+    start()
+    new, edited, wave, spin = (
+        "MESSAGE_CREATE",
+        "MESSAGE_UPDATE",
+        picture(WAVE, "wave"),
+        picture(SPIN, "x", ending="gif"),
+    )
+    assert left(new, wave, wave) == [wave]
+    ACTIVE.write_text(f"{os.getpid()}\n", encoding="utf-8")
+    for event in (new, edited):
+        assert left(event, wave, wave) == []
+        assert left(
+            event, f"hi {L_WAVE} {link(SPIN, 'x', ending='gif')} {OTHER_PICTURE}", wave, OTHER_PICTURE, spin
+        ) == [OTHER_PICTURE]
+        assert left(event, f"({wave}), **{wave}** ||{wave}||", wave) == []
+        assert left(event, f"[wave](<{wave}>)", wave) == []
+        for text in (
+            f"`{wave}`",
+            f"```\n{wave}\n```",
+            f"\\{L_WAVE}",
+            f"[look at this]({wave})",
+            f"[{wave}]({wave})",
+            spin,
+        ):
+            assert left(event, text, wave) == [wave], text
+        for url in (
+            wave.replace("https", "http"),
+            wave.replace("cdn.discordapp.com", "cdn.discordapp.com.example.com"),
+            wave.replace("cdn.discordapp.com", "example.com"),
+            wave.replace(".png", ".svg"),
+            wave.replace("/emojis/", "/attachments/"),
+            wave.replace("/emojis/", "/emojis/../"),
+            wave.replace(WAVE, "12"),
+            wave.replace(WAVE, "9" * 25),
+            wave.replace(WAVE, "wave"),
+        ):
+            assert left(event, url, url) == [url], url
+    kept = seen(new, wave, embeds=[{"type": "rich", "url": wave}, "x", None])["embeds"]
+    assert len(kept) == 3
+    set_setting(NAME, "showLinks", False)
+    assert left(new, wave, wave) == [wave]
+    set_setting(NAME, "showLinks", True)
+
+
+def test_shown_stickers():
+    start()
+    ACTIVE.write_text(f"{os.getpid()}\n", encoding="utf-8")
+    png, gif = sticker(PNG), sticker(GIF, "gif")
+    out = seen(
+        "MESSAGE_CREATE", f"hi\n[sticker]({png})\n{gif}&name=Big+%F0%9F%91%8B+Dog {png}", png, gif, message_id="7"
+    )
+    assert out["sticker_items"] == [
+        {"id": PNG, "name": "sticker", "format_type": 1},
+        {"id": GIF, "name": "Big Dog", "format_type": 4},
+    ]
+    assert out["embeds"] == [] and {PNG, GIF} <= linked()
+    # Phoenix takes no stickers from an edit: it keeps those the message had
+    assert left("MESSAGE_UPDATE", f"{png} {sticker(APNG)}", png, sticker(APNG), message_id="7") == [sticker(APNG)]
+    assert APNG in linked() and OURS not in linked()
+    out = seen("MESSAGE_UPDATE", sticker(OURS), message_id="8")
+    assert "sticker_items" not in out and OURS not in linked()
+    own = {"id": PNG, "name": "real", "format_type": 1}
+    assert seen("MESSAGE_CREATE", png, sticker_items=[own])["sticker_items"] == [own]
+    inner = {"content": f"{L_WAVE} {png}", "embeds": [{"type": "image", "url": picture(WAVE, "wave")}]}
+    out = seen("MESSAGE_CREATE", "", message_snapshots=[{"message": inner}, None])
+    inner = out["message_snapshots"][0]["message"]
+    assert inner["embeds"] == [] and [s["id"] for s in inner["sticker_items"]] == [PNG]
+
+
+# where the code for each kind is in the walk of Phoenix 2.0.102204 on Linux
+PLACES = (
+    "5214, 4651, 553, 553, 530, 530, 1637, 5254, 6265, 3234, 5704, 2342, 6132, 530, 530, 530, 3283, 4253, "
+    "701, 6086, 3423, 3733, 5296, 6172, 2605, 1908, 7091, 7393, 6544, 6829, 4681, 4192, 5145, 1418, 803, "
+    "7463, 746, 701, 14509 "
+)
+LINKS = r"""
+#include <stdarg.h>
+#include <unistd.h>
+#define LOG(...) ((void)0)
+%(files)s
+enum { FNIT_PREP, FNIT_WALK, FNIT_D_SITE1 = 0 };
+struct native_build { struct { uintptr_t addr; } fn[2]; };
+static uintptr_t base;
+static int mem_read(void *out, const void *p, size_t n) { memcpy(out, p, n); return 1; }
+static char folder[300];
+static void path_of(char *out, size_t n, const char *file) { snprintf(out, n, "%%s/%%s", folder, file); }
+static int on = 1, setting = 1, hooks = 1;
+static int native_on(const char *name) { return on && !strcmp(name, "FakeNitro"); }
+static int native_setting_on(const char *n, const char *k, int def) { return !strcmp(n, "FakeNitro") && !strcmp(k, "showLinks") && def ? setting : 0; }
+struct cr_table { int x; };
+static struct cr_table *cr_table(const char *file) { static struct cr_table t; return strcmp(file, "native-fake-nitro-stickers.txt") ? NULL : &t; }
+static const char *cr_get(struct cr_table *t, uint64_t id) { return t && id == %(png)sull ? "1" : NULL; }
+%(extra)s
+static mt_nodes_fn mt_nodes_cb;
+static int mt_hook(const struct native_build *b, int i, int s) { (void)b; (void)i; (void)s; return hooks ? 0 : -1; }
+static FILE *notes;
+#undef stderr
+#define stderr notes
+%(code)s
+
+static struct fnl_node str(int kind, const char *s) {
+    struct fnl_node n = {.kind = (uint8_t)kind}; n.w[0] = n.w[2] = strlen(s); n.w[1] = (uintptr_t)s; return n;
+}
+static struct fnl_node of(int kind, struct fnl_node *in, size_t k) {
+    struct fnl_node n = {.kind = (uint8_t)kind}; n.w[0] = n.w[2] = k; n.w[1] = (uintptr_t)in; return n;
+}
+static struct fnl_node to(const char *url, struct fnl_node *in, size_t k) {
+    struct fnl_node n = {.kind = FNL_LINK}; n.w[0] = ~0ull; n.w[3] = n.w[5] = strlen(url); n.w[4] = (uintptr_t)url;
+    n.w[6] = n.w[8] = k; n.w[7] = (uintptr_t)in; return n;
+}
+static void show(const struct fnl_node *n, uint64_t k) {
+    for (uint64_t i = 0; i < k; i++) {
+        size_t len; const char *s = fnl_string(n[i].w, &len);
+        if (n[i].kind == FNL_TEXT) printf("%%.*s", (int)len, s);
+        else if (n[i].kind == FNL_URL) printf("URL");
+        else if (n[i].kind == FNL_LINK) printf("LINK");
+        else if (n[i].kind == FNL_LINE_END) printf("/");
+        else if (n[i].kind == 11) printf("CODE");
+        else if (n[i].kind == FNL_EMOJI) {
+            const char *name = (const char *)(uintptr_t)n[i].w[2];
+            printf("<%%s%%.*s:%%d>", n[i].moves ? "a:" : ":", (int)n[i].w[3], name, (int)(n[i].w[0] %% 100));
+        } else if (n[i].kind == FNL_LIST) {
+            const uint64_t (*v)[3] = (const void *)s;
+            for (size_t j = 0; j < len; j++) printf("*"), show((const void *)(uintptr_t)v[j][1], v[j][2]);
+        } else printf("%%d{", n[i].kind), show((const void *)s, len), printf("}");
+    }
+}
+static void draw(struct fnl_node *n, uint64_t k) {
+    struct mt_extra *extra = NULL; uint64_t was = k; struct fnl_node before[16];
+    memcpy(before, n, k * sizeof *n);
+    const void *now = mt_nodes_cb(n, &k, &extra);
+    show(now, k);
+    if (now == n) printf(" same");
+    if (memcmp(before, n, was * sizeof *n)) printf(" CHANGED THE MESSAGE");
+    printf("\n");
+    while (extra) { struct mt_extra *next = extra->next; free(extra); extra = next; }
+}
+#define DRAW(...) do { struct fnl_node n_[] = {__VA_ARGS__}; draw(n_, sizeof n_ / sizeof *n_); } while (0)
+#define T(s) str(FNL_TEXT, s)
+#define U(s) str(FNL_URL, s)
+#define E "https://cdn.discordapp.com/emojis/%(wave)s"
+#define M "https://media.discordapp.net/emojis/%(spin)s"
+#define S "https://media.discordapp.net/stickers/"
+#define END {.kind = FNL_LINE_END}
+// Phoenix's walk with only what fnl_proven() reads: the code that leads to the table, and the table behind it
+static struct { uint8_t code[0x400]; int32_t table[FNL_KINDS]; } walk;
+static void make_walk(void) {
+    static const int32_t places[FNL_KINDS] = {%(places)s};
+    int32_t far = (int32_t)(sizeof walk.code - FNL_TABLE_AT - 7);
+    memcpy(walk.code + FNL_TABLE_AT, "\x48\x8d\x0d", 3);
+    memcpy(walk.code + FNL_TABLE_AT + 3, &far, 4);
+    for (int i = 0; i < FNL_KINDS; i++) walk.table[i] = places[i] - (int32_t)sizeof walk.code;
+}
+// No message is drawn with changes after an odd one, and none of its own nodes is read further than safe
+static void odd(const char *what, struct fnl_node *n, uint64_t k) {
+    struct mt_extra *extra = NULL; uint64_t was = k; struct fnl_node good[] = {U(E ".png")};
+    fnl_off = 0; fnl_say_active(1);
+    if (mt_nodes_cb(n, &k, &extra) != n || k != was) printf("CHANGED %%s\n", what);
+    if (!fnl_off) printf("STILL ON %%s\n", what);
+    k = 1;
+    if (mt_nodes_cb(good, &k, &extra) != good) printf("ON AGAIN %%s\n", what);
+    char path[400], line[20] = ""; path_of(path, sizeof path, "native-fake-nitro-active");
+    FILE *f = fopen(path, "r"); if (!f || !fgets(line, sizeof line, f) || atoi(line)) printf("PROXY NOT TOLD %%s\n", what);
+    if (f) fclose(f);
+    fnl_off = 0;
+}
+// n: the odd one. It comes after a link that would be shown, on its own and inside others
+static void broken(const char *what, struct fnl_node n) {
+    struct fnl_node a[] = {U(E ".png"), n}, in[] = {U(E ".png"), of(4, a, 2)}, link[] = {to(E ".png", a + 1, 1)};
+    uint64_t points[1][3] = {{2, (uintptr_t)a, 2}};
+    struct fnl_node list[] = {U(E ".png"), {.kind = FNL_LIST, .w = {1, (uintptr_t)points, 1}}};
+    odd(what, a, 2); odd(what, in, 2); odd(what, link, 1); odd(what, list, 2);
+}
+#define ODD(what, node, word, value) do { struct fnl_node o_ = node; o_.w[word] = (value); broken(what, o_); } while (0)
+static void all_odd(void) {
+    struct fnl_node x[] = {T("x")};
+    broken("kind 39", (struct fnl_node){.kind = 39});
+    broken("kind 255", (struct fnl_node){.kind = 255});
+    for (int k = 0; k < 7; k++) {
+        struct fnl_node n = k == 0 ? T("abc") : k == 1 ? U("abc") : of(k == 2 ? 1 : k == 3 ? 10 : k == 4 ? 13 : k == 5 ? 15 : FNL_LIST, x, 1);
+        ODD("no address", n, 1, 0);
+        ODD("small address", n, 1, 8);
+        ODD("address out of reach", n, 1, 0x2f2f3a7370747468);
+        ODD("more than fits", n, 2, n.w[0] + 1);
+        ODD("huge", n, 2, ~0ull);
+        if (k > 1) ODD("crooked address", n, 1, n.w[1] + 4);
+    }
+    ODD("link's address", to("abc", x, 1), 4, 5);
+    ODD("link's text", to(E ".png", x, 1), 7, 0x2f2f3a7370747468);
+    ODD("link's text length", to(E ".png", x, 1), 8, 5);
+    odd("too many", x, 1ull << 40);
+    uint64_t point[1][3] = {{1, 0x2f2f3a7370747468, 1}};
+    struct fnl_node list[] = {U(E ".png"), {.kind = FNL_LIST, .w = {1, (uintptr_t)point, 1}}};
+    odd("a point of a list", list, 2);
+}
+int main(int argc, char **argv) {
+    (void)argc; snprintf(folder, sizeof folder, "%%s", argv[1]);
+    char path[400]; path_of(path, sizeof path, "log"); notes = fopen(path, "w");
+    base = (uintptr_t)&walk;
+    struct native_build b = {{{1}, {0}}};
+    // not proven: off, before anything is hooked
+    make_walk(); fnl_install(&b);
+    if (mt_nodes_cb) printf("NO WALK\n");
+    base -= 16; b.fn[FNIT_WALK].addr = 16;
+    for (int i = 0; i < FNL_KINDS; i++) { make_walk(); walk.table[i] += 4; fnl_install(&b); if (mt_nodes_cb) printf("OTHER TABLE %%d\n", i); }
+    make_walk(); walk.table[11] ^= walk.table[4]; walk.table[4] ^= walk.table[11]; walk.table[11] ^= walk.table[4]; fnl_install(&b);
+    if (mt_nodes_cb) printf("SWAPPED KINDS\n");
+    make_walk(); walk.code[FNL_TABLE_AT] = 0; fnl_install(&b);
+    if (mt_nodes_cb) printf("OTHER CODE\n");
+    make_walk();
+    hooks = 0; fnl_install(&b); hooks = 1;
+    if (mt_nodes_cb) printf("NOT HOOKED\n");
+    fnl_install(&b);
+    if (!mt_nodes_cb) { printf("NOT PROVEN\n"); return 0; }
+    struct fnl_node name[] = {T("wa"), T("ve!")}, bold[] = {of(4, name, 2)}, words[] = {T("look here")}, one[] = {T("x")};
+    DRAW(T("hi "), U(E ".png?size=48&name=dog"), T("!"), U(M ".gif"));
+    DRAW(to(E ".webp?animated=true&size=48", bold, 1), T(" "), to(E ".png?name=a-b_c", name, 2), to(M ".png", one, 1));
+    DRAW(to(E ".png", words, 1), T("\\"), U(E ".png"), T("\\[a]("), U(E ".png"), T(")"));
+    struct fnl_node in[] = {T("q "), U(E ".png")}, code = str(11, E ".png"), mix[] = {code, of(4, in, 2)};
+    uint64_t points[2][3] = {{1, (uintptr_t)one, 1}, {2, (uintptr_t)in, 2}};
+    struct fnl_node list = {.kind = FNL_LIST, .w = {2, (uintptr_t)points, 2}};
+    DRAW(of(13, mix, 2), list, code);
+    DRAW(of(13, one, 1), code, T("plain"));
+    DRAW(T("a"), END, U(S "%(png)s.png?size=160"));
+    DRAW(U(S "%(png)s.png"), END, T("a"), U(S "%(gif)s.gif"));
+    DRAW(U(S "%(png)s.png"));
+    static const char *const no[] = {"http://cdn.discordapp.com/emojis/%(wave)s.png", "https://cdn.discordapp.com.example.com/emojis/%(wave)s.png",
+        "https://example.com/emojis/%(wave)s.png", E ".svg", E, E ".", E ".png#a", E ".png/", E "x.png", "https://cdn.discordapp.com/emojis/12.png",
+        "https://cdn.discordapp.com/emojis/99999999999999999999.png", "https://cdn.discordapp.com/emojis/", "https://", "",
+        "https://cdn.discordapp.com/attachments/%(wave)s.png"};
+    for (size_t i = 0; i < sizeof no / sizeof *no; i++) {
+        struct fnl_picture p;
+        if (fnl_read(no[i], strlen(no[i]), &p)) printf("TOOK %%s\n", no[i]);
+    }
+    struct fnl_node deep[40] = {U(E ".png")};
+    for (int i = 1; i < 40; i++) deep[i] = of(4, &deep[i - 1], 1);
+    struct mt_extra *extra = NULL; uint64_t k = 1;
+    if (fnl_text(&deep[39], &k, &extra) != &deep[39] || extra) printf("TOO DEEP\n");
+    DRAW(U(E ".png"), {.kind = 38}, {.kind = 24, .w = {1, 2}}, of(4, NULL, 0));
+    setting = 0; DRAW(U(E ".png"));
+    setting = 1; on = 0; DRAW(U(E ".png"));
+    on = 1; all_odd();
+    fnl_say_active((int)getpid());
+    return 0;
+}
+"""
+
+
+def test_native_links():
+    code = re.sub(r'^#include ".*\n', "", (FOLDER / "native.links.h").read_text(encoding="utf-8"), flags=re.M)
+    shared = (NATIVE / "message_text.h").read_text(encoding="utf-8")
+    extra = struct(shared, "mt_extra") + "\n" + function(shared.replace("__attribute__((unused)) ", ""), "mt_new")
+    extra += "\n" + re.search(r"^typedef .*mt_nodes_fn.*$", shared, re.M)[0]
+    ids = {"wave": WAVE, "spin": SPIN, "png": PNG, "gif": GIF}
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        out = run(LINKS % {**ids, "files": LOCK + FILES, "extra": extra, "code": code, "places": PLACES}, folder)
+        if out is None:
+            print("fake nitro: no C compiler, links skipped")
+            return
+        assert out.splitlines() == [
+            "hi <:dog:0>!<a:emoji:1>",
+            "<a:wave:0> <:ab_c:0><:emoji:1>",
+            "LINK\\URL\\[a](URL) same",
+            "13{CODE4{q <:emoji:0>}}*x*q <:emoji:0>CODE",
+            "13{x}CODEplain same",
+            "a",
+            "aURL",
+            "",
+            "<:emoji:0>38{}24{}4{}",
+            "URL same",
+            "URL same",
+        ], out
+        assert int((pathlib.Path(folder) / "native-fake-nitro-active").read_text(encoding="utf-8")) > 0
 
 
 for name, test in list(globals().items()):

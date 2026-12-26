@@ -1,17 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Puts a small round avatar before each @mention in a message, and the role's icon after a role's.
-
-native.c adds the pictures from native-mention-avatars.txt (docs/native-plugins.md, "Mentions"). Phoenix draws them as
-emojis, so they have to be round already: an avatar's address is one of ours, and on_cdn answers it with the round
-picture. A role without an icon gets a drawn one: its address ends in "/", and native.c adds the mention's colour.
-"""
+"""Puts a small round avatar before each @mention, and the role's icon after a role's. Phoenix draws them as emojis,
+so they have to be round already: on_cdn answers an address of ours with the round picture. The drawn role icon's
+address ends in "/", and native.c adds the mention's colour."""
 
 import io
 import re
 
 import chat_rows
 import role_info
-from oncord_api import CDN, default_avatar, messages_in
+from oncord_api import CDN, default_avatar, define_settings, messages_in
 from pictures import Pictures, fetch_from_cdn
 
 NAME = "MentionAvatars"
@@ -20,27 +17,36 @@ CATEGORY = "Chat"
 NATIVE = True
 RESTART_NEEDED = False
 
+SETTINGS = define_settings(
+    NAME,
+    {
+        "showAtSymbol": {
+            "type": "bool",
+            "label": "Show the @",
+            "description": "Keeps the @ in front of people's names",
+            "default": True,
+        },
+    },
+)
+
 FILE = chat_rows.ChatFile("mention-avatars")
 OURS = "/oncord/mention"
-AVATAR = re.compile(OURS + r"(/(?:avatars/\d+|guilds/\d+/users/\d+/avatars|embed/avatars)/\w+\.(?:webp|png))")
+AVATAR = re.compile(OURS + r"(/(?:avatars/\d+|embed/avatars)/\w+\.(?:webp|png))")
 ROLE = re.compile(OURS + r"/role/([0-9a-f]{6})\.png")
 ROLE_MENTION = re.compile(r"<@&(\d{15,20})>")
 SIZE = 64  # px, as Phoenix asks for an emoji's
-MARGIN = 5  # empty px around the circle: an emoji is a little taller than the text
+MARGIN = 5  # px around the circle: an emoji is a little taller than the text
 
 pictures = Pictures(keep=300)
 
 
-def avatar_url(user, guild_member=None):
-    """The user's round picture, or None if not known. guild_member: (member, server id), for a server avatar.
-    Always webp: Phoenix draws it as a still emoji."""
+def avatar_url(user):
+    """None if not known. Never a server avatar: only new messages say which one someone has. Always webp: Phoenix
+    draws it as a still emoji."""
     uid = str(user.get("id") or "")
     if not uid.isdigit():
         return None
-    member, gid = guild_member or (None, None)
-    if member and member.get("avatar") and gid:
-        path = f"/guilds/{gid}/users/{uid}/avatars/{member['avatar']}.webp?size={SIZE}"
-    elif "avatar" not in user:
+    if "avatar" not in user:
         return None  # a partial user object: not the same as having none
     elif user.get("avatar"):
         path = f"/avatars/{uid}/{user['avatar']}.webp?size={SIZE}"
@@ -50,7 +56,7 @@ def avatar_url(user, guild_member=None):
 
 
 def role_url(role_id):
-    """The role's own icon. If it has none, or oncord hasn't seen the role, the drawn one."""
+    """The role's own icon, else the drawn one."""
     role = role_info.known(role_id)
     return (role and role_info.icon_url(role, "webp", SIZE)) or f"{CDN}{OURS}/role/"
 
@@ -70,7 +76,7 @@ def round_picture(data):
 
 
 def role_picture(colour):
-    """Two people in this colour ("rrggbb")."""
+    """ "rrggbb"."""
     from PIL import Image, ImageDraw
 
     k = 4  # drawn larger, for smooth edges
@@ -107,7 +113,7 @@ def on_cdn(req):
 
 
 def users_in(data, depth=0):
-    """Every user object in an event or answer. Its avatar field may be null, "has none"."""
+    """Its avatar field may be null, "has none"."""
     if depth > 8:
         return
     if isinstance(data, dict):
@@ -126,13 +132,9 @@ _me = {"id": None}
 
 
 def note_users(data):
-    """Remember the global picture of every user object; a server picture from a mention stays. Your own
-    goes last, so the oldest-first trimming never drops it. True if any changed."""
+    """Your own goes last, so the oldest-first trimming never drops it. True if any changed."""
     changed = False
     for u in users_in(data):
-        old = FILE.lines.get(str(u["id"]), "")
-        if "/guilds/" in old:
-            continue
         url = avatar_url(u)
         if url:
             changed |= FILE.set(u["id"], url)
@@ -143,14 +145,12 @@ def note_users(data):
 
 
 def note(msg):
-    """Remember the pictures of everyone and every role a message mentions. True if any changed."""
+    """True if any changed."""
     changed = False
-    gid = msg.get("guild_id")
     for u in msg.get("mentions") or []:
         if not isinstance(u, dict):
             continue
-        member = u.get("member") if isinstance(u.get("member"), dict) else None
-        url = avatar_url(u, (member, gid))
+        url = avatar_url(u)
         if url:
             changed |= FILE.set(u["id"], url)
     for rid in ROLE_MENTION.findall(str(msg.get("content") or "")):

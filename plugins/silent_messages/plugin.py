@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Sends your messages as @silent (SUPPRESS_NOTIFICATIONS).
-
-The bell in the chat bar ("Send silently" in the settings) turns itself off after one message, so it can't be forgotten.
-With persistState off it belongs to the first channel you send in: a message in another channel goes out normally and
-turns it off. Phoenix sends a message again if no answer comes; that one stays silent too.
-"""
+"""Sends your messages as @silent (SUPPRESS_NOTIFICATIONS). It turns itself off after one message, so it can't be
+forgotten. Phoenix sends a message again if no answer comes; that one stays silent too."""
 
 import re
 
@@ -15,12 +11,12 @@ NAME = "SilentMessages"
 DESCRIPTION = "Sends your next message without a notification"
 HOW = None
 CATEGORY = "Chat"
-NATIVE = True  # the button in the chat bar
+NATIVE = True
 PARTLY_NATIVE = True
 RESTART_NEEDED = False
 SETUP = "click the bell in the chat bar"
 
-NEW_POST = re.compile(r"^/channels/(\d+)/threads$")  # in a forum, with its first message inside
+NEW_POST = re.compile(r"^/channels/(\d+)/threads$")  # in a forum
 
 
 def switched(on):
@@ -73,7 +69,7 @@ def on_request(req):
     body = json_body(req)
     message = body.get("message") if post and isinstance(body, dict) else body
     if not isinstance(message, dict):
-        return  # e.g. a thread without a message
+        return  # a thread without a message, for example
     nonce = message.get("nonce")
     if nonce is None or nonce != state["nonce"]:  # not the same one again
         if not SETTINGS.store.silent:
@@ -94,6 +90,5 @@ def on_request(req):
 
 
 def on_command(args):
-    """A click on the icon native.c draws."""
     if args in ("on", "off"):
         SETTINGS.set("silent", args == "on")

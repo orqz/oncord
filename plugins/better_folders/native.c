@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// BetterFolders: the servers of open folders in a bar beside the server list, and opening a folder
-// closes the others. The sidebar and closeOthers options of Vencord's betterFolders.
+// The servers of open folders in a bar beside the server list. Opening a folder closes the others,
+// and bf_selected opens and closes them by the server you go to.
 
-// The hook on the folder's click listener saves the others closed with Phoenix's own setter, then
-// the listener opens the clicked one and redraws the list. The keyboard and the folder's menu go
-// through another function, so they close nothing.
+// The hook on the folder's click listener closes the others with Phoenix's own setter, then the
+// listener opens the clicked one. The keyboard and the folder's menu go through another function,
+// so they close nothing.
 
 #include "native.addr.h"
 #include "../../preload/native/mouse.h"
@@ -31,7 +31,6 @@ struct bf_set {
 };
 #define BF_MOST 256
 
-// Fills ids[] with the open folders and returns how many, -1 if the set looks wrong.
 static int bf_open_ids(const struct bf_set *set, uint64_t *ids) {
     size_t buckets = set->mask + 1;
     if (!set->ctrl || !set->items) return 0;
@@ -45,6 +44,95 @@ static int bf_open_ids(const struct bf_set *set, uint64_t *ids) {
     return (size_t)n == set->items ? n : -1;
 }
 
+static int bf_on(const char *key) { return native_setting_on("BetterFolders", key, 0); }
+
+// The server you're in, an Option<u64> in the view: 1 and its id, 0 at home. RAIL_ITEM reads the first word.
+#define BF_SELECTED 0x730
+#define BAR_KIND_FOLDER 10
+#define BAR_FOLDERS_AT 0x398   // in the view: pointer, number. The list's tiles say which one they are.
+#define BF_FOLDER_SIZE 0x48    // -1 for a server without a folder, or a Vec of its servers; the id at +0x38
+#define BF_FOLDER_ID 0x38
+#define BF_SERVER_WORDS 64
+static struct {
+    uint64_t in[2];
+    uint8_t *rail;
+    void *cx[2];
+    uint64_t set[BF_MOST];
+    uint8_t to[BF_MOST];
+    int n, reload;
+} bf_sel;
+
+static void bf_change(uint64_t folder, int open) {
+    if (bf_sel.n < BF_MOST) bf_sel.set[bf_sel.n] = folder, bf_sel.to[bf_sel.n++] = (uint8_t)open;
+}
+
+static void bf_apply(void) {
+    int n = bf_sel.n;
+    bf_sel.n = 0;
+    if (!n || !native_on("BetterFolders")) return;
+    void *client = ((bf_client_fn)NATIVE_AT(bf_b, BF_CLIENT))(bf_sel.cx);
+    if (!client) return;
+    void *store = ((bf_store_fn)NATIVE_AT(bf_b, BF_STORE))(client);
+    for (int i = 0; i < n; i++) ((bf_set_open_fn)NATIVE_AT(bf_b, BF_SET_OPEN))(store, bf_sel.set[i], bf_sel.to[i]);
+    bf_sel.reload = 1;
+    rd_redraw(RAIL_VIEW);
+}
+
+// The folder a server is in. 0: in none, -1: can't tell.
+static int bf_folder_of(const uint8_t *rail, uint64_t server, uint64_t *id) {
+    uint64_t at[2], f[BF_FOLDER_SIZE / 8], ptrs[64], record[BF_SERVER_WORDS];
+    memcpy(at, rail + BAR_FOLDERS_AT, sizeof at);
+    if (!at[0] || at[1] > 1024) return -1;
+    for (uint64_t i = 0; i < at[1]; i++) {
+        if (!mem_read(f, (const uint8_t *)(uintptr_t)at[0] + BF_FOLDER_SIZE * i, sizeof f)) return -1;
+        if (f[0] == ~0ull) continue;
+        if (f[2] > f[0] || f[2] > 200) return -1;
+        for (uint64_t k = 0; k < f[2]; k++) {
+            if (k % 64 == 0 && !mem_read(ptrs, (const uint64_t *)(uintptr_t)f[1] + k, 8 * (f[2] - k < 64 ? f[2] - k : 64))) return -1;
+            if (!mem_read(record, (const void *)(uintptr_t)ptrs[k % 64], sizeof record)) continue;
+            for (int w = 0; w < BF_SERVER_WORDS; w++)
+                if (record[w] == server) {
+                    *id = f[BF_FOLDER_ID / 8];
+                    return 1;
+                }
+        }
+    }
+    return 0;
+}
+
+static void bf_selected(uint8_t *rail, void **cx) {
+    if (bf_sel.reload) {
+        bf_sel.reload = 0;
+        ((void (*)(uint8_t *, void **))NATIVE_AT(bf_b, BF_RELOAD))(rail, cx);
+    }
+    uint64_t now[2], ids[BF_MOST], mine = 0;
+    memcpy(now, rail + BF_SELECTED, sizeof now);
+    now[0] &= 0xff;
+    if (!now[0]) now[1] = 0;
+    int first = bf_sel.rail != rail;
+    if (!first && now[0] == bf_sel.in[0] && now[1] == bf_sel.in[1]) return;
+    bf_sel.rail = rail;
+    memcpy(bf_sel.in, now, sizeof now);
+    if (first || now[0] > 1 || !native_on("BetterFolders")) return;
+    int leave = bf_on("closeAllFolders"), home = bf_on("closeAllHomeButton"), shut = bf_on("closeServerFolder"), open = bf_on("forceOpen");
+    if (now[0] ? !leave && !shut && !open : !home) return;
+    int n = bf_open_ids((const struct bf_set *)(rail + RAIL_OPEN_AT), ids);
+    int in = now[0] ? bf_folder_of(rail, now[1], &mine) : 0;
+    if (n < 0 || in < 0) return;
+    bf_load();
+    int is_open = 0;
+    bf_sel.n = 0;
+    for (int i = 0; i < n; i++) {
+        if (in && ids[i] == mine) is_open = 1;
+        if (in ? ids[i] == mine ? shut : open && !shut && bf_close_others : now[0] ? leave
+                                                                                   : home) bf_change(ids[i], 0);
+    }
+    if (in && !is_open && open && !shut) bf_change(mine, 1);
+    if (!bf_sel.n) return;
+    bf_sel.cx[0] = cx[0], bf_sel.cx[1] = cx[1];
+    rd_after(1, bf_apply);
+}
+
 static void bf_before_click(void *closure, uint8_t *rail, void *cx) {
     if (!native_on("BetterFolders")) return;
     bf_load();
@@ -55,7 +143,7 @@ static void bf_before_click(void *closure, uint8_t *rail, void *cx) {
     int n = bf_open_ids((const struct bf_set *)(rail + RAIL_OPEN_AT), ids);
     if (n <= 0) return;
     for (int i = 0; i < n; i++)
-        if (ids[i] == *clicked) return;          // this click closes it
+        if (ids[i] == *clicked) return;
     void *client = ((bf_client_fn)NATIVE_AT(bf_b, BF_CLIENT))(cx);
     if (!client) return;
     void *store = ((bf_store_fn)NATIVE_AT(bf_b, BF_STORE))(client);
@@ -76,8 +164,8 @@ static void bf_click2_hook(void *closure, uint8_t *rail, void *event, void *cx) 
 }
 #endif
 
-// The second bar. The list draws its folders closed (rl_bar.folded) and the bar beside it draws the
-// open ones with the same function, so its tiles are Phoenix's own: icon, badge, pill, menu, click.
+// The list draws its folders closed (rl_bar.folded), and the bar draws the open ones with the same
+// function, so its tiles are Phoenix's own.
 
 typedef uint8_t (*bar_density_fn)(const void *key);
 typedef void (*bar_reload_fn)(uint8_t *rail, void **cx);
@@ -86,7 +174,7 @@ typedef void *(*bar_note_fn)(void *out, uint32_t window_lo, uint32_t window_hi, 
 typedef void (*bar_settle_fn)(uint32_t window_lo, uint32_t window_hi, void *app, void *what);
 typedef void (*bar_stop_fn)(void *closure, const void *event, void *window, void *app);
 
-static int bar_wide;                 // the window makes room for it
+static int bar_wide;
 static int bar_pointed;              // the pointer was on it when the left button went down
 static const void *bar_density_key;
 static bar_motion_fn bar_orig_motion;
@@ -105,7 +193,6 @@ static float bar_one_width(void) {
     return widths[density < 3 ? density : 1];
 }
 
-// In place of BF_WIDTH
 __attribute__((noinline)) static float bar_width(void) {
     uint64_t back = (uint64_t)((uintptr_t)RAW(__builtin_return_address(0)) - base);
     float w = bar_one_width();
@@ -115,7 +202,6 @@ __attribute__((noinline)) static float bar_width(void) {
     return w;
 }
 
-// Does the call that returns to `back` call BF_WIDTH?
 static __attribute__((unused)) int bar_calls_width(uint64_t back) {
     const uint8_t *width = (const uint8_t *)(base + bf_b->fn[BF_WIDTH].addr), *p = (const uint8_t *)(base + back);
 #if NATIVE_MAC
@@ -131,7 +217,7 @@ static __attribute__((unused)) int bar_calls_width(uint64_t back) {
 #else
     int32_t off;
 #if NATIVE_LINUX
-    if (p[-6] != 0xff || p[-5] != 0x15) return 0;   // call [rip + off]
+    if (p[-6] != 0xff || p[-5] != 0x15) return 0;
     const uint8_t *to;
     memcpy(&off, p - 4, 4);
     memcpy(&to, p + off, 8);
@@ -144,7 +230,6 @@ static __attribute__((unused)) int bar_calls_width(uint64_t back) {
 #endif
 }
 
-// The key that BF_WIDTH loads
 static const void *bar_find_key(const uint8_t *fn) {
 #if NATIVE_MAC
     uint32_t adrp, add;
@@ -159,8 +244,8 @@ static const void *bar_find_key(const uint8_t *fn) {
 #endif
 }
 
-// How far a folder has opened and how visible its servers are is kept once for each folder. The list,
-// which draws it closed, and the bar would move that back and forth, so the list leaves it alone.
+// How far a folder has opened is kept once per folder. The list, which draws it closed, and the bar
+// would move that back and forth, so the list leaves it alone.
 static void *bar_motion(void *out, void *id, uint32_t open, void *window, void *app, const void *location) {
     if (!rl_bar.drawing) return CALL_OUT(bar_orig_motion, out, id, open, window, app, location);
     memset(out, 0, 10);       // closed, and at rest. The id's name is a literal: nothing to free
@@ -212,7 +297,8 @@ __attribute__((used, visibility("hidden"))) void *oncord_bar_note(void *out, uin
 #define BAR_NOTE ((void *)bar_note)
 #endif
 
-// No tile leaves the bar: a drag starts with a move while the button is down, which gets no further.
+// No tile leaves the bar: a drag starts with a move while the button is down, which gets no
+// further.
 static void bar_hear(int which, const struct ms_event *e) {
     (void)which;
     if (e->kind != MS_MOVE) return;
@@ -220,15 +306,12 @@ static void bar_hear(int which, const struct ms_event *e) {
     else if (bar_pointed) ((bar_stop_fn)NATIVE_AT(bf_b, BF_STOP))(NULL, NULL, NULL, e->app);
 }
 
-// The list's tiles are 16 bytes each: the kind, the folder's place at +8. A folder is 0x48 bytes:
-// its first word is -1 for a server without one, its id is at +0x38.
-#define BAR_KIND_FOLDER 10
-#define BAR_FOLDERS_AT 0x398   // in the view: pointer, number
+// The list's tiles are 16 bytes each: the kind, the folder's place at +8.
 #define BAR_OVERFLOW 0x270     // StyleRefinement: across, down (u8 each)
 #define BAR_HIDDEN 2
 #define BAR_SCROLL 3
 
-// The width is the root view's to ask for, so all views around the list are drawn again.
+// The root view asks for the width, so all views around the list are drawn again.
 #define BAR_MAX_VIEWS 8
 static struct {
     void *app;
@@ -290,7 +373,7 @@ static void bar_full_height(uint8_t *style) {
     memcpy(style + BX_SIZE + 12, &all, 4);
 }
 
-// out: the list as Phoenix drew it, a Div of 0x88 bytes. Becomes a row of it and the bar.
+// out: the list, a Div of 0x88 bytes. Becomes a row of it and the bar.
 static void bar_beside(void *out, uint8_t *rail, void *window, void **cx) {
     uint64_t ntiles;
     int open = 0;
@@ -327,7 +410,6 @@ static void bar_beside(void *out, uint8_t *rail, void *window, void **cx) {
     memcpy(out, row, 0x88);
 }
 
-// 0 when the bar can be shown. Otherwise the list stays Phoenix's.
 static int bar_install(const struct native_build *b) {
     for (int i = BF_WIDE1; i <= BF_WIDE6; i++)
         if (!bar_calls_width(b->fn[i].addr)) return -1;
@@ -342,6 +424,7 @@ static int bar_install(const struct native_build *b) {
     rl_bar.measure = bar_measure;
     rl_bar.beside = bar_beside;
     rl_bar.wanted = bar_wanted;
+    rl_bar.selected = bf_selected;
     return 0;
 }
 

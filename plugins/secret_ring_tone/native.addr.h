@@ -46,6 +46,13 @@ static const struct native_build SR_BUILDS[] = {
      .patch = {
         {0x134a2670, FROM(0x73, 0x4c), TO(0x66, 0x90)},     // jae call_ringing -> nop
      }},
+    {"2.0.102204",
+     .fn = {
+        [SR_PICK] = {0x134a86cc, 0x390, 0x71bc0d7eb06b2e78},   // the whole function
+     },
+     .patch = {
+        {0x134a89b0, FROM(0x73, 0x4c), TO(0x66, 0x90)},     // jae call_ringing -> nop
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {

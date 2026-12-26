@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Gives each person's name a colour of its own. The colour is
-hsl(xxh64(id + seed) % 360, saturation%, lightness%).
-
-A chat header only knows its message, so native-irc-colors.txt has a colour per message (docs/native-plugins.md,
-"Chat rows"). The member list knows the person: native.c works the same colour out itself.
-"""
+"""Gives each person's name a colour of its own: hsl(xxh64(id + seed) % 360, saturation%, lightness%). A chat header
+only knows its message, so native-irc-colors.txt has a colour per message; for the member list native.c works it out
+itself."""
 
 import colorsys
 
@@ -128,7 +125,7 @@ def xxh64(data, seed=0):
 
 
 def color(user_id):
-    """The user's colour as "RRGGBB"."""
+    """ "RRGGBB"."""
     s = SETTINGS.store
     hue = xxh64(f"{user_id}{s.seed}".encode()) % 360
 
@@ -140,7 +137,7 @@ def color(user_id):
 
 
 def color_of(m):
-    """The colour for a message's author, or None to leave it."""
+    """None to leave it."""
     if not m.author:
         return None
     if SETTINGS.store.applyColorOnlyInDms and m.guild:
@@ -153,7 +150,7 @@ def options():
 
 
 def redo():
-    """The settings changed: every known message again (rows drawn from now on)."""
+    """For rows drawn from now on."""
     with chat_rows.lock:
         FILE.clear()
         options()

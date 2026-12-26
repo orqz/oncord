@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// AlwaysExpandRoles: a profile popout shows every role, with no "View All Roles" toggle. Patched
-// at start.
+// A profile popout shows every role, with no "View All Roles" toggle.
 
 #include "native.addr.h"
 

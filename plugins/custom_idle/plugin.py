@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Changes how long you can be away before you show as idle.
-
-Phoenix sends "idle" after PHOENIX_IDLE_MINUTES and on_send holds it back until idleTimeout, so going idle sooner
-isn't possible. An idle you picked yourself isn't touched, and neither is "afk": Discord uses that to send
-notifications to your phone.
-"""
+"""Changes how long you can be away before you show as idle. Phoenix sends "idle" after PHOENIX_IDLE_MINUTES and
+on_send holds it back, so going idle sooner isn't possible. "afk" isn't touched: Discord uses it to send notifications
+to your phone."""
 
 import threading
 import time
@@ -25,7 +22,7 @@ NAME = "CustomIdle"
 DESCRIPTION = "Changes when you show as idle, and can keep you idle after you come back"
 SETUP = "set the minutes in its settings"
 CATEGORY = "Utility"
-PHOENIX_IDLE_MINUTES = 10  # Discord's own idle time
+PHOENIX_IDLE_MINUTES = 10
 BACK_ONLINE_MESSAGE = (
     "You're back, but others still see you as idle. To go online, right-click yourself in a member list: Exit Idle."
 )
@@ -49,11 +46,11 @@ SETTINGS = define_settings(
     },
 )
 
-_last_status = "online"  # your status before Phoenix made you idle
+_last_status = "online"  # before Phoenix made you idle
 _timer = None
-_allow_idle = False  # the timeout ran out: idle goes through
+_allow_idle = False  # the timeout ran out
 _held = False  # you came back, but remainInIdle keeps you idle
-_since = 0  # when you left, from the idle presence we let through
+_since = 0  # from the idle presence we let through
 
 
 def _migrate():
@@ -72,7 +69,7 @@ def auto_idle(p):
 
 
 def _hold(on):
-    """Start or stop keeping you idle. Exit Idle shows in your menu meanwhile."""
+    """Exit Idle shows in your menu meanwhile."""
     global _held
     if on != _held:
         _held = on
@@ -142,7 +139,7 @@ def on_send(op, d):
         p["status"] = _last_status
         p["since"] = 0
         return True
-    # not idle from being away: you're back, or you picked a status
+    # you're back, or you picked a status
     if _allow_idle and SETTINGS.store.remainInIdle and p.get("status") == _last_status:
         if not _held:
             _hold(True)

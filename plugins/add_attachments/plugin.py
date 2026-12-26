@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Adds files to a message you have already sent, from its button or its menu.
-
-The system's own window picks them (core/file_picker.py), then a dialog asks once more. Only a yes sends anything:
-Discord gives each file an upload address, the file goes there, and an edit adds it to the message. Discord decides what
-is too large or not allowed, before a byte is uploaded. Files the message has stay: the edit names them all.
-"""
+"""Adds files to a message you have already sent. A dialog asks first, and only a yes sends anything. The edit names
+the files the message has, so they stay."""
 
 import itertools
 import sys
@@ -45,7 +41,7 @@ MOST = 10  # files on a message, Discord's limit
 PLAIN, REPLY = 0, 19  # message types
 FORWARD = 1  # message_reference.type
 TOO_LARGE = 40005  # Discord's error code
-SLOW = 20 * 1024 * 1024  # bytes in all from which a notice says that it takes a while
+SLOW = 20 * 1024 * 1024
 
 mine = Recent(5000)  # id of a message of yours that can have files -> (its text, how many it has)
 question = {}  # the open dialog's: {"id", "do"}
@@ -99,7 +95,7 @@ def full(count):
 
 
 def choose(cid, mid):
-    """The menu entry: pick files, then ask. Where no dialog can be drawn, ask_menu() asks."""
+    """Where no dialog can be drawn, ask_menu() asks."""
     text, count = mine.get(mid, ("", MOST))
     if count >= MOST:
         return full(count)
@@ -138,7 +134,6 @@ def choose(cid, mid):
 
 
 def on_command(args):
-    """The dialog's yes."""
     word, _, number = args.partition(" ")
     if word != "add" or question.get("id") != number:
         return
@@ -165,7 +160,7 @@ def said(status, data):
 
 
 def renamed(names):
-    """The names to upload under: AnonymiseFileNames' while that is on."""
+    """AnonymiseFileNames' names while that is on."""
     other = sys.modules.get("oncord_plugin_anonymise_file_names")
     if other is None or not hooks["plugin_enabled"](other.NAME):
         return names
@@ -175,7 +170,7 @@ def renamed(names):
 
 
 def add(cid, mid, files):
-    """Upload the files and edit the message. Returns what went wrong; None if it worked, as you see that."""
+    """Returns what went wrong; None if it worked, as you see that."""
     msg, problem = fetch_message(cid, mid)
     if not msg:
         return f"No files were added. {problem}"

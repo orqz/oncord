@@ -53,14 +53,11 @@ def test_how_a_reply_starts():
     assert ping() == 0, "the default: the ping starts off"
     assert ping(who="-") == 0, "the setting isn't written yet"
     assert ping(listed=1) == 1 and ping(listed=1, who="False") == 0 and ping(who="False") == 1
-    # Shift (Phoenix has the ping off, with the switch offered)
+    # Phoenix has the ping off, with the switch offered
     assert ping(ping=0) == 0 and ping(ping=0, listed=1) == 0
     assert ping(ping=0, shift_pings=1) == 1 and ping(ping=0, shift_pings=1, listed=1) == 0
-    # your own message, or Shift in a DM: never a ping Phoenix didn't want
     assert ping(ping=0, offer=0, shift_pings=1) == 0
-    # a DM
     assert ping(offer=0) == 0 and ping(offer=0, listed=1) == 1
-    # off: as Phoenix has it
     assert ping(on=0) == 1 and ping(on=0, ping=0) == 0
     print("NoReplyMention native ok")
 

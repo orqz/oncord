@@ -1,13 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Puts DMs into named groups at the top of the DM list.
-
-native-pin-dms.txt has "#number<TAB>RRGGBB or -<TAB>name" per group, then "channel id<TAB>group number<TAB>place" per
-DM. Place 0 leaves the order to Phoenix (newest message first).
-
-"members" in the settings has [group's name, channel id] per chat, under the person's id for a DM and under the
-channel id for a group chat. A person's menu only knows the person, and READY can leave out DMs, so pin-dms.json keeps
-them.
-"""
+"""Puts DMs into named groups at the top of the DM list. docs/native-ipc.md has the format of native-pin-dms.txt. A
+person's menu only knows the person, and READY can leave out DMs, so pin-dms.json keeps their channels."""
 
 import json
 import re
@@ -39,8 +32,9 @@ NATIVE = True
 EVENTS = ("READY", "CHANNEL_CREATE")
 
 DM = 1
-MAX_GROUPS = 8  # each has an entry in both menus; menu_entries.h draws at most ME_MAX of all plugins together
+MAX_GROUPS = 8  # menu_entries.h draws at most ME_MAX of all plugins' entries together
 NAME_LENGTH = 32
+OTHERS, OTHERS_NUMBER = "", 16  # the DMs in no group: the name in the settings and the number in the file (native.c)
 COLOUR = re.compile(r"\s*#([0-9a-fA-F]{6})$")
 NATIVE_FILE = paths.config_dir() / "native-pin-dms.txt"
 SEEN_FILE = data_dir() / "pin-dms.json"
@@ -51,12 +45,12 @@ UNKNOWN = {
 
 lock = threading.RLock()
 seen = {}  # account id -> {person's id: their DM's channel id}
-named = []  # the groups' names at the last look, to notice a renamed one
-shown = []  # the groups' names in the menu entries
+named = []  # at the last look, to notice a renamed group
+shown = []  # in the menu entries
 
 
 def groups():
-    """[(name, "rrggbb" or None)] from the setting: no empty names, each name once."""
+    """[(name, "rrggbb" or None)]: no empty names, each name once."""
     out = {}
     for part in str(SETTINGS.store.groups).split(","):
         text = " ".join(part.split())
@@ -68,8 +62,7 @@ def groups():
 
 
 def members():
-    """{person's id, or a group chat's channel id: [group's name, channel id]} of this account, in the
-    order added."""
+    """{person's id, or a group chat's channel id: [group's name, channel id]} of this account, in the order added."""
     got = (config(NAME).get("members") or {}).get(str(my_id()))
     if not isinstance(got, dict):
         return {}
@@ -83,7 +76,7 @@ def save_members(new):
 
 
 def group_of(key):
-    """The group a DM or group chat is in, or None, also when that group isn't in the setting any more."""
+    """None also when that group isn't in the setting any more."""
     got = members().get(str(key))
     return got[0] if got and got[0] in dict(groups()) else None
 
@@ -93,7 +86,7 @@ def dms():
 
 
 def learn(channels):
-    """Remember which channel is whose DM. Returns the people that are new."""
+    """Returns the people that are new."""
     known, new = dms(), []
     for c in channels:
         people = [r for r in c.get("recipients") or [] if isinstance(r, dict) and r.get("id")]
@@ -124,7 +117,12 @@ def write():
         return
     names = groups()
     number = {name: i for i, (name, _colour) in enumerate(names)}
-    lines = [f"#{i}\t{colour or '-'}\t{name}\n" for i, (name, colour) in enumerate(names)]
+    folded = config(NAME).get("folded") or []
+    lines = [
+        f"{'>' if name in folded else '#'}{i}\t{colour or '-'}\t{name}\n" for i, (name, colour) in enumerate(names)
+    ]
+    if SETTINGS.store.canCollapseDmSection:
+        lines.append(f"{'>' if OTHERS in folded else '#'}{OTHERS_NUMBER}\t-\tOther\n")
     own_order = SETTINGS.store.sortBy == "added"
     for place, (group, cid) in enumerate(members().values(), 1):
         if group in number and id_number(cid):
@@ -135,15 +133,30 @@ def write():
         pass
 
 
+def on_command(args):
+    """ "fold Calm" or "open Calm", without a name for the DMs in no group."""
+    what, _, name = args.partition(" ")
+    with lock:
+        titles = [OTHERS, *dict(groups())]
+        if what not in ("fold", "open") or name not in titles:
+            return
+        cfg = dict(config(NAME))
+        # those of groups taken out of the setting are forgotten here
+        folded = [n for n in cfg.get("folded") or [] if n in titles and n != name]
+        cfg["folded"] = folded + [name] * (what == "fold")
+        save_config(NAME, cfg)
+        write()
+
+
 def channel_of(menu, key):
-    """The channel of the chat that was right-clicked, or None if it isn't known."""
+    """None if it isn't known."""
     if not my_id():
         return None
     return key if menu == "group" else dms().get(key)
 
 
 def put(key, cid, group):
-    """Put a chat into the group with this name; None takes it out of its group."""
+    """None takes the chat out of its group."""
     now = members()
     now.pop(key, None)  # to the end, for the order they were added in
     if group:
@@ -153,8 +166,6 @@ def put(key, cid, group):
 
 
 def add(menu, index):
-    """The click on "Add to ..." of the group with this number."""
-
     def clicked(key, *_server):
         with lock:
             names, cid = groups(), channel_of(menu, key)
@@ -180,8 +191,7 @@ def every_member():
 
 
 def new_name():
-    """The first free one of "Group 1", "Group 2"... A group taken out of the setting still has its DMs, so
-    its name isn't free."""
+    """A group taken out of the setting still has its DMs, so its name isn't free."""
     taken = {name for name, _colour in groups()} | {group for _key, group, _cid in every_member()}
     n = 1
     while f"Group {n}" in taken:
@@ -190,8 +200,6 @@ def new_name():
 
 
 def add_to_new(menu):
-    """The click on "Add to New DM Group"."""
-
     def clicked(key, *_server):
         with lock:
             cid = channel_of(menu, key)
@@ -228,8 +236,7 @@ def can_add(menu, index):
 
 
 def make_entries():
-    """Both menus' entries: one per group, a new one while there's room, and the way out. All are made
-    again when the groups change, so they stay in this order."""
+    """All are made again when the groups change, so they stay in this order."""
     shown[:] = [name for name, _colour in groups()]
     for menu, entry in (("user", user_menu), ("group", group_menu)):
         chat = menu == "group"  # oncord needn't have seen it: only what's known to be wrong is hidden
@@ -265,13 +272,16 @@ def refresh(channels=()):
 
 
 def groups_changed(_value):
-    """Keep a group's DMs when only its name changed, and those of a name taken out, for when it is back."""
+    """Keeps a group's DMs when only its name changed, and those of a name taken out, for when it is back."""
     with lock:
         now = [name for name, _colour in groups()]
         renamed = [(a, b) for a, b in zip(named, now, strict=False) if a != b] if len(named) == len(now) else []
         if my_id() and len(renamed) == 1 and renamed[0][1] not in named:
             old, new = renamed[0]
             save_members({u: [new if g == old else g, c] for u, (g, c) in members().items()})
+            cfg = dict(config(NAME))
+            cfg["folded"] = [new if name == old else name for name in cfg.get("folded") or []]
+            save_config(NAME, cfg)
     refresh()
 
 
@@ -291,6 +301,13 @@ SETTINGS = define_settings(
             "description": "Which DM comes first",
             "default": "recent",
             "options": [("recent", "Newest message"), ("added", "The order you added them")],
+            "on_change": lambda _v: refresh(),
+        },
+        "canCollapseDmSection": {
+            "type": "bool",
+            "label": "Fold the other DMs too",
+            "description": "Makes the title over the DMs in no group one you can click",
+            "default": False,
             "on_change": lambda _v: refresh(),
         },
     },

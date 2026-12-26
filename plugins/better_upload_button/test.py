@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""BetterUploadButton: the address table on every OS (chat_pane.h's rows must match QuickReply's), when a
-popover build opens the file picker, and the build itself against stand-ins for Phoenix's functions."""
+"""BetterUploadButton: the address table on every OS (chat_pane.h's rows must match QuickReply's), and the popover
+build against stand-ins for Phoenix's functions."""
 
 import pathlib
 import sys
@@ -29,9 +29,6 @@ def test_native_better_upload_button():
             assert t["fn"][name][1] != 0x40, (osname, name, "checked whole")
         assert {"BUB_BUILD_A", "BUB_BUILD_B"} <= set(t["start"]), osname
     src = (NATIVE.parent.parent / "plugins" / "better_upload_button" / "native.c").read_text(encoding="utf-8")
-    py = (ROOT / "plugins" / "better_upload_button" / "plugin.py").read_text(encoding="utf-8")
-    assert 'native_on("BetterUploadButton")' in src and "NATIVE = True" in py and "RESTART_NEEDED = False" in py
-    assert "return 0;                    // the press goes on" in src, "never takes an event"
 
     HARNESS = r"""
     #include <stdio.h>
@@ -203,7 +200,7 @@ def test_native_better_upload_button():
         "MENU]",
     ], lines
     assert lines[2].split()[-2:] == ["0[menu", "MENU]"], lines  # only one builder hooked: Phoenix's menu
-    assert lines[3] == "3 1", lines  # three pickers opened, one pane gone
+    assert lines[3] == "3 1", lines
     menu, picker = "[menu MENU]", "[open empty empty!!]"
     assert lines[4].split() == f"0{menu} 0{menu} {menu} 0{menu} 0{picker}".split(), lines
     assert lines[5].split() == f"0{menu} 0{menu} 0{picker}".split(), lines

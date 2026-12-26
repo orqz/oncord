@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Replaces text in the messages you send by your own rules.
-
-String rules are case-sensitive, and a space at either end of find also matches the message's start or end. Regex rules
-are JS regexes, `/pattern/flags` or a bare pattern (flag g). Older versions stored stringRules, regexRules and "rules"
-([find, replace] pairs) in the config; those run after the Rules setting.
-"""
+"""Replaces text in the messages you send by your own rules. Regex rules are JS regexes, `/pattern/flags` or a bare
+pattern (flag g). Rules that older versions stored as stringRules, regexRules and "rules" run after the Rules
+setting."""
 
 import re
 
@@ -15,7 +12,7 @@ DESCRIPTION = "Replaces words in the messages you send by your own rules"
 SETUP = "write your rules in its settings"
 CATEGORY = "Chat"
 RULES_CHANNEL_ID = "1102784112584040479"  # Vencord's #textreplace-rules
-NEW_POST = re.compile(r"^/channels/(\d+)/threads$")  # in a forum, with its first message inside
+NEW_POST = re.compile(r"^/channels/(\d+)/threads$")  # in a forum
 BAD_REGEX = (re.error, ValueError, OverflowError)
 
 
@@ -33,7 +30,7 @@ SETTINGS = define_settings(
 
 
 def written_rules():
-    """The Rules setting's string rules. Parts without "=>" are skipped."""
+    """Parts without "=>" are skipped."""
     pairs = (part.partition("=>") for part in SETTINGS.store.replacements.split(";"))
     return [_rule(_part(find), _part(repl)) for find, arrow, repl in pairs if arrow]
 
@@ -51,7 +48,7 @@ def _rule(find, replace, only_if=None):
 
 
 def stored_rules(kind):
-    """The stringRules or regexRules saved by an older version."""
+    """stringRules or regexRules, saved by an older version."""
     rules = config(NAME).get(kind)
     return [
         _rule(r.get("find"), r.get("replace"), r.get("onlyIfIncludes"))
@@ -61,12 +58,10 @@ def stored_rules(kind):
 
 
 def stored_pairs():
-    """The [find, replace] rules from before stringRules."""
+    """[find, replace] from before stringRules."""
     pairs = config(NAME).get("rules")
     return [_rule(*r) for r in (pairs if isinstance(pairs, list) else []) if isinstance(r, list) and len(r) == 2]
 
-
-# JS regexes and replacement strings, in Python's re
 
 _W = "A-Za-z0-9_"
 _B = f"(?:(?<![{_W}])(?=[{_W}])|(?<=[{_W}])(?![{_W}]))"
@@ -140,8 +135,8 @@ def string_to_regex(text):
     """(compiled pattern, global, sticky), read the way Vencord's stringToRegex does."""
     source, flags = text, ""
     if text and "\n" not in text:
-        # "/source/flags": the leading slash and the flags are optional (no flags: "g"). The source ends at
-        # the last slash, if only flag letters follow it.
+        # "/source/flags": the leading slash and the flags are optional (no flags: "g"). The source ends at the last
+        # slash, if only flag letters follow it.
         body = text[1:] if text.startswith("/") and len(text) > 1 else text
         cut = body.rfind("/")
         if cut > 0 and set(body[cut + 1 :]) <= set("gimsuyv"):
@@ -153,7 +148,7 @@ def string_to_regex(text):
 
 
 def expand(repl, m):
-    """A JS replacement string for match m: $$ $& $` $' $1..$99 $<name>."""
+    """$$ $& $` $' $1..$99 $<name>."""
     s, out, i, n, groups = m.string, [], 0, len(repl), m.re.groups
     while i < n:
         c = repl[i]
@@ -190,7 +185,6 @@ def expand(repl, m):
 
 
 def js_replace(text, regex, repl, is_global=True, sticky=False):
-    """String.prototype.replace / replaceAll with a JS replacement string."""
     if not sticky:
         return regex.sub(lambda m: expand(repl, m), text, count=0 if is_global else 1)
     out, pos = [], 0  # sticky (y): each match must start where the last ended
@@ -210,7 +204,7 @@ def js_replace(text, regex, repl, is_global=True, sticky=False):
 
 
 def literal_pattern(find):
-    """A pattern for exactly this text, where a space at its ends also stands for the message's edge."""
+    """A space at either end also stands for the message's edge."""
     if find.isspace():
         return re.compile(re.escape(find))
     before = "(?:^| )" if find[0] == " " else ""
@@ -219,7 +213,7 @@ def literal_pattern(find):
 
 
 def usable_rules():
-    """(rule, js_replace's arguments after the text) for every rule that can run, in running order."""
+    """(rule, js_replace's arguments after the text), in running order."""
     for rule in written_rules() + stored_rules("stringRules") + stored_pairs():
         if rule["find"]:
             yield rule, (literal_pattern(rule["find"]), rule["replace"])
@@ -235,7 +229,6 @@ def usable_rules():
 
 
 def apply_rules(content):
-    """The message after every rule had its turn. An empty one (only a file) stays empty."""
     if content:
         for rule, change in usable_rules():
             if rule["onlyIfIncludes"] in content:  # "" is in every text

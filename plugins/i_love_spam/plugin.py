@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows messages from people Discord marks as spammers.
-The mark is a user flag, which is cleared on every user Discord sends."""
+"""Shows messages from people Discord marks as spammers, by clearing that user flag."""
 
 from oncord_api import walk
 
@@ -26,7 +25,7 @@ def on_dispatch(event, data):
     return walk(data, unflag)
 
 
-on_resend = on_dispatch  # copies of messages that other plugins send again
+on_resend = on_dispatch
 
 
 def on_response(req, data):

@@ -7,7 +7,7 @@ NAME = "NoDisplayNameStyles"
 DESCRIPTION = "Shows other people's names in plain text"
 CATEGORY = "Appearance"
 
-# Discord's own font (gg sans) in the name's usual colour. For None Phoenix can keep the style it cached.
+# gg sans in the usual colour. For None Phoenix can keep the style it cached
 PLAIN = {"font_id": 11, "effect_id": 1, "colors": []}
 
 on_dispatch, on_response = hide_fields("display_name_styles", empty=PLAIN)

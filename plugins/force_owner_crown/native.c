@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// ForceOwnerCrown: the server owner's crown in the member list, on large servers too.
+// The server owner's crown in the member list, on large servers too.
 
 // The four row builders are hooked to set the "owns the server" byte of the row's props. Owners
 // come from native-owner-crown.txt ("server id<TAB>owner id"). The list keeps the rows it made, so
-// a tick has the rows of the old and the new owner made again.
+// a tick has those of the old and the new owner made again.
 
 #include "../../preload/native/chat_rows.h"
 #include "../../preload/native/member_list.h"
 #include "../../preload/native/redraw.h"
 #include "native.addr.h"
 
-// The owner byte's offset in each row's props, in FC_ROW order (native.addr.h)
 static const uint16_t FC_OWNER_AT[FC_ROWS] = {
 #if NATIVE_LINUX
     0x28e,
@@ -30,14 +29,13 @@ static const uint16_t FC_OWNER_AT[FC_ROWS] = {
 #endif
 };
 
-#define FC_LIST_ROW (NATIVE_LINUX ? 2 : 0)   // the member list's own builders are this one and the next
+#define FC_LIST_ROW (NATIVE_LINUX ? 2 : 0)
 #define FC_USER_BEFORE 0x2e    // the user id, this far before the owner byte
 
 static struct cr_table *fc_file;
 static void *fc_orig[FC_ROWS];
 
-// What a list keeps about its rows: a key each (here the user's id), and a number that changes when
-// the row must be made again
+// A key each (here the user's id), and a number that changes when the row must be made again
 struct fc_rev {
     uint64_t key, rev;
 };
@@ -51,14 +49,13 @@ typedef void (*fc_touch_fn)(void *list, const uint64_t *rows, size_t count);
 static fc_revs_fn fc_orig_revs;
 static fc_touch_fn fc_touch;
 
-// The member list drawn last, its rows' owner, and whose rows to make again. UI thread only.
+// The member list drawn last. UI thread only.
 static struct {
     void *app;
     uint32_t id[2];
     uint64_t server, owner, again[2];
 } fc_list;
 
-// Set the owner byte of `props` (row i's layout) if owner_of(server) (0: not known) is its member
 static void fc_mark(uint8_t *props, unsigned at, uint64_t (*owner_of)(uint64_t)) {
     uint64_t tag, server, user;
     if (!props || at < FC_USER_BEFORE) return;
@@ -93,7 +90,6 @@ static void fc_before(int i, uint8_t *props) {
     fc_mark(props, FC_OWNER_AT[i], fc_owner_now);
 }
 
-// Asked for by the list before it draws.
 static struct fc_revs *fc_list_revs(const uint32_t *view, void *app) {
     rd_start();
     struct fc_revs *revs = fc_orig_revs(view, app);
@@ -200,7 +196,7 @@ static void fc_install(const struct native_build *b) {
     if (!n || !fits(B, APP_NOTIFY)) return;
     fc_touch = (fc_touch_fn)NATIVE_AT(b, FC_TOUCH);
     fc_orig_revs = (fc_revs_fn)native_hook(b, FC_REVS, (void *)fc_list_revs);
-    if (!fc_orig_revs) return;   // then a crown shows once the list is made anew
+    if (!fc_orig_revs) return;
     rd_set_notify(at(APP_NOTIFY));
     rd_on_tick(fc_tick);
 }

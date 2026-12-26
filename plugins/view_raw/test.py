@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ViewRaw: the menu entries put raw data on the clipboard, without private fields. No network."""
+"""ViewRaw: the menu entries put raw data on the clipboard, without private fields."""
 
 import json
 import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
-from parity_common import P, menu, sent, turn_on
+from parity_common import P, menu, sent, set_setting, turn_on
 
 import local_only
 
@@ -37,11 +37,18 @@ def test_view_raw():
     assert menu("user", N, "copy", "7", "5") == done and got[-1] == {"user": {"id": "7"}, "badges": []}, got[-1]
     assert menu("server", N, "copy", "5") == done and got[-1]["name"] == "Home"
     assert menu("role", N, "copy", "8", "5") == done and got[-1] == {"id": "8", "name": "Mod"}
+    data["/users/7/profile"]["user"]["token"] = "secret"
+    set_setting(N, "stripSensitiveData", False)
+    set_setting(N, "sortKeys", False)
+    menu("user", N, "copy", "7", "5")
+    assert got[-1]["user"] == {"id": "7", "email": "a@b.c"}, got[-1]
+    assert list(got[-1]) == ["user", "badges"], got[-1]
+    set_setting(N, "stripSensitiveData", True)
+    set_setting(N, "sortKeys", True)
     n = len(got)
     assert menu("message", N, "copy", "11", "99") == "No such message."
     assert menu("role", N, "copy", "9", "5") == "No such role."
     assert menu("server", N, "copy", "6") == "Discord said 404." and len(got) == n
-    # the button: a message of oncord's with the data as a file
     sent.clear()
     assert menu("button", N, "view", "11", "22") is None
     event, msg = sent[0]

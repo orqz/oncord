@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// ShowTimeoutDuration: "timed out until 21:30" after the name of a member who is timed out
-// (chat_rows.h). plugin.py writes native-timeouts.txt.
+// "timed out until 21:30" after the name of a member who is timed out. plugin.py writes
+// native-timeouts.txt.
 
 #include "../../preload/native/chat_rows.h"
 #include "native.addr.h"

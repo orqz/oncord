@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// PreviewMessage: the eye in the chat bar while something is typed. A click hands the text to plugin.py,
-// which shows it. The message box is only read (draft.h).
+// The eye in the chat bar while something is typed. A click hands the text to plugin.py, which
+// shows it. The message box is only read (draft.h).
 
 #include "native.addr.h"
 #include "../../preload/native/draft.h"
 
-#define PMSG_LONGEST 65536     // bytes. Discord takes 4000 characters
+#define PMSG_LONGEST 65536
 #define PMSG_CHANNEL 0x8       // in ChatPaneView: its channel's id, if the word before is 1
 
 static struct draft_rows pmsg_rows = {NULL, PMSG_READ, PMSG_TYPE, PMSG_EDITOR};
@@ -24,8 +24,8 @@ static int pmsg_fill(struct chat_button *b) {
     return text && pmsg_has_text(text, len);
 }
 
-// "!PreviewMessage<TAB>show <channel> <the text, with %xx for most bytes>", in one write: the proxy may read
-// the file at any moment.
+// "!PreviewMessage<TAB>show <channel> <the text, with %xx for most bytes>", in one write: the proxy
+// may read the file at any moment.
 static int pmsg_ask(uint64_t channel, const char *text, size_t len) {
     static const char hex[] = "0123456789abcdef";
     char *line = malloc(len * 3 + 80);

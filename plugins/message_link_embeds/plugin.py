@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows a preview of a linked message, as an embed added on its way to Phoenix.
-
-An unknown one is fetched while the message's channel is open, one at a time, and the message is sent to Phoenix again.
-Only links to your servers and DMs are asked for, never to channels you can't open.
-"""
+"""Shows a preview of a linked message, as an embed added on its way to Phoenix. An unknown one is fetched while the
+message's channel is open, one at a time. Only links to your servers and DMs are asked for, never to channels you
+can't open."""
 
 import collections
 import itertools
@@ -35,6 +33,13 @@ CATEGORY = "Chat"
 SETTINGS = define_settings(
     NAME,
     {
+        "automodEmbeds": {
+            "type": "select",
+            "label": "Small previews",
+            "description": "One line for who and where, no time, and a small picture",
+            "default": "never",
+            "options": [("never", "Never"), ("prefer", "When everything fits"), ("always", "Always")],
+        },
         "listMode": {
             "type": "select",
             "label": "List mode",
@@ -58,15 +63,17 @@ LINK = re.compile(
 )
 MESSAGES = re.compile(r"^/channels/(\d+)/messages$")
 MAX_LINKS = 5
-KEEP = 2000  # linked messages / seen messages remembered
+KEEP = 2000
 GAP = 1.5  # seconds between requests; they're automatic, so keep it slow
 SPOILER = 1 << 3  # attachment flag
-NAMES_AGE = 24 * 3600  # seconds before the server names are asked for again
-NAMES_MAX = 3  # files and embeds named for a message without text
+TEXT_DISPLAY = 10  # a component
+NAMES_AGE = 24 * 3600  # seconds
+NAMES_MAX = 3
 DESC_MAX = 4096
+SMALL_MAX = 300  # characters
 
 cache = Recent(KEEP)  # (channel id, message id) -> message, or None (Discord won't show it)
-seen = Recent(KEEP)  # (channel id, message id) -> message seen in a list or event
+seen = Recent(KEEP)  # (channel id, message id) -> message
 channels = {}  # channel id -> {"name", "type", "guild_id", "recipients"}
 guilds = {}  # server id -> name
 guild_of = {}  # channel id -> server id (a message list doesn't say)
@@ -83,13 +90,12 @@ def avatar_url(user):
 
 
 def is_picture(attachment):
-    """An image that isn't behind a spoiler."""
     hidden = (attachment.get("flags") or 0) & SPOILER or str(attachment.get("filename")).startswith("SPOILER_")
     return str(attachment.get("content_type")).startswith("image/") and not hidden
 
 
 def pictures(files, embeds):
-    """Everything in a message that can be the preview's picture, best first."""
+    """What can be the preview's picture, best first."""
     yield from filter(is_picture, files)
     for e in embeds:
         yield e.get("image")
@@ -102,7 +108,7 @@ def as_image(media):
 
 
 def in_place_of_text(files, embeds):
-    """What a message without text has besides pictures: file names, embed titles."""
+    """File names, embed titles."""
     names = ["`{}`".format(str(f.get("filename") or "file").replace("`", "'")) for f in files if not is_picture(f)]
     names += [str(e["title"]) for e in embeds if e.get("title")]
     if not names:
@@ -111,8 +117,17 @@ def in_place_of_text(files, embeds):
     return "Sent " + ", ".join(names[:NAMES_MAX]) + (f" and {more} more" if more > 0 else "")
 
 
+def texts_in(components):
+    """The text displays, in order, also in containers and sections. Not behind a spoiler."""
+    for c in components or []:
+        if isinstance(c, dict) and not c.get("spoiler"):
+            if c.get("type") == TEXT_DISPLAY and c.get("content"):
+                yield str(c["content"])
+            yield from texts_in(c.get("components"))
+
+
 def where(cid, gid):
-    """The footer: which server and channel, or which DM."""
+    """Which server and channel, or which DM."""
     c = channels.get(cid) or {}
     ctype = c.get("type")
     if ctype == 1:
@@ -126,18 +141,36 @@ def where(cid, gid):
     return f"{server} - #{c['name']}" if c.get("name") else server
 
 
+def server_icon(cid, gid):
+    gid = gid if gid and gid != "@me" else (channels.get(cid) or {}).get("guild_id")
+    picture = (oncord_guilds.guild(gid) or {}).get("icon") if gid else None
+    return f"{CDN}/icons/{gid}/{picture}.png?size=64" if picture else ""
+
+
+def small(body, text, shown):
+    """shown: how many pictures and embeds the preview has."""
+    how = SETTINGS.store.automodEmbeds
+    parts = sum(len(body.get(k) or []) for k in ("attachments", "embeds", "components"))
+    return how == "always" or (how == "prefer" and parts <= shown and len(text) <= SMALL_MAX)
+
+
 def make_embed(link_gid, cid, mid, linked):
+    """None for a message of components without a text."""
     body = linked
     if not body.get("content") and not body.get("attachments") and body.get("message_snapshots"):
-        snap = (body["message_snapshots"][0] or {}).get("message")  # a forward: show what was forwarded
+        snap = (body["message_snapshots"][0] or {}).get("message")  # a forward
         if isinstance(snap, dict):
             body = dict(snap, author=linked.get("author"), timestamp=snap.get("timestamp") or linked.get("timestamp"))
     author = body.get("author") or {}
     files, embeds = ([x for x in body.get(k) or [] if isinstance(x, dict)] for k in ("attachments", "embeds"))
     img = next((p for p in pictures(files, embeds) if isinstance(p, dict) and p.get("url")), None)
-    text = body.get("content") or in_place_of_text(files, embeds)
-    if len(text) > DESC_MAX:
-        text = text[: DESC_MAX - 1] + "…"
+    text = body.get("content") or "\n".join(texts_in(body.get("components"))) or in_place_of_text(files, embeds)
+    if body.get("components") and not text and not img:
+        return None
+    little = small(body, text, 1 if img else 0)
+    most = SMALL_MAX if little else DESC_MAX
+    if len(text) > most:
+        text = text[: most - 1] + "…"
     link = f"https://discord.com/channels/{link_gid}/{cid}/{mid}"
     e = {
         "type": "rich",
@@ -147,13 +180,19 @@ def make_embed(link_gid, cid, mid, linked):
             "icon_url": avatar_url(author),
             "proxy_icon_url": avatar_url(author),
         },
-        "footer": {"text": where(cid, link_gid)},
     }
+    if little:
+        e["author"]["name"] += " - " + where(cid, link_gid)
+    else:
+        e["footer"] = {"text": where(cid, link_gid)}
+        icon = server_icon(cid, link_gid)
+        if icon:
+            e["footer"].update(icon_url=icon, proxy_icon_url=icon)
     if text:
         e["description"] = text
     if img:
-        e["image"] = as_image(img)
-    if body.get("timestamp"):
+        e["thumbnail" if little else "image"] = as_image(img)
+    if body.get("timestamp") and not little:
         e["timestamp"] = body["timestamp"]
     return e
 
@@ -181,7 +220,6 @@ def links_in(msg):
 
 
 def may_see(gid, cid):
-    """Is this link to one of your servers or DMs, and not to a channel you can't open?"""
     c = oncord_guilds.channel(cid)
     if gid == "@me":
         return bool(c) and c["type"] in (1, 3)
@@ -191,13 +229,14 @@ def may_see(gid, cid):
 
 
 def apply(msg):
-    """Put the previews we have into the message; True if its embeds changed."""
+    """True if the embeds changed."""
     before = msg.get("embeds") or []
     embeds = [e for e in before if not ours(e)]
     for gid, cid, mid in links_in(msg):
         linked = cache.get((cid, mid))
-        if linked:
-            embeds.append(make_embed(gid, cid, mid, linked))
+        embed = linked and make_embed(gid, cid, mid, linked)
+        if embed:
+            embeds.append(embed)
     if embeds == before:
         return False
     msg["embeds"] = embeds
@@ -211,7 +250,7 @@ def remember_seen(msg):
 
 
 def see(msg):
-    """Add the previews we know now, queue the rest. True if msg changed."""
+    """Adds the previews we know now, queues the rest. True if msg changed."""
     if not isinstance(msg, dict) or "embeds" not in msg or not msg.get("id") or not msg.get("channel_id"):
         return False
     if not msg.get("content"):
@@ -263,9 +302,9 @@ def note_guild(g):
 
 
 def fetch(key):
-    """The linked message, None if Discord won't show it, or "retry" (no answer: network, rate limit)."""
+    """The message, None if Discord won't show it, or "retry" (network, rate limit)."""
     cid, mid = key
-    guild_names(max_age=NAMES_AGE)  # for the footer: READY often has no server names
+    guild_names(max_age=NAMES_AGE)
     status, data = api("GET", f"/channels/{cid}/messages?limit=1&around={mid}")
     if status == 429:
         time.sleep(min(float((data or {}).get("retry_after") or 1), 10))
@@ -320,6 +359,18 @@ def worker():
 
 
 threading.Thread(target=worker, daemon=True, name="oncord-messagelinkembeds").start()
+
+
+EVENTS = (
+    "READY",
+    "GUILD_CREATE",
+    "CHANNEL_CREATE",
+    "CHANNEL_UPDATE",
+    "THREAD_CREATE",
+    "THREAD_UPDATE",
+    "MESSAGE_CREATE",
+    "MESSAGE_UPDATE",
+)
 
 
 def on_dispatch(event, data):

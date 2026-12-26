@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Tells you when you lose a friend, friend request, server or group.
-
-Discord sends the same events for what you remove yourself, so your own requests are noted and left out. For
-offlineRemovals the lists are saved per account and compared on READY, which has no name for most servers.
-"""
+"""Tells you when you lose a friend, friend request, server or group. Discord sends the same events for what you
+remove yourself, so your own requests are noted. For offlineRemovals the lists are saved per account and compared on
+READY."""
 
 import re
 import threading
@@ -54,16 +52,16 @@ SETTINGS = define_settings(
 )
 
 FRIEND, INCOMING = 1, 3
-NAMED_MEMBERS = 4  # how many people an unnamed group is described with
+NAMED_MEMBERS = 4  # people
 
 names = {}  # user id -> unique username (every user we've seen)
 rel = {}  # user id -> relationship type (all of them)
-friends = {}  # user id -> unique username (type 1)
-requests = {}  # user id -> unique username (type 3: incoming friend requests)
+friends = {}  # user id -> unique username
+requests = {}  # user id -> unique username, of incoming friend requests
 guilds = {}  # guild id -> name
 unavailable = set()  # guild ids Discord says are in an outage
 groups = {}  # group DM id -> name
-me = [None]  # your user id (from READY)
+me = [None]
 mine = {}  # ids you removed yourself -> time
 SELF = [
     re.compile(r"^/users/@me/relationships/(\d+)$"),
@@ -75,14 +73,14 @@ SELF = [
 
 
 def learn(user):
-    """Note a user's username, with the #1234 some accounts still have."""
+    """With the #1234 some accounts still have."""
     if isinstance(user, dict) and user.get("id") and user.get("username"):
         number = user.get("discriminator") or "0"
         names[str(user["id"])] = user["username"] + (f"#{number}" if number != "0" else "")
 
 
 def group_name(channel):
-    """What a group is called; without a name of its own, who is in it."""
+    """Without a name of its own, who is in it."""
     if channel.get("name"):
         return channel["name"]
     people = [r for r in channel.get("recipients") or [] if isinstance(r, dict)]
@@ -112,7 +110,7 @@ def fill_names():
 
 
 def seed():
-    """Switched on after READY: start from the servers the shared view has seen."""
+    """Start from the servers the shared view has seen."""
     if me[0] is None and not guilds:
         for gid in oncord_guilds.guild_ids():
             guilds[gid] = oncord_guilds.guild_name(gid) or gid
@@ -207,8 +205,8 @@ def on_ready(data):
     save()
 
 
-# saved list -> (its setting, what still has the entry now, the notice). A request counts as answered, not
-# taken back, once there is any relationship with that person. Servers in an outage are in guilds too.
+# saved list -> (its setting, what still has the entry now, the notice). A request counts as answered, not taken back,
+# once there is any relationship with that person.
 AWAY = {
     "friends": ("friends", friends, "{} stopped being your friend."),
     "requests": ("friendRequestCancels", rel, "{} took back their friend request."),

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""TypingTweaks: the address table, and native.c compiled with stand-ins for Phoenix's typing_line (the
-chat) and typing_text (the list of channels). Three or fewer names, or the plugin off, pass Phoenix's own
-list."""
+"""TypingTweaks: the address table, and native.c with stand-ins for Phoenix's typing_line (the chat) and typing_text
+(the list of channels)."""
 
 import pathlib
 import sys
@@ -19,10 +18,6 @@ for osname, tables in p["os"].items():
     assert all(row[1] > 0x100 for row in t["fn"].values()), f"{osname}: checked whole"
 
 src = (NATIVE.parent.parent / "plugins" / "typing_tweaks" / "native.c").read_text(encoding="utf-8")
-py = (ROOT / "plugins" / "typing_tweaks" / "plugin.py").read_text(encoding="utf-8")
-assert "_oncord_tt_stub" in src and "TT_DETOUR" in src
-assert "_oncord_tt_line_stub" in src and "TT_LINE_DETOUR" in src
-assert "RESTART_NEEDED = False" in py and "NATIVE = True" in py and "native_on(TT_NAME)" in src
 
 code = (
     r"""

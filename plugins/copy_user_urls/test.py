@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""CopyUserURLs' menu entry. No network."""
+"""CopyUserURLs' menu entry."""
 
 import pathlib
 import sys
@@ -11,7 +11,6 @@ from parity_common import P, menu, turn_on  # noqa: E402
 def test_parity_copy_user_urls():
     N = "CopyUserURLs"
     cu = P[N]
-    assert cu.DESCRIPTION
     turn_on(N)
 
     link, got = "https://discord.com/users/123456789012345678", []

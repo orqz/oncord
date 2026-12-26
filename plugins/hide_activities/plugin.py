@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Hides other people's games, music and watch-alongs. Custom statuses and streams stay, so you still see
-"Live"."""
+"""Hides other people's games, music and watch-alongs. Custom statuses and streams stay."""
 
 from oncord_api import my_id, walk
 
@@ -25,6 +24,18 @@ def trim(d):
     if "game" in d:
         d["game"] = None
     return True
+
+
+EVENTS = (
+    "READY",
+    "READY_SUPPLEMENTAL",
+    "GUILD_CREATE",
+    "GUILD_MEMBERS_CHUNK",
+    "GUILD_MEMBER_LIST_UPDATE",
+    "PASSIVE_UPDATE_V2",
+    "PRESENCE_UPDATE",
+    "PRESENCES_REPLACE",
+)
 
 
 def on_dispatch(event, data):

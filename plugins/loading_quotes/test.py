@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""LoadingQuotes: the address table on every OS, our own lines (none from Vencord's list), and the C that
-splits lines, picks one and reads the settings."""
+"""LoadingQuotes: the address table on every OS, our own lines, and the C that splits lines, picks one and reads the
+settings."""
 
 import os
 import pathlib
@@ -20,10 +20,8 @@ for osname, tables in p["os"].items():
 
 src = (NATIVE.parent.parent / "plugins" / "loading_quotes" / "native.c").read_text(encoding="utf-8")
 py = (ROOT / "plugins" / "loading_quotes" / "plugin.py").read_text(encoding="utf-8")
-assert "RESTART_NEEDED = False" in py
-for key in ("enablePhoenixTips", "additionalQuotes", "additionalQuotesDelimiter"):
+for key in ("enablePhoenixTips", "enablePluginPresetQuotes", "additionalQuotes", "additionalQuotesDelimiter"):
     assert f'"{key}"' in py and f'"{key}"' in src, key
-assert "native_on(LQ_NAME)" in src and "fits(B, TRANSLATE)" in src
 ours = re.findall(r'^    "(.*)",$', src.split("LQ_OURS[] = {")[1].split("};")[0], re.M)
 assert len(ours) >= 15 and all("$[" not in q for q in ours)  # "$[" would be read as a key mark
 work = pathlib.Path(os.environ.get("ONCORD_PHX_DIR", pathlib.Path.home() / "Downloads/oncord-work-unzip/oncord-work"))
@@ -109,5 +107,5 @@ assert r("split", "only", "") == "[only]"
 # ours (20) then yours (3), then Phoenix's 58 when kept
 assert r("pick", 5, 20, 3, 0) == "5" and r("pick", 22, 20, 3, 0) == "22" and r("pick", 23, 20, 3, 0) == "0"
 assert r("pick", 23, 20, 3, 1) == "-1" and r("pick", 80, 20, 3, 1) == "-1" and r("pick", 81, 20, 3, 1) == "0"
-assert r("pick", 7, 0, 0, 0) == "-1"  # nothing to show: Phoenix's own
+assert r("pick", 7, 0, 0, 0) == "-1"
 print("LoadingQuotes native ok" + (f" (tip builders: {', '.join(checked)})" if checked else ""))

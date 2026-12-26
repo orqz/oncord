@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// VoiceMessages: a sound file as frames for a voice message: SN_FRAME samples, 48 kHz, one channel, 16 bits.
+// A sound file as frames for a voice message: SN_FRAME samples, 48 kHz, one channel, 16 bits.
 
 // plugin.py leaves voice-file-<number>.tmp. It starts with struct vf_head, and then has, by its kind,
 //   VF_S16, VF_F32   samples, the channels beside each other
@@ -10,18 +10,18 @@
 #define VF_F32 2
 #define VF_OPUS 3
 #define VF_PATH 4
-#define VF_BLOCK 4096           // samples at a time
+#define VF_BLOCK 4096
 #define VF_CHANNELS 32
-#define VF_LOWEST 1000          // Hz
+#define VF_LOWEST 1000
 #define VF_HIGHEST 768000
 #define VF_OPUS_MOST 5760       // samples in an Opus packet, 120 ms
-#define VF_PACKET 61440         // bytes
+#define VF_PACKET 61440
 
 struct vf_head {
     char magic[4];              // "OVF1"
     uint32_t kind, rate, channels;
     uint32_t skip;              // Opus: samples before the sound
-    uint32_t kept;              // plugin.py has the .ogg to send, nothing is encoded
+    uint32_t kept;
     float gain;
     uint32_t total;             // Opus: samples of sound
 };
@@ -35,7 +35,7 @@ struct vf_head {
 
 struct vf_rate {
     uint32_t rate;
-    int reach;                  // samples it takes to each side
+    int reach;
     float cut;                  // the highest frequency that stays, in halves of `rate`
     uint64_t base, out;         // the number of in[0], and of the next sample to make
     int n;
@@ -43,14 +43,12 @@ struct vf_rate {
     float curve[VR_ZEROS * VR_FINE + 2];
 };
 
-// The Bessel function I0 of 2 * sqrt(q)
 static double vr_bessel(double q) {
     double sum = 1, term = 1;
     for (int k = 1; k < 40; k++) term *= q / (k * (double)k), sum += term;
     return sum;
 }
 
-// sin(pi * x) / (pi * x)
 static double vr_sinc(double x) {
     if (x < 1e-9) return 1;
     double whole = (double)(int)(x + 0.5), y = (x - whole) * 3.14159265358979323846, sum = y, term = y;
@@ -72,7 +70,7 @@ static void vr_start(struct vf_rate *r, uint32_t rate) {
     r->curve[VR_ZEROS * VR_FINE + 1] = 0;
 }
 
-// The next sample, if what it's made from is there. 1 if it was.
+// 1 if what the next sample is made from was there
 static int vr_next(struct vf_rate *r, float *out) {
     uint64_t at_ = r->out * r->rate;
     int64_t first = (int64_t)(at_ / SN_RATE - r->base);   // the sample at or before it, less reach: in[] starts there
@@ -91,7 +89,7 @@ static int vr_next(struct vf_rate *r, float *out) {
     return 1;
 }
 
-// Room for n more samples (n <= VF_BLOCK), when vr_next() has nothing left
+// n <= VF_BLOCK. When vr_next() has nothing left.
 static float *vr_room(struct vf_rate *r, int n) {
     int64_t old = (int64_t)(r->out * r->rate / SN_RATE - r->base);
     if (old > r->n) old = r->n;
@@ -102,8 +100,6 @@ static float *vr_room(struct vf_rate *r, int n) {
     if (n < 0 || n > VR_ROOM - r->n) return NULL;
     return r->in + r->n;
 }
-
-// Reading
 
 struct vf_file {
     struct vf_head head;
@@ -123,8 +119,8 @@ struct vf_file {
     struct vf_windows {
         void *reader, *buffer;
         const uint8_t *data;
-        uint32_t left;          // bytes of data
-        int is_float, width;    // bytes a sample
+        uint32_t left;
+        int is_float, width;
         int started;            // MFStartup and COM
     } win;
 #endif
@@ -140,7 +136,7 @@ static size_t vf_bytes(struct vf_file *v, void *out, size_t n) {
 #endif
 }
 
-// One sample of `width` bytes, as -1 to 1. Whatever isn't a number is silence.
+// As -1 to 1. Whatever isn't a number is silence.
 static float vf_sample(const uint8_t *p, int width, int is_float) {
     if (is_float) {
         float v;
@@ -169,7 +165,6 @@ typedef void *(*vf_create_fn)(int32_t rate, int channels, int *error);
 typedef int (*vf_decode_fn)(void *decoder, const uint8_t *data, int32_t n, float *pcm, int samples, int fec);
 typedef void (*vf_destroy_fn)(void *decoder);
 
-// Up to n samples of an Opus file, one channel
 static int vf_opus(struct vf_file *v, float *out, int n) {
     while (v->at == v->n) {
         uint8_t size[2];
@@ -191,7 +186,7 @@ static int vf_opus(struct vf_file *v, float *out, int n) {
     return n;
 }
 
-// Can we read what head says? The rate can't change once there was sound.
+// The rate can't change once there was sound.
 static int vf_fits(const struct vf_file *v) {
     const struct vf_head *h = &v->head;
     return h->channels && h->channels <= VF_CHANNELS && h->rate >= VF_LOWEST && h->rate <= VF_HIGHEST &&
@@ -256,7 +251,7 @@ static void mf_release(void *object) {
     if (object) MF_CALL(object, 2, mf_one_fn)(object);
 }
 
-// What comes out: PCM (1) or float (3). 0 when it's set.
+// PCM (1) or float (3). 0 when it's set.
 static int mf_ask(void *reader, uint32_t kind) {
     void *type = NULL;
     struct mf_guid sub = MF_AUDIO;
@@ -353,7 +348,8 @@ static int mf_read(struct vf_file *v, float *out, int n) {
 }
 #endif
 
-// Opens the file that `path` leads to and deletes it: the sound never stays on the disk. NULL, or why not.
+// Opens the file that `path` leads to and deletes it: the sound never stays on the disk. NULL, or
+// why not.
 static const char *vf_open(struct vf_file *v, const char *path) {
     memset(v, 0, sizeof *v);
     v->f = fopen(path, "rb");
@@ -388,7 +384,7 @@ static void vf_close(struct vf_file *v) {
     if (v->f) fclose(v->f);
 }
 
-// Up to n samples at the file's own rate, one channel. 0 at the end, or when `why` says what's wrong.
+// At the file's own rate, one channel. 0 at the end, or when `why` says what's wrong.
 static int vf_read(struct vf_file *v, float *out, int n) {
     if (v->head.kind == VF_OPUS) return vf_opus(v, out, n);
 #if NATIVE_WINDOWS
@@ -408,13 +404,13 @@ static int16_t vf_s16(float s) {
                                             : (int16_t)(s < 0 ? s - 0.5f : s + 0.5f);
 }
 
-// The next frame, the last one filled up with silence. 1, or 0 at the end or when `why` says what's wrong.
+// The last frame is filled up with silence. 0 at the end or when `why` says what's wrong.
 static int vf_next(struct vf_file *v, int16_t *pcm) {
     struct vf_rate *r = &v->rate;
     int made = 0;
     while (made < SN_FRAME) {
         if (v->ended == 2) break;
-        if (r->rate == SN_RATE && v->ready == v->nready) {   // nothing to work out
+        if (r->rate == SN_RATE && v->ready == v->nready) {
             v->ready = 0, v->nready = vf_read(v, r->in, VF_BLOCK);
             if (!v->nready) v->ended = 2;
         }

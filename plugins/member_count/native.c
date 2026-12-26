@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// MemberCount: online and all members, and who is in voice, above the member list and in a server
-// icon's tooltip.
+// Online and all members, and who is in voice, above the member list and in a server icon's
+// tooltip.
 
-// plugin.py writes native-member-count.txt. A server's line is "id<TAB>online total voice", each a
-// ready text or "-". A channel with a member list of its own has "id + 2^63<TAB>online": the
-// server's first channel can have the server's id.
+// native-member-count.txt, a line for each server: "id<TAB>online total voice", each a ready text
+// or "-". A channel with a member list of its own has "id + 2^63<TAB>online": the server's first
+// channel can have the server's id.
 
 #include "../../preload/native/member_list.h"
 #include "native.addr.h"
 
 #define MC_NAME "MemberCount"
-#define MC_TEXT 19             // Mana's text style: 16 px, medium
-#define MC_WAIT_MS 4000        // how long Discord's own numbers may take
+#define MC_TEXT 19
+#define MC_WAIT_MS 4000
 
 struct mc_shown {
     struct ml_place place;
@@ -20,14 +20,14 @@ struct mc_shown {
 static struct cr_table *mc_file;
 typedef void *(*mc_tip_fn)(uint64_t *out, uint64_t *props, void *window, void *app);
 static mc_tip_fn mc_orig_tip;
-static struct mc_shown mc_drawn;      // the line as last built
-static struct mc_shown mc_asked;      // what the last redraw was for
-static uint64_t mc_waiting;           // a server without a total, open since mc_since
+static struct mc_shown mc_drawn;
+static struct mc_shown mc_asked;
+static uint64_t mc_waiting;
 static long long mc_since;
-static uint64_t mc_requested[64];     // servers plugin.py was asked to look up, the newest ones
+static uint64_t mc_requested[64];
 static size_t mc_nrequested;
 
-// The numbers for a place. Zeroed first, as two are compared with memcmp.
+// Zeroed first, as two are compared with memcmp.
 static void mc_read(struct mc_shown *s, const struct ml_place *place, const char *setting) {
     memset(s, 0, sizeof *s);
     s->place.server = place->server, s->place.channel = place->channel, s->place.thread = place->thread;
@@ -44,7 +44,6 @@ static void mc_read(struct mc_shown *s, const struct ml_place *place, const char
     if (n && n < sizeof s->online) memcpy(s->online, own, n + 1);
 }
 
-// One count: a dot, a ring or an icon, and the number.
 static void mc_count(uint8_t *row, const char *number, int kind, void **cx) {
     static const char *const SHAPE[] = {"icon-status-online", "icon-status-offline", "text-muted"};
     static const char *const TEXT[] = {"text-status-online", "text-muted", "text-muted"};
@@ -85,7 +84,7 @@ static int mc_line(void *any, const struct ml_place *place, void **cx) {
     return 1;
 }
 
-// Asks plugin.py for a server Discord said nothing about, once.
+// For a server Discord said nothing about, once.
 static void mc_look_up(uint64_t server) {
     size_t n = sizeof mc_requested / sizeof *mc_requested;
     for (size_t i = 0; i < n; i++)
@@ -113,8 +112,7 @@ static void mc_tick(void) {
     else if (oncord_now_ms() - mc_since > MC_WAIT_MS) mc_look_up(now.place.server);
 }
 
-// A server icon's tooltip: online and all members under what Phoenix has there. Only what is known
-// already, nothing is looked up for it.
+// Only what is known already, nothing is looked up for a tooltip.
 static void *mc_tip_hook(uint64_t *out, uint64_t *props, void *window, void *app) {
     void *r = CALL_OUT(mc_orig_tip, out, props, window, app);
     void **cx = &app;

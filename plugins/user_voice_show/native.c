@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// UserVoiceShow: who is in voice, in the member list (native.list.c), and the channel the person is in, in the
-// full profile (profile.h). The small one has Phoenix's own card, which the full profile keeps behind its
+// Who is in voice, in the member list (native.list.c), and the channel the person is in, in the
+// full profile. The small one has Phoenix's own card, which the full profile keeps behind its
 // Activity tab.
 
 #include "../../preload/native/profile.h"
@@ -12,7 +12,8 @@ static void uvs_install(const struct native_build *b) {
         fprintf(stderr, "[oncord] UserVoiceShow: couldn't get into the profile\n");
 }
 
-// Registered twice, as the two parts have a table each: one still works where the other doesn't fit.
+// Registered twice, as the two parts have a table each: one still works where the other doesn't
+// fit.
 NATIVE_PLUGIN(user_voice_show, "UserVoiceShow", UVS_BUILDS, UVS_NFN, UVS_NDATA, uvl_install);
 #undef NATIVE_PLUGINS
 #define NATIVE_PLUGINS (&user_voice_show)

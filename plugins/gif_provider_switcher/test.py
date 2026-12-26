@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""GifProviderSwitcher: the GIF picker's calls answered by Giphy with the user's own key. No network."""
+"""GifProviderSwitcher: the GIF picker's calls answered by Giphy with the user's own key."""
 
 import json
 import pathlib
@@ -15,7 +15,6 @@ import oncord_api  # noqa: E402
 def test_parity_gif_provider_switcher():
     N = "GifProviderSwitcher"
     g = P[N]
-    assert "own API key" in g.DESCRIPTION
     assert g.SETTINGS.defs["provider"]["default"] == "giphy"
     assert g.SETTINGS.defs["giphyKey"]["default"] == ""
     assert not hasattr(g, "GIPHY_KEY")  # oncord ships no keys
@@ -52,12 +51,11 @@ def test_parity_gif_provider_switcher():
     f, _ = send("GET", "/api/v9/gifs/search?q=cat&media_format=webm&locale=en-US")
     assert f.response is None and not calls
 
-    # on, but no key yet: Discord answers
     turn_on(N)
     f, _ = send("GET", "/api/v9/gifs/search?q=cat&media_format=webm&locale=pt-BR")
     assert f.response is None and not calls
 
-    # Tenor's API is gone: whoever had chosen it gets Discord's GIFs until there's a Giphy key
+    # Tenor's API is gone
     oncord_api.save_config(N, {"provider": "tenor", "tenorKey": "old"})
     assert g.SETTINGS.store.provider == "giphy"
     f, _ = send("GET", "/api/v9/gifs/search?q=cat")
@@ -81,7 +79,7 @@ def test_parity_gif_provider_switcher():
     f, _ = send("GET", "/api/v9/gifs/trending")
     assert json.loads(f.response.content)["categories"] == [{"name": "Animals", "src": "a.gif"}]
     n = len(calls)
-    send("GET", "/api/v9/gifs/trending")  # cached
+    send("GET", "/api/v9/gifs/trending")
     assert len(calls) == n
     f, _ = send("GET", "/api/v9/gifs/suggest?q=d")
     assert json.loads(f.response.content) == ["dogs"]
@@ -89,7 +87,6 @@ def test_parity_gif_provider_switcher():
     f, _ = send("POST", "/api/v9/gifs/select", {"id": "g1", "q": "dog"})
     assert f.response.status_code == 204 and len(calls) == n
 
-    # provider fails: Discord answers, and the provider is skipped for a while
     fail["on"] = True
     f, _ = send("GET", "/api/v9/gifs/search?q=x")
     assert f.response is None
@@ -98,7 +95,6 @@ def test_parity_gif_provider_switcher():
     assert f.response is None and len(calls) == n
     fail["on"] = False
 
-    # klipy: untouched
     set_setting(N, "provider", "klipy")
     f, _ = send("GET", "/api/v9/gifs/search?q=x")
     assert f.response is None

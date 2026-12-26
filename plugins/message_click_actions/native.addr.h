@@ -24,7 +24,20 @@
 // CP_ROW      CP_TOOLBAR's caller's caller; first checks row+0x228's type against CP_ROW_TYPE
 // The two TypeIds have the same bytes on every OS.
 
+// The rest: boxes.h and mouse.h, as AccountPanelServerProfile has them.
+
 #include "../../preload/native/chat_pane.h"
+
+enum {
+    MCA_TEXT_NEW = CP_NFN,
+    MCA_TEXT_INTO_ANY,
+    MCA_STYLE_DEBUG,
+    MCA_NODE_STYLE,
+    MCA_NODE_DATA,
+    MCA_NODE_RARE,
+    MCA_IS_OVER,
+    MCA_NFN
+};
 
 static const struct native_build MCA_BUILDS[] = {
 #if NATIVE_LINUX
@@ -37,6 +50,13 @@ static const struct native_build MCA_BUILDS[] = {
         [CP_REPLY]    = {0xe5ee5a5,  0x40, 0xc7e034e47f2fbeb2},
         [CP_EDIT]     = {0xe5ee465,  0x40, 0xfa366218bcc8c38f},
         [CP_ERR_DROP] = {0x169e803d, 0x40, 0x2b00c2f7163d2d5c},
+        [MCA_TEXT_NEW] = {0x152490c0, 0x180, 0x55590f5f35e99e17},
+        [MCA_TEXT_INTO_ANY] = {0x1571af90, 0x40, 0x087550e31632ce8c},
+        [MCA_STYLE_DEBUG] = {0x167487b0, 0xab0, 0xa264eeeee4e02ccc},
+        [MCA_NODE_STYLE] = {0xb1079c2, 0x7a, 0x0cbba21df3cd5971},
+        [MCA_NODE_DATA] = {0x15068460, 0x40, 0x33afc03823e16081},
+        [MCA_NODE_RARE] = {0x14dab5d0, 0x40, 0xde1602eca8817402},
+        [MCA_IS_OVER] = {0x166b1a90, 0x40, 0xd34c5ec2bf8393e8},
      },
      .start = {
         [CP_DISPATCH] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0xc8, 0x08, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x8c8
@@ -56,6 +76,13 @@ static const struct native_build MCA_BUILDS[] = {
         [CP_REPLY]    = {0xe5ee8e5,  0x40, 0x37bdae2b9071a00f},
         [CP_EDIT]     = {0xe5ee7a5,  0x40, 0x5adea5c4b206af15},
         [CP_ERR_DROP] = {0x169e837d, 0x40, 0x0a7f72dd9027b756},
+        [MCA_TEXT_NEW] = {0x15249400, 0x180, 0xcb8e6179f3f22366},
+        [MCA_TEXT_INTO_ANY] = {0x1571b2d0, 0x40, 0x1d5fb18c6034bbfe},
+        [MCA_STYLE_DEBUG] = {0x16748af0, 0xab0, 0xd058a45804870bfa},
+        [MCA_NODE_STYLE] = {0xb107d02, 0x7a, 0xfbdeebf5bc4e650e},
+        [MCA_NODE_DATA] = {0x150687a0, 0x40, 0x33afc03823e16081},
+        [MCA_NODE_RARE] = {0x14dab910, 0x40, 0x4e2a82aae7484be3},
+        [MCA_IS_OVER] = {0x166b1dd0, 0x40, 0xd34c5ec2bf8393e8},
      },
      .start = {
         [CP_DISPATCH] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0xc8, 0x08, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x8c8
@@ -65,6 +92,32 @@ static const struct native_build MCA_BUILDS[] = {
      .data = {
         [CP_PANE_TYPE] = {0x174e070, 0x10, 0xbbc09f99db8c3f2a},   // TypeId of ChatPaneView
         [CP_ROW_TYPE]  = {0x177b340, 0x10, 0xa91d91eb91c61e63},   // TypeId of MessageRow's props
+     }},
+    {"2.0.102204",
+     .fn = {
+        [CP_DISPATCH] = {0x166df860, 0x40, 0x66af24e7f5dda34f},
+        [CP_DROP]     = {0x16532e50, 0x40, 0x026628bcee7cba8c},
+        [CP_ROW]      = {0x11337ce2, 0x40, 0xefd0a59cf2ca2f96},
+        [CP_TOOLBAR]  = {0x111b1b0f, 0x40, 0x40bf455e6c6e4396},
+        [CP_REPLY]    = {0xe5f08a5,  0x40, 0x36ac0880e38b8f92},
+        [CP_EDIT]     = {0xe5f0765,  0x40, 0x7dafb6cd372f77ef},
+        [CP_ERR_DROP] = {0x169f19bd, 0x40, 0x26378cc06370668b},
+        [MCA_TEXT_NEW] = {0x15252a50, 0x180, 0x959ed3a7258fce61},
+        [MCA_TEXT_INTO_ANY] = {0x15724920, 0x40, 0xbda7488934f47106},
+        [MCA_STYLE_DEBUG] = {0x16752130, 0xab0, 0xa5b7d1799c82c9d4},
+        [MCA_NODE_STYLE] = {0xb109cc2, 0x7a, 0x57b2ca4ab89491df},
+        [MCA_NODE_DATA] = {0x15071df0, 0x40, 0x33afc03823e16081},
+        [MCA_NODE_RARE] = {0x14db4f60, 0x40, 0x6994e8f0d1f35922},
+        [MCA_IS_OVER] = {0x166bb410, 0x40, 0xd34c5ec2bf8393e8},
+     },
+     .start = {
+        [CP_DISPATCH] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0xc8, 0x08, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x8c8
+        [CP_ROW]      = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x68, 0x0a, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0xa68
+        [CP_TOOLBAR]  = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0xd8, 0x00, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0xd8
+     },
+     .data = {
+        [CP_PANE_TYPE] = {0x174e870, 0x10, 0xbbc09f99db8c3f2a},   // TypeId of ChatPaneView
+        [CP_ROW_TYPE]  = {0x177bb40, 0x10, 0xa91d91eb91c61e63},   // TypeId of MessageRow's props
      }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
@@ -76,6 +129,13 @@ static const struct native_build MCA_BUILDS[] = {
         [CP_REPLY]    = {0x5e4dbd0, 0x40, 0x5624745a4ab100b0},
         [CP_EDIT]     = {0x5e4da66, 0x40, 0x01cde38c6e28bcc3},
         [CP_ERR_DROP] = {0xdce5dd8, 0x40, 0x60ee588b63f9a9e1},
+        [MCA_TEXT_NEW] = {0xb0ee790, 0x159, 0xef9df3ffb8fcd472},
+        [MCA_TEXT_INTO_ANY] = {0xb4b53a0, 0x40, 0x9aae3d5c6560257d},
+        [MCA_STYLE_DEBUG] = {0xcfefa00, 0xb69, 0xe6d2a37fdbc22747},
+        [MCA_NODE_STYLE] = {0x7947d3f, 0x7d, 0x3ae37d0a47d64b44},
+        [MCA_NODE_DATA] = {0xafbaa30, 0x40, 0x6a435449877aef0d},
+        [MCA_NODE_RARE] = {0xae2d9a0, 0x40, 0x7d005ac9156639bb},
+        [MCA_IS_OVER] = {0xb92d100, 0x40, 0x87ed6db97624f657},
      },
      .start = {
         [CP_DISPATCH] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0x38, 0x0a, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rsi, rdi, rbx; sub rsp, 0xa38
@@ -95,6 +155,13 @@ static const struct native_build MCA_BUILDS[] = {
         [CP_REPLY]    = {0x5e4dbd0, 0x40, 0x5624745a4ab100b0},
         [CP_EDIT]     = {0x5e4da66, 0x40, 0x01cde38c6e28bcc3},
         [CP_ERR_DROP] = {0xdd06af8, 0x40, 0x2c1402a2a08ddd9c},
+        [MCA_TEXT_NEW] = {0xb0ee790, 0x159, 0x617700eb9decff53},
+        [MCA_TEXT_INTO_ANY] = {0xb4b53a0, 0x40, 0xb79bd9113c04f9b5},
+        [MCA_STYLE_DEBUG] = {0xcff1770, 0xb69, 0xd468e4f7265dcfe5},
+        [MCA_NODE_STYLE] = {0x7947d3f, 0x7d, 0xd9200f3f07180cbc},
+        [MCA_NODE_DATA] = {0xafbaa30, 0x40, 0x6a435449877aef0d},
+        [MCA_NODE_RARE] = {0xae2d9a0, 0x40, 0x7d005ac9156639bb},
+        [MCA_IS_OVER] = {0xb92d100, 0x40, 0x87ed6db97624f657},
      },
      .start = {
         [CP_DISPATCH] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xec, 0x38, 0x0a, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rsi, rdi, rbx; sub rsp, 0xa38
@@ -115,6 +182,13 @@ static const struct native_build MCA_BUILDS[] = {
         [CP_REPLY]    = {0x103a3bd04, 0x40, 0x270e3aa4e8bee66f},
         [CP_EDIT]     = {0x103a3bbd8, 0x40, 0xe938c786602ad4f1},
         [CP_ERR_DROP] = {0x10adbe438, 0x40, 0xee9c66cfd524de41},
+        [MCA_TEXT_NEW] = {0x109fafbf8, 0x134, 0x544e16941d994b9b},
+        [MCA_TEXT_INTO_ANY] = {0x10a2536a4, 0x40, 0x3788fdf466798796},
+        [MCA_STYLE_DEBUG] = {0x10aa3e2fc, 0xa20, 0x775777af65181cea},
+        [MCA_NODE_STYLE] = {0x105e987a0, 0x9c, 0x8de5ce92f50e181c},
+        [MCA_NODE_DATA] = {0x109d01204, 0x40, 0x14510e49a4391367},
+        [MCA_NODE_RARE] = {0x109c4594c, 0x40, 0xd6c5853129e155e2},
+        [MCA_IS_OVER] = {0x10a9edc3c, 0x40, 0x209a5d65c397bf9a},
      },
      .start = {
         [CP_DISPATCH] = START(A64(0x6db923e9), A64(0xa9016ffc), A64(0xa90267fa), A64(0xa9035ff8)),   // stp d9, d8, [sp, #-0x70]!; stp x28, x27 / x26, x25 / x24, x23
@@ -134,6 +208,13 @@ static const struct native_build MCA_BUILDS[] = {
         [CP_REPLY]    = {0x103a3bd04, 0x40, 0x270e3aa4e8bee66f},
         [CP_EDIT]     = {0x103a3bbd8, 0x40, 0xe938c786602ad4f1},
         [CP_ERR_DROP] = {0x10adbe438, 0x40, 0xac851836f1d36df8},
+        [MCA_TEXT_NEW] = {0x109fafbf8, 0x134, 0xfe081d1243915a08},
+        [MCA_TEXT_INTO_ANY] = {0x10a2536a4, 0x40, 0xb03a143ae556de33},
+        [MCA_STYLE_DEBUG] = {0x10aa3e2fc, 0xa20, 0xf579aacef6e596c8},
+        [MCA_NODE_STYLE] = {0x105e987a0, 0x9c, 0xbd1174aff46e6498},
+        [MCA_NODE_DATA] = {0x109d01204, 0x40, 0x14510e49a4391367},
+        [MCA_NODE_RARE] = {0x109c4594c, 0x40, 0xd6c5853129e155e2},
+        [MCA_IS_OVER] = {0x10a9edc3c, 0x40, 0x209a5d65c397bf9a},
      },
      .start = {
         [CP_DISPATCH] = START(A64(0x6db923e9), A64(0xa9016ffc), A64(0xa90267fa), A64(0xa9035ff8)),   // stp d9, d8, [sp, #-0x70]!; stp x28, x27 / x26, x25 / x24, x23

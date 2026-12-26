@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// PlatformIndicators' icons after names in message headers (the "messages" switch), as
-// chat_rows.h's header labels: a node per device. Included after preload/native/plugins.h.
+// Icons after names in message headers (the "messages" switch), as chat_rows.h's header labels.
 
 // The author comes from native-platform-authors.txt ("message id<TAB>user id"; none for bots and
 // oncord). A row keeps the icons of the moment it was built.
@@ -50,6 +49,21 @@ static const struct native_build PIC_BUILDS[] = {
                        [PIC_NODE_STYLE] = {0xb107d02, 0x7a, 0xfbdeebf5bc4e650e},
                        [PIC_LINE] = {0xe713664, 0x40, 0x11a53ee0bb1bbff3},
                        [PIC_LINE2] = {0xe7134ba, 0x40, 0xa783932b56879c89},
+                   },
+        .start = {
+            [PIC_NAME] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x98, 0x02, 0x00, 0x00),
+            [PIC_LINE] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x78),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x78
+            [PIC_LINE2] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x68),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x68
+        }},
+    {"2.0.102204", .fn = {
+                       [PIC_NAME] = {0xe714826, 0x40, 0x2f30bd423b6ce8d7},
+                       [PIC_NODE_NEW] = {0x14ff78f0, 0x40, 0xa73426692cefa81d},
+                       [PIC_NODE_ADD] = {0x1094d345, 0x40, 0xd2abb22ae3b1ab0c},
+                       [PIC_TEXT_SET] = {0x1094d70a, 0x40, 0x3f97a8198c2b950d},
+                       [PIC_TEXT_HSLA] = {0x13fa40e2, 0x40, 0x0776c8a466aa7b02},
+                       [PIC_NODE_STYLE] = {0xb109cc2, 0x7a, 0x57b2ca4ab89491df},
+                       [PIC_LINE] = {0xe715624, 0x40, 0x3c74a03d11e6115e},
+                       [PIC_LINE2] = {0xe71547a, 0x40, 0x7f59c3f32dff1974},
                    },
         .start = {
             [PIC_NAME] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x98, 0x02, 0x00, 0x00),

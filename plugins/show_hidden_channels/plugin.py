@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Lists a server's channels you can't open.
-
-Discord sends most of them "obfuscated": only the id, kind, category and place are real. native.c adds them to the
-channel list and stops them from opening; a click arrives here as "about <channel id>". core/hidden_channels.py answers
-every request Phoenix makes about them, so none reaches Discord.
-"""
+"""Lists a server's channels you can't open. Discord sends most of them "obfuscated": only the id, kind, category and
+place are real. core/hidden_channels.py answers every request Phoenix makes about them, so none reaches Discord."""
 
 import hidden_channels
 import oncord_guilds
@@ -13,7 +9,7 @@ from oncord_api import notify, server_menu
 NAME = "ShowHiddenChannels"
 DESCRIPTION = "Lists the channels you can't open, and who can if Discord says so"
 CATEGORY = "Servers & Members"
-HOW = None  # it also shows by itself
+HOW = None
 ENABLED_BY_DEFAULT = False
 NATIVE = True
 RESTART_NEEDED = True  # Phoenix keeps a server's list until something in it changes
@@ -39,7 +35,7 @@ def kind(c, many=False):
 
 
 def roles_that_see(c, roles):
-    """The names of the roles that can see a channel that came with its permissions, highest first."""
+    """For a channel that came with its permissions, highest first."""
     everyone = roles.get(c["guild"]) or {}
     names = []
     for r in sorted(roles.values(), key=lambda r: -(r.get("position") or 0)):
@@ -51,7 +47,6 @@ def roles_that_see(c, roles):
 
 
 def describe(c):
-    """What Discord says about a hidden channel, for a notice."""
     if c["obfuscated"]:
         return f"You can't open this {kind(c)}. Discord doesn't say its name or which roles can see it."
     text = f"You can't open {c['name'] or 'this ' + kind(c)}."
@@ -73,7 +68,6 @@ def on_command(args):
 
 
 def count(guild_id):
-    """The server menu's "Hidden Channels"."""
     found = [c for c in hidden_channels.listed().values() if c["guild"] == str(guild_id)]
     name = oncord_guilds.guild_name(guild_id, ask=True) or "This server"
     if not found:

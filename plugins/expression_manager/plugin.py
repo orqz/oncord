@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Copies a custom emoji into a server you choose, from its menu. The entry under oncord copies all of a message's emojis into its server.
-It asks first, with the emojis' names and the server's, and only a yes adds them. The servers to choose from are those
-oncord knows you may add emojis to: READY leaves out the roles of a server that didn't change."""
+"""Copies a custom emoji or a sticker into a server you choose, only after a yes to a question that names both.
+Servers whose roles READY left out can't be offered."""
 
 import base64
 import re
@@ -12,6 +11,7 @@ from oncord_api import (
     CDN,
     Ask,
     Recent,
+    WithFile,
     api,
     ask_menu,
     download,
@@ -22,14 +22,14 @@ from oncord_api import (
 )
 
 NAME = "ExpressionManager"
-DESCRIPTION = "Copies custom emojis into your servers, after asking you"
+DESCRIPTION = "Copies custom emojis and stickers into your servers, after asking you"
 CATEGORY = "Servers & Members"
-HOW = "Right-click the emoji itself in chat"
+HOW = "Right-click the emoji or the sticker itself in chat"
 RESTART_NEEDED = False
 
 EMOJI = re.compile(r"<(a?):(\w+)(?:~\d+)?:(\d+)>")
 MAX_CLONES = 10
-MAX_SERVERS = 15  # in the submenu
+MAX_SERVERS = 15
 ADD_EMOJIS = 1 << 30 | 1 << 43  # Manage Expressions, Create Expressions
 SUBMENU = "Clone This Emoji"
 SERVER_EVENTS = (
@@ -41,8 +41,16 @@ SERVER_EVENTS = (
     "GUILD_ROLE_UPDATE",
     "GUILD_MEMBER_UPDATE",
 )
-NAMES_MAX = 120  # characters of names in the question: a notice cuts long texts, and it has to show them all
+NAMES_MAX = 120  # characters: a notice cuts long texts, and it has to show them all
+STICKERS = {
+    1: ("png", "image/png"),
+    2: ("png", "image/png"),
+    4: ("gif", "image/gif"),
+}  # by format; 3 is Lottie, which few servers may add
+STICKER_BYTES = 512 * 1024  # the most Discord takes
+STICKER_SUBMENU = "Clone This Sticker"
 KEEP = 5000
+message_stickers = Recent(KEEP)  # message id -> (server id or None, the sticker)
 message_emojis = Recent(KEEP)  # message id -> (server id or None, {custom emoji id})
 server_emojis = {}  # server id -> {emoji id}; a missing server isn't known yet
 
@@ -63,7 +71,7 @@ def emojis_of(msg):
 
 
 def clone(emoji, gid):
-    """Upload an emoji to a server; returns a line saying how it went."""
+    """Returns a line saying how it went."""
     name, eid, animated = emoji
     ext, mime = ("gif", "image/gif") if animated else ("png", "image/png")
     try:
@@ -84,7 +92,7 @@ NOTHING_NEW = "No custom emoji there that this server doesn't have."
 
 
 def fitting(emojis):
-    """The first emojis whose names fit in the question, at least one."""
+    """The first emojis whose names fit in the question."""
     chosen = emojis[:MAX_CLONES]
     while len(chosen) > 1 and len(", ".join(e[0] for e in chosen)) > NAMES_MAX:
         chosen.pop()
@@ -92,7 +100,7 @@ def fitting(emojis):
 
 
 def ask_clone(cid, mid):
-    """The question before cloning. This only reads, and the yes uploads just the emojis it named."""
+    """This only reads, and the yes uploads just the emojis it named."""
     status, ch = api("GET", f"/channels/{cid}")
     gid = ch.get("guild_id") if status == 200 and isinstance(ch, dict) else None
     if not gid:
@@ -121,6 +129,84 @@ def ask_into(gid, cid, mid, only=None):
     )
 
 
+def sticker_of(msg):
+    """None if it isn't one a server may have."""
+    for s in msg.get("sticker_items") or []:
+        if isinstance(s, dict) and s.get("format_type") in STICKERS and str(s.get("id", "")).isdigit():
+            return s
+    return None
+
+
+def clone_sticker(sticker, gid, server):
+    """Returns a line saying how it went."""
+    ext, mime = STICKERS[sticker["format_type"]]
+    name = sticker["name"]
+    host = "https://media.discordapp.net" if ext == "gif" else CDN
+    try:
+        raw = download(f"{host}/stickers/{sticker['id']}.{ext}", timeout=15, limit=STICKER_BYTES + 1)
+    except Exception as e:
+        log.warning("ExpressionManager: a download failed: %s", what(e))
+        return f"{name}: couldn't download it ({e.__class__.__name__})."
+    if len(raw) > STICKER_BYTES:
+        return f"{name} is too big for Discord to take."
+    fields = {"name": name, "tags": sticker["tags"], "description": sticker["description"]}
+    status, data = api("POST", f"/guilds/{gid}/stickers", WithFile(fields, (f"sticker.{ext}", mime, raw)))
+    if status in (200, 201):
+        return f"Cloned the sticker {name} into {server}."
+    why = data.get("message") if isinstance(data, dict) else None
+    return f"{name}: Discord said {status or 'nothing'}" + (f" ({why})" if why else "")
+
+
+def ask_sticker(gid, mid):
+    _gid, sticker = message_stickers.get(mid) or (None, None)
+    if not sticker:
+        return "Couldn't read that sticker."
+    status, full = api("GET", f"/stickers/{sticker['id']}")
+    full = full if status == 200 and isinstance(full, dict) else {}
+    server = oncord_guilds.guild_name(gid, ask=True) or "this server"
+    if str(full.get("guild_id")) == gid:
+        return f"{server} has that sticker already."
+    name = str(full.get("name") or sticker.get("name") or "sticker")[:30].ljust(2, "_")
+    chosen = {
+        "id": str(sticker["id"]),
+        "format_type": sticker["format_type"],
+        "name": name,
+        "tags": str(full.get("tags") or name)[:200],
+        "description": str(full.get("description") or ""),
+    }
+    return Ask(
+        f"Add the sticker {chosen['name']} to {server[:40]}?",
+        f"Yes, Add the Sticker to {server}",
+        lambda: clone_sticker(chosen, gid, server),
+    )
+
+
+def sticker_here(cid, mid):
+    gid = (message_stickers.get(mid) or (None,))[0]
+    return ask_sticker(gid, mid) if gid else "That message isn't in a server."
+
+
+def sticker_into(gid):
+    return lambda cid, mid: ask_sticker(gid, mid)
+
+
+def has_sticker(mid):
+    return mid in message_stickers
+
+
+def sticker_in_server(mid):
+    return may_add((message_stickers.get(mid) or (None,))[0])
+
+
+def offer_sticker(action, label, question, when):
+    ask_menu("message", NAME, action, label, question, icon="Sticker", when=when, submenu=STICKER_SUBMENU)
+
+
+def may_add(gid):
+    """Can you add emojis and stickers there? Yes as long as oncord doesn't know."""
+    return bool(gid) and oncord_guilds.may(gid, ADD_EMOJIS) is not False
+
+
 def note_message(msg):
     mid = str(msg["id"])
     gid = msg.get("guild_id") or (oncord_guilds.channel(str(msg["channel_id"])) or {}).get("guild_id")
@@ -134,6 +220,9 @@ def note_message(msg):
     if old and "reactions" not in msg:
         ids |= old[1]  # an edit carries no reactions
     message_emojis[mid] = (str(gid) if gid else None, ids)
+    sticker = sticker_of(msg)
+    if sticker:
+        message_stickers[mid] = (str(gid) if gid else None, sticker)
     menu_update("message", mid)
     menu_update("emoji", mid)
 
@@ -145,12 +234,12 @@ def note_server(gid, emojis):
 
 
 def can_clone(mid):
-    """Has the message a custom emoji its server isn't known to have? None for a message we haven't seen."""
+    """Has the message a custom emoji its server isn't known to have? None: not seen."""
     got = message_emojis.get(mid)
     if got is None:
         return None
     gid, ids = got
-    if not gid or not ids:
+    if not ids or not may_add(gid):
         return False
     have = server_emojis.get(gid)
     return have is None or bool(ids - have)
@@ -197,14 +286,13 @@ def ask_here(cid, mid, emoji):
 
 def in_server(mid):
     got = message_emojis.get(mid)
-    return None if got is None else bool(got[0])
+    return None if got is None else may_add(got[0])
 
 
-offered = []  # the ids of the servers in the submenu
+offered = []
 
 
 def offer_servers():
-    """An entry for each server you may add emojis to."""
     ids = [g for g in oncord_guilds.guild_ids() if oncord_guilds.may(g, ADD_EMOJIS) and oncord_guilds.guild_name(g)]
     ids = sorted(ids, key=lambda g: oncord_guilds.guild_name(g).lower())[:MAX_SERVERS]
     names = [(g, oncord_guilds.guild_name(g)) for g in ids]
@@ -212,10 +300,19 @@ def offer_servers():
         return
     offered[:] = names
     remove_entries("emoji", NAME)
+    remove_entries("message", NAME)
+    offer_message()
     ask_menu("emoji", NAME, "here", "Into This Server", ask_here, icon="ReactionPlus", when=in_server, submenu=SUBMENU)
     for gid, name in names:
         ask_menu("emoji", NAME, gid, f"Into {name}", asker(gid), icon="ReactionPlus", submenu=SUBMENU)
+        offer_sticker(f"sticker-{gid}", f"Into {name}", sticker_into(gid), has_sticker)
     menu_update("emoji", *list(message_emojis))
+    menu_update("message", *list(message_emojis))
+
+
+def offer_message():
+    ask_menu("message", NAME, "clone", "Clone Emojis Into This Server", ask_clone, icon="ReactionPlus", when=can_clone)
+    offer_sticker("sticker-here", "Into This Server", sticker_here, sticker_in_server)
 
 
 def asker(gid):
@@ -223,4 +320,4 @@ def asker(gid):
 
 
 ask_menu("emoji", NAME, "here", "Into This Server", ask_here, icon="ReactionPlus", when=in_server, submenu=SUBMENU)
-ask_menu("message", NAME, "clone", "Clone Emojis Into This Server", ask_clone, icon="ReactionPlus", when=can_clone)
+offer_message()

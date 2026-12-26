@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""PinDMs' native half: the file it reads, the order it makes, which rows get a title, and what goes into
-such a row. Phoenix's own functions and lists are stand-ins."""
+"""PinDMs' native half: the file it reads, the order it makes, and which rows get a title."""
 
 import os
 import pathlib
@@ -16,7 +15,7 @@ table = check_native.native_plugins()["pin_dms"]
 assert table["name"] == "PinDMs" and set(table["os"]) == {"linux", "windows", "mac"}
 src = (ROOT / "plugins" / "pin_dms" / "native.c").read_text(encoding="utf-8")
 cr = (NATIVE / "chat_rows.h").read_text(encoding="utf-8")
-body = src[src.index("#define PD_NAME") : src.index("#if NATIVE_WINDOWS\n// The ids come back")]
+body = src[src.index("#define PD_NAME") : src.rindex("#if NATIVE_WINDOWS", 0, src.index("oncord_pd_orig_order"))]
 tick = function(src, "pd_tick")
 
 CODE = (
@@ -27,12 +26,10 @@ CODE = (
 """
     + FILES
     + THEME
-    + (NATIVE / "text_colour.h").read_text(encoding="utf-8")
     + r"""
 #define LOG(...) ((void)0)
 #define CALL_OUT(f, out, ...) (f)((out), __VA_ARGS__)
-enum { PD_ORDER, PD_SYNC, PD_ROWS, PD_ITEMS, PD_ITEM, PD_ROW, PD_DIV_NEW, PD_DIV_INTO_ANY, PD_CHILDREN_PUSH,
-       PD_TEXT_NEW, PD_TEXT_INTO_ANY, PD_THEME, PD_COUNT };
+enum { PD_ORDER, PD_SYNC, PD_ROWS, PD_ITEMS, PD_ITEM, PD_ROW, PD_THEME, PD_OPEN, PD_COUNT };
 struct str { const char *p; size_t n; };
 struct native_fn { uint64_t addr; };
 struct native_build { struct native_fn fn[PD_COUNT]; };
@@ -48,59 +45,62 @@ static void rd_start(void) {}
 static void rd_redraw(int slot) { redraws += slot == 3; }
 """
     + "\n".join(function(cr, n) for n in ("cr_slot", "cr_rgb"))
-    + "\n"
-    + body
-    + tick
     + r"""
-// Phoenix's elements: a Div has its style behind two pointers, and gets children
-struct child { int kind; uint8_t any[32]; };   // 1 text, 2 div, 3 a row of Phoenix's
-static struct made { uint8_t style[0x400], inter[0x500]; const uint8_t *style_at; int n; struct child child[4]; } divs[64];
-static int ndivs, no_style;
-static char last_text[64];
-static uint32_t last_style;
-static uint32_t last_color;
-static struct made *made_of(const uint8_t *div) { return *(struct made *const *)div; }
-static void *fake_div(void *out, const void *loc) {
-    (void)loc;
-    struct made *m = &divs[ndivs++ % 64];
+// boxes.h: a box has its style, its children and what a click on it does
+enum { BX_PADDING = 0x198, BX_SIZE = 0x1e8, BX_DISPLAY = 0x277 };
+enum { BX_TOP, BX_RIGHT, BX_BOTTOM, BX_LEFT };
+typedef uint8_t bx_any[32], bx_box[16];
+typedef void (*bx_click_fn)(void);
+struct child { int kind; uint8_t any[32]; };   // 1 text, 2 box, 3 a row of Phoenix's, 4 icon
+static struct made { uint8_t style[0x400]; int n; struct child child[4]; bx_click_fn click; } boxes[64];
+static int nboxes, no_style;
+static char last_text[64], last_icon[32], asked_for[96];
+static uint32_t last_style, last_color;
+static struct made *made_of(const uint8_t *box) { return *(struct made *const *)box; }
+static uint8_t *bx_new(uint8_t *box) {
+    struct made *m = &boxes[nboxes++ % 64];
     memset(m, 0, sizeof *m);
-    m->style_at = no_style ? NULL : m->style;
-    memcpy(m->inter + 0x448, &m->style_at, 8);
-    void *inter = m->inter;
-    memset(out, 0, 0x100);
-    memcpy(out, &m, 8);
-    memcpy((char *)out + 8, &inter, 8);
-    return out;
+    memcpy(box, &m, 8);
+    return no_style ? NULL : m->style;
 }
-static void fake_push(void *children, void *any) {
-    struct made *m = made_of((uint8_t *)children - 0x40);
+static uint8_t *bx_row(uint8_t *box, float gap) { (void)gap; return bx_new(box); }
+static uint8_t *bx_column(uint8_t *box, float gap) { (void)gap; return bx_new(box); }
+static void bx_side(uint8_t *s, int field, int side, float px) { memcpy(s + field + 8 * side + 4, &px, 4); }
+static void bx_push(uint8_t *box, void *any) {
+    struct made *m = made_of(box);
     struct child *c = &m->child[m->n++];
     memcpy(&c->kind, any, 4);
     memcpy(c->any, any, 32);
 }
-static void *fake_div_any(void *out, void *div) {
-    memset(out, 0, 32);
-    *(int *)out = 2;
-    memcpy((char *)out + 8, div, 8);
-    return out;
+static void bx_done(uint8_t *box, void *any) {
+    memset(any, 0, 32);
+    *(int *)any = 2;
+    memcpy((char *)any + 8, box, 8);
 }
-static void *fake_text(void *out, uint32_t style, void *text, const void *loc) {
-    (void)loc;
-    const uint64_t *t = text;
-    assert((t[0] & 0xff) == 24 && t[2] < sizeof last_text);
-    memcpy(last_text, (const char *)(uintptr_t)t[1], t[2]);
-    last_text[t[2]] = 0;
-    last_style = style;
-    return out;
+static void bx_add(uint8_t *box, uint8_t *child) { bx_any any; bx_done(child, any); bx_push(box, any); }
+static void bx_text(uint8_t *box, const char *t, uint32_t style, uint32_t rgba) {
+    bx_any any = {1};
+    snprintf(last_text, sizeof last_text, "%s", t);
+    last_style = style, last_color = rgba;
+    bx_push(box, any);
 }
-static void *fake_text_any(void *out, void *text) {
-    assert(*(uint32_t *)((char *)text + 0x2d8) == 10);   // a colour of our own, not one of the theme's
-    memcpy(&last_color, (char *)text + 0x2dc, 4);
-    memset(out, 0, 32);
-    *(int *)out = 1;
-    return out;
+static void bx_icon(uint8_t *box, const char *name, uint32_t rgba, uint32_t size, void **cx) {
+    (void)rgba, (void)size, (void)cx;
+    bx_any any = {4};
+    snprintf(last_icon, sizeof last_icon, "%s", name);
+    bx_push(box, any);
 }
-
+static void bx_click(uint8_t *box, const char *id, bx_click_fn fn) { assert(id && *id); made_of(box)->click = fn; }
+static uint64_t open_chat;
+static uint64_t view_id(void *fn, void *view, void *app) { (void)fn, (void)view, (void)app; return open_chat; }
+static void panel_request(const char *name, const char *command) {
+    assert(!strcmp(name, "PinDMs"));
+    snprintf(asked_for, sizeof asked_for, "%s", command);
+}
+"""
+    + body
+    + tick
+    + r"""
 static uint64_t phoenix[64];      // Phoenix's order
 static size_t nphoenix;
 static struct pd_ids ask(void) { return pd_order((struct pd_ids){phoenix, nphoenix}); }
@@ -127,7 +127,7 @@ static void *fake_region(void *out, const uint8_t *view, void *window, void **cx
 static int synced(int active, uint64_t section, int changed) {
     uint64_t s[2] = {section, 0};
     void *cx[2] = {0};
-    pd_sync(NULL, NULL, s, (uint8_t)active, (uint8_t)changed, NULL, cx);
+    pd_sync(s, NULL, s, (uint8_t)active, (uint8_t)changed, NULL, cx);
     return sync_changed;
 }
 static void put(const char *text) {
@@ -163,6 +163,8 @@ static void build_items(uint64_t start) {
     }
     free(v.p);
 }
+static int row_hidden;
+static bx_click_fn row_click;
 // A row as Phoenix builds it: DM rows ask for the order. The title over it, or "".
 static const char *row(size_t index, struct pd_slots slots) {
     uint8_t out[32] __attribute__((aligned(16))) = {3};
@@ -171,18 +173,30 @@ static const char *row(size_t index, struct pd_slots slots) {
     memcpy(before, out, 32);
     if (index >= slots.n + slots.more + 1) ask();
     void *cx[2] = {0};
-    last_text[0] = 0;
+    last_text[0] = last_icon[0] = 0;
+    row_hidden = 0, row_click = NULL;
     pd_row_after(out, index, &slots, cx);
     assert(!pd_last);
-    if (!last_text[0]) {
-        assert(!memcmp(out, before, 32));
+    if (!memcmp(out, before, 32)) {
+        assert(!last_text[0]);
         return "";
     }
     struct made *m = *(struct made **)(out + 8);   // our column: the title's line, then Phoenix's row
-    assert(*(int *)out == 2 && m->n == 2 && m->child[0].kind == 2 && !memcmp(m->child[1].any, before, 32));
-    assert(m->style[0x277] == 1 && m->style[0x278] == 1 && *(float *)(m->style + 0x1ec) == 1.0f);
-    struct made *line = *(struct made **)(m->child[0].any + 8);
-    assert(line->n == 1 && line->child[0].kind == 1 && *(float *)(line->style + 0x19c) == 14.0f);
+    int title = last_text[0] != 0;
+    assert(*(int *)out == 2 && m->n == 1 + title && *(float *)(m->style + 0x1ec) == 1.0f);
+    if (title) {
+        struct made *line = *(struct made **)(m->child[0].any + 8);
+        assert(line->n == 1 + (last_icon[0] != 0) && line->child[0].kind == 1);
+        assert(*(float *)(line->style + 0x19c) == 14.0f);
+        row_click = line->click;
+    }
+    const uint8_t *kept = m->child[title].any;
+    if (*(const int *)kept == 2) {   // in a box that isn't shown
+        struct made *box = *(struct made *const *)(kept + 8);
+        assert(box->n == 1 && box->style[BX_DISPLAY] == 3);
+        kept = box->child[0].any, row_hidden = 1;
+    }
+    assert(!memcmp(kept, before, 32));
     return last_text;
 }
 #define ROW(i, want) assert(!strcmp(row(i, slots), want))
@@ -196,11 +210,6 @@ int main(int argc, char **argv) {
     snprintf(pd_path, sizeof pd_path, "%s", argv[1]);
     static const struct native_build build;
     pd_b = &build;
-    fns[PD_DIV_NEW] = fake_div;
-    fns[PD_DIV_INTO_ANY] = fake_div_any;
-    fns[PD_CHILDREN_PUSH] = fake_push;
-    fns[PD_TEXT_NEW] = fake_text;
-    fns[PD_TEXT_INTO_ANY] = fake_text_any;
     pd_orig_sync = fake_sync;
     pd_orig_items = fake_items;
     pd_orig_region = fake_region;
@@ -301,6 +310,43 @@ int main(int argc, char **argv) {
     assert(synced(1, 0, 0) == 1);
     is("fabcde");
     ROW(4, "Urgent"); ROW(5, "Other");
+
+    // a folded group: its title stays, its DMs take no room; a click asks for the other state
+    put("#0\t-\tImportant\n>1\t-\tCalm\n102\t0\t0\n97\t1\t0\n98\t1\t0\n");
+    assert(synced(1, 0, 0) == 1);
+    is("fabcde");
+    ROW(4, "Important"); assert(!row_hidden && !strcmp(last_icon, "ChevronSmallDown"));
+    row_click(); assert(!strcmp(asked_for, "fold Important"));
+    ROW(5, "Calm"); assert(row_hidden && !strcmp(last_icon, "ChevronSmallRight"));
+    row_click(); assert(!strcmp(asked_for, "open Calm"));
+    ROW(6, ""); assert(row_hidden);
+    ROW(7, "Other"); assert(!row_hidden && !row_click && !last_icon[0]);
+    build_items(0);
+    more = 36 * 4 + pd_version % 4;
+    assert(heights[4] == 176 + more && heights[5] == more && !heights[6] && heights[7] == 176 + more && heights[8] == 176);
+    // the open chat stays, and the list follows when another one opens
+    static const struct native_build with_open = {.fn[PD_OPEN] = {1}};
+    pd_b = &with_open;
+    assert(synced(1, 0, 0) == 0);
+    open_chat = 'b';
+    assert(synced(1, 0, 0) == 1 && synced(1, 0, 0) == 0);
+    ROW(5, "Calm"); assert(row_hidden);
+    ROW(6, ""); assert(!row_hidden);
+    build_items(0);
+    assert(heights[6] == 176);
+    // the DMs in no group too, but not without the title over them
+    put(">16\t-\tOther\n#0\t-\tImportant\n102\t0\t0\n");
+    assert(synced(1, 0, 0) == 1);
+    ROW(4, "Important"); assert(!row_hidden);
+    ROW(5, "Other"); assert(row_hidden);
+    row_click(); assert(!strcmp(asked_for, "open "));
+    ROW(6, ""); assert(!row_hidden);   // open
+    ROW(7, ""); assert(row_hidden);
+    list("abc"); ROW(4, ""); assert(!row_hidden);
+    list("abcdef");
+    open_chat = 0, pd_b = &build;
+    put("#0\t-\tUrgent\n102\t0\t0\n");
+    assert(synced(1, 0, 0) == 1);
 
     // switched off and on; the tick asks for the redraw, twice, then rests
     for (int i = 0; i < 4; i++) pd_tick();

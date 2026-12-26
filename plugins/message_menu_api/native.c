@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// MessageMenuAPI: plugins' entries in the menu of a message.
-// Phoenix builds the menu every frame while it's open; the hook appends rows made with Phoenix's
-// own functions (menu_entries.h), so Phoenix owns and frees them.
+// Plugins' entries in the menu of a message. Phoenix builds the menu every frame while it's open;
+// the hook appends rows made with Phoenix's own functions (menu_entries.h), so Phoenix owns and
+// frees them.
 
 #include "../../preload/native/menu_entries.h"
 #include "native.addr.h"
@@ -24,7 +24,7 @@ typedef uint64_t mm_f32;
 #else
 typedef float mm_f32;
 #endif
-// Is the file at this address a video or a sound? Goes by the end of its name.
+// Goes by the end of its name.
 static int mm_plays(const char *url, size_t n) {
     static const char *const KIND[] = {"mp4", "webm", "mov", "m4v", "mkv", "avi", "mp3", "ogg", "wav", "flac", "m4a"};
     size_t end = 0;
@@ -38,7 +38,6 @@ static int mm_plays(const char *url, size_t n) {
     return 0;
 }
 
-// What the menu was opened on, for the plugins' entries about that (me_target)
 static void mm_note_target(const uint8_t *in, uint64_t message) {
     me_target.message = message;
     for (int k = 0; k < 3; k++) me_target.text[k][0] = 0;
@@ -53,7 +52,7 @@ static void mm_note_target(const uint8_t *in, uint64_t message) {
     }
     void *picture = *(void *const *)(in + MM_IN_PICTURE);
     if (picture) {
-        uint64_t file[6] = {0};   // its address first: pointer, length
+        uint64_t file[6] = {0};
         CALL_OUT((void *(*)(void *, void *))NATIVE_AT(mm_b, MM_SOURCE), file, picture);
         if (file[0] && file[1] < ME_TARGET && !mm_plays((const char *)file[0], file[1]))
             me_target_set(ME_PICTURE, (const void *)file[0], file[1]);

@@ -1,14 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Adds oncord's badges to the profiles of its developers and contributors. Works like Vencord's donor
-badges.
-
-Every client downloads the whole list from https://oncord.dev/badges.json, so no user id is sent anywhere:
-
-    {"<discord user id>": [{"id": "oncord-dev", "description": "oncord developer", "icon": "dev"}]}
-
-Phoenix asks Discord's CDN for /badge-icons/oncord_<icon>.png, which is answered with oncord.dev's file. To give someone
-a badge, add a line to site/badges.json and deploy the site.
-"""
+"""Adds oncord's badges to the profiles of its developers and contributors. Every client downloads the whole list, so
+no user id is sent anywhere. The README says how to give someone a badge."""
 
 import json
 import os
@@ -34,7 +26,7 @@ ICON_URL = SITE + "/badges/{}"  # + one of KINDS
 KINDS = (".png", ".webp")
 PREFIX = "oncord_"  # Discord's icon names are hashes; ours can't clash with them
 REFRESH = 3600
-MIN_AGE = 60  # seconds: Discord started or reloaded sooner than this after a download asks for no new one
+MIN_AGE = 60  # seconds between two downloads
 DATA = data_dir()
 CACHE = DATA / "badges.json"
 ICONS = DATA / "badges"
@@ -42,7 +34,7 @@ PROFILE = re.compile(r"^/users/(\d+|@me)/profile$")
 ICON = re.compile(r"^/badge-icons/" + PREFIX + r"([a-z0-9_-]{1,40})\.(?:png|webp|jpg|jpeg|gif)$")
 SAFE_ID = re.compile(r"^\d{1,25}$")
 
-badges = {}  # user id -> [badge, ...] (oncord's format)
+badges = {}  # user id -> [badge, ...]
 pictures = Pictures(keep=64)  # by icon name
 _started = False
 _lock = threading.Lock()
@@ -50,12 +42,11 @@ _wake = threading.Event()
 
 
 def fetch(url, timeout=8):
-    """Tests replace this."""
     return download(url, timeout=timeout, limit=LIMIT + 1)
 
 
 def clean(raw):
-    """Keep only well-formed entries of a downloaded list."""
+    """Only the well-formed entries of a downloaded list."""
     out = {}
     if not isinstance(raw, dict):
         return out
@@ -85,7 +76,7 @@ def load_cache():
 
 
 def refresh():
-    """Download the list; on an error keep the one we have."""
+    """On an error the list we have stays."""
     global badges
     try:
         got = clean(json.loads(fetch(LIST_URL)))
@@ -110,11 +101,10 @@ def _loop():
         time.sleep(MIN_AGE)
         _wake.wait(REFRESH - MIN_AGE)
         _wake.clear()
-    _started = False  # off: the next event once it's on starts it again
+    _started = False  # the next event once it's on starts it again
 
 
 def start():
-    """Start the background download, if it isn't running. Not in tests: no network there."""
     global _started
     with _lock:
         if _started:
@@ -129,13 +119,12 @@ load_cache()
 
 
 def discord_badge(b):
-    """oncord's entry -> a badge in Discord's profile format."""
     return {"id": b["id"], "description": b["description"], "icon": PREFIX + b["icon"], "link": SITE}
 
 
 def on_dispatch(event, data):
     start()
-    if event == "READY":  # Discord started or reloaded, and this proxy may have been up for days
+    if event == "READY":  # this proxy may have been up for days
         _wake.set()
     return False
 

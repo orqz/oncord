@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// FavoriteEmojiFirst: your favourites first in the ":" suggestions. plugin.py writes the favourites to native-fav-emojis.txt, one a line: a server
-// emoji's id, or a normal one's name.
-// Phoenix cuts its list before a favourite further down is seen, so it's asked for more, and what is
-// over its limit is dropped here, after the favourites have moved to the front.
+// Your favourites first in the ":" suggestions. plugin.py writes them to native-fav-emojis.txt, one
+// a line: a server emoji's id, or a normal one's name. Phoenix cuts its list before a favourite
+// further down is seen, so it's asked for more, and what is over its limit is dropped here.
 
 #include "native.addr.h"
 
 #define FEF_NAME "FavoriteEmojiFirst"
-#define FEF_ROW 0x130          // one suggestion
-#define FEF_WANT 5000          // more than Discord has emojis
-#define FEF_MAX 2000           // favourites read
+#define FEF_ROW 0x130
+#define FEF_WANT 5000
+#define FEF_MAX 2000
 
 struct fef_vec {
     size_t cap;
     uint8_t *ptr;
     size_t len;
 };
-struct fef_row {               // the start of one
+struct fef_row {
     uint64_t custom, id;       // custom 1: a server emoji, with its id
     size_t cap;
     const char *name;
@@ -65,7 +64,7 @@ static int fef_is_fav(const struct fef_favs *d, const struct fef_row *r) {
     return 0;
 }
 
-// Moves the favourites to the front; both parts keep Phoenix's order. Returns how many there are.
+// Both parts keep Phoenix's order. Returns how many favourites there are.
 static size_t fef_sort(const struct fef_favs *d, uint8_t *rows, size_t n) {
     size_t favs = 0;
     uint8_t *others = malloc(n * FEF_ROW);
@@ -73,7 +72,7 @@ static size_t fef_sort(const struct fef_favs *d, uint8_t *rows, size_t n) {
     for (size_t i = 0; i < n; i++) {
         uint8_t *row = rows + i * FEF_ROW;
         if (!fef_is_fav(d, (const struct fef_row *)row)) memcpy(others + (i - favs) * FEF_ROW, row, FEF_ROW);
-        else if (favs++ != i) memcpy(rows + (favs - 1) * FEF_ROW, row, FEF_ROW);   // that place was copied already
+        else if (favs++ != i) memcpy(rows + (favs - 1) * FEF_ROW, row, FEF_ROW);
     }
     memcpy(rows + favs * FEF_ROW, others, (n - favs) * FEF_ROW);
     free(others);

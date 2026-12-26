@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Sends your notification settings for a server right after you join it here.
-
-Joining is POST /invites/<code>, or PUT /guilds/<id>/members/@me from discovery unless that is a lurker preview. The
-change is saved on the account, so a notice says what was done. A server's menu has them for one you're in already, and asks
-first.
-"""
+"""Sends your notification settings for a server right after you join it here: POST /invites/<code>, or PUT
+/guilds/<id>/members/@me from discovery unless that is a lurker preview."""
 
 import re
 import threading
@@ -43,13 +39,20 @@ SETTINGS = define_settings(
             "default": True,
         },
         "events": {"type": "bool", "label": "Mute events", "description": "Silences new events", "default": True},
+        "showAllChannels": {
+            "type": "bool",
+            "label": "See every channel",
+            "description": "Shows every channel of a community you join, not only the ones picked for you",
+            "default": True,
+        },
     },
 )
 
 INVITE = re.compile(r"^/invites/[^/]+$")
 JOIN = re.compile(r"^/guilds/(\d+)/members/@me$")
 SERVER_DEFAULT = 3
-# Discord's field for each setting -> our setting
+SHOW_ALL = 1 << 13  # "Show All Channels". The other flags of a server just joined are off
+# Discord's field -> our setting
 FIELDS = {
     "muted": "guild",
     "suppress_everyone": "everyone",
@@ -58,20 +61,23 @@ FIELDS = {
 }
 
 
-def settings_body():
+def settings_body(joined=None):
+    """A server you were in before may have other flags, which this would switch off."""
     s = SETTINGS.store
     body = {field: bool(getattr(s, key)) for field, key in FIELDS.items()}
-    body["notify_highlights"] = int(s.highlights)  # not a bool: 0 default, 1 off, 2 on
+    body["notify_highlights"] = int(s.highlights)  # 0 default, 1 off, 2 on
     if s.messages != SERVER_DEFAULT:
         body["message_notifications"] = s.messages
+    if s.showAllChannels and "COMMUNITY" in ((joined or {}).get("features") or []):
+        body["flags"] = SHOW_ALL
     return body
 
 
-def apply(guild_id, name=None):
+def apply(guild_id, name=None, joined=None):
     """Returns what went wrong, for the menu."""
     if not str(guild_id).isdigit():
         return None
-    status, _ = api("PATCH", f"/users/@me/guilds/{guild_id}/settings", settings_body())
+    status, _ = api("PATCH", f"/users/@me/guilds/{guild_id}/settings", settings_body(joined))
     log_line(f"NewGuildSettings: sent, Discord said {status}")
     if 200 <= status < 300:
         name = name or oncord_guilds.guild_name(guild_id) or "the new server"
@@ -105,9 +111,9 @@ def ask_apply(gid):
     )
 
 
-def apply_later(guild_id, name=None):
+def apply_later(guild_id, joined):
     # clicking Join is your action, so api() lets the PATCH through
-    threading.Thread(target=user_action(apply), args=(guild_id, name), daemon=True).start()
+    threading.Thread(target=user_action(apply), args=(guild_id, joined.get("name"), joined), daemon=True).start()
 
 
 def lurking(req):
@@ -131,7 +137,9 @@ def on_response(req, data):
     g = joined(req, data)
     if g:
         guild = data.get("guild") if isinstance(data, dict) else None
-        apply_later(g, guild.get("name") if isinstance(guild, dict) else None)
+        if not isinstance(guild, dict):  # discovery answers with the server itself
+            guild = {"features": data.get("features")} if isinstance(data, dict) else {}
+        apply_later(g, guild)
 
 
 ask_menu("server", NAME, "apply", "Apply New Server Settings", ask_apply, top=True)

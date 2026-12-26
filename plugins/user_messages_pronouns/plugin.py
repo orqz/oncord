@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows "• she/her" after the author's name in chat.
-
-Pronouns come from the profiles Phoenix itself loads (GET /users/{id}/profile); this plugin never asks for one. The
-server profile's win over the global ones. When a profile arrives, that author's recent messages are sent to Phoenix
-again, so their rows are rebuilt with the label.
-"""
+"""Shows "• she/her" after the author's name in chat. Pronouns come from the profiles Phoenix itself loads; this
+plugin never asks for one. The server profile's win over the global ones."""
 
 import json
 import re
@@ -89,7 +85,7 @@ def pronouns_for(msg):
 
 
 def apply(msg):
-    """Set the label of a message's header; True if it changed."""
+    """True if the label changed."""
     p = pronouns_for(msg)
     return FILE.set(msg["id"], SEP + p if p else None)
 
@@ -113,7 +109,7 @@ def handle(node):
 
 
 def learn(uid, gid, data):
-    """Note the pronouns of a profile answer; True if they changed."""
+    """True if they changed."""
     before = (global_pronouns.get(uid), guild_pronouns.get((gid, uid)))
     up = data.get("user_profile")
     if isinstance(up, dict):
@@ -143,6 +139,9 @@ def resend(uid):
         if not m.get("guild_id") and guild_of.get(str(m["channel_id"])):
             m["guild_id"] = guild_of[str(m["channel_id"])]  # Phoenix ignores a server message's update without it
         send_event("MESSAGE_UPDATE", m)
+
+
+EVENTS = ("MESSAGE_CREATE", "MESSAGE_UPDATE")
 
 
 def on_dispatch(event, data):

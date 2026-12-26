@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// EditUsers: a window with text fields for one person's name, picture and name colour, and that colour in
-// chat (chat_rows.h). plugin.py writes native-edit-users.txt:
-//     message id<TAB>RRGGBB
-//     @open<TAB>a number that changes with each opening, @id, @who, @face (an address), @name, @picture, @colour
-// Save writes "!EditUsers<TAB>save <id>" and the three texts, each after a 0x1f, to native-requests.txt.
+// A window with text fields for one person's name, picture and name colour, and that colour in
+// chat. plugin.py writes native-edit-users.txt:
+// message id<TAB>RRGGBB
+// @open<TAB>a number that changes with each opening, @id, @who, @face (an address), @name,
+// @picture, @colour
+// Save writes "!EditUsers<TAB>save <id>" and the three texts, each after a 0x1f, to
+// native-requests.txt.
 
-// It's drawn like dialog.h's dialogs, but each text field is an element of its own: a field's message only
-// says what its text is now, so its handler has to say which field that is.
+// Drawn like dialog.h's dialogs, but each text field is an element of its own: a field's message
+// only says what its text is now, so its handler has to say which field that is.
 
 #include "../../preload/native/dialog.h"
 #include "native.addr.h"
@@ -46,15 +48,15 @@ static const struct {
 static struct cr_table *eu_table;
 static const struct native_build *eu_b;
 static int eu_open;
-static const char *eu_seen;                  // the last opening that was shown or was there at the start
+static const char *eu_seen;
 static const char *eu_id, *eu_who, *eu_face;
-static const char *eu_text[EU_NFIELDS];      // keep()'s
-static uint64_t eu_before;                   // what had the keyboard when it opened
+static const char *eu_text[EU_NFIELDS];
+static uint64_t eu_before;
 static void *eu_window, *eu_app;
 
 // A field takes the keyboard when it is first drawn. So they come one after the other, the last one
 // first: the name has the keyboard in the end, and Tab knows the focus id of each.
-static int eu_shown;                         // how many fields are there, from the bottom
+static int eu_shown;
 static int eu_looks;
 static uint64_t eu_focus_id[EU_NFIELDS];
 
@@ -91,7 +93,6 @@ static void eu_next_field(void) {
     if (rd_after(EU_STEP_MS, eu_next_field)) eu_shown = EU_NFIELDS;
 }
 
-// Tab: the field after the one with the keyboard, or before it
 static void eu_tab(int back) {
     uint64_t now = eu_focused(eu_window);
     for (int f = 0; f < EU_NFIELDS; f++) {
@@ -120,14 +121,13 @@ static void eu_tick(void) {
             eu_text[EU_F_PICTURE] = keep(eu_opt("picture"));
             eu_text[EU_F_COLOUR] = keep(eu_opt("colour"));
             eu_open = 1;
-            eu_window = NULL;                // the first draw notes the keyboard
+            eu_window = NULL;
             dl_own_window(1);
         }
     }
     if (eu_open && !native_on(EU)) eu_close();
 }
 
-// "#f80", "ff8800" -> 0xRRGGBBff, or 0
 static uint32_t eu_rgba(const char *s) {
     if (*s == '#') s++;
     uint32_t v = 0;
@@ -167,7 +167,6 @@ static void eu_field1(uint32_t button) { eu_field_clicked = (int)button + 1; }
 static void eu_field2(uint32_t button) { eu_field_clicked = (int)button + 2; }
 static const nh_click_fn EU_HANDLERS[EU_NFIELDS] = {eu_field0, eu_field1, eu_field2};
 
-// A field's "text changed" message, as the page's search_msg reads it
 static void eu_typed(nh_click_fn handler, void **msg) {
     int f = 0;
     while (f < EU_NFIELDS && EU_HANDLERS[f] != handler) f++;
@@ -178,15 +177,12 @@ static void eu_typed(nh_click_fn handler, void **msg) {
     const char *p = *(const char *const *)(rc + 0x20);
     size_t len = *(const size_t *)(rc + 0x28), n = 0;
     for (size_t i = 0; i < len && n < EU_MAX_TEXT; i++)
-        if ((uint8_t)p[i] >= 0x20 && p[i] != 0x7f) now[n++] = p[i];   // a pasted line break or tab goes
+        if ((uint8_t)p[i] >= 0x20 && p[i] != 0x7f) now[n++] = p[i];
     now[n] = 0;
     eu_text[f] = keep(whole_chars(now));
     rd_redraw(DL_VIEW);
 }
 
-// Drawing
-
-// A part of the box: as wide as its inside, `above` and `below` it empty.
 static void *eu_part(void *node, float above, float below) {
     void *col = COL(NEW());
     if (above > 0) col = ADD_FIXED(col, DO(FLEX_NONE, F(SIZE, NEW(), above)));
@@ -261,10 +257,10 @@ static void eu_list(struct ov_vec *v, void *window, void **cx) {
     if (!s) return;
     dl_fill(s);
     s[CR_S_DISPLAY] = 1;
-    s[CR_S_ALIGN_ITEMS] = 4;   // center
+    s[CR_S_ALIGN_ITEMS] = 4;
     s[DL_S_JUSTIFY] = 4;
     memset(s + DL_S_BACKGROUND, 0, 0x48);
-    cr_put(s, DL_S_BACKGROUND + 16, 0, 0.7f);   // black, 70 %
+    cr_put(s, DL_S_BACKGROUND + 16, 0, 0.7f);
     if (eu_box(box, style)) {
         eu_open = dl_own = 0;
         return;
@@ -275,7 +271,6 @@ static void eu_list(struct ov_vec *v, void *window, void **cx) {
     if (dl_vec_push(v, any)) eu_open = dl_own = 0;
 }
 
-// Escape closes it, Enter saves and Tab goes to the next field. Other keys go to its fields, and to nothing behind it.
 static int eu_event(void *window, uint8_t *event, void *app) {
     (void)app;
     if (!eu_open || *(uint32_t *)event != CP_TAG_KEY_DOWN) return 0;
@@ -305,7 +300,7 @@ static void eu_install(const struct native_build *b) {
     eu_b = b;
     eu_table = cr_table("native-edit-users.txt");
     cr_reload(eu_table);
-    eu_seen = keep(eu_opt("open"));   // from before this start
+    eu_seen = keep(eu_opt("open"));
     if (cr_hook_producer(b, EU_NAME)) fprintf(stderr, "[oncord] " EU ": no name colours in chat\n");
     else cr_chosen_name = eu_name_colour;
     cr_chosen_colour = eu_person_colour;

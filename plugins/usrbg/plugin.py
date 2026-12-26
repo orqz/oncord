@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows the free banners of usrbg.is-hardly.online on profiles.
-
-The list of everyone with a banner is downloaded and matched here, so USRBG only sees whose banner you load. A profile on it gets a
-stand-in banner hash, and the CDN request for that hash is answered with the image. The hash is an animated one (a_), so
-GIF banners play.
-"""
+"""Shows the free banners of usrbg.is-hardly.online on profiles. The whole list is downloaded and matched here, so
+USRBG only sees whose banner you load. A profile on it gets a stand-in banner hash, an animated one (a_) so GIF
+banners play, and on_cdn answers for it."""
 
 import json
 import re
@@ -74,7 +71,6 @@ def is_list(got):
 
 
 def refresh():
-    """Download the list in the background when it's old."""
     with lock:
         if data["loading"] or (data["at"] and time.time() - data["at"] < REFRESH):
             return
@@ -103,6 +99,9 @@ def image_url(uid):
     if not etag:
         return None
     return "{}/{}/{}{}?{}".format(d.get("endpoint"), d.get("bucket"), d.get("prefix") or "", uid, etag)
+
+
+EVENTS = ("READY",)
 
 
 def on_dispatch(event, d):

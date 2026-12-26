@@ -59,7 +59,7 @@ devices = {}  # user id -> {"desktop": "online", ...}, only the devices they're 
 dm_users = {}  # DM channel id -> the other person's user id
 bots = set()  # user ids of bots: no icons
 me = [None]  # your own user id (from READY)
-_new = set()  # whose devices changed since the last write
+_new = set()
 _all = [False]  # more than that did: write everything
 _file = LineFile()
 
@@ -237,4 +237,4 @@ def on_dispatch(event, data):
     changed = walk(data) if isinstance(data, (dict, list)) else False
     # before Phoenix gets the event: it redraws those names once, then keeps the drawing
     _flush()
-    return changed  # True: a plain user got PLAIN_STYLE
+    return changed

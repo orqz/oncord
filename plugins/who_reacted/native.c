@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// WhoReacted's avatars in reaction pills. The Python half (plugin.py) finds out who reacted.
+// Avatars in reaction pills. The Python half finds out who reacted.
 
 #include "../../preload/native/redraw.h"
 
@@ -11,7 +11,7 @@ static char reactors_path[512];
 #define MAX_REACTORS 5
 struct reactors {
     uint64_t mid;
-    struct rstr key, url[MAX_REACTORS], more;   // more: "+41", or empty
+    struct rstr key, url[MAX_REACTORS], more;
     uint64_t user[MAX_REACTORS];
     int n;
 };
@@ -93,7 +93,6 @@ static int whoreacted_on(void) { return plugin_on(WR); }
 #define MSG_RC_ID 0x130
 #define MSG_RC_CHANNEL 0x148
 
-// The channel of the pill's message, or 0 if not known here.
 static uint64_t pill_channel(const uint8_t *self, uint64_t mid) {
     uintptr_t rc;
     uint64_t v[4];   // the id, .., .., the channel
@@ -102,7 +101,6 @@ static uint64_t pill_channel(const uint8_t *self, uint64_t mid) {
     return v[(MSG_RC_CHANNEL - MSG_RC_ID) / 8];
 }
 
-// The emoji in a pill's element id. 0 if the id isn't what we know.
 static size_t pill_emoji(const uint8_t *self, uint64_t mid, const char **key) {
     char start[40];
     const char *id;
@@ -115,7 +113,7 @@ static size_t pill_emoji(const uint8_t *self, uint64_t mid, const char **key) {
     return n - 1 - at;
 }
 
-// Pills on screen or not long ago, drawn again when who reacted, or the switch, changed
+// On screen or not long ago, drawn again when who reacted, or the switch, changed
 #define PILLS 256
 #define VIEWS_AT 0x2e30   // in the window: the views being drawn, a Vec (capacity, pointer, length)
 struct pill {
@@ -169,9 +167,9 @@ static char reactor_requests_path[512];
 
 static void rq_write(long long now) {
     FILE *f = fopen(reactor_requests_path, "w");
-    if (!f) return;   // the next new pill tries again
+    if (!f) return;
     int n = 0;
-    for (size_t i = 0; i < RQ_MAX; i++) {   // oldest first
+    for (size_t i = 0; i < RQ_MAX; i++) {
         const struct rq *r = &rq_list[(rq_next + i) % RQ_MAX];
         if (r->mid && now - r->at < RQ_AGAIN) {
             fprintf(f, "%llu\t%s\t%llu\t.\n", (unsigned long long)r->mid, r->key.p, (unsigned long long)r->cid);
@@ -182,8 +180,7 @@ static void rq_write(long long now) {
     LOG("whoreacted: asking for %d reactions\n", n);
 }
 
-// Runs on the UI thread each time a pill with nobody is drawn, so it has to be cheap for known
-// ones.
+// Runs each time a pill with nobody is drawn, so it has to be cheap for known ones.
 static void rq_note(const uint8_t *self, uint64_t mid, const char *key, size_t kn) {
     if (!mid || !kn || kn > 64) return;
     for (size_t i = 0; i < kn; i++)
@@ -235,7 +232,6 @@ static void pills_tick(void) {
     }
 }
 
-// Debug log: how long a reaction waited for its avatars, from its first drawing.
 static void rq_shown(uint64_t mid, const char *key, size_t kn) {
     if (!log_on) return;
     for (size_t i = 0; i < RQ_MAX; i++) {
@@ -279,12 +275,13 @@ static const struct {
 #else
     {"2.0.101989", {0x1ac7b040, 0x10, 0x3a83f077c6b3389c}},
     {"2.0.102170", {0x1ac7b540, 0x10, 0x3a83f077c6b3389c}},
+    {"2.0.102204", {0x1ac84080, 0x10, 0x3a83f077c6b3389c}},
 #endif
 };
 static uintptr_t pill_closure;   // its address in memory, once checked
 static slot_fn orig_slot;
 static contents_fn orig_contents;
-static const struct reactors *pill_reactors;   // the pill being built, if it has any
+static const struct reactors *pill_reactors;
 static void *pill_style;
 #ifndef SLOT_DETOUR   // macOS: an arm64 stub hands slot_hook its x8 (macos/native_builds.h)
 #define SLOT_DETOUR slot_hook
@@ -321,9 +318,8 @@ static void *slot_hook(void *out, void **arg, void *window, void **cx) {
     return r;
 }
 
-// "+41" after the avatars, as high as they are
 #define MORE_WIDTH 30
-#define MORE_STYLE 12   // Discord's small text
+#define MORE_STYLE 12
 static void *more_node(const char *s) {
     static const int need[] = {JUSTIFY_CENTER, ITEMS_CENTER, NODE_FLEX, FLEX_NONE, ROUNDED, SIZE, BG, REM};
     if (!have_looks() || !pill_style) return NULL;
@@ -336,7 +332,6 @@ static void *more_node(const char *s) {
     return F(NODE_MARGIN_LEFT, DO(FLEX_NONE, F(MIN_W, n, ZOOMED(MORE_WIDTH))), AVATAR_GAP);
 }
 
-// Clicks on an avatar open that person's profile (person_card.h)
 
 // A clear box over each avatar hears the mouse (mouse.h). Phoenix tells the boxes about a move of the mouse from the
 // bottom to the top, so where two avatars overlap the last one told is the one you see. Rows move under a mouse that
@@ -348,9 +343,9 @@ static void *more_node(const char *s) {
 static int faces_ready;
 static uint64_t *faces;         // the people whose avatar was drawn; a box knows its place in here
 static int nfaces, faces_cap;
-static int face_over = -1;      // the one under the mouse
-static int face_pressed = -1;   // the one the button went down on
-static uint8_t face_move[WR_MOVE_END] __attribute__((aligned(8)));   // the last move
+static int face_over = -1;
+static int face_pressed = -1;
+static uint8_t face_move[WR_MOVE_END] __attribute__((aligned(8)));
 
 static int face_of(uint64_t user) {
     for (int i = 0; i < nfaces; i++)
@@ -372,7 +367,7 @@ static void face_heard(int which, const struct ms_event *e) {
 static void face_box(bx_box box, int which) {
     uint8_t *s = bx_new(box);
     if (!s) return;
-    cr_put(s, BX_SIZE, 2, 1);   // all of the node
+    cr_put(s, BX_SIZE, 2, 1);
     cr_put(s, BX_SIZE + 8, 2, 1);
     ms_listen(box, face_heard, which);
 }
@@ -388,7 +383,6 @@ static void *face_node(uint64_t user) {
     return ear;
 }
 
-// The avatar at a press or release, or -1.
 static int face_at(void *window, const uint8_t *event, void *app) {
     static uint8_t again[0x100] __attribute__((aligned(16)));   // more than a PlatformInput; a move owns nothing
     float was[2], now[2];
@@ -407,7 +401,7 @@ static int face_at(void *window, const uint8_t *event, void *app) {
     return face_over;
 }
 
-// Takes a left click on an avatar, both halves: the pill under it would add or remove your reaction.
+// Both halves of a left click: the pill under the avatar would add or remove your reaction.
 static int face_event(void *window, uint8_t *event, void *app) {
     uint32_t tag;
     memcpy(&tag, event, sizeof tag);
@@ -439,7 +433,7 @@ static void install_reactor_clicks(void) {
 
 static void *contents_hook(void *row, void *parts) {
     const struct reactors *e = pill_reactors;
-    pill_reactors = NULL;                       // only this pill's own row
+    pill_reactors = NULL;
     void *node = orig_contents(row, parts);
     if (!e || !node) return node;
     for (int k = 0; k < e->n; k++) {
@@ -488,9 +482,9 @@ static void install_reactors(void) {
         LOG("whoreacted: not ported to this Phoenix build (the pill's closure)\n");
         return;
     }
-    orig_contents = hook(at(PILL_CONTENTS), PILL_CONTENTS_START, sizeof PILL_CONTENTS_START, (void *)contents_hook);
+    orig_contents = hook_at(PILL_CONTENTS, PILL_CONTENTS_START, (void *)contents_hook);
     if (orig_contents)
-        orig_slot = hook(at(REACTION_SLOT), REACTION_SLOT_START, sizeof REACTION_SLOT_START, (void *)SLOT_DETOUR);
+        orig_slot = hook_at(REACTION_SLOT, REACTION_SLOT_START, (void *)SLOT_DETOUR);
     if (orig_slot) {
         rd_set_notify(at(APP_NOTIFY));
         rd_on_tick(pills_tick);

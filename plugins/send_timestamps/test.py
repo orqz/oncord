@@ -50,7 +50,6 @@ def test_parity_send_timestamps():
         assert c(bad) == bad, bad
     assert c("meet `18:00` or `19:00`") == f"meet {at(now, 18, 0)} or {at(now, 19, 0)}"
 
-    # through the proxy: sends only
     _, b = send("POST", MSG, {"content": "at `23:59`"})
     assert b["content"].startswith("at <t:") and b["content"].endswith(":t>"), b
     _, b = send("PATCH", MSG + "/5", {"content": "at `23:59`"})
@@ -61,7 +60,6 @@ def test_parity_send_timestamps():
     _, b = send("POST", MSG, {"content": "at `23:59`"})
     assert b["content"] == "at `23:59`"
 
-    # oncordShortTimestamps
     set_setting("SendTimestamps", "oncordShortTimestamps", True)
     _, b = send("POST", MSG, {"content": "meet <t:18:30> or <t:9:05:R>"})
     want = int(datetime.now().astimezone().replace(hour=18, minute=30, second=0, microsecond=0).timestamp())
@@ -145,7 +143,7 @@ def test_window():
         assert run(CODE, "r", text) == "no", text
 
     zone = os.environ.get("TZ")
-    if hasattr(time, "tzset"):  # not on Windows, which uses the computer's own zone
+    if hasattr(time, "tzset"):  # Windows uses the computer's own zone
         os.environ["TZ"] = "Europe/Athens"
         time.tzset()
     try:
@@ -166,7 +164,6 @@ def test_window():
                 f"{short}, 6:05:00 PM",
                 "in 2 hours",
             ]
-            # with Discord in a language that writes 24 hours, and the day first
             _, *looks = run(CODE, "l", str(d.year), str(d.month), str(d.day), "18", "5", "7300", "24").split("|")
             short, long = f"{d.day}/{d.month}/{d:%y}", f"{d.day} {d:%B} {d.year}"
             assert looks == [
@@ -188,7 +185,6 @@ def test_window():
     for seconds, want in {"30": "now", "-90": "a minute ago", "3600": "in an hour", "-172800": "2 days ago"}.items():
         assert run(CODE, "l", "2026", "1", "1", "0", "0", seconds).endswith("|" + want)
 
-    # its Copy, and nothing else that comes that way
     st = P["SendTimestamps"]
     copied, st.copy_text = [], lambda text: copied.append(text) or True
     said, st.notice = [], lambda *a: said.append(a)

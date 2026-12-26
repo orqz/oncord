@@ -70,6 +70,33 @@ static const struct native_build QM_BUILDS[] = {
         [QM_VTABLE]      = {0x1ad63be8, 0x18, 0xf1ce125072bc1815},   // {no drop, 0x18, 8}
         [QM_EDITOR]      = {0xea3f44a, 0x7, 0x1a373e12caf1bef9},   // lea rsi, [rdi + 0x1a90], in GifPaste's GP_SEND
      }},
+    {"2.0.102204",
+     .fn = {
+        [CP_DISPATCH] = {0x166df860, 0x40, 0x66af24e7f5dda34f},
+        [CP_DROP]     = {0x16532e50, 0x40, 0x026628bcee7cba8c},
+        [CP_ROW]      = {0x11337ce2, 0x40, 0xefd0a59cf2ca2f96},
+        [CP_TOOLBAR]  = {0x111b1b0f, 0x40, 0x40bf455e6c6e4396},
+        [CP_REPLY]    = {0xe5f08a5,  0x40, 0x36ac0880e38b8f92},
+        [CP_EDIT]     = {0xe5f0765,  0x40, 0x7dafb6cd372f77ef},
+        [CP_ERR_DROP] = {0x169f19bd, 0x40, 0x26378cc06370668b},
+        [QM_UPGRADE]     = {0x166c1150, 0x40, 0x0500c022c534faaf},
+        [QM_ENTITY_DROP] = {0xe6adde0,  0x40, 0x66bdc7ddfe893870},
+        [QM_UPDATE]      = {0x166a1980, 0x40, 0xafb5391bc6db0a93},
+        [QM_INSERT]      = {0xe847c7f,  0xcb, 0xd683854e7d2e131e},   // whole
+     },
+     .start = {
+        [CP_DISPATCH] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0xc8, 0x08, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0x8c8
+        [CP_ROW]      = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x68, 0x0a, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0xa68
+        [CP_TOOLBAR]  = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0xd8, 0x00, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0xd8
+     },
+     .data = {
+        [CP_PANE_TYPE] = {0x174e870, 0x10, 0xbbc09f99db8c3f2a},   // TypeId of ChatPaneView
+        [CP_ROW_TYPE]  = {0x177bb40, 0x10, 0xa91d91eb91c61e63},   // TypeId of MessageRow's props
+        [QM_PANE_NAME]   = {0x1a605f1, 0x2e, 0x18f3c9b05e448d8e},   // "discord_desktop_chat::chat::pane::ChatPaneView"
+        [QM_EDITOR_NAME] = {0x1981722, 0x36, 0x7567670630a6b87b},
+        [QM_VTABLE]      = {0x1ad6c728, 0x18, 0xf1ce125072bc1815},   // {no drop, 0x18, 8}
+        [QM_EDITOR]      = {0xea4140a, 0x7, 0x1a373e12caf1bef9},   // lea rsi, [rdi + 0x1a90], in GifPaste's GP_SEND
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {

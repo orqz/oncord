@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Adds "Hide / Show Link Previews" to a message's menu.
-Discord allows that on your own messages, and on others' where you can manage messages. Those have it in the menu
-itself; for the rest it's under oncord, as a channel can allow it too, and Discord's refusal is passed on."""
+"""Adds "Hide / Show Link Previews" to a message's menu. For others' messages where you can't manage them it's under
+oncord, as a channel can still allow it."""
 
 import account
 import oncord_guilds

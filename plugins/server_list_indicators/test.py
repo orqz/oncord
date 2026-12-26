@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ServerListIndicators: counts by mode. No network."""
+"""ServerListIndicators: counts by mode."""
 
 import pathlib
 import sys
@@ -8,13 +8,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from helpers import temp_xdg  # noqa: E402
 
 XDG = temp_xdg()  # before the plugins load, so their native-*.txt go here
-from parity_common import ME, P, dispatch, set_setting, turn_on  # noqa: E402
+from parity_common import ME, dispatch, set_setting, turn_on  # noqa: E402
 
 
 def test_parity_server_list_indicators():
     N = "ServerListIndicators"
-    pl = P[N]
-    assert pl.DESCRIPTION
     turn_on(N)
     dispatch(
         "READY",
@@ -27,14 +25,14 @@ def test_parity_server_list_indicators():
             },
         },
     )
-    f = XDG / "oncord" / "native-server-list-indicators.txt"  # read by native.c
+    f = XDG / "oncord" / "native-server-list-indicators.txt"
 
     def shown():
         return f.read_text(encoding="utf-8")
 
     assert "@friends\t1 online\n" in shown() and "@servers\t\n" in shown()
     dispatch("PRESENCE_UPDATE", {"user": {"id": "11"}, "status": "dnd"})
-    dispatch("PRESENCE_UPDATE", {"user": {"id": "10"}, "status": "online", "guild_id": "1"})  # server presence: ignored
+    dispatch("PRESENCE_UPDATE", {"user": {"id": "10"}, "status": "online", "guild_id": "1"})
     assert "@friends\t2 online\n" in shown()
     dispatch("RELATIONSHIP_REMOVE", {"id": "11", "type": 1})
     assert "@friends\t1 online\n" in shown()
@@ -48,7 +46,6 @@ def test_parity_server_list_indicators():
     set_setting(N, "mode", "3")
     dispatch("GUILD_CREATE", {"id": "4"})
     assert "@friends\t1 online\n" in shown() and "@servers\t3 servers\n" in shown()
-    assert pl.NATIVE is True and pl.RESTART_NEEDED is False
     print("ServerListIndicators ok")
 
 

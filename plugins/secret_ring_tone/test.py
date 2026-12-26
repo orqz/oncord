@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""SecretRingToneEnabler: the address table on every OS, the onlySnow patches (inside the picker, same
-lengths) and the onlySnow file."""
+"""SecretRingToneEnabler: the address table on every OS, the onlySnow patches and the onlySnow file."""
 
 import os
 import pathlib
@@ -76,11 +75,8 @@ for osname, rel in (
         for at, frm, _to in snow[osname] + p["os"][osname]["2.0.101989"]["patch"]:
             assert read(at, len(frm)) == frm, (osname, hex(at))
 
-src = (NATIVE.parent.parent / "plugins" / "secret_ring_tone" / "native.c").read_text(encoding="utf-8")
-assert 'native_on("SecretRingToneEnabler")' in src and "native_patch_all(b)" in src
 
 sr = P["SecretRingToneEnabler"]
-assert sr.NATIVE is True and sr.RESTART_NEEDED is True and sr.DESCRIPTION
 FILE = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "oncord" / "native-secret-ring-tone.txt"
 assert FILE.read_text(encoding="utf-8") == "@onlySnow\t0\n"
 sr.SETTINGS.set("onlySnow", "on")

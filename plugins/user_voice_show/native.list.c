@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// UserVoiceShow's marks after names in the member list (member_list.h). plugin.py writes
-// native-voice-marks.txt: "user id<TAB>on", "muted" or "deaf".
+// plugin.py writes native-voice-marks.txt: "user id<TAB>on", "muted" or "deaf".
 
 #include "../../preload/native/member_list.h"
 #include "../../preload/native/panel.h"
@@ -24,7 +23,6 @@ static void *uvl_draw(uint64_t value, void **cx) {
     return ml_icon(ICON[value - 1], bx_colour(cx, "icon-subtle", 0x949ba4ff), 16);
 }
 
-// b: the plugin's build entry, with member_list.h's rows first
 static void uvl_install(const struct native_build *b) {
     uvl_file = cr_table("native-voice-marks.txt");
     if (ml_after_names(b, 2, uvl_value, uvl_draw)) fprintf(stderr, "[oncord] UserVoiceShow: couldn't mark names in the member list\n");

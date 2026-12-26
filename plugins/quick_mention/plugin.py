@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A button on messages that starts a mention of the author, also in the message's menu.
-native.c types the text of native-quick-mention.txt into the message box on Phoenix's next mouse or key
-event. Nothing is sent."""
+"""A button on messages that starts a mention of the author. native.c types the text on Phoenix's next mouse or key
+event; nothing is sent."""
 
 import itertools
 import time
@@ -22,7 +21,7 @@ _seq = itertools.count(int(time.time() * 1000))
 
 
 def request_line(author, seq, now):
-    """What the native half reads: number, unix seconds, the text."""
+    """number, unix seconds, the text"""
     return f"{seq}\t{int(now)}\t<@{int(author)}> \n"
 
 

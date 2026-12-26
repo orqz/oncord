@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Counts your online friends and servers.
-Under the Home button, drawn by native.c. Everything is counted from gateway events."""
+"""Counts your online friends and servers, from gateway events."""
 
 import chat_rows
 from oncord_api import define_settings
@@ -16,7 +15,6 @@ FILE = chat_rows.ChatFile("server-list-indicators")
 
 
 def _write(_value=None):
-    """The two lines, rewritten only when one changes."""
     changed = [FILE.option(key, text) for key, text in lines().items()]
     if any(changed):
         FILE.write()
@@ -36,7 +34,7 @@ SETTINGS = define_settings(
     },
 )
 
-state = {"ready": False}  # READY has come; before that nothing is shown
+state = {"ready": False}  # before READY nothing is shown
 friends = set()
 status = {}  # user id -> status
 servers = set()
@@ -49,6 +47,18 @@ def presences(rows):
         uid = p.get("user_id") or (p.get("user") or {}).get("id")
         if uid:
             status[str(uid)] = p.get("status")
+
+
+EVENTS = (
+    "READY",
+    "READY_SUPPLEMENTAL",
+    "RELATIONSHIP_ADD",
+    "RELATIONSHIP_UPDATE",
+    "RELATIONSHIP_REMOVE",
+    "PRESENCE_UPDATE",
+    "GUILD_CREATE",
+    "GUILD_DELETE",
+)
 
 
 def on_dispatch(event, data):
@@ -83,7 +93,7 @@ def on_dispatch(event, data):
 
 
 def lines():
-    """What stands under Home; empty texts aren't shown, nor anything until the counts are known."""
+    """Empty texts aren't shown."""
     mode = SETTINGS.store.mode if state["ready"] else 0
     online = sum(1 for f in friends if status.get(f) not in (None, "offline", "invisible"))
     return {

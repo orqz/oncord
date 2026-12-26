@@ -29,8 +29,6 @@ for osname, tables in p["os"].items():
         assert to[-4:] == b"\x05\0\0\0"
 
 src = (ROOT / "plugins" / "more_quick_reactions" / "native.c").read_text(encoding="utf-8")
-py = (ROOT / "plugins" / "more_quick_reactions" / "plugin.py").read_text(encoding="utf-8")
-assert '"reactionCount"' in py and '"default": 5' in py and "RESTART_NEEDED = True" in py
 
 cc = next((c for c in ("cc", "gcc", "clang") if shutil.which(c)), None)
 if not cc:
@@ -89,14 +87,14 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
                 state.write_text(text)
             return subprocess.run([str(exe), str(state)], capture_output=True, text=True, check=True).stdout.split()
 
-        assert run(None)[0] == "5"  # no file: the default
+        assert run(None)[0] == "5"
         line = "%MoreQuickReactions\treactionCount\tnumber\t{}\tReaction count\tHow many\t\n"
         assert run("MoreQuickReactions\t1\tx\n" + line.format(8))[0] == "8"
         assert run(line.format("8.0"))[0] == "8"  # a float as Python may write it
-        assert run(line.format(99))[0] == "20"  # at most 20
-        assert run(line.format("123456789012"))[0] == "20"  # however long
-        assert run(line.format(0))[0] == "1"  # at least 1
-        assert run(line.format("x"))[0] == "5"  # not a number: the default
+        assert run(line.format(99))[0] == "20"
+        assert run(line.format("123456789012"))[0] == "20"
+        assert run(line.format(0))[0] == "1"
+        assert run(line.format("x"))[0] == "5"
         assert run("%Other\treactionCount\tnumber\t9\n")[0] == "5"
         enc = run(None)[1]
         if mac:

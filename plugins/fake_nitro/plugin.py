@@ -1,17 +1,28 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Sends emojis and stickers that need Nitro as a link to their picture, from Vencord's fakeNitro.
-
-native.c lets the pickers choose them and writes what may be used where to native-fake-nitro.txt (format at its top).
-They're swapped here before a message, an edit or a new thread is sent. All or nothing: if one can't be swapped, the
-message goes out as Phoenix made it, and a notice says why. Nothing tells Discord that you have Nitro.
-"""
+"""Sends emojis and stickers that need Nitro as a link to their picture. native.c writes what may be used where to
+native-fake-nitro.txt. If one can't be swapped, the message goes out as Phoenix made it, and a notice says why.
+Nothing tells Discord that you have Nitro."""
 
 import re
 import threading
+from urllib.parse import unquote_plus
 
+import chat_rows
 import oncord_guilds
 import oncord_native
-from oncord_api import define_settings, json_body, log_line, notify, outgoing_message, set_json_body
+from oncord_api import (
+    EDIT_MESSAGE,
+    MESSAGE_LISTS,
+    Recent,
+    define_settings,
+    is_message,
+    json_body,
+    log_line,
+    notify,
+    outgoing_message,
+    set_json_body,
+    walk,
+)
 
 NAME = "FakeNitro"
 DESCRIPTION = "Sends emojis and stickers you'd need Nitro for as links to their pictures"
@@ -42,13 +53,19 @@ SETTINGS = define_settings(
             "options": [("80", "80"), ("160", "160"), ("320", "320")],
             "default": "160",
         },
+        "showLinks": {
+            "type": "bool",
+            "label": "Show links as emojis",
+            "description": "Shows links to emojis and stickers as the emoji or sticker",
+            "default": True,
+        },
     },
 )
 
 THREADS = re.compile(r"^/channels/(\d+)/(?:messages/\d+/)?threads$")
 CHANNEL = re.compile(r"^/channels/(\d+)/")
 EMOJI = r"<(?P<animated>a?):(?P<name>\w{2,32}):(?P<id>\d{15,21})>"
-# left to right: what isn't an emoji comes first, so an emoji inside it isn't found
+# what isn't an emoji comes first, so an emoji inside it isn't found
 PIECES = re.compile(
     r"\\."  # an escaped character
     r"|(?<!`)(?P<ticks>`+)(?!`).+?(?<!`)(?P=ticks)(?!`)"  # code
@@ -68,7 +85,7 @@ _read = {"stamp": None, "known": None}
 
 
 class Unchanged(Exception):
-    """This message has to go out as it is. The text says why."""
+    """The message has to go out as it is. The text says why."""
 
 
 class Known:
@@ -91,8 +108,7 @@ class Known:
                 self.places[kind][rest[0]] = (server, links, rest[3] == "1", rest[4:] == ["1"])
 
     def place(self, kind, channel_id):
-        """(server or None for a DM, links, everywhere, animated) of a channel or the one its thread is in,
-        or None."""
+        """(server or None for a DM, links, everywhere, animated), or None. A thread has its channel's."""
         other = "stickers" if kind == "emojis" else "emojis"
         seen = oncord_guilds.channel(channel_id) or {}
         for cid in (channel_id, seen.get("parent_id")):
@@ -100,7 +116,7 @@ class Known:
             if here:
                 return here
             there = self.places[other].get(cid)
-            if there:  # server and links are the same; what the account may do is as in the channel before
+            if there:  # what the account may do is as in the channel before
                 return (*there[:2], *self.account(kind))
         if seen.get("guild_id") or seen.get("type") in (1, 3):
             return (seen.get("guild_id"), None, *self.account(kind))
@@ -113,7 +129,7 @@ class Known:
 
 
 def known():
-    """What the running Phoenix wrote, or nothing if it isn't running."""
+    """Nothing if Phoenix isn't running."""
     with _lock:
         try:
             st = FILE.stat()
@@ -135,7 +151,7 @@ def sticker_url(sticker_id, kind):
 
 
 def needs_link(emoji, place, notes):
-    """Would this emoji (a match of PIECES) need Nitro there?"""
+    """emoji: a match of PIECES."""
     found = notes.emojis.get(emoji["id"])
     if not found or not place:
         return False
@@ -144,7 +160,7 @@ def needs_link(emoji, place, notes):
 
 
 def swap_emojis(text, place, notes):
-    """The text with a link for each emoji that needs one, and how many that were."""
+    """Also returns how many that were."""
     out, end, count = [], 0, 0
     for m in PIECES.finditer(text):
         if m["link"] and any(needs_link(e, place, notes) for e in re.finditer(EMOJI, m["link"])):
@@ -177,7 +193,7 @@ def swap_stickers(ids, place, notes):
 
 
 def rewrite(message, channel_id, notes):
-    """The fields of the message that change, or None. Raises Unchanged."""
+    """The fields that change, or None. Raises Unchanged."""
     text = message.get("content") or ""
     ids = message.get("sticker_ids") or []
     if not isinstance(text, str) or not isinstance(ids, list):
@@ -222,3 +238,112 @@ def on_request(req):
         del message["sticker_ids"]
     set_json_body(req, body)
     log_line(f"{NAME}: sent links instead of what needs Nitro")
+
+
+# native.links.h has the same rules (fnl_read)
+PICTURE = re.compile(
+    r"https://(?:cdn\.discordapp\.com|media\.discordapp\.net)/(?P<kind>emojis|stickers)/(?P<id>[1-9]\d{16,18})"
+    r"\.(?P<ending>png|gif|webp|jpe?g|avif)(?:\?(?P<more>\S*))?",
+    re.A,
+)
+LINK = re.compile(r"\[(?P<text>.*)\]\(<?(?P<url>[^\s<>]*).*\)", re.S)
+PREVIEWS = ("image", "gifv")  # embed types of a link to a picture
+GIF, PNG = 4, 1  # sticker formats
+
+STICKERS = chat_rows.ChatFile("fake-nitro-stickers")  # the ids whose links aren't drawn: the message shows the sticker
+_given = Recent(2000)  # message id -> the stickers it got when Phoenix first saw it: later it takes none
+
+
+def shown_links(text):
+    """{(emojis or stickers, id): (its address as a match, the link's text)} for what native.links.h draws."""
+    found = {}
+    for m in PIECES.finditer(text):
+        words = ""
+        if m["link"]:
+            link = LINK.fullmatch(m["link"])
+            words, url = link["text"], link["url"]
+            if "://" in words:  # Discord makes no link of that
+                continue
+        elif m["url"] and not text.endswith("](", 0, m.start()):  # what is left of \[name](address)
+            url = m["url"].rstrip(".,:;!?\"')]>|*_~")
+        else:
+            continue
+        p = PICTURE.fullmatch(url)
+        if p and (p["kind"] == "stickers" or " " not in words):
+            found.setdefault((p["kind"], p["id"]), (p, words))
+    return found
+
+
+def as_sticker(picture, words):
+    name = re.search(r"(?:^|&)name=([^&]+)", picture["more"] or "")
+    name = " ".join(re.findall(r"[\w-]+", unquote_plus(name[1]) if name else words))[:30]
+    return {"id": picture["id"], "name": name or "sticker", "format_type": GIF if picture["ending"] == "gif" else PNG}
+
+
+def preview_of(embed):
+    """As a key of shown_links()."""
+    if not isinstance(embed, dict) or embed.get("type") not in PREVIEWS:
+        return None
+    p = PICTURE.fullmatch(str(embed.get("url")))
+    return p and (p["kind"], p["id"])
+
+
+def show(msg, update):
+    """Gives a message its stickers and takes the previews of its shown links away, also in what it forwards. True if
+    that changed it."""
+    parts = [msg] + [(s or {}).get("message") for s in msg.get("message_snapshots") or []]
+    parts = [(m, shown_links(m["content"])) for m in parts if isinstance(m, dict) and isinstance(m.get("content"), str)]
+    parts = [(m, links) for m, links in parts if links]
+    if not parts:
+        return False
+    changed = wrote = False
+    given = _given.get(msg["id"], set()) if update else set()
+    for m, links in [] if update else parts:
+        has = m.get("sticker_items") or []
+        given |= {s["id"] for s in has}
+        new = [as_sticker(*link) for (kind, i), link in links.items() if kind == "stickers" and i not in given]
+        if new:
+            m["sticker_items"] = has + new
+            given |= {s["id"] for s in new}
+            changed = True
+    if given:
+        _given[msg["id"]] = given
+    for m, links in parts:
+        embeds = m.get("embeds") or []
+        previews = {preview_of(e) for e in embeds}
+        for kind, i in links:
+            # a sticker that came with an edit is shown by its preview
+            if kind == "stickers" and (i in given or (kind, i) in previews):
+                wrote |= STICKERS.set(i, "1")
+        gone = {k for k in links if k[0] == "emojis" or k[1] in given}
+        if previews & gone:
+            m["embeds"] = [e for e in embeds if preview_of(e) not in gone]
+            changed = True
+    if wrote:
+        STICKERS.write()  # before Phoenix has the message
+    return changed
+
+
+def show_links(data, update=False):
+    if not SETTINGS.store.showLinks or not oncord_native.plugin_active("fake-nitro"):
+        return False
+    return walk(data, lambda d: is_message(d) and show(d, update))
+
+
+EVENTS = ("MESSAGE_CREATE", "MESSAGE_UPDATE")
+
+
+def on_dispatch(event, data):
+    return event in EVENTS and show_links(data, event == "MESSAGE_UPDATE")
+
+
+on_resend = on_dispatch
+
+
+def on_response(req, data):
+    # Phoenix builds the text of search results elsewhere: there links stay links, with their previews
+    if MESSAGE_LISTS.match(req.oncord_path) and not req.oncord_path.endswith("/search"):
+        return show_links(data)
+    if EDIT_MESSAGE.match(req.oncord_path):
+        return show_links(data, req.method == "PATCH")
+    return False

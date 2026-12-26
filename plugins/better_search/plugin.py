@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Adds search filters that Discord's API takes but its search box doesn't offer.
-
-Phoenix leaves an unknown filter in the text (`content=`); on_request moves it to a query parameter of its own. It's
-typed includeNsfw: or include_nsfw:, in any case. With a value that doesn't fit it stays text.
-"""
+"""Adds search filters that Discord's API takes but its search box doesn't offer. Phoenix leaves an unknown filter in
+the text, and on_request moves it to a query parameter."""
 
 import re
 
@@ -27,7 +24,6 @@ PARAMETERS = {  # what a value looks like -> Discord's search parameters that ta
     WORD: ("command_name", "embed_type", "embed_provider"),
     TO_100: ("slop",),
 }
-# The settings page only shows them: the name to type and what it finds
 FILTERS = {
     "repliedToUserId: ID": "Replies to this person",
     "repliedToMessageId: ID": "Replies to this message",

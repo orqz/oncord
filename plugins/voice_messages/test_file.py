@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""VoiceMessages: a sound file on its way to a voice message. Sounds made here go through the decoders this system has,
-native.file.h, libopus in the place of Phoenix's own, and the .ogg, and must come out as the same tone. No Discord."""
+"""VoiceMessages: a sound file on its way to a voice message."""
 
 import array
 import math
@@ -24,7 +23,7 @@ chat_rows = P["VoiceMessages"].chat_rows
 TMP = pathlib.Path(tempfile.mkdtemp(prefix="oncord-voice-"))
 UNIX = CC and sys.platform != "win32"
 
-# HARNESS file out [packets]: every frame native.file.h makes of a voice-file, encoded too if `packets` is given
+# HARNESS file out [packets]: encoded too if `packets` is given
 HARNESS = r"""
 #include <dlfcn.h>
 #include <stdint.h>
@@ -114,7 +113,6 @@ def wav(path, sides, rate):
 
 
 def opened(path, number="7"):
-    """What open_file leaves for native.c."""
     p = P["VoiceMessages"]
     chat_rows.DIR.mkdir(parents=True, exist_ok=True)
     p.wanted = number
@@ -123,13 +121,12 @@ def opened(path, number="7"):
 
 
 def test_rates():
-    """Every rate becomes 48 kHz with the same tone, as loud, as long, and nothing next to it."""
     exe = build()
     p = P["VoiceMessages"]
     for rate in (8000, 11025, 22050, 32000, 44099, 44100, 48000, 88200, 96000, 192000, 768000):
         seconds = 0.31 if rate < 200000 else 0.1
         samples = tone(1000, seconds, rate)
-        body = array.array("f", (v for s in samples for v in (s, s / 2))).tobytes()  # the right side is quieter
+        body = array.array("f", (v for s in samples for v in (s, s / 2))).tobytes()
         (TMP / "f").write_bytes(p.head(p.F32, rate, 2) + body)
         pcm, why = frames_of(exe, TMP / "f")
         assert not why and len(pcm) == math.ceil(round(seconds * 48000) / 960) * 960, (rate, len(pcm))
@@ -143,7 +140,6 @@ def test_rates():
     (TMP / "f").write_bytes(p.head(p.F32, 96000, 1) + body)
     pcm, _ = frames_of(exe, TMP / "f")
     assert max(map(abs, pcm[960:9600])) < 12
-    # 48 kHz in 16 bits stays as it is
     noise = array.array("h", (random.Random(1).randrange(-32768, 32768) for _ in range(9601)))
     (TMP / "f").write_bytes(p.head(p.S16, 48000, 1) + noise.tobytes())
     pcm, _ = frames_of(exe, TMP / "f")
@@ -151,7 +147,6 @@ def test_rates():
 
 
 def test_whole_way():
-    """A file, its frames, the encoder, the .ogg, and back."""
     p, exe = P["VoiceMessages"], build()
     if subprocess.run([exe]).returncode or not sys.platform.startswith("linux"):
         return print("no libopus: the whole way isn't tested")
@@ -180,7 +175,6 @@ def test_whole_way():
             assert len(packets) == len(pcm) // 960 + 1
             sound = p.ogg(packets, p.PRE_SKIP + len(pcm))
         (TMP / "out.ogg").write_bytes(sound)
-        # read back by another decoder than the one that made it, where there is one
         back = p.read_opus(sound)
         assert back, file
         heard, why = frames_of(exe, opened(TMP / "out.ogg"))
@@ -193,7 +187,6 @@ def test_whole_way():
 
 
 def test_libraries():
-    """decode.py alone, as on a system without ffmpeg."""
     if not sys.platform.startswith("linux"):
         return
     p = P["VoiceMessages"]
@@ -263,7 +256,6 @@ def test_refused():
     (TMP / "empty.mp3").write_bytes(b"")
     assert "is empty" in refused(TMP / "empty.mp3") and "is empty" in refused(TMP / "nothing.mp3")
     assert "is empty" in refused(TMP), "a folder"
-    # 21 minutes, said by a header; the packets are silence
     packets = [b"\xfb\x03"] * (21 * 60 * 1000 // 60)
     (TMP / "long.ogg").write_bytes(p.ogg(packets, len(packets) * 2880))
     assert refused(TMP / "long.ogg") == p.TOO_LONG
@@ -281,7 +273,6 @@ def test_refused():
 
 
 def test_ogg_opus():
-    """read_opus against ogg, and against damage."""
     p, dice = P["VoiceMessages"], random.Random(3)
     packets = [bytes([0xFC]) + dice.randbytes(dice.choice((3, 254, 255, 700))) for _ in range(300)]
     good = p.ogg(packets, 312 + 300 * 960 - 400, 2, 312)
@@ -306,8 +297,6 @@ def test_ogg_opus():
 
 
 class Picker:
-    """The system's window, which answers when it's told to."""
-
     def __init__(self):
         self.asked, self.answer, self.go = 0, None, threading.Semaphore(0)
 
@@ -338,7 +327,6 @@ def test_choosing():
     p.file_picker, p.open_file, p.say = picker, open_file, lambda *words: said.append(words)
     left = lambda: sorted(x.name for x in chat_rows.DIR.glob("voice-file-*"))  # noqa: E731
     try:
-        # two clicks, one window: the last one gets the file
         p.on_command("pick 1")
         p.on_command("pick 2")
         picker.answer = [pathlib.Path("/x/my\tsong.mp3")]
@@ -347,9 +335,8 @@ def test_choosing():
         assert wait(2) == [("file", "2 my\tsong.mp3")] and said[0] == ("picked", "2 my\tsong.mp3") and picker.asked == 1
         assert left() == ["voice-file-2.tmp"]
         p.kept = "2", b"ogg"
-        p.on_command("drop 2")  # the window was closed
+        p.on_command("drop 2")
         assert p.kept is None and not left()
-        # closed while the system's window is open, and while the file is read
         p.on_command("pick 3")
         p.on_command("drop 3")
         picker.go.release()
@@ -366,7 +353,6 @@ def test_choosing():
         gate.set()
         time.sleep(0.2)
         assert len(said) == 3 and not left(), said
-        # nothing chosen, and no window at all
         for picker.answer, key in (([], "cancelled"), (None, "failed")):
             p.on_command(f"pick {len(said) + 5}")
             picker.go.release()
@@ -380,7 +366,6 @@ def test_choosing():
 
 
 def test_stopped():
-    """A decoder ends when the window is closed."""
     if sys.platform == "win32":
         return
     p = P["VoiceMessages"]

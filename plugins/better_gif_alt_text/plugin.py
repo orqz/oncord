@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Says what a GIF shows in its alt text, "GIF: happy cat".
-The words come from the attachment's file name. GIFs from the picker are embeds, which have no
+"""Says what a GIF shows in its alt text, from its file name. GIFs from the picker are embeds, which have no
 `description`."""
 
 import re
@@ -19,7 +18,6 @@ MAX_WORD = 25  # longer ones are ids
 
 
 def gif_words(filename):
-    """Without numbers and ids, which say nothing about the picture."""
     stem = re.sub(r"(?i)^SPOILER_|\.gif$", "", filename)
     words = (part.strip("0123456789") for part in re.split(r"[\s_.,+()\[\]-]+", stem))
     words = [w for w in words if 0 < len(w) <= MAX_WORD and not re.search(r"\d", w)]
@@ -47,6 +45,9 @@ def fix(node):
         return changed
 
     return walk(node, fn)
+
+
+EVENTS = ("MESSAGE_CREATE", "MESSAGE_UPDATE")
 
 
 def on_dispatch(event, data):

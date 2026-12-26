@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// PlainFolderIcon: a closed server folder shows Phoenix's folder glyph instead of its servers'
-// icons. One branch is patched at start. The grid's media
-// badge (voice/stream) and the open/close slide go too.
+// A closed server folder shows Phoenix's folder glyph instead of its servers' icons. The grid's
+// media badge (voice/stream) and the open/close slide go too.
 
 #include "native.addr.h"
 

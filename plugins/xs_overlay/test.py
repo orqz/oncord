@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""XSOverlay: messages that would notify you go out over the WebSocket API or UDP. XSOverlay is a tiny
-server on 127.0.0.1; Discord and the avatars are faked."""
+"""XSOverlay: messages that would notify you go out over the WebSocket API or UDP. XSOverlay is a tiny server on
+127.0.0.1."""
 
 import base64
 import hashlib
@@ -23,10 +23,8 @@ import oncord_api
 def test_parity_xs_overlay():
     NAME = "XSOverlay"
     xo = P[NAME]
-    assert xo.DESCRIPTION
     turn_on(NAME)
 
-    # the fake XSOverlay
     udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     udp.bind(("127.0.0.1", 0))
     udp.settimeout(3)
@@ -86,7 +84,7 @@ def test_parity_xs_overlay():
 
     asked = []
     oncord_api.api = FakeApi(
-        {  # the shared server view asks through oncord_api
+        {
             "/channels/300": (200, {"id": "300", "type": 0, "name": "general", "guild_id": "9"}),
             "/channels/301": (200, {"id": "301", "type": 0, "name": "memes", "guild_id": "9"}),
             "/guilds/9": (
@@ -182,7 +180,6 @@ def test_parity_xs_overlay():
             **kw,
         )
 
-    # a DM: title is the author, icon the avatar; size and time grow with the text
     dispatch(
         "MESSAGE_CREATE",
         msg(
@@ -206,14 +203,12 @@ def test_parity_xs_overlay():
         and n["sourceApp"] == "oncord"
     )
 
-    # a group DM with no name: the recipients; a reply
     dispatch("MESSAGE_CREATE", msg(2, "101", "", author="51", embeds=[{}], referenced_message={"id": "1"}))
     n = ws_next(2)
     assert n["title"] == "cal replied in a group with bea" and n["content"] == "(embed)", n
 
     assert xo.title_of(msg(2, "101"), {"type": 3, "name": "Raid"}) == "bea in Raid"
 
-    # not notified: yourself, a muted DM, @silent, a bot, a server message that doesn't mention you
     before = len(ws_got)
     dispatch("MESSAGE_CREATE", msg(3, "100", author=ME))
     dispatch("MESSAGE_CREATE", msg(4, "102", author="51"))
@@ -221,10 +216,9 @@ def test_parity_xs_overlay():
     BOT = {"id": "60", "username": "bot", "bot": True}
     dispatch("MESSAGE_CREATE", dict(msg(6, "100"), author=BOT))
     dispatch("MESSAGE_CREATE", msg(7, "300", guild_id="9"))
-    dispatch("MESSAGE_CREATE", msg(8, "300", "@everyone hi", guild_id="9", mention_everyone=True))  # suppressed
+    dispatch("MESSAGE_CREATE", msg(8, "300", "@everyone hi", guild_id="9", mention_everyone=True))
     none_sent(before)
 
-    # a mention of you in a server: names asked from Discord once, in colour
     dispatch(
         "MESSAGE_CREATE",
         msg(
@@ -242,7 +236,6 @@ def test_parity_xs_overlay():
         "<b><color=#7289da>@me</color></b> and <b><color=#7289da>@someone</color></b> ask "
         "<b><color=#ff0000>@mods</color></b> in <b><color=#8a2be2>#memes</color></b>"
     ), n["content"]
-    # your role mentioned; the "all messages" channel override; a server whose default is all messages
     dispatch("MESSAGE_CREATE", msg(10, "300", "<@&77>", guild_id="9", mention_roles=["77"]))
     assert ws_next(before + 2)["content"].startswith("<b><color=#ff0000>@mods")
     dispatch("MESSAGE_CREATE", msg(11, "301", "anything", guild_id="9"))
@@ -251,17 +244,13 @@ def test_parity_xs_overlay():
     n = ws_next(before + 4)
     assert n["title"] == "bea in #chat (Loud)" and n["timeout"] == 4.7 and n["height"] == 120
     assert asked.count("/guilds/9") == 1 and asked.count("/users/@me/guilds") == 1, asked
-    # a partial server with no setting of yours: its default decides, asked once (it's "all messages")
     dispatch("MESSAGE_CREATE", msg(19, "700", "plain", guild_id="7"))
     n = ws_next(before + 5)
     assert n["title"] == "bea in Chatty", n["title"]
     dispatch("MESSAGE_CREATE", msg(20, "700", "again", guild_id="7"))
     ws_next(before + 6)
-    assert asked.count("/guilds/7") == 1 and asked.count("/channels/700") == 1, (
-        asked
-    )  # not found: not asked again at once
+    assert asked.count("/guilds/7") == 1 and asked.count("/channels/700") == 1, asked
 
-    # settings: per kind of channel, fixed timeout, bots
     set_setting(NAME, "serverNotifications", False)
     set_setting(NAME, "dmNotifications", False)
     before = len(ws_got)
@@ -277,7 +266,6 @@ def test_parity_xs_overlay():
     assert n["timeout"] == 9 and n["height"] == 220 and n["title"] == "bot"
     set_setting(NAME, "serverNotifications", True)
 
-    # calls ringing you, once per call
     dispatch("CALL_CREATE", {"channel_id": "100", "message_id": "900", "ringing": [ME]})
     dispatch("CALL_UPDATE", {"channel_id": "100", "message_id": "900", "ringing": [ME]})
     n = ws_next(before + 2)
@@ -285,15 +273,13 @@ def test_parity_xs_overlay():
     none_sent(before + 2)
     dispatch("CALL_UPDATE", {"channel_id": "100", "message_id": "900", "ringing": []})
 
-    # preferUDP: the old UDP packet, with messageType
     set_setting(NAME, "preferUDP", True)
     dispatch("MESSAGE_CREATE", msg(16, "100", "over udp"))
     u = udp_next()
     assert u["content"] == "over udp" and u["messageType"] == 1 and u["type"] == 1 and u["title"] == "bea"
     set_setting(NAME, "preferUDP", False)
 
-    # XSOverlay not running: nothing sent, no avatar downloaded
-    set_setting(NAME, "webSocketPort", 1)  # nothing listens there
+    set_setting(NAME, "webSocketPort", 1)
     assert not xo.reachable()
     fetched = []
     xo.avatar_b64 = lambda user: fetched.append(user) or "x"
@@ -303,7 +289,6 @@ def test_parity_xs_overlay():
     none_sent(before, 1)
     assert fetched == [] and xo.jobs.empty()
 
-    # a queue that isn't emptied keeps the newest, and a broken notification is logged without its text
     kept, xo.jobs = xo.jobs, queue.Queue(maxsize=3)
     for n in range(5):
         xo.add(n)

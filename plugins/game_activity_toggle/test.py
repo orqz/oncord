@@ -18,7 +18,6 @@ HERE = pathlib.Path(__file__).resolve().parent
 
 def test_parity_game_activity_toggle():
     ga = P["GameActivityToggle"]
-    assert ga.DESCRIPTION
     GAME = {"name": "Minecraft", "type": 0}
     SONG = {"name": "Spotify", "type": 2}
     CUSTOM = {"name": "Custom Status", "type": 4, "state": "hi"}
@@ -53,7 +52,6 @@ def test_parity_game_activity_toggle():
 
 
 def test_button():
-    """The button's look and clicks, with a stand-in for the state file and the clock."""
     src = (HERE / "native.c").read_text(encoding="utf-8")
     logic = re.search(r"#define GAT .*?(?=static void gat_install)", src, re.S)[0]
     out = run(
@@ -100,7 +98,6 @@ int main(void) {
 
 
 def test_room():
-    """The button gets smaller, then has a row of its own, before your name goes."""
     src = (HERE.parents[1] / "preload" / "native" / "panel.h").read_text(encoding="utf-8")
     logic = re.search(r"#define PN_TAKEN .*?(?=static void \*pn_beside_button)", src, re.S)[0]
     out = run(

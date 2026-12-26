@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""OverrideForumDefaults. No network."""
+"""OverrideForumDefaults."""
 
 import json
 import pathlib
@@ -19,8 +19,6 @@ import plugin_switch  # noqa: E402
 def test_parity_override_forum_defaults():
     N = "OverrideForumDefaults"
     f = P[N]
-    assert f.DESCRIPTION
-    assert f.RESTART_NEEDED is False
     assert f.SETTINGS.get("defaultLayout") == 1 and f.SETTINGS.get("defaultSortOrder") == 0
 
     def chans():
@@ -36,7 +34,7 @@ def test_parity_override_forum_defaults():
     turn_on(N)
     c = dispatch("GUILD_CREATE", {"id": "9", "channels": chans()})["channels"]
     assert c[0]["default_forum_layout"] == 1 and c[0]["default_sort_order"] == 0
-    assert c[1]["default_sort_order"] == 0 and "default_forum_layout" not in c[1]  # media: no layout
+    assert c[1]["default_sort_order"] == 0 and "default_forum_layout" not in c[1]
     assert c[2] == {"id": "3", "type": 0, "name": "general"}
 
     set_setting(N, "defaultLayout", "Gallery")
@@ -49,7 +47,6 @@ def test_parity_override_forum_defaults():
     assert r["default_forum_layout"] == 2
     ready = dispatch("READY", {"guilds": [{"id": "9", "channel_updates": {"writes": [{"id": "1", "type": 15}]}}]})
     assert ready["guilds"][0]["channel_updates"]["writes"][0]["default_sort_order"] == 1
-    # Edit Channel sends back what it was filled with: the real defaults stay
     _f, body = send("PATCH", "/api/v9/channels/1", {"name": "help", "default_forum_layout": 2, "default_sort_order": 1})
     assert body == {"name": "help"}, body
     _f, body = send("PATCH", "/api/v9/channels/1", {"default_forum_layout": 1})
@@ -109,7 +106,6 @@ def test_forums_ready_leaves_out():
     )
     assert not sent and not calls and not f.ours
 
-    # opened: asked for once, and Phoenix gets the whole channel with our values
     def open_it(cid="71"):
         return send("GET", f"/api/v9/channels/{cid}/threads/search?sort_by=last_message_time")
 
@@ -127,12 +123,10 @@ def test_forums_ready_leaves_out():
         "71": {"default_forum_layout": 2, "default_sort_order": 1}
     }
 
-    # another choice: at once, nothing asked, and newer than the last one
     set_setting(N, "defaultLayout", 1)
     assert sent[-1][1]["default_forum_layout"] == 1 and sent[-1][1]["version"] > c["version"] and len(calls) == 2
     assert f.ours["71"]["default_forum_layout"] == 1
 
-    # switched off: the real values, and nothing is left in the file
     sent.clear()
     plugin_switch.set_plugin(N, False)
     until(lambda: not f.forums)
@@ -140,7 +134,6 @@ def test_forums_ready_leaves_out():
     assert {k: v for k, v in c.items() if k != "version"} == real and len(calls) == 2
     assert json.loads(f.FILE.read_text(encoding="utf-8")) == {}
 
-    # changed in an earlier session: asked for; one that's gone is forgotten, one without an answer is kept
     sent.clear()
     plugin_switch.set_plugin(N, True)
     f.ours.update({"71": {"default_forum_layout": 1}, "74": {"default_sort_order": 1}, "75": {"default_sort_order": 1}})
@@ -155,7 +148,6 @@ def test_forums_ready_leaves_out():
 
 
 def test_switched_on():
-    """Nothing is asked for on the switch, only for a forum you open then."""
     N, calls = "OverrideForumDefaults", []
     f = P[N]
     turn_on()

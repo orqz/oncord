@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A download button on voice messages, also in their menu, which opens the .ogg in your browser.
-Discord signs these links, so the message is fetched again each time to get a fresh one."""
+"""A download button on voice messages. Discord signs these links, so the message is fetched again each time to get a
+fresh one."""
 
 from oncord_api import (
     IS_VOICE_MESSAGE,

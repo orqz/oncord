@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// BetterRoleDot: a click on a role's dot in a profile copies its colour. The dot goes into a box of ours that takes the click; plugin.py writes the colour in
-// the format set and copies it.
+// A click on a role's dot in a profile copies its colour: the dot goes into a box of ours that
+// takes the click, and plugin.py copies it.
 
 #include "../../preload/native/chat_rows.h"
 #include "../../preload/native/panel.h"
@@ -17,7 +17,7 @@ static brd_dot_fn brd_orig;
 #define BRD_STYLE 0x448
 #define BRD_CURSOR 0x27d   // in the style, u8: 5 a pointing hand
 
-struct brd_listener {   // an Rc of a closure that has the colour
+struct brd_listener {
     uint64_t strong, weak, rgb;
 };
 static void brd_clicked(const uint64_t *rgb, const void *event, void *window, void *app) {
@@ -32,7 +32,6 @@ static const struct {
     void *call_once, *call_mut, *call;
 } BRD_VTABLE = {NULL, sizeof(uint64_t), _Alignof(uint64_t), (void *)brd_clicked, (void *)brd_clicked, (void *)brd_clicked};
 
-// Gives a new Div our click. 0 when it has it.
 static int brd_listen(uint8_t *box, uint32_t rgb) {
     uint8_t *inter = *(uint8_t **)(box + 0x8), *style = inter ? *(uint8_t **)(inter + BRD_STYLE) : NULL;
     uint64_t now[3];
@@ -61,10 +60,10 @@ void *oncord_brd_dot(void *out, void *id, uint32_t one, uint32_t rgb, void *a, v
     uint8_t dot[32] __attribute__((aligned(16)));   // an AnyElement
     if (!native_on("BetterRoleDot") || rgb == BRD_NO_COLOUR) return CALL_OUT(brd_orig, out, id, one, rgb, a, b, app);
     CALL_OUT(brd_orig, dot, id, one, rgb, a, b, app);
-    static uint8_t box[0x100] __attribute__((aligned(16)));   // more than a Div (0x88)
+    static uint8_t box[0x100] __attribute__((aligned(16)));
     CALL_OUT((div_new_fn)at(DIV_NEW), box, (void *)(base + B->div_location));
     if (brd_listen(box, rgb)) {
-        memcpy(out, dot, sizeof dot);   // as Phoenix has it
+        memcpy(out, dot, sizeof dot);
         return out;
     }
     ((push_fn)at(CHILDREN_PUSH))(box + 0x40, dot);
@@ -73,7 +72,7 @@ void *oncord_brd_dot(void *out, void *id, uint32_t one, uint32_t rgb, void *a, v
 }
 
 #if NATIVE_MAC
-// arm64: out comes in x8; the stub moves it to the first argument
+// out comes in x8; the stub moves it to the first argument
 __asm__(
     ".text\n"
     ".p2align 2\n"

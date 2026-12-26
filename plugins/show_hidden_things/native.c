@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// ShowHiddenThings: a mark after the names of members who are timed out, in the member list
-// (member_list.h) and in chat (native.chat.c). For the list plugin.py writes
-// native-hidden-timeouts.txt and takes a timeout out when it ends:
-//     user id<TAB>server id server id
+// A mark after the names of members who are timed out, in the member list and in chat
+// (native.chat.c). For the list plugin.py writes native-hidden-timeouts.txt and takes a timeout out
+// when it ends: user id<TAB>server id server id
 
 #include "../../preload/native/member_list.h"
 #include "native.addr.h"

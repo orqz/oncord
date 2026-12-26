@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// IrcColors: each person's name in a colour of its own. In chat (chat_rows.h) a header only knows its message, so
-// plugin.py writes each message's colour to native-irc-colors.txt; "@only_uncoloured 1" in it leaves names that have
-// a role colour. A row of the member list (member_list.h) knows the person, so its colour is worked out here.
+// Each person's name in a colour of its own. In chat a header only knows its message, so plugin.py
+// writes each message's colour to native-irc-colors.txt; "@only_uncoloured 1" leaves names that
+// have a role colour. A row of the member list knows the person, so its colour is worked out here.
 
 #include "../../preload/native/chat_rows.h"
 #include "native.addr.h"
@@ -76,7 +76,6 @@ static int irc_member(uint64_t server, uint64_t user, int coloured, float hsla[4
     return 1;
 }
 
-// Changes when a row has to be made again
 static uint64_t irc_value(uint64_t server, uint64_t user) {
     float hsla[4];
     if (!irc_member(server, user, 0, hsla)) return 0;

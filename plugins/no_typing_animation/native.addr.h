@@ -25,6 +25,13 @@ static const struct native_build NTA_BUILDS[] = {
      .patch = {
         {0x150ca1d5, FROM(0x75, 0x31), TO(0xeb, 0x31)},            // cmp dword [state], 1; jne still -> jmp still
      }},
+    {"2.0.102204",
+     .fn = {
+        [NTA_DOT] = {0x150d3800, 0x1e0, 0x11e4fc4784f48f73},       // the whole function
+     },
+     .patch = {
+        {0x150d3825, FROM(0x75, 0x31), TO(0xeb, 0x31)},            // cmp dword [state], 1; jne still -> jmp still
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {

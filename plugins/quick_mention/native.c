@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// QuickMention: "Mention" in a message's menu types "<@author> " into the message box. Nothing is
-// sent.
+// "Mention" in a message's menu types "<@author> " into the message box. Nothing is sent.
 
-// plugin.py writes native-quick-mention.txt ("number<TAB>unix seconds<TAB>text"). On the next mouse
-// or key event (which gives the App) the chat pane is updated with a callback of ours that types
-// the text (composer.h). A request older than QM_FRESH is dropped.
+// plugin.py writes native-quick-mention.txt ("number<TAB>unix seconds<TAB>text"). The next mouse or
+// key event gives the App, with which the text is typed (composer.h).
 
-#include "../../preload/native/chat_rows.h"          // cr_path: where oncord's files are
-#include "../../preload/native/redraw.h"            // rd_wall_ms: the request's time is a Unix time
+#include "../../preload/native/chat_rows.h"
+#include "../../preload/native/redraw.h"
 #include "native.addr.h"
 #include "../../preload/native/composer.h"
 
-#define QM_FRESH 15              // seconds a request stays good
-#define QM_POLL_MS 40            // how often the file is looked at, at most
+#define QM_FRESH 15
+#define QM_POLL_MS 40
 #define QM_TEXT_MAX 64
 
 struct qm_request {
@@ -21,7 +19,7 @@ struct qm_request {
     char text[QM_TEXT_MAX];
 };
 
-// One request line. 0 if it isn't one, or the text isn't a single user mention ("<@digits> ").
+// 0 if it isn't a request, or the text isn't a single user mention ("<@digits> ").
 static int qm_parse(const char *line, struct qm_request *r) {
     char *end;
     r->seq = strtoull(line, &end, 10);
@@ -39,7 +37,7 @@ static int qm_parse(const char *line, struct qm_request *r) {
     return 1;
 }
 
-// A new, fresh request to act on? `last` is updated either way, so each is looked at once.
+// `last` is updated either way, so each is looked at once.
 static int qm_take(const struct qm_request *r, unsigned long long *last, long long now) {
     if (r->seq == *last) return 0;
     *last = r->seq;
@@ -77,7 +75,7 @@ static int qm_event(void *window, uint8_t *event, void *app) {
     if (!native_on("QuickMention")) return 0;
     int typed = qm_type(app, r.text);
     LOG("QuickMention: %s\n", typed ? "typed the mention" : "no chat pane to type into");
-    return 0;                                   // the event goes on to Phoenix as usual
+    return 0;
 }
 
 static void qm_install(const struct native_build *b) {

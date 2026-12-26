@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # oncord Badges
 
-Every oncord downloads the whole list from [oncord.dev/badges.json](https://oncord.dev/badges.json) at start and every 4 hours, so
+Every oncord downloads the whole list from [oncord.dev/badges.json](https://oncord.dev/badges.json) at start and every hour, so
 nobody's id is sent anywhere. The list and the icons are kept in `~/.local/share/oncord/` and work offline.
 
 To give someone a badge, add a line with their Discord user id to `site/badges.json` and deploy the site

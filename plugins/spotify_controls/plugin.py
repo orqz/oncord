@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows a small Spotify player above the account row.
-
-The song comes from the Spotify activity Discord already sends. Discord drops it on pause, so the player then stays for
-PAUSED_FOR. Only a click ("panel next", "panel seek 65000", "panel open album") asks Spotify for something, and Discord for the token of your connected account.
-The player API needs Spotify Premium.
-"""
+"""Shows a small Spotify player above the account row. The song comes from the Spotify activity Discord already sends,
+which it drops on pause, so the player then stays for PAUSED_FOR. Only a click asks Spotify for something, and its
+player API needs Premium."""
 
 import json
 import threading
@@ -14,7 +11,7 @@ import urllib.parse
 import urllib.request
 
 import chat_rows
-from desktop import open_path
+from desktop import copy_text, open_path
 from logs import log, what
 from oncord_api import api, define_settings, my_id, notify, presence_of, spotify_in, user_action
 
@@ -64,7 +61,7 @@ SETTINGS = define_settings(
     },
 )
 
-MAX_ERROR = 65536  # bytes of an error's text that are read
+MAX_ERROR = 65536  # bytes
 _told = {"premium": False}  # the notice was shown
 token = {"account": None, "value": None, "at": 0.0}
 
@@ -94,8 +91,7 @@ def spotify(method, url, bearer):
 
 
 def access_token(fresh=False):
-    """The token Discord keeps for your connected Spotify account: (token, None) or (None, why).
-    SpotifyShareCommands uses it too."""
+    """(token, None) or (None, why), for your connected Spotify account."""
     if not fresh and token["value"] and time.monotonic() - token["at"] < TOKEN_TTL:
         return token["value"], None
     if not token["account"]:
@@ -117,7 +113,7 @@ def access_token(fresh=False):
 
 
 def call(method, route, query=None):
-    """Call Spotify's player API, or another address of theirs; on a 401, once more with a new token."""
+    """On a 401, once more with a new token."""
     url = route if route.startswith("https:") else API_BASE + route
     url += "?" + urllib.parse.urlencode(query) if query else ""
     for fresh in (False, True):
@@ -137,13 +133,12 @@ def call(method, route, query=None):
 
 
 def needs_premium(answer):
-    """Does Spotify's error say that the account isn't Premium?"""
     error = answer.get("error") if isinstance(answer, dict) else None
     return isinstance(error, dict) and "premium" in f"{error.get('reason')} {error.get('message')}".lower()
 
 
 def player():
-    """Spotify's player state, {} for nothing, None if it couldn't be asked."""
+    """{} for nothing, None if it couldn't be asked."""
     status, data = call("GET", "")
     if status == 204 or (status == 200 and not data):
         return {}
@@ -180,12 +175,15 @@ def click(button):
         st = player()
         if st is not None:
             show(from_player(st))
+            loud = (st.get("device") or {}).get("volume_percent")
+            if FILE.options.get("volume") and isinstance(loud, int):  # the slider is open
+                show_volume(loud)
     finally:
         _busy.release()
 
 
 def seek(ms):
-    """Go on at `ms`. One request: the player shows the new place right away, and the old one again if Spotify won't."""
+    """The player shows the new place right away, and the old one again if Spotify won't."""
     was = shown["track"]
     if not was or not _busy.acquire(blocking=False):
         return
@@ -200,8 +198,38 @@ def seek(ms):
         _busy.release()
 
 
+def volume(percent=None):
+    """Without a number: open the slider, which asks Spotify how loud it is, or close it."""
+    was = FILE.options.get("volume", "")
+    if percent is None and was != "":
+        return show_volume("")
+    if not _busy.acquire(blocking=False):
+        return
+    try:
+        if percent is not None:
+            percent = min(percent, 100)
+            show_volume(percent)
+            status, _ = call("PUT", "/volume", {"volume_percent": percent})
+            if not 200 <= status < 300:
+                show_volume(was)
+            return
+        st = player()
+        device = (st or {}).get("device") or {}
+        if isinstance(device.get("volume_percent"), int) and device.get("supports_volume") is not False:
+            show_volume(device["volume_percent"])
+        elif st is not None:
+            notify("The volume can't be changed where Spotify plays now.")
+    finally:
+        _busy.release()
+
+
+def show_volume(value):
+    FILE.option("volume", value)
+    FILE.write()
+
+
 def pages_of(item):
-    """A Spotify track's pages: {"title": "track/<id>", "album": ..., "artists": [...]}, "" where it has none."""
+    """{"title": "track/<id>", "album": ..., "artists": [...]}, "" where it has none."""
 
     def page(kind, thing):
         found = str((thing or {}).get("id") or "")
@@ -214,27 +242,38 @@ def pages_of(item):
     }
 
 
-def open_page(what, index=0):
-    """Open the song's, its album's or an artist's page. The activity only names the song, so the first click on one of
-    the others asks Spotify whose they are."""
+def page_of(what, index=0):
+    """ "track/<id>" or the like, or None. The activity only names the song, so the first click on one of the others
+    asks Spotify whose they are."""
     pages = (shown["track"] or {}).get("pages") or {}
     if what != "title" and "artists" not in pages:
         song = pages.get("title", "")
         if song not in _pages:
             status, item = call("GET", TRACKS + song.partition("/")[2])
             if status != 200 or not isinstance(item, dict):
-                return
+                return None
             _pages.clear()  # the song before won't be asked for again soon
             _pages[song] = pages_of(item)
         pages = _pages[song]
-    page = pages.get(what) if what != "artist" else "".join(pages["artists"][index : index + 1])
+    return pages.get(what) if what != "artist" else "".join(pages["artists"][index : index + 1])
+
+
+def open_page(what, index=0):
+    page = page_of(what, index)
     if page:
         open_path("spotify:" + page.replace("/", ":") if SETTINGS.store.openInApp else PAGES + page)
 
 
+def copy_link(what, index=0):
+    page = page_of(what, index)
+    if page:
+        link = PAGES + page
+        notify(f"Copied {link}" if copy_text(link) else f"Couldn't reach the clipboard; here it is: {link}")
+
+
 def on_command(args):
-    """A click on the player: "panel fold", "panel <one of BUTTONS>", "panel seek <ms>", "panel open title", "panel
-    open album" or "panel open artist <number>"."""
+    """ "panel fold", "panel <one of BUTTONS>", "panel seek <ms>", "panel volume [percent]", "panel open|copy
+    title|album|artist <number>"."""
     button, *more = args.split()[1:] or [""]
     number = int(more[-1]) if more and more[-1].isdecimal() else 0
     if button == "fold":
@@ -243,8 +282,10 @@ def on_command(args):
         in_background(click, button)
     elif button == "seek" and more:
         in_background(seek, number)
-    elif button == "open" and more and more[0] in ("title", "album", "artist"):
-        in_background(open_page, more[0], number)
+    elif button == "volume":
+        in_background(volume, number if more else None)
+    elif button in ("open", "copy") and more and more[0] in ("title", "album", "artist"):
+        in_background(open_page if button == "open" else copy_link, more[0], number)
 
 
 def in_background(fn, *args):
@@ -252,8 +293,8 @@ def in_background(fn, *args):
 
 
 FILE = chat_rows.ChatFile("spotify-controls")
-shown = {"track": None}  # what the row shows: a dict with KEYS
-PAUSED_FOR = 10 * 60 * 1000  # ms a line stays once its activity is gone (paused, or Spotify closed)
+shown = {"track": None}  # a dict with KEYS
+PAUSED_FOR = 10 * 60 * 1000  # ms
 KEYS = (
     "title",
     "artist",
@@ -270,7 +311,7 @@ KEYS = (
     "artists",
 )
 _pages = {}  # "track/<id>" -> pages_of, for the last song whose album or artist was clicked
-COVERS = "https://i.scdn.co/image/"  # Spotify's picture server
+COVERS = "https://i.scdn.co/image/"
 _busy = threading.Lock()  # one click at a time, so a double click doesn't skip twice
 
 
@@ -279,7 +320,6 @@ def now_ms():
 
 
 def show(track):
-    """Write `track` (None: nothing) to native-spotify-controls.txt if it changed."""
     if track == shown["track"]:
         return
     shown["track"] = track
@@ -293,7 +333,7 @@ def show(track):
 
 
 def from_activity(a, now=None):
-    """The row for a Spotify activity. Always playing: Discord drops it on pause."""
+    """Always playing: Discord drops the activity on pause."""
     ts = a.get("timestamps") or {}
     try:
         start, end = int(ts.get("start") or 0), int(ts.get("end") or 0)
@@ -320,7 +360,7 @@ def from_activity(a, now=None):
 
 
 def from_player(st, now=None):
-    """The row for Spotify's player state (GET /v1/me/player), or None."""
+    """From GET /v1/me/player, or None."""
     item = st.get("item") or {}
     if not item.get("name"):
         return None
@@ -350,13 +390,13 @@ def from_player(st, now=None):
 
 
 def with_modes(track):
-    """`track` with the shuffle and repeat we last heard of; an activity doesn't say."""
+    """As we last heard of them; an activity doesn't say."""
     was = shown["track"] or {}
     return dict(track, **{k: was[k] for k in ("shuffle", "repeat") if k in was})
 
 
 def paused(track, now=None):
-    """`track`, paused where it had got to."""
+    """Paused where it had got to."""
     now = now_ms() if now is None else now
     if not track.get("playing"):
         return track
@@ -367,7 +407,7 @@ def paused(track, now=None):
 
 
 def activity(a):
-    """Your Spotify activity now; None when it's gone. Makes no request, since nobody clicked."""
+    """None when it's gone. Makes no request, since nobody clicked."""
     if a:
         show(with_modes(from_activity(a)))
     elif shown["track"]:
@@ -377,6 +417,9 @@ def activity(a):
 def in_sessions(sessions):
     found = (spotify_in(s.get("activities")) for s in sessions if isinstance(s, dict))
     return next(filter(None, found), None)
+
+
+EVENTS = ("READY", "SESSIONS_REPLACE", "PRESENCE_UPDATE")
 
 
 def on_dispatch(event, data):
@@ -392,7 +435,6 @@ def on_dispatch(event, data):
 
 
 def on_send(op, d):
-    """A Spotify activity in Phoenix's own presence is the current song."""
     p = presence_of(op, d)
     a = spotify_in(p.get("activities")) if p else None
     if a:

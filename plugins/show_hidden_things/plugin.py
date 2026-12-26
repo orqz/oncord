@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows what Discord keeps from non-moderators, in notices.
-
-Timeouts are communication_disabled_until in any member object; paused invites are a server's incidents_data and its
-INVITES_DISABLED feature. Nothing is changed on the way. native.c marks who is timed out in the member list, native.chat.c
-in chat.
-"""
+"""Shows what Discord keeps from non-moderators: timeouts (communication_disabled_until in any member object) and
+paused invites (a server's incidents_data and its INVITES_DISABLED feature). Nothing is changed on the way."""
 
 import threading
 import time
@@ -74,7 +70,7 @@ marks = {"was": None, "timer": None, "dirty": False}
 
 
 def write_marks():
-    """native.c's file, rewritten only when it changes, and again when the next timeout ends."""
+    """Again when the next timeout ends."""
     with marks_lock:
         marks["dirty"] = False
         now, by_user, ends = time.time(), {}, []
@@ -172,7 +168,7 @@ CHAT = chat_rows.ChatFile("hidden-chat")  # message id -> when its author's time
 
 
 def mark_chat():
-    """native.chat.c's file, for the messages on screen and before Phoenix draws them."""
+    """For native.chat.c, before Phoenix draws the messages."""
     now, changed = time.time(), False
     show = SETTINGS.store.showTimeouts
     with chat_rows.lock:

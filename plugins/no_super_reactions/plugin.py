@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Turns the Super Reactions you add into normal ones.
-A Super Reaction is PUT .../reactions/<emoji>/@me with type=1 or burst=true in the query."""
+"""Turns the Super Reactions you add into normal ones: PUT .../reactions/<emoji>/@me with type=1 or burst=true."""
 
 import re
 from urllib.parse import parse_qsl, urlencode

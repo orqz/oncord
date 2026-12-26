@@ -26,6 +26,14 @@ static const struct native_build PFI_BUILDS[] = {
         // ucomiss progress, 1.0; jae glyph -> nop; jmp glyph (same rel32)
         {0xcaa5c6b, FROM(0x0f, 0x83, 0x97, 0x02, 0x00, 0x00), TO(0x90, 0xe9, 0x97, 0x02, 0x00, 0x00)},
      }},
+    {"2.0.102204",
+     .fn = {
+        [PFI_RENDER] = {0xcaa74af, 0x2cb8, 0x38e430047d110e92},     // the whole renderer
+     },
+     .patch = {
+        // ucomiss progress, 1.0; jae glyph -> nop; jmp glyph (same rel32)
+        {0xcaa7c2b, FROM(0x0f, 0x83, 0x97, 0x02, 0x00, 0x00), TO(0x90, 0xe9, 0x97, 0x02, 0x00, 0x00)},
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {

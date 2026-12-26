@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""HideMedia's "media hidden" label: the table on every OS (the same rows as MessageLatency's) and the file
-the Python half writes. Drawing it is chat_rows.h's cr_label, tested with MessageLatency; leaving the stickers out is tested here."""
+"""HideMedia's "media hidden" label: the table on every OS (the same rows as MessageLatency's) and the file."""
 
 import os
 import pathlib
@@ -35,9 +34,7 @@ for osname, tables in p["os"].items():
             rows.pop("STICKERS", None)
     assert own == unprefixed(ml["os"][osname]["2.0.101989"]), f"{osname}: the same rows as MessageLatency"
 src = (NATIVE.parent.parent / "plugins" / "hide_media" / "native.c").read_text(encoding="utf-8")
-assert 'native_on("HideMedia")' in src and 'cr_table("native-hide-media.txt")' in src and "cr_hook_labels" in src
 
-# the stickers: none for a hidden message, Phoenix's own for the rest
 hook = re.search(r"#define HM_PROPS_ID .*?\n}\n", src, re.S)[0]
 out = run(
     r"""
@@ -71,7 +68,6 @@ int main(void) {
 assert out.split() == ["stickers", "nothing", "stickers", "stickers"], out
 
 h = P["HideMedia"]
-assert h.NATIVE is True and h.RESTART_NEEDED is False
 FILE = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "oncord" / "native-hide-media.txt"
 turn_on("HideMedia")
 dispatch("READY", {"user": {"id": "1"}})

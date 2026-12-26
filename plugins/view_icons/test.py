@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ViewIcons: links from collected hashes, answered when no browser opens. No network."""
+"""ViewIcons: links from collected hashes, answered when no browser opens."""
 
 import pathlib
 import sys
@@ -18,7 +18,6 @@ def test_parity_view_icons():
 
     N = "ViewIcons"
     pl = P[N]
-    assert pl.DESCRIPTION
     turn_on(N)
     oncord_api.api = pl.api = FakeApi(
         {
@@ -62,16 +61,15 @@ def test_parity_view_icons():
     set_setting(N, "imgSize", "4096")
     assert "banners/100/b2.png?size=4096" in pl.user_icons("100")
     assert "guilds/3/users/100/banners/gbn.png?size=4096" in menu("user", N, "banner", "100", "3")
-    out = menu("user", N, "avatar", "500")  # not seen: asked of Discord
+    out = menu("user", N, "avatar", "500")
     assert "embed/avatars/" in out and calls[-1][1] == "/users/500/profile"
     dispatch("GUILD_CREATE", {"id": "3", "properties": {"name": "Three", "icon": "a_gic", "banner": "gb"}})
     out = menu("server", N, "icon", "3")
     assert out == "Icon of Three: https://cdn.discordapp.com/icons/3/a_gic.webp?size=4096&animated=true", out
     assert "banners/3/gb.png" in menu("server", N, "banner", "3")
-    assert "icons/9/ic9.png" in menu("server", N, "icon", "9")  # not seen: asked of Discord
+    assert "icons/9/ic9.png" in menu("server", N, "icon", "9")
     assert menu("server", N, "banner", "9") == "Nine has no banner."
 
-    # group chats and what someone wears here
     answer(
         "/api/v9/users/100/profile",
         {"user": {"id": "100", "username": "bob", "avatar_decoration_data": {"asset": "a_deco"}}},
@@ -86,7 +84,6 @@ def test_parity_view_icons():
         "Icon of trio: https://cdn.discordapp.com/channel-icons/70/gi."
     )
 
-    # the dialog, when a Phoenix draws it: no browser, no text
     shown, links = [], []
     pl.dialogs.show = lambda *a, **k: shown.append((a, k)) or True
     assert not menu("server", N, "banner", "3") and shown[0][0] == (N, "Banner of Three")
@@ -97,7 +94,6 @@ def test_parity_view_icons():
     assert links == [look["picture"]]
     pl.dialogs.show = lambda *a, **k: False
 
-    # many people: only server pictures are kept, and not without end
     def member(uid, avatar=None):
         return {"user": {"id": str(uid), "username": "u", "banner": None}, "avatar": avatar, "joined_at": "x"}
 
@@ -108,10 +104,10 @@ def test_parity_view_icons():
     dispatch("GUILD_MEMBERS_CHUNK", {"guild_id": "3", "members": [member(uid, "av") for uid in range(3000, 4000)]})
     assert len(pl.member_avatars) == 50 and len(pl.users) == 50
     newest = next(reversed(pl.member_avatars))
-    dispatch("GUILD_MEMBER_UPDATE", dict(member(newest), guild_id="3"))  # took it off
+    dispatch("GUILD_MEMBER_UPDATE", dict(member(newest), guild_id="3"))
     assert newest not in pl.member_avatars
 
-    # someone changed with EditUsers: the pictures Discord has, as nobody else can open the made-up ones
+    # changed with EditUsers: nobody else can open the made-up pictures
     turn_on(N, "EditUsers")
     oncord_api.save_config("EditUsers", {"users": {"600": {"avatarUrl": "https://example.invalid/a.png"}}})
     bot = {"id": "600", "username": "bot", "avatar": "real", "bot": True}

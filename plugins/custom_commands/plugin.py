@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Sends a saved message when you type `.name`.
-
-A dot, because "/" opens Discord's own command picker in Phoenix. They're saved as tagsList, {name: {name, message}}, in
-the config. Older versions had them in one text, `messages` ("name = message; ..."): those still work and win, and move to
-the list with the first change on the page. The README has the syntax.
-"""
+"""Sends a saved message for /name or `.name`. Saved as tagsList, {name: {name, message}}. Older versions had one
+text, `messages` ("name = message; ..."), which still works and wins until the first change on the page."""
 
 import re
 
 from oncord_api import (
     SEND_MESSAGE,
+    Send,
+    SlashCommand,
     block,
     config,
     define_settings,
@@ -19,11 +17,12 @@ from oncord_api import (
     save_config,
     send_event,
     set_json_body,
+    slash_option,
     typed_command,
 )
 
 NAME = "CustomCommands"
-DESCRIPTION = "Sends a saved message when you type a dot and its name"
+DESCRIPTION = "Adds your own / commands, which send a saved message"
 SETUP = "add your messages in its settings"
 CATEGORY = "Chat"
 RESTART_NEEDED = False
@@ -53,7 +52,7 @@ def add(text):
 
 
 def change(name, message):
-    """Its new message; without one the command goes."""
+    """Without a message the command goes."""
     table = all_tags()
     if message.strip():
         table[name] = {"name": name, "message": message.strip()}
@@ -63,11 +62,10 @@ def change(name, message):
 
 
 def saved():
-    """A row for each command on the settings page."""
     return {
         f"command:{name}": {
             "type": "string",
-            "label": f".{name}",
+            "label": f"/{name}",
             "description": "",
             "options": [("", "Delete")],
             "get": lambda tag=tag: str(tag.get("message") or "").replace("\n", "\\n"),
@@ -90,7 +88,7 @@ SETTINGS = define_settings(
         "blanks": {
             "type": "info",
             "label": "Blanks",
-            "description": "In .greet with the message Hello {{who}}, you type .greet Sam to send Hello Sam",
+            "description": "With the message Hello {{who}}, Discord asks you who when you use the command",
         },
     },
     more=saved,
@@ -118,7 +116,7 @@ def blank_parts(m):
 
 
 def blanks(message):
-    """{name: default or None}. A name used more than once has the first default given for it."""
+    """{name: default or None}. A name used more than once has the first default."""
     found = {}
     for name, default in map(blank_parts, BLANK.finditer(message)):
         if name and found.get(name) is None:
@@ -162,6 +160,30 @@ def find_tag(name):
         return t[name]
     low = name.lower()
     return next((v for k, v in t.items() if k.lower() == low), None)
+
+
+def run(tag):
+    def send(_channel_id, values):
+        only_me = values.pop("ephemeral", False)
+        text = fill(tag["message"], {name: str(value) for name, value in values.items()})
+        return text if only_me else Send(text)
+
+    return send
+
+
+def slash_commands():
+    out = []
+    for name, tag in all_tags().items():
+        if not isinstance(tag, dict) or not tag.get("message"):
+            continue
+        options = [
+            slash_option(blank, f"Without it: {default}" if default else blank, required=default is None)
+            for blank, default in blanks(tag["message"]).items()
+            if blank != "ephemeral"
+        ]
+        options.append(slash_option("ephemeral", "Only you see it", "switch"))
+        out.append(SlashCommand(name.lower(), tag["message"].replace("\\n", " "), run(tag), options))
+    return out
 
 
 def on_request(req):

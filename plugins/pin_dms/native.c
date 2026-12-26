@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// PinDMs: DMs in named groups at the top of the DM list, each under its title. The groups are in native-pin-dms.txt (plugin.py).
+// DMs in named groups at the top of the DM list, each under its title. The groups are in
+// native-pin-dms.txt (plugin.py).
 
 // PD_ORDER   gives the DMs' ids in the order they show; everything asks it (rows, selection,
 //            Alt+arrow). The hook returns a copy with the groups' DMs first, and never adds or
@@ -14,22 +15,22 @@
 // Anything unexpected (a length, a flag, no memory) leaves Phoenix's list as it is.
 
 #include "native.addr.h"
-#include "../../preload/native/chat_rows.h"   // colours
+#include "../../preload/native/chat_rows.h"
 #include "../../preload/native/redraw.h"
-#include "../../preload/native/text_colour.h"
+#include "../../preload/native/boxes.h"
+#include "../../preload/native/panel.h"
+#include "../../preload/native/view.h"
 
 #define PD_NAME "PinDMs"
-#define PD_VIEW 3              // redraw.h's slot: the sidebar, which draws the DM list
+#define PD_VIEW 3
 #define PD_REGION_KIND 0x1358  // u8 in a region's view: which one it is
 #define PD_SIDEBAR 1
 #define PD_MAX_GROUPS 16
 #define PD_MAX_DMS 20000       // more ids than this isn't a DM list we know
 #define PD_COPIES 8
-#define PD_OTHERS "Other"      // the title over the DMs in no group
+#define PD_OTHERS "Other"
 #define PD_TITLE_HEIGHT 36     // the guess for a title; the list measures the real one
-#define PD_TITLE_STYLE 15      // Mana text style: a description's
-
-// ---------------------------------------------------------------- the file
+#define PD_TITLE_STYLE 15
 
 struct pd_member {
     uint64_t id;
@@ -39,28 +40,29 @@ struct pd_groups {
     struct pd_member *dm;      // open addressing, mask + 1 slots, id 0 = empty
     size_t mask, ndms;
     const char *name[PD_MAX_GROUPS];   // interned: Phoenix's texts point at them
-    uint32_t rgba[PD_MAX_GROUPS];      // 0: the theme's colour
+    uint32_t rgba[PD_MAX_GROUPS];
+    uint8_t folded[PD_MAX_GROUPS + 1]; // only its title shows; the last one: the DMs in no group
+    int others;
 };
 static char pd_path[512];
 static struct timespec pd_mtime;
-static struct pd_groups pd_file;   // as last read
+static struct pd_groups pd_file;
 static struct pd_groups pd_now;    // what the list shows; without members, Phoenix's own list
-static int pd_fresh;               // pd_file is newer than pd_now
-static uint32_t pd_reads;          // how often the file was read
+static int pd_fresh;
+static uint32_t pd_reads;
 static int pd_was_on;
-static uint32_t pd_version;        // counts the changes of pd_now
+static uint32_t pd_version;
 
-// The slot of a channel id, or the empty one where it would go.
 static struct pd_member *pd_slot(const struct pd_groups *g, uint64_t id) {
     size_t i = cr_slot(id, g->mask);
     while (g->dm[i].id && g->dm[i].id != id) i = (i + 1) & g->mask;
     return &g->dm[i];
 }
 
-// "#<group>\t<RRGGBB or ->\t<name>" and "<channel id>\t<group>\t<rank>" lines.
+// "#<group>\t<RRGGBB or ->\t<name>" (">" for a folded one, PD_MAX_GROUPS for the DMs in no group) and "<channel id>\t<group>\t<rank>" lines.
 static void pd_read(FILE *f) {
     struct pd_groups g = {0};
-    size_t slots = nf_slots(nf_lines(f));   // at most half full
+    size_t slots = nf_slots(nf_lines(f));
     g.dm = calloc(slots, sizeof *g.dm);
     g.mask = slots - 1;
     char *line = NULL;
@@ -74,9 +76,14 @@ static void pd_read(FILE *f) {
         *second++ = 0;
         *third++ = 0;
         char *end;
-        if (line[0] == '#') {
+        if (line[0] == '#' || line[0] == '>') {
             unsigned long long k = strtoull(line + 1, &end, 10);
-            if (*end || end == line + 1 || k >= PD_MAX_GROUPS || !*third) continue;
+            if (*end || end == line + 1 || k > PD_MAX_GROUPS || !*third) continue;
+            g.folded[k] = line[0] == '>';
+            if (k == PD_MAX_GROUPS) {
+                g.others = 1;
+                continue;
+            }
             g.name[k] = intern(third, strlen(third)).p;
             g.rgba[k] = cr_rgb(second);
             continue;
@@ -99,9 +106,8 @@ static void pd_read(FILE *f) {
     pd_reads++;
 }
 
-// Reads the file if it changed. 1: the list has to be built again.
 static int pd_poll(void) {
-    FILE *f = nf_changed(pd_path, &pd_mtime, NULL);   // no file yet: no groups
+    FILE *f = nf_changed(pd_path, &pd_mtime, NULL);
     if (f) {
         pd_read(f);
         fclose(f);
@@ -109,7 +115,7 @@ static int pd_poll(void) {
     return pd_fresh || native_on(PD_NAME) != pd_was_on;
 }
 
-// Shows what was read. Only from the sync, see the top.
+// Only from the sync, see the top.
 static int pd_take(void) {
     if (!pd_poll()) return 0;
     if (pd_now.dm != pd_file.dm) free(pd_now.dm);
@@ -120,15 +126,13 @@ static int pd_take(void) {
     return 1;
 }
 
-// ---------------------------------------------------------------- the order
-
 struct pd_ids {
     const uint64_t *p;
     size_t n;
 };
 struct pd_copy {
-    uint64_t *from, *ids;      // Phoenix's order, ours
-    int *group;                // each of ours' group, -1 for none
+    uint64_t *from, *ids;
+    int *group;
     size_t n;
     uint32_t version;
 };
@@ -141,8 +145,6 @@ static const struct pd_member *pd_find(uint64_t id) {
     return m && m->id ? m : NULL;
 }
 
-// Fills c->ids: group by group, then the rest, each in Phoenix's order or by rank. 1 when every id
-// went in.
 static int pd_arrange(struct pd_copy *c) {
     size_t at = 0;
     for (int g = 0; g <= PD_MAX_GROUPS; g++) {
@@ -194,7 +196,7 @@ static struct pd_ids pd_order(struct pd_ids in) {
     return (struct pd_ids){c->ids, c->n};
 }
 
-// The title over DM i of the last order: a group, PD_MAX_GROUPS for the DMs after the groups, or -1
+// For DM i of the last order: a group, PD_MAX_GROUPS for the DMs after the groups, or -1
 static int pd_title(size_t i) {
     if (!pd_last || i >= pd_last->n) return -1;
     int g = pd_last->group[i], before = i ? pd_last->group[i - 1] : -1;
@@ -202,9 +204,22 @@ static int pd_title(size_t i) {
     return g < 0 ? PD_MAX_GROUPS : g;
 }
 
-// ---------------------------------------------------------------- the list's items
+static uint64_t pd_open;
 
-struct pd_item {               // what the list compares to see which rows changed
+static int pd_any_folded(void) {
+    int any = 0;
+    for (size_t i = 0; i < sizeof pd_now.folded; i++) any |= pd_now.folded[i];
+    return any;
+}
+
+// Not the open one, nor those in no group when no title is over them.
+static int pd_hidden(size_t i) {
+    if (!pd_last || i >= pd_last->n || pd_last->ids[i] == pd_open) return 0;
+    int g = pd_last->group[i];
+    return pd_now.folded[g < 0 ? PD_MAX_GROUPS : g] && pd_last->group[0] >= 0;
+}
+
+struct pd_item {
     uint64_t key, zero;
     uint32_t height;           // in quarter pixels
     uint32_t flags;
@@ -221,29 +236,14 @@ static void pd_heights(struct pd_items *v, void *const *from) {
     if (!pd_last || !v->p || from[2] || *(const uint8_t *)from[3]) return;
     uint64_t top = *(const uint64_t *)from[4];
     if (top > v->n || v->n - top != pd_last->n + 1) return;   // the DMs and the space after them
-    for (size_t i = 0; i < pd_last->n; i++)
+    for (size_t i = 0; i < pd_last->n; i++) {
+        if (pd_hidden(i)) v->p[top + i].height = 0;
         if (pd_title(i) >= 0) v->p[top + i].height += PD_TITLE_HEIGHT * 4 + pd_version % 4;
+    }
 }
 
-// ---------------------------------------------------------------- the title
-
-// Where things are in a Div and a style: in_app_notices/native.c has the same.
-#define PD_DIV_INTER 0x8
-#define PD_INTER_STYLE 0x448
-#define PD_DIV_CHILDREN 0x40
-#define PD_S_PADDING 0x198     // top, right, bottom, left
-#define PD_S_SIZE 0x1e8        // width, height
-#define PD_S_DISPLAY 0x277     // u8: 1 flex
-#define PD_S_DIRECTION 0x278   // u8: 1 column
-
-typedef uint8_t pd_buf[0x400] __attribute__((aligned(16)));   // bigger than a Div or a Text
-typedef void *(*pd_div_new_fn)(void *out, const void *location);
-typedef void *(*pd_into_any_fn)(void *out, void *from);
-typedef void (*pd_push_fn)(void *children, void *any);
-typedef void *(*pd_text_new_fn)(void *out, uint32_t style, void *text, const void *location);
-
 static const struct native_build *pd_b;
-static long pd_token = -1;     // the theme's "text-muted"
+static long pd_token = -1;
 
 static void pd_find_token(void) {
     if (!B->token_names || !B->ntokens) return;
@@ -266,57 +266,66 @@ static uint32_t pd_muted(void **cx) {
         const uint32_t *t = theme ? theme_colours(theme + THEME_COLOURS) : NULL;
         if (t) return t[pd_token];
     }
-    return 0xa0a0aaff;   // Discord's dark theme
+    return 0xa0a0aaff;
 }
 
-static void pd_px(uint8_t *s, int field, float v) {   // Some(Length): tag 0 for pixels, then the f32
-    memset(s + field, 0, 4);
-    memcpy(s + field + 4, &v, 4);
+static void pd_fold(int group) {
+    const char *name = group == PD_MAX_GROUPS ? "" : pd_now.name[group];
+    if (!name) return;
+    char command[96];
+    snprintf(command, sizeof command, "%s %s", pd_now.folded[group] ? "open" : "fold", name);
+    panel_request(PD_NAME, command);
 }
+#define PD_CLICKS(X) X(0) X(1) X(2) X(3) X(4) X(5) X(6) X(7) X(16)
+#define PD_CLICK(n) \
+    static void pd_click##n(void) { pd_fold(n); }
+PD_CLICKS(PD_CLICK)
+#define PD_CLICK_ENTRY(n) [n] = {"oncord-pin-dms-" #n, pd_click##n},
+static const struct {
+    const char *id;
+    bx_click_fn fn;
+} PD_CLICKED[PD_MAX_GROUPS + 1] = {PD_CLICKS(PD_CLICK_ENTRY)};
 
-static uint8_t *pd_div(uint8_t *out) {   // a new Div; its style
-    CALL_OUT((pd_div_new_fn)NATIVE_AT(pd_b, PD_DIV_NEW), out, (const void *)(base + B->div_location));
-    uint8_t *inter = *(uint8_t **)(out + PD_DIV_INTER);
-    return inter ? *(uint8_t **)(inter + PD_INTER_STYLE) : NULL;
-}
-
-static void pd_push(uint8_t *div, void *any) {
-    ((pd_push_fn)NATIVE_AT(pd_b, PD_CHILDREN_PUSH))(div + PD_DIV_CHILDREN, any);
-}
-
-// Puts the row (an AnyElement, 32 bytes, moved) below a title, in its place.
-static void pd_wrap(uint8_t *row, const char *name, uint32_t rgba) {
-    static pd_buf column, line, text;
-    uint8_t any[32] __attribute__((aligned(16)));
-    uint8_t *cs = pd_div(column), *ls = pd_div(line);
-    if (!cs || !ls) return;
+// Puts the row (an AnyElement, moved) below a title, in its place. title: a group, PD_MAX_GROUPS,
+// or -1 for none.
+static void pd_wrap(uint8_t *row, int title, int hidden, void **cx) {
+    static bx_box column, line, kept_row;
+    bx_any any;
+    uint8_t *cs = bx_column(column, 0);
+    if (!cs) return;
     uint32_t whole = 2;   // Some(Length): tag 2 for a fraction
     float one = 1.0f;
-    memcpy(cs + PD_S_SIZE, &whole, 4);
-    memcpy(cs + PD_S_SIZE + 4, &one, 4);
-    cs[PD_S_DISPLAY] = 1;
-    cs[PD_S_DIRECTION] = 1;
-    pd_px(ls, PD_S_PADDING + 0, 14);
-    pd_px(ls, PD_S_PADDING + 8, 8);
-    pd_px(ls, PD_S_PADDING + 16, 4);
-    pd_px(ls, PD_S_PADDING + 24, 16);
-
-    uint64_t shared[3] = {24, (uint64_t)(uintptr_t)name, strlen(name)};   // SharedString: a &'static str
-    memset(text, 0, sizeof text);
-    CALL_OUT((pd_text_new_fn)NATIVE_AT(pd_b, PD_TEXT_NEW), text, PD_TITLE_STYLE, shared, (const void *)(base + B->div_location));
-    text_colour(text, rgba);
-
-    CALL_OUT((pd_into_any_fn)NATIVE_AT(pd_b, PD_TEXT_INTO_ANY), any, text);
-    pd_push(line, any);
-    CALL_OUT((pd_into_any_fn)NATIVE_AT(pd_b, PD_DIV_INTO_ANY), any, line);
-    pd_push(column, any);
-    memcpy(any, row, 32);
-    pd_push(column, any);
-    CALL_OUT((pd_into_any_fn)NATIVE_AT(pd_b, PD_DIV_INTO_ANY), any, column);
+    memcpy(cs + BX_SIZE, &whole, 4);
+    memcpy(cs + BX_SIZE + 4, &one, 4);
+    if (title >= 0) {
+        uint8_t *ls = bx_row(line, 2);
+        if (!ls) return;
+        bx_side(ls, BX_PADDING, BX_TOP, 14);
+        bx_side(ls, BX_PADDING, BX_RIGHT, 8);
+        bx_side(ls, BX_PADDING, BX_BOTTOM, 4);
+        bx_side(ls, BX_PADDING, BX_LEFT, 16);
+        int group = title < PD_MAX_GROUPS;
+        uint32_t rgba = group && pd_now.rgba[title] ? pd_now.rgba[title] : pd_muted(cx);
+        bx_text(line, group ? pd_now.name[title] : PD_OTHERS, PD_TITLE_STYLE, rgba);
+        if (PD_CLICKED[title].fn && (group || pd_now.others)) {
+            bx_icon(line, pd_now.folded[title] ? "ChevronSmallRight" : "ChevronSmallDown", rgba, 0, cx);
+            bx_click(line, PD_CLICKED[title].id, PD_CLICKED[title].fn);
+        }
+        bx_add(column, line);
+    }
+    if (hidden) {
+        uint8_t *ks = bx_new(kept_row);
+        if (!ks) return;
+        ks[BX_DISPLAY] = 3;
+        bx_push(kept_row, row);
+        bx_add(column, kept_row);
+    } else {
+        memcpy(any, row, 32);
+        bx_push(column, any);
+    }
+    bx_done(column, any);
     memcpy(row, any, 32);
 }
-
-// ---------------------------------------------------------------- the hooks
 
 typedef void (*pd_sync_fn)(void *workspace, void *view, uint64_t *section, uint8_t active, uint8_t changed, void *nav,
     void **cx);
@@ -327,7 +336,11 @@ static void pd_sync(void *workspace, void *view, uint64_t *section, uint8_t acti
     static int rebuild;
     if (cx) rd_start();
     rebuild |= pd_take();
-    if (rebuild && active && section && !section[0]) {   // the DM list is the one showing
+    uint64_t open = 0;
+    if (workspace && cx && pd_b->fn[PD_OPEN].addr && pd_any_folded()) open = view_id(NATIVE_AT(pd_b, PD_OPEN), workspace, cx[0]);
+    rebuild |= open != pd_open;
+    pd_open = open;
+    if (rebuild && active && section && !section[0]) {
         changed = 1;
         rebuild = 0;
         LOG("PinDMs: the DM list gets its new order\n");
@@ -357,13 +370,13 @@ struct pd_slots {
     uint64_t cap, ptr, n;
     uint8_t more;
 };
-// Adds the title to a row Phoenix just built.
 static void pd_row_after(void *out, size_t index, const struct pd_slots *slots, void **cx) {
     const struct pd_copy *order = pd_last;   // building a DM's row asked for the order
     size_t top = slots ? (size_t)slots->n + slots->more + 1 : 0;
-    int title = order && out && slots && slots->more <= 1 && index >= top ? pd_title(index - top) : -1;
-    if (title == PD_MAX_GROUPS) pd_wrap(out, PD_OTHERS, pd_muted(cx));
-    else if (title >= 0) pd_wrap(out, pd_now.name[title], pd_now.rgba[title] ? pd_now.rgba[title] : pd_muted(cx));
+    if (order && out && slots && slots->more <= 1 && index >= top) {
+        int title = pd_title(index - top), hidden = pd_hidden(index - top);
+        if (title >= 0 || hidden) pd_wrap(out, title, hidden, cx);
+    }
     pd_last = NULL;
 }
 
@@ -454,7 +467,7 @@ void oncord_pd_row_thunk(void);
 
 static void pd_tick(void) {
     static uint32_t seen;
-    static int again;   // a second time, should the first have come to nothing
+    static int again;
     pd_poll();
     uint32_t state = pd_reads * 2 + (native_on(PD_NAME) != 0);
     if (state != seen) {
@@ -473,6 +486,10 @@ static void pd_install(const struct native_build *b) {
     pd_b = b;
     path_of(pd_path, sizeof pd_path, "native-pin-dms.txt");
     pd_find_token();
+    if (bx_use(b, PD_TEXT_NEW, PD_TEXT_INTO_ANY, PD_STYLE_DEBUG)) {
+        fprintf(stderr, "[oncord] PinDMs: can't draw titles, off\n");
+        return;
+    }
     pd_orig_row = (pd_row_fn)native_hook(b, PD_ROW, PD_ROW_DETOUR);
     if (pd_orig_row) pd_orig_items = (pd_items_fn)native_hook(b, PD_ITEMS, PD_ITEMS_DETOUR);
     if (pd_orig_items) PD_ORDER_ORIG = native_hook(b, PD_ORDER, PD_ORDER_DETOUR);

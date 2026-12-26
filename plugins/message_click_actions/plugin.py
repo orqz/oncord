@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Starts an edit (your message) or a reply (anyone else's) on a double click.
-Its Backspace+click delete is left out on purpose."""
+"""Starts an edit (your message) or a reply (anyone else's) on a double click. Vencord's Backspace+click delete is
+left out on purpose."""
 
 from oncord_api import define_settings
 

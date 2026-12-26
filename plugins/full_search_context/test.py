@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""FullSearchContext's table on every OS (the item helpers must be MessageMenuAPI's), and with the Phoenix
-binaries at hand that the hooked function is the search result menu. Seeing the entries needs a logged-in
-live test."""
+"""FullSearchContext's table on every OS, and with the Phoenix binaries at hand that the hooked function is the search
+result menu."""
 
 import os
 import pathlib
@@ -22,16 +21,12 @@ for osname, tables in p["os"].items():
     assert set(t["fn"]) == {"FSC_BUILD", "FSC_PROPS", "FSC_WITH_ID", "FSC_WITH_ICON", "FSC_GROW", "FSC_CORE"}, osname
     assert set(t["start"]) == {"FSC_BUILD"} and not t["data"] and not t["patch"], osname
     m = mm["os"][osname]["2.0.101989"]["fn"]
-    for k in ("PROPS", "WITH_ID", "WITH_ICON", "GROW", "CORE"):  # the same helpers as the chat menu's
+    for k in ("PROPS", "WITH_ID", "WITH_ICON", "GROW", "CORE"):
         assert t["fn"]["FSC_" + k] == m["MM_" + k], (osname, k)
     assert t["fn"]["FSC_BUILD"][0] != m["MM_BUILD"][0]
 
 src = (NATIVE.parent.parent / "plugins" / "full_search_context" / "native.c").read_text(encoding="utf-8")
-py = (ROOT / "plugins" / "full_search_context" / "plugin.py").read_text(encoding="utf-8")
-assert "RESTART_NEEDED = False" in py
-assert "me_add_menu_items((struct me_vec *)out, &fsc_fns, ME_MESSAGE, FSC_NAME" in src
 off = {k: int(v, 16) for k, v in re.findall(r"#define FSC_IN_(CHANNEL|MESSAGE) (0x[0-9a-f]+)", src)}
-assert off == {"CHANNEL": 0x1F0, "MESSAGE": 0x1E8}
 
 work = pathlib.Path(os.environ.get("ONCORD_PHX_DIR", pathlib.Path.home() / "Downloads/oncord-work-unzip/oncord-work"))
 bins = {

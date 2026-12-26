@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// NotificationVolume: Discord's own sounds at 0 to 100 % of their volume.
+// Discord's own sounds at 0 to 100 % of their volume.
 
 // Every sound goes through one player that takes its volume as a float, which the hook scales by
 // "@volume" of native-notification-volume.txt. Sounds may play from several threads: one at a time
@@ -15,11 +15,10 @@ typedef void (*nv_play_fn)(void *a, void *b, void *c, float volume, uintptr_t pl
 
 static nv_play_fn nv_orig;
 static int nv_pct = 100;
-static long long nv_checked;       // when the file was last looked at
+static long long nv_checked;
 static struct timespec nv_mtime;
 static char nv_busy;
 
-// The percentage in the file's text, 0..100, or -1 if it has none.
 static int nv_parse(const char *s) {
     for (const char *p = s; p && *p; p = strchr(p, '\n') ? strchr(p, '\n') + 1 : NULL) {
         if (strncmp(p, "@volume\t", 8)) continue;
@@ -47,7 +46,7 @@ static int nv_current(void) {
     struct stat st;
     cr_path(path, sizeof path, NV_FILE);
     if (stat(path, &st) != 0) {
-        __atomic_store_n(&nv_pct, 100, __ATOMIC_RELAXED);         // no file: Discord's own volume
+        __atomic_store_n(&nv_pct, 100, __ATOMIC_RELAXED);
         nv_mtime = (struct timespec){0, 0};
     } else if (st.st_mtim.tv_sec != nv_mtime.tv_sec || st.st_mtim.tv_nsec != nv_mtime.tv_nsec) {
         FILE *f = fopen(path, "r");

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""PauseInvitesForever's server menu: it changes the server on a click, and only when needed. No network."""
+"""PauseInvitesForever's server menu: it changes the server on a click, and only when needed."""
 
 import pathlib
 import sys
@@ -36,7 +36,7 @@ def test_pause_invites_forever():
     assert calls[-1] == ("PATCH", "/guilds/5", {"features": ["COMMUNITY", pl.FEATURE]})
     menu("server", N, "resume", "5")
     menu("server", N, "pause", "5")
-    server["features"] = ["COMMUNITY", pl.FEATURE]  # someone else was faster
+    server["features"] = ["COMMUNITY", pl.FEATURE]
     n = len(calls)
     assert menu("server", N, "pause-yes", "5") == "Invites to Home are already paused."
     assert [c[0] for c in calls[n:]] == ["GET"], "nothing to change"
@@ -44,7 +44,7 @@ def test_pause_invites_forever():
     menu("server", N, "pause", "6")
     assert menu("server", N, "pause-yes", "6") == "You need Manage Server in Theirs for that."
 
-    # who sees which entry: Manage Server is bit 5
+    # Manage Server is bit 5
     def rows(gid):
         return [a for a in ("pause", "resume") if shows("server", N, a, gid)]
 
@@ -61,7 +61,6 @@ def test_pause_invites_forever():
     assert rows("8") == ["resume"]
     assert rows("999") == ["pause"], "not known: one entry, and Phoenix's Server Settings row decides"
 
-    # not known, and they turn out to be paused: the click looks it up and offers the other way
     server.update(id="5", features=[pl.FEATURE])
     pl.paused.pop("5")
     n = len(calls)

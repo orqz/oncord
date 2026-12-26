@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows the owner's crown also where roles would hide it.
-
-native-owner-crown.txt has "server id<TAB>owner id" ("-": Discord wouldn't show it). READY rarely names owners, so the
-open server, and only that one, is asked for once when its member list comes. Don't use on_send for that: toggling the
-plugin would then resend your presence.
-"""
+"""Shows the owner's crown also where roles would hide it. READY rarely names owners, so the open server is asked for
+once. Don't use on_send for that: toggling the plugin would then resend your presence."""
 
 import re
 import threading
@@ -25,14 +21,14 @@ GUILD = re.compile(r"^/guilds/(\d+)$")
 MY_GUILDS = re.compile(r"^/users/@me/guilds$")
 
 NONE = "-"  # asked, and Discord wouldn't show the server: never asked again
-RETRY = 60.0  # seconds before a refused or failed ask may be tried again
+RETRY = 60.0  # seconds, after a refused or failed ask
 FILE = chat_rows.ChatFile("owner-crown")
 try:  # what an earlier run learnt: owners rarely change
     for _line in FILE.path.read_text(encoding="utf-8").splitlines():
         _g, _, _o = _line.partition("\t")
         if _g.isdigit() and (_o.isdigit() or _o == NONE):
             FILE.set(_g, _o)
-except (OSError, ValueError):  # none yet, or damaged
+except (OSError, ValueError):
     pass
 
 
@@ -42,7 +38,7 @@ def _snowflake(v):
 
 
 def owner_of(guild):
-    """(server id, owner id) from a server object in any of Discord's shapes, or None."""
+    """(server id, owner id) from any of Discord's shapes, or None."""
     if not isinstance(guild, dict):
         return None
     if isinstance(guild.get("guild"), dict):  # some events wrap it
@@ -50,13 +46,13 @@ def owner_of(guild):
     gid = _snowflake(guild.get("id"))
     props = guild.get("properties") if isinstance(guild.get("properties"), dict) else {}
     owner = _snowflake(guild.get("owner_id") or props.get("owner_id"))
-    if gid and not owner and guild.get("owner") is True:  # /users/@me/guilds: "owner": true
+    if gid and not owner and guild.get("owner") is True:  # /users/@me/guilds
         owner = _snowflake(my_id())
     return (gid, owner) if gid and owner else None
 
 
 def note(guilds):
-    """Remember the owners of these server objects; True if the file changed."""
+    """True if the file changed."""
     changed = False
     for g in guilds:
         found = owner_of(g)
@@ -68,7 +64,7 @@ def note(guilds):
 
 
 def ask(gid):
-    """Ask Discord who owns the server. False to try again later (offline, rate limit, plugin off)."""
+    """False to try again later (offline, rate limit, plugin off)."""
     status, data = api("GET", f"/guilds/{gid}")
     if status == 200 and isinstance(data, dict):
         if not note([data]) and FILE.set(gid, NONE):  # an answer without an owner
@@ -81,12 +77,11 @@ def ask(gid):
     return False
 
 
-asked = {}  # server id -> when it was asked for last
+asked = {}  # server id -> when
 clock = time.monotonic
 
 
 def look():
-    """Find out who owns the open server, unless that's known or was asked a moment ago."""
     gid = open_channel.server()
     if not gid or gid in FILE.lines:
         return
@@ -98,6 +93,9 @@ def look():
         return
     asked[gid] = clock()
     threading.Thread(target=ask, args=(gid,), daemon=True, name="oncord-ownercrown").start()
+
+
+EVENTS = ("READY", "GUILD_CREATE", "GUILD_UPDATE", "GUILD_MEMBER_LIST_UPDATE")
 
 
 def on_dispatch(event, data):

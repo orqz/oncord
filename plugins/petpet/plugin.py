@@ -1,25 +1,36 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Makes a "pet-pet" GIF, a cartoon hand patting someone's avatar.
-GIFs go to petpet/ in the data folder. Pillow is imported where it's used, to keep oncord's start quick."""
+"""Makes a "pet-pet" GIF, a cartoon hand patting someone's avatar or a picture from the web. Pillow is imported where
+it's used, to keep oncord's start quick."""
 
 import io
 import math
+import re
 import threading
 import time
 
 from desktop import open_path
 from logs import log
-from oncord_api import CDN, data_dir, default_avatar, download, find_user, notify, user_menu
+from oncord_api import (
+    CDN,
+    SlashCommand,
+    data_dir,
+    default_avatar,
+    download,
+    find_user,
+    notify,
+    slash_option,
+    user_menu,
+)
 
 NAME = "petpet"
-DESCRIPTION = "Makes a GIF of a hand petting someone's avatar"
+DESCRIPTION = "Makes a GIF of a hand petting someone's avatar or any picture"
 CATEGORY = "Chat"
-HOW = "Right-click a person, then oncord"
+HOW = "Type /petpet, or right-click a person, then oncord"
 RESTART_NEEDED = False
 
 FRAMES = 10
-DELAY = 20  # ms per frame
-SIZE = 128  # px, both ways
+DELAY, SLOWEST = 20, 1000  # ms per frame; GIFs count in tens, and programs slow down what is faster than 20
+SIZE, SMALLEST, BIGGEST = 128, 32, 512  # px
 MAX_AVATAR = 20 * 1024 * 1024  # bytes
 DATA = data_dir() / "petpet"
 
@@ -35,8 +46,7 @@ def squash(i):
 
 
 def body_box(i, res):
-    """Where the picture goes on frame i: (left, top, width, height) in px. It gets wider and flatter as
-    the hand presses, feet staying put."""
+    """(left, top, width, height) in px on frame i. It gets wider and flatter, feet staying put."""
     s = squash(i)
     w, h = (0.78 + 0.12 * s) * res, (0.70 - 0.18 * s) * res
     bottom = 0.96 * res
@@ -45,15 +55,14 @@ def body_box(i, res):
 
 
 def paint_hand(res, top, i):
-    """A cartoon hand whose fingertips rest on `top`, the picture's upper edge. Drawn 4x large, then shrunk
-    for smooth edges."""
+    """The fingertips rest on `top`. Drawn 4x large, then shrunk for smooth edges."""
     from PIL import Image, ImageDraw
 
     k = 4
     big = res * k
     layer = Image.new("RGBA", (big, big), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
-    u = big / 100.0  # drawing unit: 1% of the frame
+    u = big / 100.0  # 1% of the frame
     tips = top * k + 4 * u  # fingers overlap the head a little
     lean = 3 * u * squash(i)  # wrist dips as it presses
     wide = max(1, round(1.6 * u))
@@ -69,11 +78,9 @@ def paint_hand(res, top, i):
     return layer.resize((res, res), Image.Resampling.LANCZOS)
 
 
-def make_gif(avatar):
-    """The petpet GIF as bytes, from a PIL image."""
+def make_gif(avatar, res=SIZE, delay=DELAY):
     from PIL import Image
 
-    res = SIZE
     avatar = avatar.convert("RGBA")
     frames = []
     for i in range(FRAMES):
@@ -83,8 +90,7 @@ def make_gif(avatar):
         canvas.alpha_composite(paint_hand(res, y, i))
         frames.append(canvas)
 
-    # one shared palette of 255 colours, picked from every frame side by side; 255 is the see-through
-    # background
+    # one shared palette, picked from every frame side by side; 255 is the see-through background
     strip = Image.new("RGB", (res * FRAMES, res))
     for i, fr in enumerate(frames):
         strip.paste(fr.convert("RGB"), (i * res, 0), fr)
@@ -103,7 +109,7 @@ def make_gif(avatar):
         "GIF",
         save_all=True,
         append_images=out[1:],
-        duration=DELAY,
+        duration=delay,
         loop=0,
         transparency=255,
         disposal=2,
@@ -130,17 +136,19 @@ def save(gif):
     return path
 
 
-def make(uid):
-    """Make the GIF of this person's avatar, say where it is and open its folder."""
+def make(uid=None, link=None, size=SIZE, delay=DELAY):
     with jobs:
-        user, status, _ = find_user(uid)
-        if not user:
-            return "Failed to fetch user (Discord said {}).".format(status or "nothing")
+        if link is None:
+            user, status, _ = find_user(uid)
+            if not user:
+                return "Failed to fetch user (Discord said {}).".format(status or "nothing")
+            link = avatar_url(user)
         try:
             from PIL import Image
 
-            with Image.open(io.BytesIO(download(avatar_url(user), timeout=15, limit=MAX_AVATAR))) as im:
-                gif = make_gif(im)
+            with Image.open(io.BytesIO(download(link, timeout=15, limit=MAX_AVATAR))) as im:
+                im.draft("RGB", (2048, 2048))  # a huge JPEG is read smaller
+                gif = make_gif(im, size, delay)
             path = save(gif)
         except Exception as e:
             log.exception("petpet: could not make the GIF")
@@ -151,3 +159,24 @@ def make(uid):
 
 
 user_menu(NAME, "make", "Make Petpet GIF", lambda uid, _gid: make(uid))
+
+
+def command(_channel, values):
+    who, link = values.get("user"), str(values.get("url") or "").strip().strip("<>")
+    if bool(who) == bool(link):
+        return "Pick a person or give a picture's address, one of the two."
+    if link and not re.match(r"https?://", link):
+        return "The address has to start with https://"
+    size = min(max(int(values.get("size") or SIZE), SMALLEST), BIGGEST)
+    delay = min(max(round(int(values.get("delay") or DELAY), -1), DELAY), SLOWEST)
+    return make(who, link or None, size, delay) or "Your GIF is ready."
+
+
+def slash_commands():
+    options = [
+        slash_option("user", "Whose avatar", "person"),
+        slash_option("url", "Or the address of a picture"),
+        slash_option("size", f"How many pixels wide, {SMALLEST} to {BIGGEST}", "whole"),
+        slash_option("delay", f"Milliseconds for each frame, from {DELAY}; more is slower", "whole"),
+    ]
+    return [SlashCommand("petpet", "Makes a GIF of a hand petting someone or something", command, options)]

@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows a notice when someone else's message has one of your keywords. The list older versions kept is
-moved to the setting."""
+"""Shows a notice when someone else's message has one of your keywords."""
 
 import re
 
@@ -49,6 +48,9 @@ def place(msg):
 
 def hits(text, words):
     return [w for w in words if re.search(rf"(?<!\w){re.escape(w)}(?!\w)", text, re.I)]
+
+
+EVENTS = ("MESSAGE_CREATE",)
 
 
 def on_dispatch(event, data):

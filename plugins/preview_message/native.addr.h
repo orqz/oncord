@@ -58,6 +58,28 @@ static const struct native_build PMSG_BUILDS[] = {
         [PMSG_TEXT]   = {0xea53800, 0x8, 0x19203d979afe5e45},   // mov r12, [r13 + 0x38]; mov r13, [r13 + 0x40]
         [PMSG_CHANNEL_AT] = {0xea53873, 0x7, 0x9bbb841f3bc36391},   // mov r12, [rax]; mov rbx, [rax + 8]
      }},
+    {"2.0.102204",
+     .fn = {
+        [CB_PART]     = {0xc31609f,  0x40, 0xbe4c60b1dbab8bf1},
+        [CB_NEW]      = {0x12bfc021, 0x40, 0x0960ed21ec378efb},
+        [CB_INTO_ANY] = {0x1515c830, 0x40, 0xb04c4cade360f089},
+        [CB_TIP]      = {0x14bce490, 0x40, 0x3ebeea8d2e2a7f07},
+        [CB_FOCUS]    = {0x166fdf80, 0x40, 0xf1528e2f06c92ace},
+        [CB_BOUNDS]   = {0x1671a2e6, 0x11, 0xcf78b0b8b3963f8a},   // movups [r12 + 0x2c08], xmm0; mov [r12 + 0x2c18], r10
+        [PMSG_READ]   = {0x166426f0, 0x40, 0x631ec2ac95866995},
+        [PMSG_WAIT]   = {0x189f94aa, 0x40, 0xad12dfb8e3576917},
+     },
+     .start = {
+        [CB_PART]     = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x38, 0x0c, 0x00, 0x00),   // push rbp, r15, r14, r13, r12, rbx; sub rsp, 0xc38
+        [PMSG_WAIT]     = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x53, 0x48, 0x83, 0xec, 0x18, 0x48, 0x89, 0xf3, 0x49, 0x89, 0xfe),   // push rbp; push r15; push r14; push rbx; sub rsp, 0x18; mov rbx, rsi; mov r14, rdi
+     },
+     .data = {
+        [PMSG_TYPE]   = {0x175f480, 0x10, 0x9f569b6385b0bd7b},   // TypeId of RichTextState
+        [PMSG_EDITOR] = {0xea4140a, 0x7, 0x1a373e12caf1bef9},
+        [PMSG_PANE_TYPE] = {0x174e870, 0x10, 0xbbc09f99db8c3f2a},   // TypeId of ChatPaneView
+        [PMSG_TEXT]   = {0xea557c0, 0x8, 0x19203d979afe5e45},   // mov r12, [r13 + 0x38]; mov r13, [r13 + 0x40]
+        [PMSG_CHANNEL_AT] = {0xea55833, 0x7, 0x9bbb841f3bc36391},   // mov r12, [rax]; mov rbx, [rax + 8]
+     }},
 #elif NATIVE_WINDOWS
     {"2.0.101989",
      .fn = {

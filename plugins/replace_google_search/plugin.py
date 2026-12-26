@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Searches the web for marked text with the engine you choose.
-Its entry is below Discord's "Search with Google", which stays. The one under oncord takes the whole message."""
+"""Searches the web for marked text with the engine you choose."""
 
 from urllib.parse import quote
 
@@ -14,7 +13,6 @@ RESTART_NEEDED = False
 
 # a saved setting holds one of these names: don't rename or remove any
 DEFAULT_ENGINES = {
-    # the whole web
     "Google": "https://www.google.com/search?q=",
     "DuckDuckGo": "https://duckduckgo.com/?q=",
     "Bing": "https://www.bing.com/search?q=",
@@ -26,7 +24,6 @@ DEFAULT_ENGINES = {
     "Kagi": "https://kagi.com/search?q=",
     "Yahoo": "https://search.yahoo.com/search?p=",
     "Yandex": "https://yandex.com/search/?text=",
-    # one site
     "Wikipedia": "https://wikipedia.org/w/index.php?search=",
     "YouTube": "https://www.youtube.com/results?search_query=",
     "Reddit": "https://www.reddit.com/search?q=",

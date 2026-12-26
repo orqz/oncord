@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""QuickCSS's native half, compiled on its own: the colours reach each kind of theme Phoenix has (a built-in one, a whole
-theme in an Arc, colours in an Arc), and Phoenix's own come back. ClientTheme and Themes go the same way."""
+"""QuickCSS's native half, compiled on its own: the colours reach each kind of theme Phoenix has."""
 
 import pathlib
 import sys
@@ -10,6 +9,8 @@ from native_c import THEME, function, run
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 GRADIENT = (pathlib.Path(__file__).parent / "native.gradient.c").read_text(encoding="utf-8")
+QUAD = (pathlib.Path(__file__).parents[2] / "preload" / "native" / "quad.h").read_text(encoding="utf-8")
+GRADIENT = GRADIENT.replace('#include "../../preload/native/quad.h"\n', QUAD)
 SOFTWARE = '#include "native.software.c"\n'  # asks for the graphics card: here the test says
 assert SOFTWARE in GRADIENT
 SRC = (pathlib.Path(__file__).parent / "native.c").read_text(encoding="utf-8")
@@ -25,8 +26,8 @@ enum { THEME, SYNC_THEMES, REFRESH, APP_NOTIFY };
 static uint8_t *at(int i);
 static int can_tell = 1;
 #define fits(b, i) can_tell
-#define hook(fn, start, n, with) ((void)(start), NULL)
-#define hook_call(fn, start, n, with) ((void)(start), NULL)
+#define hook_at(fn, usual, with) ((void)(usual), NULL)
+#define hook_call_at(fn, usual, with) ((void)(usual), NULL)
 static const uint8_t THEME_START[16];
 struct str { const char *p; size_t n; };
 static struct { const char *version; uintptr_t token_names; uint32_t ntokens; uint64_t tokens_fnv; uintptr_t themes; }
@@ -178,8 +179,7 @@ int main(int argc, char **argv) {
 """
 
 
-# Phoenix's box shader in C: what is drawn is put together at a few places in each box, and has to be the window's
-# gradient there, whatever the box's shape.
+# Phoenix's box shader in C
 BOXES = (
     r"""
 #include <assert.h>
@@ -197,7 +197,7 @@ static const uint8_t PAINT_QUAD_START[16];
 static struct { const char *version; } build = {"test"}, *B = &build;
 #define fits(b, i) 0
 #define at(i) NULL
-#define hook(fn, start, n, with) ((void)(start), (void)(with), NULL)
+#define hook_at(fn, usual, with) ((void)(usual), (void)(with), NULL)
 """
     + function((ROOT / "preload" / "native" / "chat_rows.h").read_text(encoding="utf-8"), "cr_hsla")
     + "\n"

@@ -32,8 +32,6 @@ enum { AA_NDATA };
 
 static const struct native_build AA_BUILDS[] = {
 #if NATIVE_LINUX
-    // page 0xb0e8e0e ("set-gif" lea 0xb0e9e60, "set-anim-emoji" 0xb0ea0a0);
-    // helpers 0xb001938 (gif), 0xb0018de (emoji), getters through GOT slots
     {"2.0.101989",
      .fn = {
         [AA_EMOJI]    = {0x1a4ab206, 0x47, 0x395b27669233e2be},   // the whole function
@@ -76,9 +74,28 @@ static const struct native_build AA_BUILDS[] = {
         // and al, sil (the mouse is on it) -> a 3-byte nop
         {0x190b7683, FROM(0x40, 0x20, 0xf0), TO(0x0f, 0x1f, 0x00)},
      }},
+    {"2.0.102204",
+     .fn = {
+        [AA_EMOJI]    = {0x1a4b44d6, 0x47, 0x395b27669233e2be},   // the whole function
+        [AA_GIFS]     = {0x1a4b451d, 0x47, 0x6fb5c51a7a5449fb},   // the whole function
+        [AA_STICKERS] = {0x1a4b48e9, 0x56, 0x429e77f2924f4495},   // the whole function
+        [AA_CLOCK]    = {0x190c7daf, 0x77, 0x50218181d7c735f6},   // the whole function
+        [AA_RAIL]     = {0xcaa13e4, 0x3cb8, 0xdc228b16564cbdf7},   // the whole function
+        [AA_AVATAR]   = {0x190c0bb8, 0x22, 0xfe552dc494567b89},   // the whole function
+     },
+     .start = {
+        [AA_CLOCK] = START(0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x18, 0x89, 0xcb, 0x49, 0x89, 0xfe),
+     },
+     .patch = {
+        {0x1a4b44d6, FROM(0x83, 0xbf, 0x68, 0x12), TO(0x6a, 0x01, 0x58, 0xc3)},   // cmp dword [rdi + 0x1268], -1 -> push 1; pop rax; ret
+        {0x1a4b451d, FROM(0x83, 0xbf, 0x68, 0x12), TO(0x6a, 0x01, 0x58, 0xc3)},
+        {0x1a4b48e9, FROM(0x83, 0xbf, 0x68, 0x12), TO(0x6a, 0x00, 0x58, 0xc3)},   // -> push 0; pop rax; ret
+        // je (the mouse isn't on it) -> a 6-byte nop
+        {0xcaa1609, FROM(0x0f, 0x84, 0xca, 0x00, 0x00, 0x00), TO(0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00)},
+        // and al, sil (the mouse is on it) -> a 3-byte nop
+        {0x190c0bc3, FROM(0x40, 0x20, 0xf0), TO(0x0f, 0x1f, 0x00)},
+     }},
 #elif NATIVE_WINDOWS
-    // page 0x2846af ("set-gif" lea 0x285dfa, "set-anim-emoji" 0x28608f);
-    // gif helper 0x211860 calls 0xfd62b8d
     {"2.0.101989",
      .fn = {
         [AA_EMOJI]    = {0xfd62b46, 0x47, 0x86b0a8a83ce1c433},    // to its ret
@@ -124,9 +141,6 @@ static const struct native_build AA_BUILDS[] = {
         {0xe4054f5, FROM(0x41, 0x20, 0xc1), TO(0x41, 0x88, 0xc1)},
      }},
 #elif NATIVE_MAC
-    // page 0x10027ac2c ("set-gif" ref 0x10027b804, "set-anim-emoji"
-    // 0x10027ba68); helpers 0x100225104 (gif), 0x100225098 (emoji) call
-    // the getters through branch islands 0x107c26284 / 0x107c26280
     {"2.0.101989",
      .fn = {
         [AA_EMOJI]    = {0x10e498190, 0x54, 0x30831095e46a8dac},  // the whole function

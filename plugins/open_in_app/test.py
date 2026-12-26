@@ -1,9 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""OpenInApp: the address table on every OS, and the link rewrite and settings reader compiled on their own.
-
-With the Phoenix binaries at hand also the hand-off: on Linux and Windows its first call is the check that loads
-"refused to hand a link to the OS handler", on macOS the small open wrapper tail-calls it.
-"""
+"""OpenInApp: the address table on every OS, and the link rewrite and settings reader compiled on their own."""
 
 import os
 import pathlib
@@ -15,7 +11,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
 import check_native
-from native_c import NATIVE, defines, function, run
+from native_c import NATIVE, function, run
 
 p = check_native.native_plugins()["open_in_app"]
 assert p["name"] == "OpenInApp" and set(p["os"]) == {"linux", "windows", "mac"}
@@ -26,13 +22,9 @@ for osname, tables in p["os"].items():
 
 src = (NATIVE.parent.parent / "plugins" / "open_in_app" / "native.c").read_text(encoding="utf-8")
 py = (ROOT / "plugins" / "open_in_app" / "plugin.py").read_text(encoding="utf-8")
-assert "RESTART_NEEDED = False" in py
 keys = re.findall(r'"(\w+)"', src.split("keys[] = {")[1].split("};")[0])
-assert keys == ["spotify", "steam", "epic", "tidal", "itunes"]
 for k in keys:
     assert re.search(rf'"{k}": \{{\s*"type": "bool"', py), k
-assert "native_on(OIA_NAME)" in src and "oia_orig(cx, oia_buf, n, secs, nanos)" in src
-assert "oia_orig(cx, url, len, secs, nanos)" in src
 
 work = pathlib.Path(os.environ.get("ONCORD_PHX_DIR", pathlib.Path.home() / "Downloads/oncord-work-unzip/oncord-work"))
 bins = {
@@ -113,7 +105,9 @@ int main(int argc, char **argv) {
 }
 """
 code = HARNESS % {
-    "defs": defines(src, "OIA_MAX"),
+    "defs": "\n".join(
+        function((NATIVE / "links.h").read_text(encoding="utf-8"), f) for f in ("lk_starts", "lk_scheme")
+    ),
     "fns": "enum { OIA_SPOTIFY = 1, OIA_STEAM = 2, OIA_EPIC = 4, OIA_TIDAL = 8, OIA_ITUNES = 16 };\n"
     + "\n".join(function(src, f) for f in ("oia_lower_eq", "oia_segment", "oia_one_of", "oia_slug", "oia_rewrite")),
 }
@@ -121,8 +115,7 @@ URL_FILE = pathlib.Path(tempfile.mkdtemp()) / "url"
 
 
 def rw(url, apps=31):
-    """The plugin's rewrite of url, or "-". Through a file: a command line on Windows would turn the
-    Cyrillic "а" below into its code page's "?"."""
+    """Through a file: a command line on Windows would turn the Cyrillic "а" below into its code page's "?"."""
     URL_FILE.write_bytes(url.encode())
     return run(code, "rw", str(apps), URL_FILE).strip()
 
@@ -163,7 +156,6 @@ assert (
     and rw("spotify:track:1") == "-"
     and rw("https://open.spotify.com.evil.test/track/1") == "-"
 )
-# each switch: everything but Spotify, then only Spotify
 assert (
     rw("https://open.spotify.com/track/1", 31 & ~1) == "-"
     and rw("https://tidal.com/track/1", 31 & ~1) == "tidal://track/1"

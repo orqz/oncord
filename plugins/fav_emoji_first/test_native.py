@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""FavoriteEmojiFirst's native half: the file it reads, the new order, and what is dropped. Phoenix's search is a
-stand-in."""
+"""FavoriteEmojiFirst's native half: the file it reads, the new order, and what is dropped."""
 
 import pathlib
 import sys

@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Sets the layout and order forums open with.
-
-Both are fields of the channel. READY only has what changed since Phoenix's own copy, so a forum is asked for when you
-open it (once per run) and handed over as a CHANNEL_UPDATE. Phoenix saves our values: forum-defaults.json says which are
-ours, to give the real ones back when the plugin goes off, and to keep ours out of a saved Edit Channel.
-"""
+"""Sets the layout and order forums open with. Phoenix saves our values: forum-defaults.json says which are ours, to
+give the real ones back when the plugin goes off, and to keep ours out of a saved Edit Channel."""
 
 import json
 import re
@@ -51,7 +47,7 @@ SETTINGS = define_settings(
 )
 
 FORUM, MEDIA = 15, 16
-PER_MINUTE = 10  # channels asked for by themselves
+PER_MINUTE = 10
 CHANNEL = re.compile(r"^/channels/(\d+)$")
 CHANNELS = re.compile(r"^/guilds/\d+/channels$|^/channels/\d+$")
 OPENED = re.compile(r"^/channels/(\d+)/(?:threads/search|post-data)$")  # what Phoenix asks when you open a forum
@@ -60,7 +56,7 @@ FILE = data_dir() / "forum-defaults.json"
 lock = threading.RLock()
 lookups = Lookups(lock, per_minute=PER_MINUTE)
 forums = {}  # channel id -> the whole channel as Discord last sent it
-asked = set()  # channels asked for since the proxy started
+asked = set()  # since the proxy started
 
 
 def load():
@@ -71,7 +67,7 @@ def load():
         return {}
 
 
-ours = load()  # channel id -> {field: the value Phoenix has from us, which isn't the real one}
+ours = load()  # channel id -> {field: the value Phoenix has from us}
 
 
 def save():
@@ -82,7 +78,7 @@ def save():
 
 
 def wanted(c):
-    """The defaults you chose, for this kind of channel ({}: it has none)."""
+    """{}: it isn't a forum."""
     if c.get("type") not in (FORUM, MEDIA):
         return {}
     want = {"default_sort_order": SETTINGS.store.defaultSortOrder}
@@ -92,10 +88,10 @@ def wanted(c):
 
 
 def note(c, want):
-    """Keep the real channel, and which values Phoenix gets that aren't in it. True if those changed."""
+    """Keeps the real channel. True if the values that aren't in it changed."""
     cid = str(c["id"])
     with lock:
-        if "name" in c:  # the whole channel; READY also has pieces
+        if "name" in c:  # READY also has pieces
             forums[cid] = dict(c)
         put = {k: v for k, v in want.items() if c.get(k) != v}
         before = ours.get(cid)
@@ -129,9 +125,8 @@ def override_all(data):
 
 
 def show(cid, values):
-    """Hand Phoenix the channel with these values ({}: the real ones). A CHANNEL_UPDATE is the whole
-    channel, and needs a server and a version newer than Phoenix's: without one (Discord's API has none)
-    Phoenix hangs up."""
+    """{}: the real values. A CHANNEL_UPDATE is the whole channel, and needs a server and a version newer than
+    Phoenix's: without one (Discord's API has none) Phoenix hangs up."""
     with lock:
         c = forums.get(cid)
         gid = c and (c.get("guild_id") or (oncord_guilds.channel(cid) or {}).get("guild_id"))
@@ -181,8 +176,7 @@ def look_up(cid):
 
 
 def give_back():
-    """Every forum gets its real values. One that Discord doesn't answer for stays in the file, for the
-    next time."""
+    """One that Discord doesn't answer for stays in the file, for the next time."""
     for cid in list(ours):
         while not oncord_api.hooks["connected"]():
             time.sleep(2)  # Phoenix isn't there to be told
@@ -218,6 +212,9 @@ def on_request(req):
     m = OPENED.match(req.oncord_path)
     if m:
         ask(m.group(1))
+
+
+EVENTS = ("READY", "GUILD_CREATE", "CHANNEL_CREATE", "CHANNEL_UPDATE", "CHANNEL_DELETE")
 
 
 def on_dispatch(event, data):

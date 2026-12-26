@@ -1,16 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A button on messages that shows their raw data, and "Copy Raw Data" in the menus of messages, people, servers and
-roles.
-
-Phoenix has no window a plugin could fill. It does have a viewer for text files, so the data is shown as a file on a
-message that only this PC has.
-Private fields (SENSITIVE) are left out."""
+"""A button on messages that shows their raw data, as a text file on a message that only this PC has, and "Copy Raw
+Data" in menus. Private fields (SENSITIVE) are left out, unless a setting says otherwise."""
 
 import json
 
 from oncord_api import (
     api,
     copy_text,
+    define_settings,
     fetch_message,
     local_file,
     local_message,
@@ -29,6 +26,24 @@ CATEGORY = "Developer"
 HOW = None
 RESTART_NEEDED = False
 
+SETTINGS = define_settings(
+    NAME,
+    {
+        "sortKeys": {
+            "type": "bool",
+            "label": "Sort by name",
+            "description": "Puts the fields in alphabetical order",
+            "default": True,
+        },
+        "stripSensitiveData": {
+            "type": "bool",
+            "label": "Leave out private data",
+            "description": "Leaves out things like your email address and phone number",
+            "default": True,
+        },
+    },
+)
+
 SENSITIVE = (
     "email",
     "phone",
@@ -44,11 +59,14 @@ SENSITIVE = (
 )
 
 
-def strip(node):
+NEVER = ("token", "fingerprint")  # whoever has them has your account
+
+
+def strip(node, fields):
     if isinstance(node, dict):
-        return {k: strip(v) for k, v in node.items() if k not in SENSITIVE}
+        return {k: strip(v, fields) for k, v in node.items() if k not in fields}
     if isinstance(node, list):
-        return [strip(v) for v in node]
+        return [strip(v, fields) for v in node]
     return node
 
 
@@ -60,7 +78,9 @@ def get(path):
 
 
 def pretty(data):
-    return json.dumps(strip(data), indent=4, sort_keys=True, ensure_ascii=False)
+    store = SETTINGS.store
+    data = strip(data, SENSITIVE if store.stripSensitiveData else NEVER)
+    return json.dumps(data, indent=4, sort_keys=store.sortKeys, ensure_ascii=False)
 
 
 def view(cid, mid):

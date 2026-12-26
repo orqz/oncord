@@ -32,6 +32,7 @@ enum {
     PD_DIV_NEW, PD_DIV_INTO_ANY, PD_CHILDREN_PUSH, PD_DIV_FLEX, PD_TEXT_NEW,
     PD_TEXT_INTO_ANY, PD_STYLE_DEBUG, PD_TEXT_DEBUG, PD_NOTIFY, PD_NFN,
     PD_THEME = PD_NFN,   // optional: the theme's colour for titles without one
+    PD_OPEN,             // optional: JumpToTop's JT_CHANNEL, so an open chat stays when its group is folded
     PD_WAIT,             // Linux only: redraw.h's tick
 };
 enum { PD_NDATA };
@@ -57,6 +58,7 @@ static const struct native_build PD_BUILDS[] = {
         [PD_TEXT_DEBUG]     = {0x16731a90, 0x3e0, 0xef64f6dfb70aa03a},
         [PD_NOTIFY]         = {0x166a2580, 0x40,  0xcdcc3d5dd8ee6ac9},
         [PD_THEME]          = {0x155a4600, 0x40,  0x8fc9f4295fcd0ee7},
+        [PD_OPEN]           = {0x11d460d1, 0x40, 0xa606ede7a3daead3},
         [PD_WAIT]           = {0x189ef94a, 0x40,  0x7f5fe6232d446847},
      },
      .start = {
@@ -86,7 +88,38 @@ static const struct native_build PD_BUILDS[] = {
         [PD_TEXT_DEBUG]     = {0x16731dd0, 0x3e0, 0xd376649656deca7f},
         [PD_NOTIFY]         = {0x166a28c0, 0x40,  0x4baa27acc4c3e513},
         [PD_THEME]          = {0x155a4940, 0x40,  0xcb6af36edca8fdf5},
+        [PD_OPEN]           = {0x11d46411, 0x40, 0xbcd456e0c97f0263},
         [PD_WAIT]           = {0x189efe6a, 0x40,  0x8606e28c191b5e47},
+     },
+     .start = {
+        [PD_ORDER] = START(0x41, 0x56, 0x53, 0x48, 0x83, 0xec, 0x18, 0x48, 0x8d, 0x46, 0x28, 0x8b, 0xb7, 0xd8, 0x0b, 0x00, 0x00),   // push r14; push rbx; sub rsp, 0x18; lea rax, [rsi + 0x28]; mov esi, dword ptr [rdi + 0xbd8]
+        [PD_SYNC] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x88, 0x00, 0x00, 0x00),   // push rbp; push r15; push r14; push r13; push r12; push rbx; sub rsp, 0x88
+        [PD_ITEMS] = START(0x41, 0x57, 0x41, 0x56, 0x53, 0x48, 0x83, 0xec, 0x20, 0x49, 0x89, 0xf6, 0x48, 0x89, 0xfb),   // push r15; push r14; push rbx; sub rsp, 0x20; mov r14, rsi; mov rbx, rdi
+        [PD_ROW] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0xb8, 0x0a, 0x00, 0x00),   // push rbp; push r15; push r14; push r13; push r12; push rbx; sub rsp, 0xab8
+        [PD_REGION] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xec, 0x00, 0x10, 0x00, 0x00),   // push rbp; push r15; push r14; push r13; push r12; push rbx; sub rsp, 0x1000
+        [PD_WAIT] = START(0x55, 0x41, 0x57, 0x41, 0x56, 0x53, 0x48, 0x83, 0xec, 0x18, 0x48, 0x89, 0xf3, 0x49, 0x89, 0xfe),   // push rbp, r15, r14, rbx; sub rsp, 0x18; mov rbx, rsi; mov r14, rdi
+     }},
+    {"2.0.102204",
+     .fn = {
+        [PD_ORDER]          = {0x11d9d674, 0xb3, 0xea61f6ddf1c90ae0},
+        [PD_SYNC]           = {0xbe60ea8, 0x370, 0x1ecb8c603973f0fe},
+        [PD_ROWS]           = {0xbe64c1e, 0xd12, 0x7b449126ffb97975},
+        [PD_ITEMS]          = {0xbe697a4, 0xa7, 0x20aeb5b71dc95a17},
+        [PD_ITEM]           = {0xbe2d7ab, 0x18f, 0x5e1f4f9670e5fa90},
+        [PD_ROW]            = {0xbe65d67, 0xdb2, 0xdbaead8210a8454e},
+        [PD_REGION]         = {0x11e85d43, 0x3e0d, 0xbbe5869a58775c87},
+        [PD_DIV_NEW]        = {0x16724d20, 0x40,  0x1b924889bd0f4e09},
+        [PD_DIV_INTO_ANY]   = {0x165025f0, 0x40,  0x792f79cac22cc95d},
+        [PD_CHILDREN_PUSH]  = {0x165c55a0, 0x40,  0x5efcd8ff4eda605d},
+        [PD_DIV_FLEX]       = {0x16769aa0, 0x40,  0xa393f23a3493e445},
+        [PD_TEXT_NEW]       = {0x15252a50, 0x180, 0x959ed3a7258fce61},
+        [PD_TEXT_INTO_ANY]  = {0x15724920, 0x40,  0xbda7488934f47106},
+        [PD_STYLE_DEBUG]    = {0x16752130, 0xab0, 0xa5b7d1799c82c9d4},
+        [PD_TEXT_DEBUG]     = {0x1673b410, 0x3e0, 0xd0ac6c431ca891cd},
+        [PD_NOTIFY]         = {0x166abf00, 0x40,  0x26239ce9b9833bed},
+        [PD_THEME]          = {0x155adf90, 0x40,  0x464b9174d9959dfc},
+        [PD_WAIT]           = {0x189f94aa, 0x40,  0xad12dfb8e3576917},
+        [PD_OPEN]           = {0x11d4c751, 0x40, 0x464c176bbd392877},
      },
      .start = {
         [PD_ORDER] = START(0x41, 0x56, 0x53, 0x48, 0x83, 0xec, 0x18, 0x48, 0x8d, 0x46, 0x28, 0x8b, 0xb7, 0xd8, 0x0b, 0x00, 0x00),   // push r14; push rbx; sub rsp, 0x18; lea rax, [rsi + 0x28]; mov esi, dword ptr [rdi + 0xbd8]
@@ -116,6 +149,7 @@ static const struct native_build PD_BUILDS[] = {
         [PD_TEXT_DEBUG]     = {0xcfe0970,  0x41c, 0x5708677ee91f8b90},
         [PD_NOTIFY]         = {0xb929330,  0x40,  0x8e002300204e6eb8},
         [PD_THEME]          = {0xb6d8f80,  0x40,  0xefc8c75ac6525d97},
+        [PD_OPEN]           = {0x89bd132, 0x40, 0xcffd14ca4c883515},
      },
      .start = {
         [PD_ORDER] = START(0x56, 0x57, 0x48, 0x83, 0xec, 0x48, 0x48, 0x8d, 0x42, 0x28, 0x8b, 0x91, 0xd8, 0x0b, 0x00, 0x00),   // push rsi; push rdi; sub rsp, 0x48; lea rax, [rdx + 0x28]; mov edx, dword ptr [rcx + 0xbd8]
@@ -143,6 +177,7 @@ static const struct native_build PD_BUILDS[] = {
         [PD_TEXT_DEBUG]     = {0xcfe26e0,  0x41c, 0xf95632f9cfc82d68},
         [PD_NOTIFY]         = {0xb929330,  0x40,  0x8e002300204e6eb8},
         [PD_THEME]          = {0xb6d8f80,  0x40,  0xefc8c75ac6525d97},
+        [PD_OPEN]           = {0x89bd132, 0x40, 0x671bd5bb4c7d3f5e},
      },
      .start = {
         [PD_ORDER] = START(0x56, 0x57, 0x48, 0x83, 0xec, 0x48, 0x48, 0x8d, 0x42, 0x28, 0x8b, 0x91, 0xd8, 0x0b, 0x00, 0x00),   // push rsi; push rdi; sub rsp, 0x48; lea rax, [rdx + 0x28]; mov edx, dword ptr [rcx + 0xbd8]
@@ -171,6 +206,7 @@ static const struct native_build PD_BUILDS[] = {
         [PD_TEXT_DEBUG]     = {0x10aa33270, 0x3dc, 0x9dc0a454155beac7},
         [PD_NOTIFY]         = {0x10a9e8e0c, 0x40,  0x52321b65838ca427},
         [PD_THEME]          = {0x10a182034, 0x40,  0xb2ee76f4536da967},
+        [PD_OPEN]           = {0x106f96b48, 0x40, 0x91b4cd1cb05d5e3f},
      },
      .start = {
         [PD_ORDER] = START(A64(0xd100c3ff), A64(0xa9014ff4), A64(0xa9027bfd), A64(0x910083fd)),   // sub sp, sp, #0x30; stp x20, x19, [sp, #0x10]; stp x29, x30, [sp, #0x20]; add x29, sp, #0x20
@@ -198,6 +234,7 @@ static const struct native_build PD_BUILDS[] = {
         [PD_TEXT_DEBUG]     = {0x10aa33270, 0x3dc, 0xca3d5aad618c4aa7},
         [PD_NOTIFY]         = {0x10a9e8e0c, 0x40,  0x52321b65838ca427},
         [PD_THEME]          = {0x10a182034, 0x40,  0xffabe069c4edc3b7},
+        [PD_OPEN]           = {0x106f96b48, 0x40, 0x91b4cd1cb05d5e3f},
      },
      .start = {
         [PD_ORDER] = START(A64(0xd100c3ff), A64(0xa9014ff4), A64(0xa9027bfd), A64(0x910083fd)),   // sub sp, sp, #0x30; stp x20, x19, [sp, #0x10]; stp x29, x30, [sp, #0x20]; add x29, sp, #0x20

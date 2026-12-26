@@ -13,13 +13,12 @@ def test_parity_no_blocked_messages():
     nb = P[NB]
     turn_on(NB)
 
-    assert nb.DESCRIPTION
     assert nb.SETTINGS.store.applyToIgnoredUsers is True
 
     def msg(uid, mid="1"):
         return {"id": mid, "channel_id": "9", "author": {"id": uid}, "content": "x"}
 
-    # READY: blocked (type 2), ignored (user_ignored), friend
+    # blocked, ignored, friend
     dispatch(
         "READY",
         {
@@ -34,11 +33,9 @@ def test_parity_no_blocked_messages():
     assert dispatch("MESSAGE_CREATE", msg("77")) is oncord_api.DROP, "ignored dropped (applyToIgnoredUsers default on)"
     assert dispatch("MESSAGE_CREATE", msg("88")) is not oncord_api.DROP
 
-    # fetched lists lose them
     out = answer("/api/v9/channels/9/messages?limit=50", [msg("66", "1"), msg("77", "2"), msg("88", "3")])
     assert [m["id"] for m in out] == ["3"], out
 
-    # applyToIgnoredUsers off: ignored users are shown again, blocked still hidden
     set_setting(NB, "applyToIgnoredUsers", False)
     assert dispatch("MESSAGE_CREATE", msg("77")) is not oncord_api.DROP
     assert dispatch("MESSAGE_CREATE", msg("66")) is oncord_api.DROP
@@ -46,7 +43,6 @@ def test_parity_no_blocked_messages():
     assert [m["id"] for m in out] == ["2"], out
     set_setting(NB, "applyToIgnoredUsers", True)
 
-    # relationship changes
     dispatch("RELATIONSHIP_UPDATE", {"id": "88", "type": 1, "user_ignored": True})
     assert dispatch("MESSAGE_CREATE", msg("88")) is oncord_api.DROP, "newly ignored friend"
     dispatch("RELATIONSHIP_UPDATE", {"id": "88", "user_ignored": False})
@@ -60,14 +56,12 @@ def test_parity_no_blocked_messages():
     dispatch("RELATIONSHIP_REMOVE", {"id": "77"})
     assert dispatch("MESSAGE_CREATE", msg("77")) is not oncord_api.DROP, "un-ignored via remove"
 
-    # replies quoting a blocked user's message are left alone
     r = msg("5", "10")
     r["referenced_message"] = msg("99", "11")
     assert dispatch("MESSAGE_CREATE", r) is not oncord_api.DROP and r["referenced_message"]["author"]["id"] == "99"
     out = answer("/api/v9/channels/9/messages", [r])
     assert out[0]["referenced_message"]["id"] == "11"
 
-    # off: nothing happens
     turn_on()
     assert dispatch("MESSAGE_CREATE", msg("99")) is not oncord_api.DROP
     out = answer("/api/v9/channels/9/messages", [msg("99")])

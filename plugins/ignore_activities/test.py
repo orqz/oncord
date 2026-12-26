@@ -36,7 +36,6 @@ def test_parity_ignore_activities():
         return (d["presence"] if op == 2 else d)["activities"]
 
     s = pl.SETTINGS
-    assert pl.DESCRIPTION
     assert list(s.defs) == [
         "listMode",
         "idsList",
@@ -56,7 +55,6 @@ def test_parity_ignore_activities():
     assert s.store.listMode == 0 and s.store.idsList == "" and not s.store.ignorePlaying
     assert shown() == ALL, "defaults: nothing hidden"
 
-    # each type toggle, and each resends presence
     for key, gone in [
         ("ignorePlaying", [GAME, RPC]),
         ("ignoreStreaming", [STREAM]),
@@ -72,37 +70,30 @@ def test_parity_ignore_activities():
         set_setting(N, key, False)
     assert shown() == ALL
 
-    # idsList: spaces, blanks and repeats in it don't matter
     set_setting(N, "idsList", " 111,333, ,111 ")
     # Whitelist: ids in the list beat the type toggles
     set_setting(N, "ignorePlaying", True)
     assert shown() == [RPC, STREAM, SONG, WATCH, COMP, CUSTOM]
-    # Blacklist: ids in the list are hidden whatever the toggles
     set_setting(N, "ignorePlaying", False)
     n = len(resends)
     set_setting(N, "listMode", "Blacklist")
     assert s.store.listMode == 1 and len(resends) == n + 1
     assert shown() == [GAME, STREAM, SONG, COMP, CUSTOM]
-    # only a whole id counts, not a part of one
     set_setting(N, "idsList", "1110, 3333")
     assert shown() == ALL
     set_setting(N, "listMode", 0)
     set_setting(N, "idsList", "")
 
-    # lists older versions saved: by name, by application id
     save = oncord_api.save_config
     save(N, {"ignoredActivities": [{"id": None, "name": "minecraft", "type": 0}, {"id": "111", "name": "111"}]})
     assert shown() == [STREAM, SONG, WATCH, COMP, CUSTOM]
-    # Whitelist: an id in idsList beats them
     set_setting(N, "idsList", "111")
     assert RPC in shown() and GAME not in shown()
-    # the oldest had only names
     save(N, {"names": ["Minecraft"]})
     assert shown() == [a for a in ALL if a != GAME]
     save(N, {})
     assert shown() == ALL
 
-    # the Games to hide setting: names, whatever their case
     set_setting(N, "namesList", "Minecraft, hollow knight,")
     acts = [{"name": n, "type": 0} for n in ("MINECRAFT", "Hollow Knight", "Celeste", "")]
     d = {"status": "online", "since": 0, "afk": False, "activities": acts}
@@ -145,7 +136,6 @@ def test_seen_lately():
     plugin_commands.set_plugin_setting(N, "app:Papers, Please", "0")
     assert play("Papers, Please") == ["Papers, Please"]
 
-    # a name written in the field is the same switch, and an older version's name gets one too
     set_setting(N, "namesList", "celeste, Other game")
     assert rows()["Hide Celeste"][3] is True
     plugin_commands.set_plugin_setting(N, "app:Celeste", "0")

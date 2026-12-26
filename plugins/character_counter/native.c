@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// CharacterCounter: the chat bar shows your message's length, "152/2000", as you type.
+// The chat bar shows your message's length, "152/2000", as you type.
 
 // It's Phoenix's own counter, normally shown only near the limit: CC_NEW is made to show it
 // whenever there is text, and CC_ITOA (the number) and CC_COLOR are replaced when called from
@@ -9,7 +9,7 @@
 
 #define CC_NAME "CharacterCounter"
 
-// Offsets in Phoenix's count value (CC_NEW in native.addr.h).
+// In Phoenix's count value (CC_NEW in native.addr.h)
 #define CC_TAG 0x00
 #define CC_LEFT 0x08
 #define CC_EXTRA 0x28
@@ -32,24 +32,22 @@ static size_t cc_units(const uint8_t *s, size_t n) {
     return units;
 }
 
-// If Phoenix chose to show nothing, show the count (unless the draft is empty).
 static void cc_force(uint8_t *v, const uint8_t *text, size_t len, size_t limit) {
     if (*(uint64_t *)(v + CC_TAG) != CC_HIDDEN) return;
     size_t n = cc_units(text, len);
     if (!n) return;
     *(uint64_t *)(v + CC_TAG) = CC_SHOWN;
     *(int64_t *)(v + CC_LEFT) = (int64_t)limit - (int64_t)n;
-    v[CC_EXTRA] = 0xff;                                     // none, so nothing to drop
+    v[CC_EXTRA] = 0xff;
     *(uint64_t *)(v + CC_LIMIT) = limit;
     *(uint64_t *)(v + CC_COUNT) = n;
-    v[CC_FLAIR] = 0;                                        // no Nitro flair line
+    v[CC_FLAIR] = 0;
 }
 
 static int cc_text(char *out, size_t n, uint64_t count, uint64_t limit) {
     return snprintf(out, n, "%llu/%llu", (unsigned long long)count, (unsigned long long)limit);
 }
 
-// The warning colour (0xRRGGBBAA; Discord's yellow, orange and red), or 0 to keep Phoenix's
 static uint32_t cc_tone(uint64_t count, uint64_t limit) {
     if (!limit) return 0;
     uint64_t pct = count * 100;
@@ -58,8 +56,6 @@ static uint32_t cc_tone(uint64_t count, uint64_t limit) {
     if (pct < limit * 90) return 0xf57731ff;
     return 0xf23f43ff;
 }
-
-// ---------------------------------------------------------------- hooks
 
 typedef void *(*cc_new_fn)(void *out, const uint8_t *text, size_t len, size_t limit);
 typedef void *(*cc_render_fn)(void *count, void *a, void *cx);
@@ -70,7 +66,7 @@ static cc_render_fn cc_orig_render;
 static cc_itoa_fn cc_orig_itoa;
 static cc_color_fn cc_orig_color;
 
-// What CC_RENDER is drawing right now. UI thread only.
+// What CC_RENDER is drawing. UI thread only.
 static int cc_drawing;
 static uint64_t cc_count, cc_limit;
 
@@ -108,7 +104,6 @@ static void *cc_render_hook(void *count, void *a, void *cx) {
     return r;
 }
 
-// Writes our text to out as a Rust String, which Phoenix frees. 0 on failure.
 static int cc_itoa_ours(void *out) {
     char buf[48];
     int n = cc_text(buf, sizeof buf, cc_count, cc_limit);
@@ -136,8 +131,8 @@ static void *cc_color_hook(void *node, uint32_t rgba) {
 }
 
 #if NATIVE_MAC
-// arm64: CC_NEW and CC_ITOA return through x8, which the stubs make the first argument. The return
-// address stays in x30 for cc_caller.
+// CC_NEW and CC_ITOA return through x8, which the stubs make the first argument. The return address
+// stays in x30 for cc_caller.
 __asm__(
     ".text\n"
     ".p2align 2\n"

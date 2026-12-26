@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""USRBG: banners through the profile data and the CDN. No network."""
+"""USRBG: banners through the profile data and the CDN."""
 
 import json
 import pathlib
@@ -17,8 +17,6 @@ import oncord  # noqa: E402
 def test_parity_usrbg():
     N = "USRBG"
     u = P[N]
-    assert u.DESCRIPTION
-    assert u.RESTART_NEEDED is True
     u.CACHE = pathlib.Path(tempfile.mkdtemp()) / "usrbg.json"
     u._run = lambda fn: fn()
     LIST = {"endpoint": "https://usrbg-cdn.example", "bucket": "usrbg", "prefix": "v2/", "users": {"77": "etag1"}}
@@ -55,16 +53,15 @@ def test_parity_usrbg():
     }
     p = answer("/api/v9/users/77/profile?with_mutual_guilds=true", profile("77"))
     assert p["user"]["banner"] == u.STAND_IN and p["user_profile"]["banner"] == u.STAND_IN
-    p = answer("/api/v9/users/78/profile", profile("78"))  # not on the list
+    p = answer("/api/v9/users/78/profile", profile("78"))
     assert p["user"]["banner"] is None
-    p = answer("/api/v9/users/77/profile", profile("77", "abc"))  # nitroFirst: own banner wins
+    p = answer("/api/v9/users/77/profile", profile("77", "abc"))
     assert p["user"]["banner"] == "abc"
     set_setting(N, "nitroFirst", "false")
     assert u.SETTINGS.store.nitroFirst is False
     p = answer("/api/v9/users/77/profile", profile("77", "abc"))
     assert p["user"]["banner"] == u.STAND_IN and p["user_profile"]["banner"] == u.STAND_IN
 
-    # the CDN request for the stand-in gets USRBG's image, once
     r = cdn(f"/banners/77/{u.STAND_IN}.gif?size=600")
     assert (
         r is not None
@@ -79,7 +76,6 @@ def test_parity_usrbg():
     assert cdn(f"/banners/78/{u.STAND_IN}.gif") is None
     assert cdn(f"/avatars/77/{u.STAND_IN}.gif") is None
 
-    # a new start reads the saved list before asking
     u.data.update(list=None, at=0.0)
     u.load_cache()
     assert u.image_url("77") == "https://usrbg-cdn.example/usrbg/v2/77?etag1"

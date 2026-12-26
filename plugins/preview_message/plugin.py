@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Shows what's typed in the chat bar as a message that only you see, before you send it.
-
-native.c draws the button and hands over the text as Phoenix would send it (mentions and emojis are already in
-Discord's own form). The message is local, so nothing goes to Discord. Files waiting in the chat bar aren't in it:
-Phoenix has uploaded them by then, but their list hasn't been found in it yet."""
+"""Shows what's typed in the chat bar as a message that only you see. Files waiting there aren't in it: their list
+hasn't been found in Phoenix yet."""
 
 import re
 from urllib.parse import unquote
@@ -25,7 +22,6 @@ ROLE = re.compile(r"<@&(\d+)>")
 
 
 def on_command(args):
-    """A click on the eye."""
     m = ASKED.fullmatch(args or "")
     if not m or not account.my_id():
         return

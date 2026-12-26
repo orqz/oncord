@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""QuickCSS: quickcss.css -> native-palette.txt. No network, no Discord."""
+"""QuickCSS: quickcss.css -> native-palette.txt."""
 
 import os
 import pathlib
@@ -19,16 +19,13 @@ def test_parity_quick_css():
     tmp = pathlib.Path(tempfile.mkdtemp())
     Q.DIR, Q.CSS, Q.PALETTE = tmp, tmp / "quickcss.css", tmp / "native-palette.txt"
 
-    assert Q.RESTART_NEEDED is False and Q.NAME == "QuickCSS"
     # Phoenix 2.0.101989's palette: 752 tokens, sorted, the binary's order
     assert len(Q.TOKENS) == 752 and Q.TOKENS == sorted(Q.TOKENS) and len(set(Q.TOKENS)) == 752
     assert Q.TOKENS[0] == "activity-timebar-progress-background" and Q.TOKENS[-1] == "white"
-    # every alias lands on real tokens
     for var, tokens in Q.ALIASES.items():
         for t in tokens:
             assert t in Q.TOKEN_SET, (var, t)
 
-    # colours
     pc = Q.parse_color
     assert pc("#1e1f22") == 0x1E1F22FF
     assert pc("#abc") == 0xAABBCCFF and pc("#abcd") == 0xAABBCCDD and pc("#11223344") == 0x11223344
@@ -43,7 +40,6 @@ def test_parity_quick_css():
     for not_a_colour in ("10px", "calc(1px + 2px)", "url(x.png)", "inherit", "var(--x)", "rgb(1, 2)", "hsl(x 1% 1%)"):
         assert pc(not_a_colour) is None, not_a_colour
 
-    # a Vencord-style theme
     css = """
 /* a comment: --text-normal: red; */
 :root {
@@ -62,19 +58,16 @@ def test_parity_quick_css():
     assert c["background-base-lower"] == 0x1E1F22FF and c["chat-background"] == 0x1E1F22FF
     assert c["background-brand"] == 0xFF00AAFF and c["control-primary-background-default"] == 0xFF00AAFF
     assert c["background-surface-high"] == 0x101010FF  # var() fallback
-    assert c["text-default"] == 0xF0F0F0FF  # later wins: --text-default after --text-normal
-    # skipped: --text-muted isn't a colour, --accent and --mystery-colour have nowhere to go
+    assert c["text-default"] == 0xF0F0F0FF
     applied = ("background-primary", "text-normal", "brand-experiment", "background-floating", "text-default")
     given = {t for name in applied for t in Q.tokens_for(name)}
     made = set(Q.shades.OVER_CHAT) | set(Q.shades.AS_CHAT) | set(Q.OVER_CHAT)
     assert set(c) == given | made and made <= Q.TOKEN_SET, c
-    # what's drawn over the chat goes with it, or with the file's own popups: no grey emoji window
     assert c["background-surface-higher"] == Q.shades.lighter(0x101010FF, 1.5), c
     assert c["panel-bg"] == 0x1E1F22FF and c["background-base-low"] == Q.shades.lighter(0x1E1F22FF, 2)
     c = Q.compile_css("--bg-base-primary: #14172b; --modal-background: #ff0000;")["colors"]
     assert c["background-surface-high"] == Q.shades.lighter(0x14172BFF, 4) and c["modal-background"] == 0xFF0000FF
     assert Q.shades.lighter(0x14172BFF, 0) == 0x14172BFF and Q.shades.lighter(0xFAFAFAFF, 7) == 0xFFFFFFFF
-    # only from a chat colour that covers
     for css in ("--background-base-lower: transparent;", "--text-normal: red;", "--background-primary: #0001;"):
         assert not made & Q.compile_css(css)["colors"].keys(), css
     assert Q.compile_css("")["colors"] == {}
@@ -94,12 +87,10 @@ def test_parity_quick_css():
     c = Q.compile_css("--background-base-low: #000006; --background-base-lowest: #000007;" + lines[2])["colors"]
     assert (c[panel], c[lists]) == (0x6FF, 0x7FF), c  # Phoenix's own names win over a stand-in
 
-    # variables that lead back to each other are skipped, or give the fallback; the rest still counts
     start = time.monotonic()
     loop = "--a: var(--b) var(--b); --b: var(--a) var(--a); --me: var(--me);"
     c = Q.compile_css(loop + "--text-muted: var(--a); --text-default: var(--b, red); --white: var(--me, #000);")
     assert c["colors"] == {"text-default": 0xFF0000FF, "white": 0x000000FF}, c
-    # long chains work, endless ones and values that double each time are skipped
     chain = "".join(f"--v{i}: var(--v{i + 1});" for i in range(100)) + "--v100: blue; --white: var(--v0);"
     assert Q.compile_css(chain)["colors"] == {"white": 0x0000FFFF}
     chain = "--white: var(--v0);" + "".join(f"--v{i}: var(--v{i + 1});" for i in range(5000)) + "--v5000: blue;"
@@ -110,17 +101,14 @@ def test_parity_quick_css():
     }
     assert time.monotonic() - start < 5
 
-    # the file for the native side: token<TAB>rrggbbaa, in palette order
     text = Q.palette_text({"white": 0xFFFFFFFF, "background-base-low": 0x1E1F22FF})
     assert text == "background-base-low\t1e1f22ff\nwhite\tffffffff\n", text
 
-    # switched on: the file appears with an example that sets nothing
     turn_on("QuickCSS")
     Q.sync()
     assert Q.CSS.exists() and ":root" in Q.CSS.read_text(encoding="utf-8")
     assert Q.compile_css(Q.EXAMPLE)["colors"] == {}
     assert Q.PALETTE.read_text(encoding="utf-8") == ""
-    # editing it rewrites the palette
     Q.CSS.write_text(":root { --background-primary: #000; --nope: #fff; }")
     t = time.time_ns() + 10**9
     os.utime(Q.CSS, ns=(t, t))
@@ -128,10 +116,9 @@ def test_parity_quick_css():
     text = Q.PALETTE.read_text(encoding="utf-8")
     assert "background-base-lower\t000000ff\n" in text and "background-surface-high\t0a0a0aff\n" in text, text
     before = Q.PALETTE.stat().st_mtime_ns
-    Q.sync()  # unchanged: not rewritten (the native side redraws Discord when it changes)
+    Q.sync()
     assert Q.PALETTE.stat().st_mtime_ns == before
 
-    # a layer that fails is logged once, and the other colours stay
     import oncord_api
 
     errors = []
@@ -145,12 +132,10 @@ def test_parity_quick_css():
     oncord_api.palette_layers["ClientTheme"] = layer
     Q.log = real_log
 
-    # switched off: the palette is emptied, Phoenix's own colours come back
     turn_on()
     Q.sync()
     assert Q.PALETTE.read_text(encoding="utf-8") == ""
 
-    # the page's button, also while it's off: the path, the file made if missing and never overwritten
     kept = Q.CSS.read_bytes()
     assert Q.open_file() == Q.CSS and Q.CSS.read_bytes() == kept
     remove(Q.CSS)

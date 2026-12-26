@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Says after the name how late a message arrived.
-
-A message's nonce is an id the sender's app makes when it sends, its own id is made when Discord accepts it: the time
-between the two is the delay. Below zero the sender's clock is fast. The old Android app's nonces are a fixed 17 days
-fast, which is taken off.
-"""
+"""Says after the name how late a message arrived. Its nonce is an id the sender's app makes when it sends, its own id
+is made when Discord accepts it. The old Android app's nonces are a fixed 17 days fast, which is taken off."""
 
 from typing import NamedTuple
 
@@ -69,7 +65,7 @@ class Timing(NamedTuple):
 
 
 def gap(msg):
-    """The ms between sending and arriving, or None when the message doesn't say."""
+    """None when the message doesn't say."""
     try:
         ms = created_ms(msg["id"]) - created_ms(msg["nonce"])
     except (KeyError, TypeError, ValueError):
@@ -82,7 +78,7 @@ def is_mine(msg):
 
 
 def timing(msg):
-    """The Timing of a message to mark, or None."""
+    """None: no mark."""
     s = SETTINGS.store
     off = gap(msg)
     if off is None or (msg.get("author") or {}).get("bot") or (s.ignoreSelf and is_mine(msg)):
@@ -110,11 +106,13 @@ def in_words(ms):
 
 
 def label(t):
-    """What to write behind a name in the chat."""
     if not t.off:
         return "· old Android app"
     words = in_words(abs(t.off))
     return f"· clock {words} fast" if t.off < 0 else f"· {words} late"
+
+
+EVENTS = ("MESSAGE_CREATE",)
 
 
 def on_dispatch(event, data):

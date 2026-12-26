@@ -1,10 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Online and all members of a server above its member list and in its icon's tooltip, and who is in voice.
-
-The numbers come from what Discord sends Phoenix anyway: server data, member list updates and voice states. A channel's
-own list may leave people out, so its online count is that list's. native.c draws the line and asks for a server (once)
-when nothing came by itself. File: native-member-count.txt, see native.c.
-"""
+"""Online and all members of a server above its member list, and who is in voice, from what Discord sends Phoenix
+anyway. A channel's own list may leave people out, so its online count is that list's."""
 
 import threading
 
@@ -15,7 +11,7 @@ from oncord_api import api, define_settings, server_menu
 NAME = "MemberCount"
 DESCRIPTION = "Counts a server's members, in total and online, above the member list"
 CATEGORY = "Servers & Members"
-HOW = None  # it also shows by itself
+HOW = None
 NATIVE = True
 PARTLY_NATIVE = True
 RESTART_NEEDED = False
@@ -76,7 +72,6 @@ def text(n):
 
 
 def write():
-    """The file, rewritten only when a number changed."""
     changed = False
     voice = oncord_guilds.voice_counts() if SETTINGS.store.voiceActivity else {}
     for gid in set(total) | set(online):
@@ -104,7 +99,6 @@ def note_total(g):
 
 
 def note_list(d):
-    """A member list's update: its groups with their sizes, and the server's own counts."""
     gid, lid = str(d.get("guild_id")), str(d.get("id"))
     if isinstance(d.get("member_count"), int):
         total[gid] = d["member_count"]
@@ -115,7 +109,7 @@ def note_list(d):
         lists.setdefault(gid, {})[lid] = sum(
             g.get("count") or 0 for g in groups if isinstance(g, dict) and g.get("id") != "offline"
         )
-    # A whole list comes only as the answer to being asked for one
+    # a whole list comes only as the answer to being asked for one
     if any(isinstance(op, dict) and op.get("op") == "SYNC" for op in d.get("ops") or []) and gid in waiting:
         list_of[waiting.pop(gid)] = (gid, lid)
 
@@ -154,6 +148,21 @@ def on_send(op, d):
                 elif new:
                     waiting.pop(gid, None)
     return False
+
+
+EVENTS = (
+    "READY",
+    "GUILD_CREATE",
+    "GUILD_DELETE",
+    "GUILD_MEMBER_LIST_UPDATE",
+    "THREAD_MEMBER_LIST_UPDATE",
+    "THREAD_MEMBERS_UPDATE",
+    "PRESENCE_UPDATE",
+    "READY_SUPPLEMENTAL",
+    "VOICE_STATE_UPDATE",
+    "PASSIVE_UPDATE_V1",
+    "PASSIVE_UPDATE_V2",
+)
 
 
 def on_dispatch(event, data):
@@ -200,7 +209,7 @@ def on_dispatch(event, data):
 
 
 def look_up(gid):
-    """A server's counts from Discord: (status, server)."""
+    """(status, server)"""
     status, g = api("GET", f"/guilds/{gid}?with_counts=true")
     if status == 200 and isinstance(g, dict):
         with lock:
@@ -212,7 +221,7 @@ def look_up(gid):
 
 
 def on_command(args):
-    """ "count <server id>": native.c shows an open server that Discord sent no numbers for."""
+    """ "count <server id>": an open server that Discord sent no numbers for."""
     gid = args.removeprefix("count ")
     if not gid.isdigit() or gid in total or gid in asked:
         return

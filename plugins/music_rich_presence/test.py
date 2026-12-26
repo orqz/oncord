@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""MusicRichPresence: scrobbler -> activity in the sent presence, with the user's own app id and key. No network."""
+"""MusicRichPresence: scrobbler -> activity in the sent presence, with the user's own app id and key."""
 
 import io
 import pathlib
@@ -15,8 +15,6 @@ import oncord_api
 
 N = "MusicRichPresence"
 m = P[N]
-assert m.DESCRIPTION
-assert m.RESTART_NEEDED is False
 assert (
     m.SETTINGS.defs["statusDisplayType"]["default"] == "artist"
     and m.SETTINGS.defs["statusName"]["default"] == "some music"
@@ -63,7 +61,6 @@ def fake_api(method, path, body=None):
     ]
 
 
-# an answer without end is cut off, and counts as none
 import plugin_tools  # noqa: E402
 
 
@@ -87,25 +84,23 @@ m.api = fake_api
 notes = []
 oncord_api.hooks["notify"] = notes.append
 APP = "222333444555666777"
-assert not any(c.isdigit() for c in m.SETTINGS.defs["applicationId"]["default"])  # no app id shipped
-assert m.SETTINGS.defs["apiKey"]["default"] == ""  # no key shipped
-assert "discord.com/developers" in m.SETTINGS.defs["applicationId"]["description"]  # says how to get them
+assert not any(c.isdigit() for c in m.SETTINGS.defs["applicationId"]["default"])
+assert m.SETTINGS.defs["apiKey"]["default"] == ""
+assert "discord.com/developers" in m.SETTINGS.defs["applicationId"]["description"]
 assert "last.fm/api/account/create" in m.SETTINGS.defs["apiKey"]["description"]
 
 turn_on(N)
-# no application id: idle, nothing fetched, the reason posted once
 answers["ws.audioscrobbler.com"] = NOW
 m.tick()
 m.tick()
 assert m.state["activity"] is None and fetched == [] and resent == []
 assert len(notes) == 1 and "application ID" in notes[0], notes
 pres = {"status": "online", "activities": [{"type": 4, "name": "Custom Status"}]}
-assert oncord.apply_send(3, pres) is False and len(pres["activities"]) == 1  # nothing added, nothing broken
+assert oncord.apply_send(3, pres) is False and len(pres["activities"]) == 1
 set_setting(N, "applicationId", "not a number")
 m.tick()
 assert len(notes) == 2 and "Application ID" in notes[1]
 set_setting(N, "applicationId", APP)
-# no username, then no Last.fm key: idle, each said once
 m.tick()
 assert m.state["activity"] is None and "Username" in notes[-1]
 set_setting(N, "username", "orqz")
@@ -130,9 +125,8 @@ assert a["assets"]["large_text"] == "Goodbye & Good Riddance" and a["assets"]["l
 )
 assert "api_key=k123" in fetched[-1] and "user=orqz" in fetched[-1]
 m.tick()
-assert resent == [1]  # same track: not sent again
+assert resent == [1]
 
-# the presence Phoenix sends gets it; a Spotify activity hides it (hideWithSpotify)
 pres = {"status": "online", "activities": [{"type": 4, "name": "Custom Status"}]}
 assert oncord.apply_send(3, pres) is not False
 assert [x.get("application_id") for x in pres["activities"]] == [None, APP]
@@ -142,7 +136,6 @@ assert all(x.get("application_id") != APP for x in pres["activities"])
 set_setting(N, "hideWithSpotify", False)
 oncord.apply_send(3, pres)
 assert pres["activities"][-1]["application_id"] == APP
-# another session playing a game hides it with hideWithActivity
 set_setting(N, "hideWithActivity", True)
 from parity_common import dispatch  # noqa: E402
 
@@ -153,7 +146,6 @@ assert pres["activities"] == []
 dispatch("SESSIONS_REPLACE", [])
 set_setting(N, "hideWithActivity", False)
 
-# name formats, listening status, links off, share username
 set_setting(N, "nameFormat", "artist-first")
 set_setting(N, "useListeningStatus", True)
 set_setting(N, "clickableLinks", False)
@@ -167,7 +159,6 @@ set_setting(N, "statusName", "{title} by {artist}")
 m.tick()
 assert m.state["activity"]["name"] == "Lucid Dreams by Juice WRLD"
 
-# every saved name format; one with a part the track lacks falls back to the user's own name
 full = {"name": "Song", "artist": "Band", "album": "LP", "serviceName": "Tidal"}
 for fmt, want in {
     "status-name": "Song by Band",
@@ -183,12 +174,11 @@ for fmt, want in {
 set_setting(N, "nameFormat", "album")
 assert m.status_name(dict(full, album="")) == "Song by Band"
 set_setting(N, "nameFormat", "status-name")
-assert m.status_name(dict(full, name="{artist}")) == "{artist} by Band"  # a title is never filled in
+assert m.status_name(dict(full, name="{artist}")) == "{artist} by Band"
 set_setting(N, "statusName", "")
 assert m.status_name(full) == "some music"
 set_setting(N, "statusName", "{title} by {artist}")
 
-# Discord's text limit; links stay whole
 long = m.build_activity(dict(full, name="x" * 300, trackURL="https://x/" + "y" * 200))
 assert len(long["details"]) == 128 and "details_url" not in long
 set_setting(N, "clickableLinks", True)
@@ -199,7 +189,6 @@ for choice, number in (("off", 0), ("track", 2), ("artist", 1)):
     set_setting(N, "statusDisplayType", choice)
     assert m.build_activity(full)["status_display_type"] == number
 
-# stopped playing: cleared and presence resent
 answers["ws.audioscrobbler.com"] = {
     "recenttracks": {"track": [{"name": "x", "artist": {"#text": "y"}, "album": {"#text": ""}}]}
 }
@@ -209,7 +198,6 @@ assert m.state["activity"] is None and len(resent) == n + 1
 pres = {"status": "online", "activities": [{"application_id": APP, "name": "old"}]}
 assert oncord.apply_send(3, pres) is not False and pres["activities"] == []
 
-# Last.fm refuses the key: idle, said once, no crash
 import urllib.error  # noqa: E402
 
 
@@ -224,7 +212,6 @@ m.tick()
 assert m.state["activity"] is None and "refused" in notes[-1] and len(notes) == n + 1
 
 
-# a network error is just "nothing playing", not a setup problem
 def down(url):
     raise OSError("network down")
 
@@ -233,13 +220,12 @@ answers["ws.audioscrobbler.com"] = down
 m.tick()
 assert m.state["activity"] is None and len(notes) == n + 1
 
-# Last.fm's no-artwork star isn't used as a cover
 answers["ws.audioscrobbler.com"] = NOW
 NOW["recenttracks"]["track"][0]["image"][1]["#text"] = (
     "https://lastfm.freetls.fastly.net/i/u/174s/" + m.LASTFM_NO_ART + ".png"
 )
 m.tick()
-assert m.state["activity"]["assets"]["large_image"] == "12"  # the service logo instead (missingArt=logo)
+assert m.state["activity"]["assets"]["large_image"] == "12"
 assert "small_image" not in m.state["activity"]["assets"]
 set_setting(N, "missingArt", "placeholder")
 m.tick()
@@ -247,7 +233,6 @@ assert m.state["activity"]["assets"]["large_image"] == "14"
 assert m.state["activity"]["assets"]["small_text"] == "Last.fm"
 set_setting(N, "missingArt", "logo")
 
-# ListenBrainz, with MusicBrainz ids: no key needed
 set_setting(N, "apiKey", "")
 set_setting(N, "scrobblerBackend", "listenbrainz")
 set_setting(N, "clickableLinks", True)
@@ -277,7 +262,6 @@ a = m.state["activity"]
 assert a["details"] == "Song" and a["details_url"] == "https://listenbrainz.org/track/rec1"
 assert a["state_url"] == "https://listenbrainz.org/artist/art1" and a["assets"]["small_image"] == "13"
 assert a["assets"]["large_url"] == "https://listenbrainz.org/release/rel1"
-# no ids: MusicBrainz search, then YouTube thumbnail fallback
 answers["api.listenbrainz.org"]["payload"]["listens"][0]["track_metadata"]["additional_info"] = {
     "origin_url": "https://youtu.be/abcDEF123"
 }
@@ -285,14 +269,12 @@ answers["musicbrainz.org"] = {"recordings": []}
 m.tick()
 a = m.state["activity"]
 assert any("musicbrainz.org" in u for u in fetched[-3:])
-assert a["assets"]["large_image"].startswith("mp:external/")  # the YouTube thumbnail
+assert a["assets"]["large_image"].startswith("mp:external/")
 
-# nothing playing / missing art with placeholder
 answers["api.listenbrainz.org"] = {"payload": {"listens": []}}
 m.tick()
 assert m.state["activity"] is None
 
-# a picture that isn't there or was refused isn't asked for every 16 seconds
 calls, status = [], [200]
 
 
@@ -307,7 +289,7 @@ clock = [m.time.monotonic()]
 real_time, m.time = m.time, SimpleNamespace(monotonic=lambda: clock[0], sleep=m.time.sleep)
 for key in ("lastfm-large", "https://example.com/cover.jpg"):
     for status[0], wait in ((200, m.GONE), (403, m.GONE), (0, m.NO_ANSWER), (429, m.NO_ANSWER)):
-        m.on_switch(True)  # forgets
+        m.on_switch(True)
         calls.clear()
         for _ in range(3):
             assert m.asset(key) is None

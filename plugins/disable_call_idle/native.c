@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// DisableCallIdle: no leaving a DM call after 3 minutes alone, no move to a server's AFK channel
-// when idle.
-// Each timer is an async block that sleeps and then acts; its hooked Future::poll answers Ready at
-// once.
+// No leaving a DM call after 3 minutes alone, no move to a server's AFK channel when idle. Each
+// timer is an async block that sleeps and then acts; its hooked Future::poll answers Ready at once.
 
 #include "native.addr.h"
 

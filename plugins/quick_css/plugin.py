@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Recolours Phoenix from quickcss.css as you save it.
-
-Phoenix has no CSS, only a palette of named tokens (quick_css_tokens.txt), so only the file's variables count.
-native-palette.txt ("token<TAB>rrggbbaa") has the layers of other plugins (oncord_api.palette_layers) at the bottom,
-also with QuickCSS off, then the file, then the colours picked under Your Colours (core/colours.py).
-"""
+"""Recolours Phoenix from quickcss.css as you save it. Phoenix has no CSS, only a palette of named tokens
+(quick_css_tokens.txt), so only the file's variables count. native-palette.txt has the other plugins' layers at the
+bottom, then the file, then the colours picked under Your Colours."""
 
 import colorsys
 import math
@@ -37,12 +34,11 @@ PALETTE = DIR / "native-palette.txt"
 TOKENS = Path(__file__).with_name("quick_css_tokens.txt").read_text(encoding="utf-8").split()
 TOKEN_SET = set(TOKENS)
 
-# Discord web variable -> the Phoenix tokens it sets: older names Vencord themes use, and ones that set
-# several tokens. Any other variable sets the token of the same name.
+# Discord web variable -> the Phoenix tokens it sets: older names Vencord themes use, and ones that set several
+# tokens. Any other variable sets the token of the same name.
 ALIASES = {
-    # surfaces: Phoenix draws the chat and the member list with background-base-lower, the server and channel
-    # lists with background-base-lowest, the account panel and Settings with background-base-low, the chat bar
-    # with chat-background-default
+    # the chat and the member list are background-base-lower, the server and channel lists background-base-lowest, the
+    # account panel and Settings background-base-low
     "background-primary": ("background-base-lower", "chat-background"),
     "bg-base-primary": ("background-base-lower", "chat-background"),
     "background-secondary": ("background-base-lowest", "channel-background-default"),
@@ -66,7 +62,6 @@ ALIASES = {
     ),
     "deprecated-card-bg": ("card-background-default",),
     "input-background": ("input-background-default",),
-    # text and icons
     "text-normal": ("text-default",),
     "text-primary": ("text-default",),
     "header-primary": ("text-strong",),
@@ -79,7 +74,6 @@ ALIASES = {
     "interactive-hover": ("interactive-text-hover", "interactive-icon-hover"),
     "interactive-active": ("interactive-text-active", "interactive-icon-active"),
     "channels-default": ("channels-default", "channel-icon"),
-    # accent
     "brand-experiment": (
         "background-brand",
         "control-primary-background-default",
@@ -87,7 +81,6 @@ ALIASES = {
     ),
     "brand-500": ("background-brand", "control-primary-background-default", "switch-background-selected-default"),
     "brand-new-500": ("background-brand", "control-primary-background-default", "switch-background-selected-default"),
-    # status
     "status-positive": ("status-positive", "status-online"),
     "green-360": ("status-online",),
     "yellow-300": ("status-warning",),
@@ -98,7 +91,7 @@ ALIASES = {
     "status-offline": ("text-status-offline",),
 }
 
-# Phoenix token -> the variables that set it if nothing else in the file does, the first one there wins
+# token -> the variables that set it if nothing else in the file does, the first one there wins
 FALLBACKS = {
     "background-base-lowest": (
         "background-tertiary",
@@ -291,14 +284,14 @@ NAMED = {
     "yellowgreen": 0x9ACD32,
 }
 
-MAX_VALUE = 1000  # characters; no colour is longer
+MAX_VALUE = 1000  # characters
 MAX_LINKS = 200  # variables that lead to each other, one after another
 
 _NUM = r"[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?"
 
 
 def _channel(text, scale):
-    """A number or percentage -> 0..1 of `scale` (255 for rgb, 1 for alpha/hsl)."""
+    """0..1 of `scale` (255 for rgb, 1 for alpha/hsl)."""
     text = text.strip()
     if text.lower() == "none":
         return 0.0
@@ -318,7 +311,7 @@ def _hue(text):
 
 
 def _args(inner):
-    """rgb()/hsl() arguments, comma or space syntax, with an optional "/ alpha"."""
+    """Comma or space syntax, with an optional "/ alpha"."""
     alpha = None
     if "/" in inner:
         inner, alpha = inner.split("/", 1)
@@ -335,7 +328,7 @@ def _byte(x):
 
 
 def parse_color(value):
-    """A CSS colour -> 0xRRGGBBAA, or None if it isn't one we read."""
+    """0xRRGGBBAA, or None if it isn't one we read."""
     v = value.strip().lower()
     if v.endswith("!important"):
         v = v[:-10].strip()
@@ -369,7 +362,7 @@ def parse_color(value):
 
 
 def declarations(css):
-    """The custom properties in a CSS file, in order: [(name without --, value)]."""
+    """The custom properties in order: [(name without --, value)]."""
     css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
     return [
         (m.group(1).lower(), m.group(2).strip()) for m in re.finditer(r"--([a-z0-9_-]+)\s*:\s*([^;{}]*)", css, re.I)
@@ -377,9 +370,8 @@ def declarations(css):
 
 
 def resolve(value, defined, known, depth=0):
-    """Put in var(--x) and var(--x, fallback) from the file's own variables. None if one isn't there, they
-    lead back to each other, or the value gets too long. known: the variables resolved so far, filled in
-    here."""
+    """Puts in var(--x) and var(--x, fallback). None if one isn't there, they lead back to each other, or the value
+    gets too long. known: filled in here."""
 
     def sub(m):
         name, fallback = m.group(1).lower(), m.group(2)
@@ -407,8 +399,7 @@ def tokens_for(name):
 
 
 def compile_css(css):
-    """{"colors": {token: 0xRRGGBBAA}} of a CSS file. Variables that aren't a colour or a token are
-    skipped."""
+    """{"colors": {token: 0xRRGGBBAA}}. Variables that aren't a colour or a token are skipped."""
     decls = declarations(css)
     defined = dict(decls)
     colors, known, found = {}, {}, {}
@@ -429,7 +420,7 @@ def compile_css(css):
 
 
 def palette_text(colors):
-    """native-palette.txt's text, in palette order (as the C side reads it)."""
+    """In palette order, as the C side reads it."""
     order = {t: i for i, t in enumerate(TOKENS)}
     plain = sorted((t for t in colors if t[0] != "@"), key=lambda t: order.get(t, len(order)))
     return "".join(f"{t}\t{colors[t]:08x}\n" for t in plain) + gradients.lines(colors)
@@ -445,7 +436,7 @@ _logged = set()
 
 
 def log_once(text):
-    """Log the error being handled. sync() runs twice a second, so each only once."""
+    """sync() runs twice a second, so each error only once."""
     if text not in _logged:
         _logged.add(text)
         log.exception("QuickCSS: %s", text)
@@ -463,7 +454,7 @@ def ensure_file():
 
 
 def open_file():
-    """The path of quickcss.css, made if missing. Works with the plugin off too."""
+    """Made if missing. Works with the plugin off too."""
     ensure_file()
     return CSS
 
@@ -490,8 +481,6 @@ def layer_colors():
 
 
 def sync():
-    """Write native-palette.txt from the other plugins' layers and, if QuickCSS is on, quickcss.css and the
-    picked colours."""
     with _lock:
         colors = layer_colors()
         if not enabled():

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// AlwaysTrust: web links open without the "leaving Discord" question (domain), downloads without
-// the suspicious-file warning (file). Patched at start; the
-// blocked-domain and custom-protocol checks must stay as they are.
+// Web links open without the "leaving Discord" question (domain), downloads without the
+// suspicious-file warning (file). The blocked-domain and custom-protocol checks must stay as they
+// are.
 
 #include "../../preload/native/chat_rows.h"
 #include "native.addr.h"
 
-// Applies the build's patches [from, to), all or none. 0 on success.
 static int at_apply(const struct native_build *b, size_t from, size_t to) {
     for (size_t i = from; i < to; i++)
         if (!native_patch_fits(&b->patch[i])) return -1;
@@ -18,7 +17,7 @@ static int at_apply(const struct native_build *b, size_t from, size_t to) {
     return 0;
 }
 
-// Is this option on? Without the file: plugin.py's defaults, so downloads keep their warning.
+// Without the file: plugin.py's defaults, so downloads keep their warning.
 static int at_opt(const char *key) {
     char v[8];
     const char *got = cr_read_opt("native-always-trust.txt", key, v, sizeof v);

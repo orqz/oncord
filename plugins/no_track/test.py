@@ -26,27 +26,23 @@ def test_parity_no_track():
     call = {"type": "video_stream_ended", "properties": {"context": "default"}}
     click = {"type": "channel_opened", "properties": {"channel_id": "9"}}
 
-    # badge tracking: only badge events go through
     f, b = send("POST", "/api/v9/science", {"token": "t", "events": [click, game, watch, beat, mine, call]})
     assert f.response is None and b["events"] == [game, beat, mine], b
     f, _ = send("POST", "/api/v9/science", {"token": "t", "events": [click, watch]})
     assert f.response is not None and f.response.status_code == 204
     f, _ = send("POST", "/api/v9/science", {"token": "t", "events": [game]})
     assert f.response is None
-    # no badge tracking: everything blocked
     set_setting(NAME, "allowBadgeTracking", False)
     f, _ = send("POST", "/api/v9/science", {"token": "t", "events": [game]})
     assert f.response.status_code == 204
     f, _ = send("POST", "/api/v9/metrics/v2", {"metrics": []})
     assert f.response.status_code == 204
-    # sentry: discord's tunnel and sentry hosts
     f, _ = send("POST", "/error-reporting-proxy/web", {"x": 1})
     assert f.response.status_code == 204
     fl = tflow.tflow()
     fl.request = tutils.treq(method=b"POST", path=b"/api/1/envelope/", host="o64374.ingest.sentry.io", port=443)
     oncord.request(fl)
     assert fl.response is not None and fl.response.status_code == 200
-    # analytics allowed: everything passes untouched
     set_setting(NAME, "disableAnalytics", False)
     f, b = send("POST", "/api/v9/science", {"token": "t", "events": [click]})
     assert f.response is None and b["events"] == [click]
@@ -63,7 +59,6 @@ def test_parity_no_track():
 
 
 def test_on_without_a_choice():
-    """New users have it on; whoever switched it off keeps it off."""
     turn_on()
     f, _ = send("POST", "/api/v9/science", {"token": "t", "events": []})
     assert f.response.status_code == 204
@@ -74,7 +69,6 @@ def test_on_without_a_choice():
 
 
 def test_everything_else_goes_through():
-    """Signing in, updates and what you see must not notice it."""
     turn_on()
     for method, path in (
         ("POST", "/auth/login"),

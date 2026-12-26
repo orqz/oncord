@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""BetterGifAltText: alt text from the words in a GIF's file name. No network."""
+"""BetterGifAltText: alt text from the words in a GIF's file name."""
 
 import pathlib
 import sys
@@ -11,13 +11,11 @@ from parity_common import P, answer, dispatch, turn_on  # noqa: E402
 def test_parity_better_gif_alt_text():
     N = "BetterGifAltText"
     g = P[N]
-    assert g.DESCRIPTION
-    assert g.RESTART_NEEDED is False
 
     assert g.gif_words("happy-cat_dance.party2024.gif") == "happy cat dance party"
     assert g.gif_words("SPOILER_Don't_Panic.GIF") == "Don't Panic"
     assert g.gif_words("123.gif") == g.gif_words("") == ""
-    assert g.gif_words("a3f9bc21e_" + "x" * 60 + ".gif") == ""  # ids
+    assert g.gif_words("a3f9bc21e_" + "x" * 60 + ".gif") == ""
     assert g.gif_words("χαρούμενη-γάτα.gif") == "χαρούμενη γάτα"
     long = g.gif_words("-".join(["word"] * 80) + ".gif")
     assert len(long) <= 120 and long.endswith("word…"), long

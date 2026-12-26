@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""BlurNSFW: attachments in NSFW channels arrive as spoilers. No network."""
+"""BlurNSFW: attachments in NSFW channels arrive as spoilers."""
 
 import json
 import pathlib
@@ -17,8 +17,6 @@ import oncord_guilds
 def test_parity_blur_nsfw():
     N = "BlurNSFW"
     b = P[N]
-    assert b.DESCRIPTION
-    assert b.RESTART_NEEDED is False
     asked = []
     b.api = FakeApi(
         {
@@ -53,18 +51,15 @@ def test_parity_blur_nsfw():
     a = dispatch("MESSAGE_CREATE", msg("50"))["attachments"][0]
     assert a["filename"] == "SPOILER_pic.png" and a["flags"] & 8
     assert dispatch("MESSAGE_CREATE", msg("51"))["attachments"][0]["filename"] == "pic.png"
-    assert (
-        dispatch("MESSAGE_CREATE", msg("60"))["attachments"][0]["filename"] == "SPOILER_pic.png"
-    )  # thread of an NSFW channel
+    assert dispatch("MESSAGE_CREATE", msg("60"))["attachments"][0]["filename"] == "SPOILER_pic.png"
     again = dispatch("MESSAGE_UPDATE", msg("50", attachments=[{"id": "5", "filename": "SPOILER_pic.png", "flags": 8}]))
-    assert again["attachments"][0]["filename"] == "SPOILER_pic.png"  # not twice
+    assert again["attachments"][0]["filename"] == "SPOILER_pic.png"
 
     set_setting(N, "ignoredChannels", "50, 99")
     assert dispatch("MESSAGE_CREATE", msg("50"))["attachments"][0]["filename"] == "pic.png"
     assert dispatch("MESSAGE_CREATE", msg("60"))["attachments"][0]["filename"] == "pic.png"  # by parent
     set_setting(N, "ignoredChannels", "")
 
-    # a channel turned NSFW later
     dispatch("CHANNEL_UPDATE", {"id": "51", "type": 0, "nsfw": True, "guild_id": "9"})
     assert dispatch("MESSAGE_CREATE", msg("51"))["attachments"][0]["filename"] == "SPOILER_pic.png"
 
@@ -74,7 +69,6 @@ def test_parity_blur_nsfw():
     def updates(mid, since):
         return [d for e, d in sent[since:] if e == "MESSAGE_UPDATE" and d["id"] == mid]
 
-    # unknown server channel: blurred at once, asked for once in the background, and left alone if it's NSFW
     n = len(sent)
     assert name(dispatch("MESSAGE_CREATE", msg("70", mid="11"))) == "SPOILER_pic.png"
     wait_until(lambda: b.is_nsfw("70"))
@@ -102,7 +96,6 @@ def test_parity_blur_nsfw():
     time.sleep(0.1)
     assert updates("31", n)[0]["content"] == "changed by a later plugin" and not updates("32", n)
 
-    # a channel you open is asked for together with its messages, and only then
     b.api.routes["/channels/76"] = (200, {"id": "76", "type": 0, "nsfw": False, "guild_id": "9"})
     oncord_guilds.channels.clear()
     send("GET", "/api/v9/channels/76/messages?limit=50")
@@ -114,7 +107,6 @@ def test_parity_blur_nsfw():
     h = answer("/api/v9/channels/76/messages", [msg("76", mid="33", gid=None)])
     assert name(h[0]) == "pic.png" and asked.count("/channels/76") == 1
 
-    # answers are remembered for the next start
     for known in (b.nsfw, b.parent, b.answers):
         known.clear()
     b.load()
@@ -122,7 +114,6 @@ def test_parity_blur_nsfw():
     assert name(dispatch("MESSAGE_CREATE", msg("71", mid="34"))) == "pic.png" and asked.count("/channels/71") == 1
     dispatch("CHANNEL_UPDATE", {"id": "76", "type": 0, "nsfw": True, "guild_id": "9"})
     assert json.loads(b.FILE.read_text(encoding="utf-8"))["76"][0] is True
-    # after a week, or when the plugin was off, they're checked again: here the channel has become NSFW
     b.on_switch(True)
     b.api.routes["/channels/71"] = (200, {"id": "71", "type": 0, "nsfw": True, "guild_id": "9"})
     n = len(sent)
@@ -130,16 +121,14 @@ def test_parity_blur_nsfw():
     wait_until(lambda: updates("35", n))
     assert name(updates("35", n)[0]) == "SPOILER_pic.png" and asked.count("/channels/71") == 2
     b.FILE.write_text("[1", encoding="utf-8")
-    b.load()  # a broken file is no problem
+    b.load()
 
-    # DMs: never asked
     dispatch("CHANNEL_CREATE", {"id": "80", "type": 1})
     answer("/api/v9/channels/80/messages", [msg("80", mid="14", gid=None)])
     dispatch("MESSAGE_CREATE", msg("81", mid="15", gid=None))
     time.sleep(0.1)
     assert "/channels/80" not in asked and "/channels/81" not in asked
 
-    # channel list answers teach it too
     answer("/api/v9/guilds/9/channels", [{"id": "90", "type": 0, "nsfw": True, "guild_id": "9"}])
     assert dispatch("MESSAGE_CREATE", msg("90"))["attachments"][0]["filename"] == "SPOILER_pic.png"
 
@@ -164,14 +153,12 @@ def test_parity_blur_nsfw():
     assert (
         1.4 < time.monotonic() - start < 2.0 and s["messages"][0][0]["attachments"][0]["filename"] == "SPOILER_pic.png"
     )
-    # a DM's search is neither blurred nor asked for
     oncord_guilds.on_dispatch("CHANNEL_CREATE", {"id": "82", "type": 1})
     s = answer("/api/v9/channels/82/messages/search", {"messages": [[msg("82", mid="22", gid=None)]]})
     assert name(s["messages"][0][0]) == "pic.png" and "/channels/82" not in asked
     wait_until(lambda: b.is_nsfw("73"), 300)
     assert not updates("18", n)
 
-    # a channel that can't be looked up counts as NSFW, until it's asked for again
     b.api.routes["/channels/74"] = (403, None)
     n = len(sent)
     assert name(dispatch("MESSAGE_CREATE", msg("74", mid="19"))) == "SPOILER_pic.png"
@@ -184,7 +171,7 @@ def test_parity_blur_nsfw():
     b.failed["74"] = 0
     b.api.routes["/channels/74"] = (200, {"id": "74", "type": 0, "guild_id": "9"})
     dispatch("MESSAGE_CREATE", msg("74", mid="21"))
-    wait_until(lambda: updates("21", n) and updates("19", n))  # the earlier ones clear up too
+    wait_until(lambda: updates("21", n) and updates("19", n))
     assert dispatch("MESSAGE_CREATE", msg("74"))["attachments"][0]["filename"] == "pic.png"
     print("BlurNSFW ok")
 

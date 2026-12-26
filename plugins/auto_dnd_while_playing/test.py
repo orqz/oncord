@@ -13,7 +13,6 @@ def test_parity_auto_dnd_while_playing():
     pl = P[N]
     turn_on(N)
 
-    assert pl.DESCRIPTION
     d = pl.SETTINGS.defs["statusToSet"]
     assert d["type"] == "select" and d["default"] == "dnd" and d["description"] == "Your status while a game runs"
     assert d["options"] == [
@@ -33,13 +32,11 @@ def test_parity_auto_dnd_while_playing():
         oncord.apply_send(op, d)
         return p["status"]
 
-    # default: any status but invisible becomes dnd while a game runs
     assert phoenix("online") == "dnd"
     assert phoenix("idle") == "dnd"
     assert phoenix("dnd") == "dnd"
     assert phoenix("invisible") == "invisible"
     assert phoenix("online", op=2) == "dnd", "identify's first presence too"
-    # no game: your own status
     assert phoenix("online", acts=[SONG]) == "online"
     assert phoenix("idle", acts=[]) == "idle"
 

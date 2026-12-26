@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Pauses a server's invites with no time limit.
-Discord's own setting stops at 24 hours, the INVITES_DISABLED server feature has no end. It needs Manage
-Server: the entry is below Discord's Security Actions, whose window has that setting. Without that row it's under oncord
-where Discord offers you Server Settings."""
+"""Pauses a server's invites with no time limit: Discord's own setting stops at 24 hours, the INVITES_DISABLED server
+feature has no end."""
 
 import oncord_guilds
 from oncord_api import Ask, api, ask_menu, menu_update, server_menu
@@ -15,10 +13,10 @@ RESTART_NEEDED = False
 
 FEATURE = "INVITES_DISABLED"
 MANAGE_SERVER = 1 << 5
-SECURITY_ACTIONS = "guild-lockdown"  # that row's id
+SECURITY_ACTIONS = "guild-lockdown"  # the row below which the entry goes
 EVENTS = ("READY", "GUILD_CREATE", "GUILD_UPDATE")
 
-paused = {}  # server id -> bool, for those Discord described
+paused = {}  # server id -> bool
 
 
 def change(gid, pause):
@@ -41,7 +39,7 @@ def change(gid, pause):
 
 
 def ask_pause(gid):
-    if gid not in paused:  # Discord leaves out servers that Phoenix has a copy of: look it up on this click
+    if gid not in paused:  # Discord leaves out servers that Phoenix has a copy of
         status, guild = api("GET", f"/guilds/{gid}")
         if status == 200 and isinstance(guild, dict):
             note(guild)

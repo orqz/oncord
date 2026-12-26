@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Fills in replies that would show "Message could not be loaded".
-
-The original comes from the same page of history or the cache, else it is fetched while the answer or new message waits.
-It can't be repaired afterwards: Phoenix ignores `referenced_message` in updates, and sending the message as new again
-would notify twice. `referenced_message` null means deleted, so a reply that has the key, even null, is left alone.
-"""
+"""Fills in replies that would show "Message could not be loaded", while the answer or new message waits. It can't be
+repaired afterwards: Phoenix ignores `referenced_message` in updates, and sending the message as new again would
+notify twice. `referenced_message` null means deleted, so such a reply is left alone."""
 
 import json
 import threading
@@ -28,7 +25,7 @@ CATEGORY = "Chat"
 RESTART_NEEDED = False
 
 REPLY = 19
-PER_MINUTE = 10  # well under Discord's limits; oncord_api also caps all plugins together
+PER_MINUTE = 10
 KEEP = 100
 WAIT = 1.0  # seconds a new message or a channel's history waits at most
 WAIT_APART = 1.5  # pins and search results
@@ -63,7 +60,7 @@ def keep(mid, msg):
 
 
 def see(msg, page=None):
-    """Fill the original in from the page or the cache. True if msg was changed."""
+    """From the page or the cache. True if msg was changed."""
     want = wanted(msg)
     if not want:
         return False
@@ -104,13 +101,13 @@ def resolve(key):
 
 
 def known(key):
-    """Found, or no longer being asked (hold() stops waiting for it)."""
+    """Found, or no longer being asked."""
     with lock:
         return key[1] in cache or key not in asking
 
 
 def fill_held(msgs, seconds):
-    """Fetch the originals, for `seconds` at most, and fill in what came. True if a message was changed."""
+    """For `seconds` at most. True if a message was changed."""
     keys = list(dict.fromkeys(k for k in map(wanted, msgs) if k))
     with lock:
         for key in keys:
@@ -118,10 +115,13 @@ def fill_held(msgs, seconds):
                 asking.add(key)
                 lookups.add(key)
     hold(lookups, keys, resolve, known, seconds)
-    with lock:  # over the limit or out of time: not asked at all, it couldn't be shown any more
+    with lock:  # over the limit or out of time: it couldn't be shown any more
         left = lookups.forget(keys)
         asking.difference_update(left)
     return any([see(m) for m in msgs])
+
+
+EVENTS = ("MESSAGE_CREATE",)
 
 
 def on_dispatch(event, data):

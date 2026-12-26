@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Fills Discord's GIF picker from Giphy instead of Klipy.
-
-With a key set, on_request answers Discord's /gifs/... addresses from Giphy's public API. oncord ships no keys.
-When Giphy fails, it is skipped for BACKOFF seconds, or the search box would stall on every key press.
-"""
+"""Fills Discord's GIF picker from Giphy instead of Klipy, with the user's own key. When Giphy fails, it is skipped
+for BACKOFF seconds, or the search box would stall on every key press."""
 
 import json
 import time
@@ -18,16 +15,16 @@ SETUP = "add your API key in its settings"
 CATEGORY = "Chat"
 RESTART_NEEDED = False
 
-GIF_COUNT = 100  # picker results for a search
-HOT_COUNT = 50  # results for the trending grid
-TIPS = 5  # search suggestions
-BATCH = 50  # most items Giphy returns per request
-BACKOFF = 240  # seconds Giphy is skipped after a failure
+GIF_COUNT = 100
+HOT_COUNT = 50
+TIPS = 5
+BATCH = 50  # the most Giphy returns per request
+BACKOFF = 240  # seconds
 TIMEOUT = 5
-MAX_ANSWER = 8 * 1024 * 1024  # bytes of JSON
+MAX_ANSWER = 8 * 1024 * 1024
 
 skip_until = [0.0]  # monotonic
-cat_cache = {}  # the /gifs/trending answer, once there is one
+cat_cache = {}  # the /gifs/trending answer
 
 SETTINGS = define_settings(
     NAME,
@@ -95,9 +92,6 @@ def giphy_to_discord(item, still):
         "height": int(row.get("height") or 0),
         "preview": thumb or orig["url"],
     }
-
-
-# answering the picker
 
 
 def gif_list(text, want, locale, still):

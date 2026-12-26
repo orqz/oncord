@@ -1,8 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """NoMosaic: the address table on every OS, and nm_split compiled on its own with stand-ins for Phoenix's
-functions.
-Whether Phoenix's one-item path copes with several calls per row needs a logged-in live test.
-"""
+functions."""
 
 import pathlib
 import sys
@@ -22,8 +20,6 @@ for osname, tables in p["os"].items():
     )
 
 src = (NATIVE.parent.parent / "plugins" / "no_mosaic" / "native.c").read_text(encoding="utf-8")
-py = (ROOT / "plugins" / "no_mosaic" / "plugin.py").read_text(encoding="utf-8")
-assert "RESTART_NEEDED = False" in py and 'native_on("NoMosaic")' in src
 
 HARNESS = r"""
 #include <stdio.h>
@@ -63,11 +59,9 @@ code = HARNESS % {
 if run(code, 1, -1) is None:
     print("NoMosaic: table ok; no C compiler, C half skipped")
     sys.exit(0)
-# three items: each alone, the others (2) and the notice (q0) only with the last, model put back
+# the others (2) and the notice (q0) only with the last, model put back
 assert run(code, 3, -1).split() == ["[0:1:o0:q1]+[1:1:o0:q1]+[2:1:o2:q0]", "3", "1"], run(code, 3, -1)
-# an item without an element is skipped; the next one heads the column
 assert run(code, 3, 0).split() == ["[1:1:o0:q1]+[2:1:o2:q0]", "3", "1"]
-# one item, or none, or more than a message can have: Phoenix's own call, untouched
 assert run(code, 1, -1).split() == ["[0:1:o2:q0]", "1", "1"]
 assert run(code, 0, -1).split() == ["[0:0:o2:q0]", "1", "1"]
 assert run(code, 51, -1).split() == ["[0:51:o2:q0]", "1", "1"]

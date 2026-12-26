@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""CopyFileContents: the menu entry. No network: Discord and the downloads are faked."""
+"""CopyFileContents: the menu entry."""
 
 import pathlib
 import sys
@@ -13,7 +13,6 @@ import oncord_api
 def test_parity_copy_file_contents():
     NAME = "CopyFileContents"
     cf = P[NAME]
-    assert cf.DESCRIPTION
     turn_on(NAME)
 
     FILES = {
@@ -61,7 +60,6 @@ def test_parity_copy_file_contents():
     assert cf.as_text(b"bad \xff\xfe\xfd text") is None
     assert cf.as_text(FILES["https://cdn/cut.txt"][:-1], cut=True) == "a" * 9
 
-    # the menu entry copies to the clipboard, and shows only for messages with a text file
     got = []
     cf.copy_text = lambda t: got.append(t) or True
     assert menu("message", NAME, "copy", "11", "22") == "Couldn't download gone.txt (OSError)." and not got
