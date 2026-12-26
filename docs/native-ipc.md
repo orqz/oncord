@@ -4,39 +4,38 @@ What oncord draws inside Phoenix talks to the proxy (`core/oncord_native.py`) th
 UTF-8, one record per line, fields separated by a tab (`⇥` below). The proxy turns tabs and line breaks inside a value into
 spaces. "Whole" files are replaced in one step, so a reader never sees half of one.
 
-| File | Written by | Read by |
+| File | Written by | What it is |
 |---|---|---|
-| `native-state.txt` | proxy, whole | the page, and native plugins that have settings |
-| `native-requests.txt` | page, appended | proxy, a few times a second; then it's emptied |
-| `native-active` | page | proxy: Phoenix's pid, once the page's hooks are in |
-| `native-fit.txt` | the native side, whole, at every start of Phoenix | proxy (`core/phoenix_fit.py`): [what fits this Phoenix](#native-fittxt) |
-| `native-trying.txt` | the native side, on a Phoenix without tables | itself: starts with places it found that ended within 15 s. After 3 it stops using them; 0: Phoenix ran well with them |
-| `native-ready` | proxy, once `native-state.txt` is its own | launchers: they delete it, start a proxy and wait for it (at most 10 s) before opening Discord, as mitmproxy opens its port before the addon has loaded |
-| `native-message-menu.txt` | proxy, whole | `preload/native/menu_entries.h` |
-| `native-menu-when.txt` | proxy, whole | `preload/native/menu_entries.h` |
-| `native-message-notes.txt` | proxy (`core/message_notes.py`) | `preload/native/message_bar.h`: texts under messages, `message id⇥notes`. `\x1e` between two plugins' notes; in one, `\v` is a line break and `\f` comes before the small last line |
-| `native-button-names.txt` | proxy (`core/message_notes.py`) | `preload/native/message_bar.h`: `message id⇥tooltip` of the button whose entry says `names` |
-| `native-clock.txt` | `core/clock.py`, whole | `plugins/send_timestamps/native.c`: `@hours24⇥1` if Discord writes 13:12 and not 1:12 PM, `@american⇥1` if it writes the month before the day |
-| `native-notices.txt` | proxy, appended | `plugins/in_app_notices/native.c` |
-| `native-message-logger.txt` | proxy, whole | MessageLogger's drawing: a line per deleted or edited message, `message id⇥channel id⇥flags⇥number of old versions`. Flags: `d` deleted, `h` highlight switched off, `-` none |
-| `native-hide-stickers.txt` | proxy | `plugins/hide_media/native.c`: `message id⇥1` per message whose stickers aren't drawn |
-| `native-hide-media-active` | `plugins/hide_media/native.c` | proxy: Phoenix's pid while stickers can be hidden; 0 if the function couldn't be hooked |
-| `native-no-reply-mention-active` | `plugins/no_reply_mention/native.c` | proxy: Phoenix's pid while the reply bar starts as set, so replies are sent as the bar says; 0 if it couldn't be hooked |
-| `native-message-logger-active` | MessageLogger's drawing | proxy: Phoenix's pid while it marks deleted messages itself, so they need no "deleted" line; 0 once it can't |
-| `native-pin-dms.txt` | proxy, whole | `plugins/pin_dms/native.c`: `#number⇥RRGGBB or -⇥name` per group, then `channel id⇥group number⇥place` per DM (place 0: Phoenix's order), for the account signed in |
-| `native-hidden-channels.txt` | ShowHiddenChannels' drawing, whole | `core/hidden_channels.py`: Phoenix's pid, then a line per listed channel you can't open: `channel id⇥server id⇥type⇥o or -⇥roles let in⇥roles kept out⇥people let in⇥name`. `o`: Discord sent it without name and roles. Role ids end in commas |
-| `native-fake-nitro.txt` | FakeNitro's native part, appended; emptied when Phoenix starts using it | `plugins/fake_nitro/plugin.py`: Phoenix's pid, then a line per emoji or sticker it let through and per channel you may use them in. The lines are described at the top of `plugins/fake_nitro/native.c` |
-| `native-profile-<name>.txt` | `core/profile_lines.py`, whole, when a profile's answer passes | `preload/native/profile.h`: a line per person, `user id⇥server id or 0⇥look⇥shown at first or 0⇥heading⇥item⇥…`. Look: `b` buttons, `p` labels, `r` rows. An item is a text, a picture, a command, a second line and a colour with `0x1f` between them |
-| `native-dialog.txt` | `core/dialogs.py`, whole | `preload/native/dialog.h`: `dialog⇥number⇥Plugin`, `title⇥text⇥second line`, then `icon⇥address`, `picture⇥address⇥height in % of its width`, `field⇥label⇥value` and `button⇥label⇥command` lines. A new number opens it |
-| `native-dialog-active` | `preload/native/dialog.h` | proxy: the pid of a Phoenix that draws dialogs |
-| `native-edit-users.txt` | EditUsers, whole | EditUsers: `message id⇥RRGGBB`, and `@open`, `@id`, `@who`, `@face`, `@name`, `@picture`, `@colour` for its window, which opens when `@open` changes. Save sends the plugin command `save <id>` with the three texts, each after a 0x1f |
-| `voice-message-<number>.tmp` | VoiceMessages, on a click on Send | `plugins/voice_messages/plugin.py`, which reads it and deletes it at once: the recording. `plugins/voice_messages/native.c` describes it |
-| `native-voice-message.txt` | `plugins/voice_messages/plugin.py`, whole | VoiceMessages' window: `@sent⇥number`, or `@failed⇥number why`. For a sound file `@picked⇥number name`, then `@file⇥number name` when the next one is there, or `@cancelled⇥number` |
-| `voice-file-<number>.tmp` | `plugins/voice_messages/plugin.py`, after Choose File | `plugins/voice_messages/native.file.h`, which deletes it when it opens it (Windows: when it has read it): the file's sound, on Windows its path |
-| `native-notices-active` | `plugins/in_app_notices/native.c` | proxy: the pid of a Phoenix that draws banners, 0 once it can't |
+| `native-state.txt` | proxy, whole | what the page shows, and the plugins' settings |
+| `native-requests.txt` | page, appended | clicks for the proxy, which empties it |
+| `native-active` | page | Phoenix's pid, once the page's hooks are in |
+| `native-fit.txt` | Phoenix's side, whole, at every start | [what fits this Phoenix](#native-fittxt) |
+| `native-found.bin` | Phoenix's side, whole | where everything is in a Phoenix without tables, so only its first start searches |
+| `native-trying.txt` | Phoenix's side | counts starts that ended within 15 s, on a Phoenix without tables. After 3 it stops using the places it found |
+| `native-ready` | proxy | `native-state.txt` is its own now. Launchers wait for it before they open Discord |
+| `native-message-menu.txt`, `native-menu-when.txt` | proxy, whole | [menu entries](#the-menu-files) |
+| `native-message-notes.txt` | proxy | texts under messages: `message id⇥notes`. `\x1e` between two plugins' notes; in one, `\v` is a line break and `\f` comes before the small last line |
+| `native-button-names.txt` | proxy | `message id⇥tooltip` of the button whose entry says `names` |
+| `native-clock.txt` | proxy, whole | `@hours24⇥1` for 13:12 instead of 1:12 PM, `@american⇥1` for the month before the day |
+| `native-notices.txt` | proxy, appended | [banners](#native-noticestxt) |
+| `native-profile-<name>.txt` | proxy, whole | a line per person, `user id⇥server id or 0⇥look⇥shown at first or 0⇥heading⇥item⇥…`. Look: `b` buttons, `p` labels, `r` rows. An item is a text, a picture, a command, a second line and a colour with `0x1f` between them |
+| `native-dialog.txt` | proxy, whole | `dialog⇥number⇥Plugin`, `title⇥text⇥second line`, then `icon⇥address`, `picture⇥address⇥height in % of its width`, `field⇥label⇥value` and `button⇥label⇥command` lines. A new number opens it |
+| `native-<name>-active` | Phoenix's side | the pid of a Phoenix that does this part itself (dialogs, notices, hide-media, no-reply-mention, message-logger, fake-nitro); 0 once it can't |
 
-Files of `ChatFile` (`core/chat_rows.py`) and `native-platforms.txt` are written whole now and then. In between, changed lines
-are added at the end: the last line of a key wins. Other native plugins have a data file of their own, `native-<name>.txt`, described at the top of their `plugin.py` or `native.c`.
+Plugins' own files:
+
+| File | What it says |
+|---|---|
+| `native-message-logger.txt` | `message id⇥channel id⇥flags⇥number of old versions`. Flags: `d` deleted, `h` highlight switched off, `-` none |
+| `native-hide-stickers.txt` | `message id⇥1` per message whose stickers aren't drawn |
+| `native-fake-nitro-stickers.txt` | `sticker id⇥1` per sticker that a message shows itself, so its link isn't drawn |
+| `native-pin-dms.txt` | `#number⇥RRGGBB or -⇥name` per group, then `channel id⇥group number⇥place` per DM (place 0: Phoenix's order) |
+| `native-hidden-channels.txt` | from Phoenix's side: its pid, then `channel id⇥server id⇥type⇥o or -⇥roles let in⇥roles kept out⇥people let in⇥name`. `o`: Discord sent it without name and roles |
+| `native-edit-users.txt` | `message id⇥RRGGBB`, and `@` lines for its window, which opens when `@open` changes |
+| `native-voice-message.txt` | `@sent⇥number` or `@failed⇥number why`; for a sound file `@picked⇥number name`, `@file⇥number name`, `@cancelled⇥number` |
+
+Other native plugins, and the `voice-*.tmp` files, are described at the top of their `plugin.py` or `native.c`. In files of `ChatFile`
+(`core/chat_rows.py`) and `native-platforms.txt`, changed lines are added at the end: the last line of a key wins.
 
 ## `native-state.txt`
 
@@ -50,15 +49,9 @@ The first character says what a line is about.
 | `%Plugin⇥*⇥plugin⇥label⇥category⇥1\|0[⇥1\|0[⇥note]]` | how to show a plugin: its readable name, its group, and whether switching it needs a restart. Then a `1` if it still does its main job when its native part doesn't fit (`PARTLY_NATIVE`), and what is wrong with it. The third field is `own` for one of the user's own plugins, and `locked` if that can't be switched on: it gets no switch |
 | `#line` | a line of the About tab. `#*text` is a heading, `#-text` a list item, `#!apply` says that an update waits. `#!bunny`, `#!title`, `#!line`, `#!do` and `#!button`, each with a text, make the strip on the Updater page: the picture, the headline, the small line, and the button's action and label. `#!beta`: this is a beta. Line 1 is the version, line 2 the update's state in one sentence |
 
-The plugin's label comes as a line of its own because older native sides show whatever
-follows a plugin's switch as its description, but pass over `%` lines they don't know. No
-setting is called `*`. A page that finds no such line for a plugin shows its name. `~themes`, `~colours`, `~backup` and
-`~own` in a plugin's place are parts of the page (`core/settings_page.py`). One of the user's own plugins without a usable name is
-called `~own/folder`.
-
-The groups, in the order to show them: Chat, Appearance, Privacy, Voice, Servers & Members,
-Profiles, Utility, Developer (`core/plugin_info.py`). "Your plugins" comes before them. Requests always use the plugin's name,
-never the label.
+A page that finds no `*` line for a plugin shows its name. `~themes`, `~colours`, `~backup` and `~own` in a plugin's place are parts of
+the page (`core/settings_page.py`). One of the user's own plugins without a usable name is called `~own/folder`. Requests always use the
+plugin's name, never the label. The groups are in `core/plugin_info.py`.
 
 ## `native-palette.txt`
 
@@ -71,22 +64,18 @@ far along they are, in 1/1000. A native side that doesn't know these lines, or c
 
 ## `native-fit.txt`
 
-    pid⇥version⇥1|0
+    pid⇥version⇥1|0|again
     Plugin
     Plugin
 
-First Phoenix's pid, its version and whether oncord's page is in. Then a line for each native plugin that stays off
-because this Phoenix isn't the one it was written for, by name, also those the user has switched off. On a Phoenix
-oncord doesn't know and can't find its places in, that is every one. QuickCSS stands for themes and picked colours too.
-
-The version comes from Phoenix's folder, else from the build that fits. Without either (a new build on macOS) it is
-`build-` and a number made from its code. It's only compared, never shown. The file counts while that pid runs. A second
-Discord that hands over to the first and quits also writes one; the proxy then goes on with the first one's.
-
-It is written again with 0 when Settings was drawn twice and oncord's rows never got in, and with 1 if they do later.
+First Phoenix's pid, its version and whether oncord's page is in. `again`: nothing is, but it will be at the next start,
+because finding oncord's places in a new Phoenix took too long. Then a line for each native plugin that stays off
+because this Phoenix isn't the one it was written for, also those the user has switched off. QuickCSS stands for themes and
+picked colours too. The file counts while that pid runs. It's written again with 0 when Settings was drawn twice and oncord's
+rows never got in, and with 1 if they do later.
 
 A native side that isn't there (ARM64, an Intel Mac, `ONCORD_NATIVE=0`) writes no file, and nothing is said.
-`phoenix-told.txt`, beside it, is the proxy's own: the last version the user got the notice about.
+`phoenix-told.txt`, beside it, is the last version the user got the notice about.
 
 ## `native-requests.txt`
 
@@ -137,7 +126,7 @@ keeps pictures.
 
 ## `native-notices.txt`
 
-`title⇥body`, one line per banner. Only lines added while that Phoenix runs are shown, so
-the proxy empties the file when it starts (unless a Phoenix is reading it), and starts it
+`title⇥body`, one line per banner. Only lines added while that Phoenix runs are shown. The proxy
+overwrites each with empty lines after 10 seconds, or at its next start after a crash, and starts the file
 again when it gets larger than 64 KB. Banners are drawn in the main view, so Settings
 covers them: oncord's page says what matters there itself (its restart bar).

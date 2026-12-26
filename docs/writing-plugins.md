@@ -75,6 +75,7 @@ from oncord_api import DROP, block
 NAME = "MyPlugin"
 DESCRIPTION = "Hides messages that say hello"
 CATEGORY = "Chat"
+EVENTS = ("MESSAGE_CREATE",)    # what on_dispatch gets
 
 
 def on_request(req):            # every HTTP request to discord.com
@@ -86,7 +87,7 @@ def on_response(req, data):     # the JSON Discord answered
     return False                # or edit `data` in place and return True
 
 
-def on_dispatch(event, data):   # every gateway event, such as "MESSAGE_CREATE"
+def on_dispatch(event, data):   # the gateway events in EVENTS
     return False                # or edit `data` and return True, or return DROP to hide it
 ```
 
@@ -98,6 +99,7 @@ All of them are optional. The other hooks:
 | `on_cdn(req)` | a request for a picture; return an `http.Response` to answer it yourself. Addresses below `/oncord/` never go to Discord, so use those for your own |
 | `on_resend(event, data)` | an event a plugin sends Phoenix again, for plugins that change how messages or people look |
 | `on_switch(on)` | the plugin was switched. When off, send back the real values of anything Phoenix keeps |
+| `slash_commands()` | a list of `SlashCommand(name, description, run, options)` for Discord's own "/" list. `run(channel_id, values)` returns a text only you see, `Send(text)` to send it as you, or None. Options come from `slash_option(name, description, kind, required)`; the kinds are text, whole, number, switch and person |
 | `on_command(args)` | a click on the plugin's own panel ([native-plugins.md](native-plugins.md#user-panel-rows)) |
 
 In oncord's own `plugins/`, the folder can also have a `test.py` ([CONTRIBUTING.md](../CONTRIBUTING.md#tests)), a `native.c` ([native-plugins.md](native-plugins.md))
@@ -136,7 +138,7 @@ They show up in Settings by themselves. In a port, use Vencord's setting names a
 
 | | |
 |---|---|
-| `EVENTS = ("MESSAGE_CREATE",)` | the only events `on_dispatch` gets. Without it, oncord reads the start of `on_dispatch` to see which ones it ignores, so test the event's name first |
+| `EVENTS = ("MESSAGE_CREATE",)` | the only events `on_dispatch` gets. Without it, it gets all of them. Discord sends far more presence and typing events than anything else, so always add it |
 | `RESTART_NEEDED = False` | whether switching it needs a restart. Without it, oncord guesses: yes with `on_dispatch`, `on_response` or `on_cdn`, since Phoenix keeps what it has loaded, and yes without any hook |
 | `ENABLED_BY_DEFAULT = True` | starts on. Only for what the [rules](../CONTRIBUTING.md#rules-for-plugins) name |
 | `HOW = "Right-click a server, then oncord"` | for a plugin that shows nothing by itself: where people find it. Settings adds it to its description. One with menu entries that also shows something by itself says `HOW = None` |

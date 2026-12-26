@@ -20,21 +20,11 @@ A port's folder is Vencord's plugin name in snake_case.
 | Windows | `%LOCALAPPDATA%\Discord\phoenix-<version>\Discord.exe` | RVA | any PE disassembler, then `tools/re/native_fn.py` |
 | macOS arm64 | `Discord`, inside the app | vaddr | `tools/re/macho.py` |
 
-The tools need capstone and numpy, which aren't in `requirements.txt`. Run them with `python -I` and `PHX=<binary>`. What helps,
-most reliable first:
-
-- a string only that function uses: an element id, a translation key, a type name (`phx.py str "text"`)
-- its source file: a Rust panic has a `Location` with the path, line and column. On Linux the path's pointer is a
-  relocation, on Windows an absolute address in `.rdata`
-- its callers and callees, their order, and the constants it loads
-- the same function on another OS: the strings, call order and struct offsets are mostly the same
-
-Linux calls other crates through GOT slots (`phx.py`'s `got()` follows them), and small math is often inlined on arm64.
-
-What we know about Phoenix is in [phoenix-notes.md](phoenix-notes.md).
-[Sunbird](https://github.com/sunbird-tools/sunbird) and [phoecord](https://github.com/Nanda070/phoecord) have found many of the
-same functions. Learn facts from them (which function, how it's recognised, offsets), find the address again yourself and never
-copy their code ([originality.md](originality.md)).
+The tools need capstone and numpy, which aren't in `requirements.txt`. Run them with `python -I` and `PHX=<binary>`. What helps
+most: a string only that function uses (`phx.py str "text"`), its source file and line in a Rust panic, its callers and callees,
+and the same function on another OS. [Sunbird](https://github.com/sunbird-tools/sunbird) and
+[phoecord](https://github.com/Nanda070/phoecord) have found many of the same functions. Learn facts from them, find the address
+again yourself and never copy their code ([originality.md](originality.md)).
 
 ## 2. Write the table
 
@@ -126,8 +116,8 @@ only has patches. Those are written at start, so set `RESTART_NEEDED = True`.
 - All plugins are one translation unit, so give your statics a short prefix.
 - Rust frees what it owns: allocate that with `RUST_ALLOC`.
 - A Rust function that returns two words does so in `rax:rdx`. On Windows, call it with `oncord_call2`.
-- Hooking an arm64 function that returns through `x8` takes a stub in assembly. A stub with a stack frame needs CFI, or a
-  Rust panic below it ends Discord. `tests/test_mac_stub_unwind.py` checks that; copy an existing stub.
+- Hooking an arm64 function that returns through `x8` takes a stub in assembly: copy an existing one.
+  `tests/test_mac_stub_unwind.py` checks it.
 - Data from the proxy goes through a file in `~/.config/oncord/` that `plugin.py` writes and `native.c` re-reads.
 
 ## 4. Test it
@@ -135,8 +125,7 @@ only has patches. Those are written at start, so set `RESTART_NEEDED = True`.
 1. `python -I -X utf8 tests/check_native.py <binary>` for each OS you have: every row fits.
 2. `python tests/test_native_plugins.py`: the structure.
 3. `make -C preload` and `make -C windows`, without new warnings. The macOS library needs a Mac; CI builds it.
-4. The other tests ([CONTRIBUTING.md](../CONTRIBUTING.md#tests)), then a row in [live-checklist.md](../tests/live-checklist.md) and a look at it
-   in a signed-in Discord.
+4. The [other tests](../CONTRIBUTING.md#tests), then a look at it in a signed-in Discord.
 
 `tools/phoenix-test/run.sh` starts a second, hidden Phoenix on copies of your data, and `click.sh` clicks in it and takes
 a screenshot.
@@ -152,6 +141,7 @@ needs from the example's `native.addr.h`. `profile.h` and `dialog.h` have a tabl
 |---|---|---|
 | `chat_rows.h` | colours, short texts and icons in a message's header, or in the preview above a reply | IrcColors, ReplyTimestamp |
 | `mentions.h` | the look of @mentions | RoleColorEverywhere |
+| `message_text.h` | what is drawn for a message's text, which itself stays as it is | FakeNitro, MentionAvatars |
 | `redraw.h` | drawing a view again, and a timer on the UI thread | InAppNotices |
 | `overlay.h` | drawing over the whole window | Oneko |
 | `panel.h` | rows above your account in the bottom left, and a button beside the microphone | CallTimer, GameActivityToggle |
@@ -161,11 +151,12 @@ needs from the example's `native.addr.h`. `profile.h` and `dialog.h` have a tabl
 | `sound.h` | recording and playing, 20 ms at a time, with what each system comes with | VoiceMessages |
 | `chat_pane.h` | starting a reply or an edit, mouse and key events in the chat | MessageClickActions, QuickReply |
 | `profile.h` | sections in a person's profile | ShowConnections, MutualGroupDMs |
-| `dialog.h` | a dialog in the middle of the window | ServerInfo, ViewIcons, and EditUsers with text fields of its own. `dl_show()` puts a box you draw yourself there: VoiceMessages. Call `dl_own_window()` when such a window opens and closes: dialogs wait meanwhile |
+| `dialog.h` | a dialog in the middle of the window. `dl_show()` puts a box you draw yourself there; call `dl_own_window()` when it opens and closes | ServerInfo, VoiceMessages |
 | `person_card.h` | opening someone's small profile at a point. AccountPanelServerProfile has its addresses | WhoReacted |
 | `node_host.h` | Phoenix's nodes, with buttons, where it builds elements | used by those two |
 | `text_colour.h` | the colour of a text | PinDMs |
 | `boxes.h` | building rows of boxes, texts and icons in Discord's colours | MemberCount |
+| `links.h` | links on their way to the browser, to change or take them | DirectFileDownload, OpenInApp |
 | `mouse.h` | boxes in the user panel, clicks and drags in them | SpotifyControls |
 | `member_list.h` | a line above the member list, and marks after the names in it | MemberCount, ShowHiddenThings, UserVoiceShow |
 | `rail.h` | a line under Home in the server list | ServerListIndicators |
@@ -189,16 +180,16 @@ def on_response(req, data):                # a channel's history
     FILE.write()
 ```
 
-A changed line is added at the end of the file and the last line of an id wins, so a reader of your own has to allow for that.
-`on_dispatch` does the same with `MODEL.on_dispatch(event, data)`. In C, `cr_table()` opens the file and `cr_get(t, message_id)`
-reads it. `cr_hook_names` colours the author (a colour chosen in EditUsers goes first: `cr_chosen_name`, and
-`cr_chosen_colour(user)` outside chat), `cr_hook_labels` adds a text after the name, `cr_hook_icons` goes before the labels and `cr_hook_replies` adds to a reply's preview. `cr_icon(path, colour)` is one of Phoenix's icons for a label or name.
+`on_dispatch` does the same with `MODEL.on_dispatch(event, data)`. A changed line is added at the end of the file and the last
+line of an id wins. In C, `cr_table()` opens the file and `cr_get(t, message_id)` reads it. `cr_hook_names` colours the author,
+`cr_hook_labels` adds a text after the name, `cr_hook_icons` goes before the labels and `cr_hook_replies` adds to a reply's
+preview. `cr_icon(path, colour)` is one of Phoenix's icons.
 
 ### Mentions
 
 `mn_hook_style(b, I_WALK, I_RUN, fn)` lets you change a mention's style, and `mn_member_colour(user)` is the person's colour
-in that server. `mn_hook_before` puts something in front of a mention, `mn_role_cb` after a role's. Do that only where Phoenix draws inline pictures, or
-a box shows instead: [phoenix-notes.md](phoenix-notes.md#inline-pictures-in-text) lists the places.
+in that server. `mn_hook_before` puts something in front of a mention, `mn_role_cb` after a role's. Phoenix draws inline
+pictures only in messages, pins, search results and the inbox. Elsewhere a box shows instead.
 
 ### Redraw
 
@@ -210,57 +201,54 @@ InAppNotices, 2 Oneko, 3 PinDMs, 4 and 5 the settings, 6 `member_list.h`, 7 `rai
 ### User panel rows
 
 `panel_add(b, "MyPlugin", fill, click)`. `fill` says what the row shows now: a text, a colour and up to six buttons with a
-Phoenix icon each. It's called on each tick, and the panel is drawn again when the answer changes. `click` can hand the
-click to Python with `panel_request("MyPlugin", "next")`, which calls the plugin's `on_command("next")`; do slow work there
-in a thread. Its table starts with the panel's functions.
+Phoenix icon each. It's called on each tick, so only read what's ready. `click` can hand the click to Python with
+`panel_request("MyPlugin", "next")`, which calls the plugin's `on_command("next")`; do slow work there in a thread.
 
-`panel_beside(b, PAIR, TIP, "MyPlugin", fill, click)` puts one button left of the microphone, with an icon, a tooltip and a
-red look for off. There is room for one. When the channel list gets narrower the button gets smaller, then it moves to a thin row above your
-account, with `text` beside it: your name keeps a readable width. The plugin's table needs `GAT_BOUNDS` for that.
+`panel_beside(b, PAIR, TIP, "MyPlugin", fill, click)` puts one button left of the microphone. There is room for one. When the
+channel list is narrow it moves to a row above your account. The plugin's table needs `GAT_BOUNDS` for that.
 
 ### Boxes
 
-`bx_row(box, gap)` and `bx_column(box, gap)` start a `bx_box` and return its style, `bx_new(box)` a plain one. Change the
-style with `bx_len`, `bx_side`, `bx_fill` and `bx_border`: lengths are pixels at 100 % and grow with the zoom. Put things in with
-`bx_text`, `bx_icon` and `bx_add`, then hand the box to Phoenix with `bx_done(box, any)`. Finish each box once.
-`bx_colour(cx, "text-muted", otherwise)` is a colour of the current theme. `bx_click(box, "id", fn)` calls `fn()` on a click. Call `bx_use()` first.
+Call `bx_use()` first. `bx_row(box, gap)` and `bx_column(box, gap)` start a `bx_box` and return its style, `bx_new(box)` a plain
+one. Change the style with `bx_len`, `bx_side`, `bx_fill` and `bx_border`: lengths are pixels at 100 % and grow with the zoom.
+Put things in with `bx_text`, `bx_icon` and `bx_add`, then hand the box to Phoenix with `bx_done(box, any)`, once.
+`bx_colour(cx, "text-muted", otherwise)` is a colour of the current theme. `bx_click(box, "id", fn)` calls `fn()` on a click.
+
+### Pictures
+
+`pic_node(url, side, round)` in `pictures.h` makes a node with a picture, `pic_faces(urls, max, side)` a row of round ones.
+Call `pic_can()` first.
 
 ### Mouse
 
-For boxes in a view of Phoenix's own nodes (the user panel), and boxes that hear the mouse: `mouse.h`. `ms_node(node, draw, which)`
-makes a new node show the box that `draw(box, which)` builds. Phoenix calls it after your function returned, so copy what it needs.
-`ms_listen(box, hear, which)` tells `hear` when the left button goes down on the box, and about each move and release
-in the window, so a drag may leave the box. `over` says if the pointer is on it, `along` how far across, `app` is gpui's. Set
-`style[MS_CURSOR] = MS_HAND` for the hand. Call `ms_use()` first.
+Call `ms_use()` first. `ms_node(node, draw, which)` makes a new node show the box that `draw(box, which)` builds. Phoenix calls
+it after your function returned, so copy what it needs. `ms_listen(box, hear, which)` tells `hear` when the left button goes down
+on the box, and about each move and release in the window. `over` says if the pointer is on it, `along` how far across.
+`ms_listen_both` also tells it about the right button, as `MS_RIGHT`.
 
 ### Member list
 
-`ml_on_top(b, I_ROUTE, I_TOP, fn)`: `fn(any, place, cx)` makes a line above the member list of a server, a channel or a thread.
-It runs each time the list is drawn, so only read what's ready. `ml_redraw()` draws the list again.
+`ml_on_top(b, I_ROUTE, I_TOP, fn)`: `fn(any, place, cx)` makes a line above the member list. It runs each time the list is
+drawn, so only read what's ready. `ml_redraw()` draws the list again.
 
 `ml_after_names(b, order, value, draw)`: a mark after each name. `value(server, user)` returns a number for what it says now,
-0 for no mark; it's asked for every drawn row twice a second. `draw(value, cx)` makes the mark with `ml_icon()`. When a value
-changes, Phoenix makes the rows again. Without a `draw`, only that. The plugin's table starts with the `MLR_` rows.
-`ml_name_colour` is IrcColors' and gives the name another colour.
+0 for no mark; it's asked for every drawn row twice a second. `draw(value, cx)` makes the mark with `ml_icon()`. The plugin's
+table starts with the `MLR_` rows.
 
 ### Server list
 
 `rail_add(b, order, measure, build)` puts a line under the Home button. `measure(&stamp)` returns its height in px at 100 %
-(0: not now) and sets `stamp` to a number that changes with what it shows. It runs twice a second, so only read what's
-ready. `build(any, cx)` makes the line, at exactly that height: the list places its tiles by it. It's 72 px wide.
-`rail_use(b, wait)` only hooks the list, for BetterFolders' bar (`rl_bar`).
+(0: not now) and sets `stamp` to a number that changes with what it shows. `build(any, cx)` makes the line, at exactly that
+height. It's 72 px wide.
 
 ### Chat bar
 
 `cb_add(b, "MyPlugin", fill, click, CB_WAIT)` puts an icon in the chat bar (`-1` instead of `CB_WAIT` if the plugin has
-no tick). `fill` says how it looks each time the bar is drawn: one of Phoenix's icons (or one of ours,
-`preload/ui/svg.c`), a tooltip, and `on` for the white look. Set `narrow` only if it has to stay when the bar is narrow.
-In a small window the others go one by one so that there's room to type, the ones that are on last. Your table needs
-`CB_BOUNDS` for that. No button shows where you can't write. `click` gets the app and the handle of the chat, for
-`composer_type()` (`composer.h`); the keyboard is back in the message box by then. `cb_bar` has the chat pane while
-`fill` runs, for `draft_text()` (`draft.h`): the bar is drawn again with every change of the text. `cb_redraw()` draws
-it again yourself. For a button that is one of the plugin's switches use `struct cb_switch`: its click calls the
-plugin's `on_command("on")` or `("off")`.
+no tick). `fill` says how it looks: an icon, a tooltip, and `on` for the white look. In a small window the icons go one by one,
+except those with `narrow`. Your table needs `CB_BOUNDS` for that. `click` gets the app and the handle of the chat, for
+`composer_type()` (`composer.h`). While `fill` runs, `draft_text()` (`draft.h`) is what is typed. `cb_redraw()` draws the bar
+again. For a button that is one of the plugin's switches use `struct cb_switch`: its click calls the plugin's
+`on_command("on")` or `("off")`.
 
 ### Profile sections
 
@@ -281,67 +269,52 @@ def on_response(req, data):
     return False
 ```
 
-`BUTTONS`, `LABELS` and `ROWS` are the looks. A click on an item with a `command` calls the plugin's `on_command`. In the
-full profile nothing can be clicked yet.
+The command `channel <id>` opens that channel, without the Python half.
+
+`BUTTONS`, `LABELS` and `ROWS` are the looks. A click on an item with a `command` calls the plugin's `on_command`, but not in the
+full profile.
 
 ### Dialogs
 
 `dl_add(b, "MyPlugin")` in C, and `dialogs.show(NAME, title, fields=..., buttons=...)` in Python. It returns False when no
-Phoenix can draw it: then answer with a notice. One is open at a time; X, Escape and a click beside it close it, and it
-takes the keys meanwhile (`chat_pane.h`'s callback returns `CP_SWALLOW`). An open small profile closes when a dialog opens
-(`cp_close_popovers()`), as Phoenix would draw it on top.
+Phoenix can draw it: then answer with a notice. One is open at a time.
 
-`rows=[(picture, name, second text, text, command, label)]` makes it a list with up to 25 rows and texts of up to 1000
-characters. It scrolls between the title and the buttons when the window is too low. Leave `command` and `label` out for a
-row without a button. Give two dialogs the same `place` and the list stays where it's scrolled to.
-
-`once=True` makes it a question: any button closes it.
-
-A window with text fields draws itself: `edit_users` and `send_timestamps`, whose fields say what's typed through
-`nh_on_other` (`node_host.h`).
+`rows=[(picture, name, second text, text, command, label)]` makes it a list with up to 25 rows; leave `command` and `label` out
+for a row without a button. Two dialogs with the same `place` stay where the list is scrolled to. `once=True` makes it a
+question: any button closes it.
 
 ## A new Phoenix build
 
-oncord finds most places in a new build by itself (`preload/core/find.c`, `found.c`). At start, if no table fits, it looks
-through Phoenix's own code in memory for the functions of the newest build in the tables: same size, same code apart from
-the addresses in it. A function that isn't there once, and all data, is found through unchanged functions that use it or
-stand next to it. Anything else counts as missing, and only the plugins that need it stay off. If one of oncord's own
-functions is missing, everything native stays off. Only addresses come from the search: the checks before a hook, the
-bytes of patches and the struct offsets are still those of the tables. It takes about 0.1 s and gives up after 3 s.
-
-The tables are still worth doing for each build: they bring back what the search leaves off, and a person looks at it.
-
-`.github/workflows/discord-update.yml` looks for one twice an hour and posts in our Discord server which native parts still
-fit. It changes nothing in the repo: the steps below are still yours.
+oncord finds most places in a new build by itself (`preload/core/find.c`): it looks in Phoenix's memory for functions with the same
+code as in the newest build it knows. What it doesn't find keeps only the plugins that need it off. If too much is
+missing, it looks for the places of Discord Canary (below). The tables are still worth doing: they bring back what the search leaves
+off, and a person looks at it.
 
 1. Get the new build for each system. Discord keeps old ones too:
    `https://stable.dl2.discordapp.net/distro/phoenix/stable/linux/x64/<version>/full.distro`, a brotli-compressed tar.
-2. Once per system, one after the other, run this. OLD is a build the tables know. It takes about a minute:
-
-   ```
-   python -I tools/re/port.py OLD NEW --write
-   ```
-
-   It adds an entry for the new build beside the old one in every table where it's sure of every address. The rest is a
-   list in two parts. Without `--write` it only shows it.
-3. **LOOK AT THESE**: every address was found, but code that oncord depends on changed, often a struct offset. Compare the
-   old and new code, and the offsets in the plugin's `native.c`. If they still fit, run it again with `--checked NAME,NAME`.
-   If one moved, give it a value per build first.
-4. **BY HAND**: something wasn't found. The list has the old address, the nearest candidates and a hint. Find it as above
-   and add the entry, or run it again with `--found OLD=NEW,OLD=NEW` for functions you found: it writes the rest. Until
-   then the plugin stays off. The table called `oncord` comes first: without it no plugin runs.
+2. Once per system, one after the other: `python -I tools/re/port.py OLD NEW --write`. OLD is a build the tables know. It adds an
+   entry for the new build wherever it's sure of every address, and lists the rest. You can run it again at any time.
+3. **LOOK AT THESE**: code that oncord depends on changed, often a struct offset. Compare it with the plugin's `native.c`. If it
+   still fits, run it again with `--checked NAME,NAME`. If an offset moved, give it a value per build first.
+4. **BY HAND**: something wasn't found. Find it as above and add the entry, or run it again with `--found OLD=NEW,OLD=NEW`.
+   The table called `oncord` comes first: without it no plugin runs.
 5. `python -I -X utf8 tests/check_native.py NEW` checks every entry against the program.
-6. `python -I tools/re/prints.py NEW` writes what the search looks for (`prints_linux.h`, `native_prints.h`). Run it
-   for each system after every change to its tables; `tests/test_native_find.py` fails if it's behind. To see what the
-   search finds in another build, `tools/re/find_main.c` runs it on a program file.
-7. Build oncord and try the plugins in the new Phoenix. The same code can still get a struct with other fields, if only code
-   that oncord doesn't name writes them. No tool here sees that.
+6. `python -I tools/re/prints.py NEW` writes what the search looks for. Run it for each system after every change to its tables;
+   `tests/test_native_find.py` fails if it's behind.
+7. Build oncord and try the plugins in the new Phoenix. A struct can have other fields without any tool here seeing it.
 
-You can run step 2 again at any time: it leaves alone what already has an entry for the new build.
+### Canary
 
-An address belongs in a table, never in a `#define` or an array of its own: one that every build shares would be wrong in
-the next, and `port.py` keeps that plugin out. A place inside a function can be a row too (`BF_WIDE1` in BetterFolders). Give
-a `#define` that only looks like an address, such as a colour, a `u` at the end.
+Canary's structs differ. `preload/core/builds_canary.h` has the places and struct offsets (`preload/core/layout.h`) oncord's
+Settings pages need there, and the search uses them for every Phoenix made that way. All of them have to be there, or no page.
+Only the plugins in `ON_THEIR_OWN` (`preload/core/found.c`) and those with a Canary entry in their tables run.
 
-oncord's own tables are `preload/core/builds_linux.h`, `windows/native_builds.h` and `macos/native_builds.h`. If a function
-there doesn't fit, oncord leaves that Phoenix alone. Phoenix's developer and staff pages are never touched.
+1. `python -I tools/re/other.py OLD NEW` lines up both programs and writes the entry. OLD is a build in the usual tables. It lists
+   what it couldn't prove and never guesses. `--also ENTRY` compares with the same build's entry for another system.
+2. `python -I tools/re/plugins.py OLD NEW folder,folder --write` does the same for plugins' tables. It also proves each number they
+   know about Phoenix's structs: a new one goes into its lists. One that is another there is `NUMBER(usual, other)`.
+3. `python -I tools/re/prints.py NEW`, then `tests/check_native.py NEW`, then open every page.
+
+An address belongs in a table, never in a `#define`: it would be wrong in the next build. Give a `#define` that only looks like
+an address, such as a colour, a `u` at the end. oncord's own tables are `preload/core/builds_linux.h`, `windows/native_builds.h`
+and `macos/native_builds.h`. Phoenix's developer and staff pages are never touched.

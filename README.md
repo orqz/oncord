@@ -14,7 +14,7 @@ A client mod for Discord Phoenix, the new Discord app.
 ## Features
 
 - Easy to install
-- <!-- gen:plugins -->145<!-- /gen --> plugins
+- <!-- gen:plugins -->150<!-- /gen --> plugins
 - Very lightweight
 - Fully customizable
 - Privacy friendly
