@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""oncord's launcher for Windows, like the `oncord` shell script on Linux: starts the proxy, builds the
-certificate bundle only Phoenix trusts (system roots are not touched), and starts Phoenix with oncord.dll
-injected.
+"""oncord's launcher for Windows, like the `oncord` shell script on Linux. Only Phoenix trusts the certificate bundle
+it builds; system roots are not touched.
 
-    oncord.exe [stop | inject | uninject | status]     (core/launcher.py)
-    oncord.exe uninstall [quiet]     (installer.nsi) closes Discord and the proxy; exit status 2: not now
+oncord.exe [stop | inject | uninject | status] is core/launcher.py; `oncord.exe uninstall [quiet]` (installer.nsi)
+closes Discord and the proxy, exit status 2: not now
 """
 
 import contextlib
@@ -27,8 +26,7 @@ CONFDIR = DATA / "mitmproxy"
 
 
 def show(msg, kind):
-    """Notes msg in launcher.log and shows it in a message box: started from a shortcut, our console closes as
-    we exit. Returns the button pressed, or None without a box."""
+    """Started from a shortcut, our console closes as we exit. Returns the button pressed, or None without a box."""
     try:
         DATA.mkdir(parents=True, exist_ok=True)
         with open(DATA / "launcher.log", "a", encoding="utf-8") as f:
@@ -80,8 +78,7 @@ def newest_phoenix():
 
 
 def image(phoenix):
-    """Its process name, or without one that of the Discord we used before. Discord PTB and Canary have their own,
-    and may stay open beside the one we use."""
+    """Its process name, or without one that of the Discord we used before."""
     installs = core_module("discord_installs")
     before = installs.recorded(DATA / "launcher.json") or installs.STABLE
     return (installs.of_program(phoenix) if phoenix else before).program + ".exe"
@@ -92,8 +89,8 @@ class Broken(Exception):
 
 
 def open_without_oncord(phoenix, name):
-    """Something of ours is broken, and this may be the only Discord shortcut there is: open the Discord it was made
-    for, else its Phoenix as it is."""
+    """This may be the only Discord shortcut there is: opens the Discord it was made for, else its Phoenix as it
+    is."""
     if not port_open() and discord_with_oncord(name):  # open, but cut off without the proxy
         discord_closes(name)
     installs = core_module("discord_installs")
@@ -106,7 +103,7 @@ def open_without_oncord(phoenix, name):
 
 
 def open_normally():
-    """Without Phoenix, opens Discord's own launcher: we may have been started from its shortcut."""
+    """We may have been started from Discord's own shortcut."""
     installs = core_module("discord_installs")
     before = installs.recorded(DATA / "launcher.json") or installs.STABLE
     for discord in dict.fromkeys((before, installs.STABLE)):
@@ -118,7 +115,6 @@ def open_normally():
 
 
 def tasklist(*args):
-    """Process IDs tasklist reports for these filters (empty if it can't run)."""
     try:
         out = subprocess.run(
             ["tasklist", "/fo", "csv", "/nh", *args],
@@ -134,7 +130,7 @@ def tasklist(*args):
 
 
 def discord_with_oncord(name):
-    """The process IDs of this Discord that have our DLL loaded, also one that an update has renamed."""
+    """Process IDs, also of one whose DLL an update has renamed."""
     ours = set()
     for _inject, dll in HOOKS.values():
         ours |= tasklist("/m", dll, "/fi", f"imagename eq {name}")
@@ -142,14 +138,12 @@ def discord_with_oncord(name):
 
 
 def discord_without_oncord(name):
-    """Phoenix and the normal Discord open only once: a new one hands over to the running one and quits, so
-    oncord would seem to do nothing."""
+    """Phoenix and the normal Discord open only once: a new one hands over to the running one and quits."""
     return bool(tasklist("/FI", f"IMAGENAME eq {name}") - discord_with_oncord(name))
 
 
 def open_with_oncord():
-    """The program names of every Discord that is open with oncord. One is the rule; after a move from Canary to the
-    normal Discord it can be two."""
+    """One is the rule; after a move from Canary to the normal Discord it can be two."""
     names = [d.program + ".exe" for d in core_module("discord_installs").ALL]
     return [name for name in names if tasklist("/FI", f"IMAGENAME eq {name}") and discord_with_oncord(name)]
 
@@ -164,7 +158,7 @@ HOOKS = {
 
 
 def pe_machine(path):
-    """The CPU a Windows program is for (IMAGE_FILE_HEADER.Machine), or None."""
+    """IMAGE_FILE_HEADER.Machine, or None."""
     try:
         with open(path, "rb") as f:
             head = f.read(4096)
@@ -179,7 +173,7 @@ def pe_machine(path):
 
 
 def hooks_for(phoenix, root):
-    """(oncord-inject, oncord.dll) for this Phoenix, from folder root."""
+    """(oncord-inject, oncord.dll)"""
     machine = pe_machine(phoenix)
     inject, dll = HOOKS.get(machine, HOOKS[MACHINE_X64])
     return root / inject, root / dll
@@ -198,9 +192,9 @@ def proxy_cmd():
             return [str(exe)]
     if getattr(sys, "frozen", False):
         return [str(ROOT / "proxy" / "oncord-proxy.exe")]  # missing
-    venv = ROOT / ".venv" / "Scripts" / "mitmdump.exe"
-    mitm = str(venv) if venv.exists() else "mitmdump"
-    return [mitm, "-s", str(ROOT / "core" / "oncord.py")]
+    venv = ROOT / ".venv" / "Scripts" / "python.exe"
+    python = str(venv) if venv.exists() else "python"
+    return [python, str(ROOT / "core" / "proxy_run.py"), "-s", str(ROOT / "core" / "oncord.py")]
 
 
 MISSING = "oncord: {} is missing. Reinstall oncord (your antivirus may have removed it)."
@@ -232,7 +226,7 @@ def start_proxy():
         except FileNotFoundError as e:
             raise Broken(MISSING.format(cmd[0])) from e
     for _ in range(100):  # at most 10 s, then Discord starts anyway with the previous state
-        if port_open() and ready.exists():
+        if ready.exists() and port_open():
             return
         time.sleep(0.1)
     if not port_open():
@@ -253,8 +247,8 @@ def stop_proxy():
 
 
 def drop_replaced(name="Discord.exe"):
-    """Deletes the old files that the setup moved out of its way. True if an oncord.dll among them is still
-    loaded: that Discord is open since before the update."""
+    """Files that the setup moved out of its way. True if an oncord.dll among them is still loaded: that Discord is
+    open since before the update."""
     for old in [*ROOT.glob("oncord*.old"), *ROOT.glob("VERSION.*.old")]:
         with contextlib.suppress(OSError):
             old.unlink()
@@ -271,7 +265,7 @@ UPDATED = (
 
 
 def discord_closes(name):
-    """Ends this Discord and no other. False if it's still there after 10 s."""
+    """False if it's still there after 10 s."""
     subprocess.run(
         ["taskkill", "/F", "/T", "/IM", name],
         capture_output=True,
@@ -296,8 +290,7 @@ UNINSTALL = (
 
 
 def ready_to_uninstall(quiet):
-    """Closes Discord, which has our DLL loaded and no connection without the proxy, and the proxy. False if the
-    user would rather not."""
+    """Discord has our DLL loaded and no connection without the proxy. False if the user would rather not."""
     names = open_with_oncord()
     if names:
         if not quiet and show(UNINSTALL, 0x121) == 2:  # OK/Cancel, question mark; 2: Cancel, the default
@@ -318,7 +311,7 @@ MIXED = (
 
 
 def files_fit(files):
-    """Are these the files this oncord.exe was released with (hooks.sha256, from build.ps1)? A checkout has no list."""
+    """hooks.sha256, from build.ps1. A checkout has no list."""
     try:
         lines = (HERE / "hooks.sha256").read_text(encoding="utf-8").splitlines()
     except OSError:
@@ -336,7 +329,7 @@ def files_fit(files):
 
 
 def repair(files):
-    """If the setup of this version is still here, it runs once more and opens oncord again. Else say what to do."""
+    """The setup runs once more if it's still here, else says what to do."""
     updater = core_module("updater")
     if files_fit(files):
         with contextlib.suppress(OSError):
@@ -344,7 +337,7 @@ def repair(files):
         return
     if updater.start_repair(["/S", "/RELAUNCH", f"/D={ROOT}"]):
         sys.exit(0)
-    if all(f.exists() for f in files):  # open_phoenix() has its own words for a missing one
+    if all(f.exists() for f in files):
         show(MIXED, 0x30)  # MB_ICONWARNING
 
 
@@ -352,8 +345,8 @@ NO_PHOENIX = "Discord Phoenix isn't installed (looked in %LOCALAPPDATA%\\Discord
 
 
 def run_pending_update():
-    """Installs a new version the proxy downloaded, before Discord opens. The installer stops the old
-    proxy, replaces our files and starts oncord again; we exit so it can replace this .exe."""
+    """The setup stops the old proxy, replaces our files and starts oncord again; we exit so it can replace this
+    .exe."""
     if not getattr(sys, "frozen", False):
         return
     sys.path.insert(0, str(HERE / "core"))
@@ -368,7 +361,7 @@ def run_pending_update():
 
 
 def core_module(name):
-    """A module from core/ (bundled in a release, beside windows/ in a checkout)."""
+    """Bundled in a release, beside windows/ in a checkout."""
     core = str(HERE / "core" if getattr(sys, "frozen", False) else ROOT / "core")
     if core not in sys.path:
         sys.path.insert(0, core)
@@ -395,8 +388,7 @@ def main():
         sys.exit(launcher_module().main(sys.argv))
     restarting = len(sys.argv) > 1 and sys.argv[1] == "restart"
     if restarting:
-        # Apply Update: close Discord and the old proxy, then start as usual, which installs the waiting
-        # update. Another Discord that is open without oncord stays open.
+        # Apply Update. Another Discord that is open without oncord stays open.
         for name in dict.fromkeys((*open_with_oncord(), image(newest_phoenix()))):
             close_discord(name)
         stop_proxy()
@@ -413,7 +405,7 @@ def main():
         was_canary = before is not None and before not in installs.allowed()
         opened = (was_canary or not restarting) and open_normally()
         if was_canary:
-            launcher_module().refresh()  # its shortcuts are its own again
+            launcher_module().refresh()
         elif opened:
             return
         why = installs.NO_CANARY if installs.only_canary(before) else "oncord: " + NO_PHOENIX
@@ -450,13 +442,12 @@ def open_phoenix(phoenix, name):
     started = subprocess.Popen(
         [str(inject), str(dll), str(phoenix)] + sys.argv[1:], env=env, creationflags=subprocess.CREATE_NO_WINDOW
     )
-    # Discord's updater can put its own shortcuts back. After Discord is starting, so this never slows it
-    # down.
+    # Discord's updater can put its own shortcuts back. After Discord is starting, so this never slows it down.
     try:
         launcher_module().refresh()
     except Exception:
         pass
-    if started.wait() == 1:  # it said why (windows/inject.c), and that this comes next
+    if started.wait() == 1:  # it said why (windows/inject.c)
         open_without_oncord(phoenix, name)
 
 
@@ -469,5 +460,5 @@ if __name__ == "__main__":
         main()
     except SystemExit:
         raise
-    except Exception as e:  # anything unexpected: say so instead of closing silently
+    except Exception as e:
         fail(f"oncord couldn't start: {type(e).__name__}: {e}")

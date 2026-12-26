@@ -1,11 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # shellcheck shell=bash
-# The Python environment (.venv), for install.sh and macos/install.sh. Sourced, not run.
-# Written for the bash 3.2 that macOS ships.
+# oncord's Python, for install.sh and macos/install.sh. Works in the bash 3.2 that macOS ships.
 
-# setup_environment PYTHON [DEST]: .venv in the current folder. DEST: this folder is going to
-# replace that one, so start from the packages there and make the programs in .venv run DEST's
-# Python.
+# Does this copy bring a Python (tools/ci/bundle_python.py) that works here?
+own_python() {
+    local python=$PWD/python/bin/python
+    [ -x "$python" ] || return 1
+    "$python" -s -c 'import ssl, brotli, websockets, PIL.Image, mitmproxy.tools.dump' 2>/dev/null || return 1
+    # or the first start would do it; a file that can't be compiled does no harm
+    "$python" -s -m compileall -q -j 0 python/lib core plugins >/dev/null 2>&1 || true
+}
+
+# setup_environment PYTHON [DEST]: .venv in the current folder, which is going to replace DEST:
+# start from the packages there and make the programs in .venv run DEST's Python.
 setup_environment() {
     local python=$1 dest=${2:-} venv=$PWD/.venv
     if [ -n "$dest" ] && [ -d "$dest/.venv" ]; then
@@ -33,7 +40,7 @@ for program in Path(sys.argv[1], "bin").iterdir():
 EOF
 }
 
-# install_options ARGS...: sets PREPARE to --prepare's folder (or empty), PREPARED to 1 or 0
+# sets PREPARE to --prepare's folder (or empty), PREPARED to 1 or 0
 install_options() {
     PREPARE="" PREPARED=0
     while [ $# -gt 0 ]; do

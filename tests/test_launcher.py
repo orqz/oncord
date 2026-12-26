@@ -26,17 +26,16 @@ MimeType=x-scheme-handler/discord;
 """
 
     def fresh_home():
-        home = temp_home("oncord-lt-")  # XDG_DATA_DIRS: ~/usr/share
+        home = temp_home("oncord-lt-")
         system = home / "usr/share"
         (system / "applications").mkdir(parents=True)
         (system / "applications/discord.desktop").write_text(USER_DESKTOP.replace("--ozone-platform-hint=auto ", ""))
         os.environ["USERPROFILE"] = str(home)  # Path.home() on Windows
         return home
 
-    # Linux: .desktop files, a bash script and Unix modes, so it runs on Linux only
+    # .desktop files, a bash script and Unix modes
     launcher.WINDOWS, launcher.MAC = False, False
     if sys.platform.startswith("linux"):
-        # the user has their own discord.desktop (like the Wayland flags one)
         home = fresh_home()
         apps = home / ".local/share/applications"
         apps.mkdir(parents=True)
@@ -58,27 +57,26 @@ MimeType=x-scheme-handler/discord;
             r = subprocess.run(["desktop-file-validate", str(apps / "discord.desktop")], capture_output=True, text=True)
             assert r.returncode == 0 and "error" not in r.stdout.lower(), r.stdout
 
-        # inject again = repair: the backup must still be the user's file, not ours
-        remove(apps / "discord.desktop")  # something deleted it
+        # inject again = repair: the backup must still be the user's file
+        remove(apps / "discord.desktop")
         assert launcher.status()[0].startswith("broken")
         launcher.inject()
         assert launcher.status()[0] == "injected"
         assert list(launcher.backup_dir().iterdir())[0].read_text(encoding="utf-8") == USER_DESKTOP
 
         launcher.uninject()
-        assert (apps / "discord.desktop").read_text(encoding="utf-8") == USER_DESKTOP  # byte for byte
+        assert (apps / "discord.desktop").read_text(encoding="utf-8") == USER_DESKTOP
         assert (apps / "discord.desktop").stat().st_mode & 0o777 == 0o600
         assert not wrapper.exists() and not launcher.manifest_path().exists()
         assert not launcher.backup_dir().exists()
         assert launcher.status()[0] == "not injected"
         assert launcher.uninject() == ["not injected, nothing to undo"]
 
-        # no user file: uninject leaves nothing behind; Icon comes from the system entry
         home = fresh_home()
         launcher.inject()
         apps = home / ".local/share/applications"
         assert "Icon=discord" in (apps / "discord.desktop").read_text(encoding="utf-8")
-        gone = desktop.replace("Icon=discord", "Icon=/gone/plug-256.png")  # an older oncord's logo
+        gone = desktop.replace("Icon=discord", "Icon=/gone/plug-256.png")
         (apps / "discord.desktop").write_text(gone, encoding="utf-8")
         assert launcher._original_icon(apps, "discord.desktop") == "discord", (
             "an icon file that no longer exists isn't kept"
@@ -87,7 +85,6 @@ MimeType=x-scheme-handler/discord;
         launcher.uninject()
         assert not (apps / "discord.desktop").exists() and not (home / ".local/bin/discord").exists()
 
-        # the user replaced our file meanwhile: uninject leaves theirs alone
         home = fresh_home()
         launcher.inject()
         apps = home / ".local/share/applications"
@@ -96,7 +93,6 @@ MimeType=x-scheme-handler/discord;
         assert (apps / "discord.desktop").read_text(encoding="utf-8") == USER_DESKTOP
         assert any("left as it is" in n for n in notes)
 
-        # and the entry from before oncord is kept and named, also after another round
         home = fresh_home()
         entry = home / ".local/share/applications/discord.desktop"
         entry.parent.mkdir(parents=True, exist_ok=True)
@@ -111,12 +107,9 @@ MimeType=x-scheme-handler/discord;
         assert entry.read_text(encoding="utf-8") == "[Desktop Entry]\nName=Newer\n"
         assert kept.read_text(encoding="utf-8") == USER_DESKTOP and len(list(launcher.backup_dir().iterdir())) == 1
 
-        # a path with spaces is quoted for the Exec line
         assert launcher._desktop_quote("/home/a b/oncord") == '"/home/a b/oncord"'
         assert launcher._desktop_quote("/x/100%") == "/x/100%%"
 
-        # the oncord script: `oncord inject` / `status` / `uninject`, and `--discord` without Phoenix opens
-        # the normal Discord (skipping our own wrapper)
         home = fresh_home()
         env = dict(os.environ, ONCORD_PHOENIX=str(home / "no-phoenix"))
         for k in ("DISPLAY", "WAYLAND_DISPLAY"):  # nothing started here may open a window
@@ -173,7 +166,7 @@ MimeType=x-scheme-handler/discord;
     update = str(win / "Local/Discord/Update.exe")
     start = win / "Roaming/Microsoft/Windows/Start Menu/Programs/Discord Inc/Discord.lnk"
     desk = win / "me/Desktop/Discord.lnk"
-    other = win / "me/Desktop/Other/Discord.lnk"  # not a Discord shortcut folder: ignored
+    other = win / "me/Desktop/Other/Discord.lnk"
     for p in (start, desk, other):
         p.parent.mkdir(parents=True, exist_ok=True)
     original = json.dumps(
@@ -192,46 +185,43 @@ MimeType=x-scheme-handler/discord;
     for p in (start, desk):
         info = json.loads(p.read_text(encoding="utf-8"))
         assert Path(info["target"]).name == "oncord.exe" and info["args"] == ""
-        assert info["icon"].endswith("app.ico,0")  # still looks like Discord
+        assert info["icon"].endswith("app.ico,0")
     assert "thing.exe" in other.read_text(encoding="utf-8")
     assert launcher.status()[0] == "injected" and len(launcher.status()[1]) == 2
 
-    # Discord's updater puts its desktop shortcut back: refresh takes it over again
+    # Discord's updater puts its desktop shortcut back
     desk.write_text(original)
     launcher.refresh()
     assert Path(json.loads(desk.read_text(encoding="utf-8"))["target"]).name == "oncord.exe"
     assert len(list(launcher.backup_dir().iterdir())) == 2
 
-    # auto-start at login opens oncord, and the original is kept
     assert launcher.RUN.value.endswith('oncord.exe" --start-inactive'), launcher.RUN.value
     assert launcher.load_manifest()["autostart"] == discord_run
-    launcher.refresh()  # a second inject keeps the original
+    launcher.refresh()
     assert launcher.load_manifest()["autostart"] == discord_run
 
     launcher.uninject()
     assert start.read_text(encoding="utf-8") == original and desk.read_text(encoding="utf-8") == original
-    assert launcher.RUN.value == discord_run  # auto-start put back
+    assert launcher.RUN.value == discord_run
     assert not launcher.manifest_path().exists() and not launcher.backup_dir().exists()
 
-    # Discord rewrote its auto-start (setting toggled): the next start takes it over again
+    # Discord rewrote its auto-start (setting toggled)
     launcher.inject()
     launcher.RUN.value = discord_run
     launcher.refresh()
     assert "oncord.exe" in launcher.RUN.value
-    # turned off in Discord while oncord was on: uninject doesn't turn it back on
     launcher.RUN.value = None
     launcher.uninject()
     assert launcher.RUN.value is None
     launcher.RUN.value = None
 
-    # Discord replaced a taken-over shortcut with its own: uninject keeps Discord's
     launcher.inject()
     fresh = original.replace("--processStart", "--processStart  ")
     start.write_text(fresh)
     launcher.uninject()
     assert start.read_text(encoding="utf-8") == fresh and desk.read_text(encoding="utf-8") == original
 
-    # no Discord shortcuts yet: inject still turns it on (oncord.exe looks again each start)
+    # oncord.exe looks again each start
     remove_tree(win / "me/Desktop")
     remove(start)
     notes = launcher.inject()
@@ -243,7 +233,7 @@ MimeType=x-scheme-handler/discord;
         links.write(lnk, target, "--processStart Discord.exe", target + ",0", "C:\\")
         assert links.read(lnk)["target"] == target, links.read(lnk)
 
-    # macOS: the Dock's settings as a plist in memory; the real one goes through `defaults`
+    # macOS: the Dock's settings as a plist in memory
     import plistlib
 
     class FakeDock:
@@ -281,11 +271,10 @@ MimeType=x-scheme-handler/discord;
     assert "now opens oncord" in notes[0] and dock.writes == 1
     assert apps[0] == safari and apps[1]["tile-data"]["file-data"]["_CFURLString"].endswith("/Applications/oncord.app/")
     assert "book" not in apps[1]["tile-data"] and apps[1]["GUID"] == 42
-    launcher.inject()  # repair: still one saved Discord tile
+    launcher.inject()
     assert len(launcher.load_manifest()["files"]) == 1
     launcher.uninject()
-    assert dock.data == before  # the Dock exactly as it was
-    # Discord not in the Dock: says where to open oncord instead
+    assert dock.data == before
     launcher.DOCK = FakeDock({"persistent-apps": [safari]})
     assert "Launchpad" in launcher.inject()[0]
     launcher.uninject()

@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""oncord-proxy.exe: runs mitmdump with `-s core/oncord.py` and the launcher's arguments. core/oncord.py is
-an addon, not a program: bundled on its own, the .exe would exit at once."""
+"""oncord-proxy.exe: runs mitmdump with `-s core/oncord.py` and the launcher's arguments."""
 
 import os
 import subprocess
@@ -11,9 +10,8 @@ from pathlib import Path
 
 
 def use_system_certificates():
-    """Checks HTTPS with Windows' own certificate store. The bundled Python has no CA list, and a fresh
-    Windows only fetches a root certificate when Windows itself verifies: plain urllib fails with
-    CERTIFICATE_VERIFY_FAILED."""
+    """The bundled Python has no CA list, and a fresh Windows only fetches a root certificate when Windows itself
+    verifies: plain urllib fails with CERTIFICATE_VERIFY_FAILED."""
     try:
         import truststore
 
@@ -23,14 +21,12 @@ def use_system_certificates():
 
 
 def crashed(code):
-    """Windows ends a crashed program with an error status like 0xC0000005. taskkill's is 1, and 0xC000013A
-    is Ctrl+C or signing out."""
+    """An error status like 0xC0000005. taskkill's is 1, and 0xC000013A is Ctrl+C or signing out."""
     return code & 0xFFFFFFFF >= 0xC0000000 and code & 0xFFFFFFFF != 0xC000013A
 
 
 def watch(run, clock=time.monotonic):
-    """Call run(), which runs the proxy and returns its exit status, again after a crash: at most 3 times in 5
-    minutes."""
+    """run() returns the proxy's exit status. After a crash it runs again, at most 3 times in 5 minutes."""
     count, since = 0, clock()
     while crashed(code := run()):
         if clock() - since >= 300:
@@ -45,17 +41,17 @@ def watch(run, clock=time.monotonic):
 
 
 def run_child():
-    # PYINSTALLER_RESET_ENVIRONMENT: the same .exe again, as a program of its own
+    # the same .exe again, as a program of its own
     env = dict(os.environ, ONCORD_PROXY_CHILD="1", PYINSTALLER_RESET_ENVIRONMENT="1")
     return subprocess.call([sys.executable, *sys.argv[1:]], env=env, creationflags=subprocess.CREATE_NO_WINDOW)
 
 
-# the normal one, PTB and Canary (core/discord_installs.py, which this program can't load)
-DISCORDS = ("discord.exe", "discordptb.exe", "discordcanary.exe")
+# core/discord_installs.py, which this program can't load
+DISCORDS = ("discord.exe", "discordptb.exe")
 
 
 def discord_runs():
-    """Is any Discord running? Also True if Windows doesn't say."""
+    """Also True if Windows doesn't say."""
     import ctypes
     from ctypes import wintypes
 
@@ -100,7 +96,6 @@ def discord_runs():
 
 
 def in_use():
-    """Is Discord open or about to open, or a new version of oncord on its way?"""
     updater = sys.modules.get("updater")
     if updater and updater.status["state"] == "updating":
         return True
@@ -112,8 +107,8 @@ def in_use():
 
 
 def wait_until_unused(used=in_use, sleep=time.sleep):
-    """Until Discord has been closed for 30 seconds, as on Linux (launchers/common.sh), or never came in 90. Phoenix
-    restarts itself by starting the new one first, so that is no gap."""
+    """Closed for 30 seconds, as on Linux (launchers/common.sh), or never came in 90. Phoenix restarts itself by
+    starting the new one first, so that is no gap."""
     idle = -60
     while idle < 30:
         sleep(5)
@@ -150,7 +145,8 @@ def main():
     # the file can't be opened every connection fails. It is read on import, so drop it first.
     os.environ.pop("SSLKEYLOGFILE", None)
     os.environ.pop("MITMPROXY_SSLKEYLOGFILE", None)
-    from mitmproxy.tools.main import mitmdump
+    sys.path.append(str(here / "core"))
+    from proxy_run import mitmdump
 
     return mitmdump(["-s", str(here / "core" / "oncord.py")] + sys.argv[1:])
 
