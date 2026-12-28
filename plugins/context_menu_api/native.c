@@ -21,6 +21,7 @@
 #define CM_GROUP_ID "oncord-menu"
 #define CM_ROW_ID 0x1a0           // a row's id (CM_SNEW writes it)
 #define CM_SUBMENU_AT 0x49f       // a row with a submenu: an arrow, and CM_SSUB's rows
+#define CM_COLOR_AT 0x4aa
 
 static const struct native_build *cm_b;
 static struct me_item_fns cm_fns;
@@ -84,6 +85,7 @@ static int cm_server_row(uint8_t *row, const struct me_entry *e, const void *ctx
     buf label;
     text(label, e->label);
     CALL_OUT((cm_snew_fn)NATIVE_AT(cm_b, CM_SNEW), row, id, strlen(id), label);
+    if (e->top == ME_BEFORE_REPORT) row[CM_COLOR_AT] = ME_COLOR_DANGER;
     return 1;
 }
 
@@ -103,13 +105,19 @@ static void cm_add_beside(struct me_vec *v, void (*grow)(void *)) {
     me_when_reload();
     for (size_t i = 0; i < me_n; i++) {
         struct me_entry *e = &me_list[i];
-        if (e->kind != ME_SERVER || !e->by) continue;
-        size_t at = cm_find_row(v, e->by), before = v->len;
-        e->top = at < before ? 2 : 0;
+        if (e->kind != ME_SERVER) continue;
+        size_t at, before = v->len;
+        if (e->top == ME_BEFORE_REPORT) {
+            at = cm_find_row(v, "report-guild");
+            if (at == before) at = cm_find_row(v, "leave");
+        } else if (e->by) {
+            at = cm_find_row(v, e->by) + 1;
+            e->top = at <= before ? 2 : 0;
+        } else continue;
         static uint8_t row[CM_SITEM] __attribute__((aligned(16)));
         if (!e->top || !me_applies(e, cm_sguild) || !cm_server_row(row, e, NULL)) continue;
         me_push(v, row, CM_SITEM, grow);
-        me_move(v, before, at + 1, CM_SITEM);
+        me_move(v, before, at, CM_SITEM);
     }
 }
 

@@ -94,10 +94,12 @@ def _place(top, below=""):
     return "top" if top else f"by/{below}" if below else ""
 
 
-def message_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=False, top=False, submenu=""):
+def message_menu(
+    plugin, action, label, handler, icon="", when=None, shown_unknown=False, top=False, submenu="", danger=False
+):
     """handler(channel_id, message_id). action: letters, digits, _ . -, at most 40. label can be a function, asked
     whenever a setting changes; "" leaves the entry out. icon: a Phoenix icon name."""
-    place = _submenu(submenu) if submenu else _place(top)
+    place = "danger" if danger else _submenu(submenu) if submenu else _place(top)
     _add_entry("message", plugin, action, label, handler, icon, when, shown_unknown, place=place)
 
 
@@ -179,14 +181,23 @@ def menu_picture(path):
 
 
 def server_menu(
-    plugin, action, label, handler, icon="", when=None, shown_unknown=False, top=False, manage=False, below=""
+    plugin,
+    action,
+    label,
+    handler,
+    icon="",
+    when=None,
+    shown_unknown=False,
+    top=False,
+    manage=False,
+    below="",
+    danger=False,
 ):
     """handler(guild_id). manage: only where Discord offers you Server Settings. below: the id of a row of Discord's
     to go below instead of under "oncord"."""
     needs = "manage" if manage else ""
-    _add_entry(
-        "server", plugin, action, label, handler, icon, when, shown_unknown, place=_place(top, below), needs=needs
-    )
+    place = "danger" if danger else _place(top, below)
+    _add_entry("server", plugin, action, label, handler, icon, when, shown_unknown, place=place, needs=needs)
 
 
 def role_menu(plugin, action, label, handler, icon="", when=None, shown_unknown=False, unless=None, top=False):
@@ -303,7 +314,7 @@ def role_guild(role_id):
 def menu_entries():
     """[(plugin, action, label, icon, menu, when, unless[, needs, place])], the "Yes" entries last so they never push
     another one down. when: "", "hide" (unless its answer is True) or "show" (unless it is False). needs: "manage",
-    "picture" or "custom". place: "top", "top/<submenu>" or "by/<row's id>"."""
+    "picture" or "custom". place: "top", "top/<submenu>", "danger" or "by/<row's id>"."""
     with _menu_lock:
         entries = sorted(_menu.items(), key=lambda entry: entry[1]["last"])
     out = []

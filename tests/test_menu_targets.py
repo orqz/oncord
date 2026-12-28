@@ -46,9 +46,70 @@ assert {f[1]: f[4:] for f in ours} == {
     "words": ["text", "", "", "", "top"],
 }, ours
 
+(TMP / oncord_native.WHEN_FILE).write_text(
+    "MessageLogger\thistory\tmessage\t7\nMessageLogger\tclear\tmessage\t7\nMessageLogger\tclear\tmessage\t8\n"
+    "MessageLogger\tclear\tserver\t7\n"
+)
+cm = (native_c.ROOT / "plugins" / "context_menu_api" / "native.c").read_text(encoding="utf-8")
 code = (
     native_c.MENU
+    + native_c.defines(cm, "CM_ID_PREFIX", "CM_SITEM", "CM_SSEPARATOR", "CM_ROW_ID", "CM_COLOR_AT")
     + r"""
+static uint64_t cm_sguild;
+#define NATIVE_AT(build, name) server_row
+typedef void *(*cm_snew_fn)(void *, const char *, size_t, const void *);
+static void *server_row(void *out, const char *id, size_t len, const void *label) {
+    uint8_t *row = memset(out, 0, CM_SITEM);
+    row[CM_ROW_ID] = (uint8_t)len;
+    memcpy(row + CM_ROW_ID + 1, id, len);
+    return out;
+}
+"""
+    + "\n".join(native_c.function(cm, fn) for fn in ("cm_server_row", "cm_find_row", "cm_add_beside", "cm_our_slot"))
+    + r"""
+static void check_server(uint64_t guild, int report, int leave, int clear) {
+    uint8_t rows[4][CM_SITEM] __attribute__((aligned(16))) = {0};
+    struct me_vec v = {4, rows[0], 1};
+    server_row(rows[0], "move-to", 7, NULL);
+    if (report) server_row(rows[v.len++], "report-guild", 12, NULL);
+    if (leave) server_row(rows[v.len++], "leave", 5, NULL);
+    cm_sguild = guild;
+    cm_add_beside(&v, NULL);
+    assert(v.len == 1 + report + leave + clear && cm_find_row(&v, "move-to") == 0);
+    if (report) assert(cm_find_row(&v, "report-guild") == 1 + clear);
+    if (leave) assert(cm_find_row(&v, "leave") == v.len - 1);
+    if (clear) {
+        int slot = cm_our_slot(rows[1] + CM_ROW_ID);
+        assert(slot >= 0 && rows[1][CM_COLOR_AT] == 2);
+        assert(!strcmp(me_slots[slot].plugin, "MessageLogger") && !strcmp(me_slots[slot].action, "clear"));
+    }
+}
+static void check_history(const char *id, uint64_t message, int clear) {
+    struct me_item_fns f = {props, with_id, NULL, grow};
+    struct me_vec v = {0};
+    buf row = {0};
+    *(uint64_t *)row = ME_TAG_ACTION;
+    me_push(&v, row, ME_ITEM, grow);
+    *(uint64_t *)row = ME_TAG_SEPARATOR;
+    me_push(&v, row, ME_ITEM, grow);
+    *(uint64_t *)row = ME_TAG_ACTION;
+    row[ME_ID_AT] = (uint8_t)strlen(id);
+    memcpy(row + ME_ID_AT + 1, id, strlen(id));
+    me_push(&v, row, ME_ITEM, grow);
+    row[ME_ID_AT] = 0;
+    me_push(&v, row, ME_ITEM, grow);
+    me_add_menu_items(&v, &f, ME_MESSAGE, "MessageMenuAPI", 1, message);
+    size_t at = me_has(&v, id);
+    assert(at == v.len - 1 && at >= (clear ? 3u : 2u));
+    assert(me_line_at(&v, at - (clear ? 3 : 2), ME_ITEM));
+    if (clear) {
+        uint8_t *item = v.ptr + (at - 2) * ME_ITEM;
+        assert(*(uint64_t *)item == ME_TAG_ACTION && item[ME_COLOR_AT] == 2);
+        struct me_rc *rc = *(struct me_rc **)(item + ME_CLICK_AT);
+        assert(!strcmp(rc->d.plugin, "MessageLogger") && !strcmp(rc->d.action, "clear"));
+    }
+    free(v.ptr);
+}
 int main(int argc, char **argv) {
     assert(argc == 2);
     folder = argv[1];
@@ -71,6 +132,13 @@ int main(int argc, char **argv) {
     assert(me_doubled(&whole, 5) && !me_doubled(&whole, 6));
     whole.label = "Deep";
     assert(!me_doubled(&whole, 5));
+    check_history("report", 7, 1);
+    check_history("delete", 8, 1);
+    check_history("report", 9, 0);
+    check_server(7, 1, 1, 1);
+    check_server(7, 0, 1, 1);
+    check_server(7, 0, 0, 1);
+    check_server(8, 1, 1, 0);
     return 0;
 }
 """
@@ -143,8 +211,12 @@ turn_on(N)
 assert load(f"/oncord/user/{V}/show/7/0/3.png").status_code == 404, "its plugin is off"
 
 top = {}
+danger = []
 for (menu, plugin, action), e in menus._menu.items():
-    if e["place"] and plugin in P and plugin != N and not action.endswith("-yes") and menu not in menus.TARGETS:
+    if e["place"] == "danger":
+        danger.append((menu, plugin, action))
+    elif e["place"] and plugin in P and plugin != N and not action.endswith("-yes") and menu not in menus.TARGETS:
         top.setdefault(menu, set()).add(plugin)
+assert danger == [("message", "MessageLogger", "clear"), ("server", "MessageLogger", "clear")]
 assert all(len(v) <= 3 for v in top.values()), top
 print("menu targets ok")

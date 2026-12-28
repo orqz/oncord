@@ -82,6 +82,10 @@ assert "ViewIcons\tbanner\tShow Server Banner\t\tserver\tshow\n" in text, text
 assert "BiggerStreamPreview\tpreview\tOpen Stream Picture\t\tuser\thide\t\tpicture\ttop\n" in text, text
 assert "CopyEmojiMarkdown\tcopy\tCopy Emoji Codes\tCopy\tmessage\thide\n" in text, text
 assert "ImageFilename\tnames\tShow Picture Names\tImageFile\tmessage\thide\n" in text, text
+assert "MessageLogger\thistory\tMessage Edit History\tClock\tmessage\thide\n" in text, text
+assert "MessageLogger\tclear\tClear Message History\tPaperClock\tmessage\thide\t\t\tdanger\n" in text, text
+assert "MessageLogger\tclear\tClear Message Log\t\tserver\thide\t\t\tdanger\n" in text, text
+assert "MessageLogger\tclear\tClear Message Log\tPaperClock\tuser\thide\n" in text, text
 assert "ExpressionManager\tclone\tClone Emojis Into This Server\tReactionPlus\tmessage\thide\n" in text, text
 assert "ViewIcons\tbanner\tShow Profile Banner\t\tuser\tshow\n" in text, text
 for line in text.splitlines():  # fields may be left out from the end only
@@ -89,7 +93,8 @@ for line in text.splitlines():  # fields may be left out from the end only
     assert len(line.split("\t")) in (4, 5, 6, 7, 9) and all(f[:3]), line
     assert f[4] in ("", *(m for m in oncord_api.MENUS if m != "message")) or f[5:9] != [""] * 4, line
     assert f[4] in ("", *oncord_api.MENUS) and f[5] in ("", "hide", "show"), line
-    assert f[7] in ("", "manage", "custom", "picture", "send", "names") and re.fullmatch("|top(/.+)?|by/.+", f[8]), line
+    assert f[7] in ("", "manage", "custom", "picture", "send", "names"), line
+    assert re.fullmatch("|top(/.+)?|by/.+", f[8]) or (f[4] in ("message", "server") and f[8] == "danger"), line
 
 seen = []
 oncord_api.user_menu("TestPlugin", "u", "U", lambda uid, gid: seen.append(("u", uid, gid, oncord_api.user_triggered())))
