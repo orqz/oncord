@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Message Logger
 
-In the right-click menus, under "oncord":
+Right-click an edited message and choose **oncord** → **Message Edit History** to see each version with its time.
+Only you see it. **Clear Message History** appears in red above **Report Message** when available.
 
-- a message: **Message Edit History** (every version with its time, only you see it), **Toggle Deleted Highlight** and
-  **Clear Message History**
-- a person: **Clear Message Log** for your DM with them; a server: the same for all its channels
+Right-click a server and choose **Clear Message Log** above **Report Server** to clear the log for all its channels.
+For a DM, right-click the person and choose **oncord** → **Clear Message Log**.
+On a deleted message, **Toggle Deleted Highlight** stays under **oncord**.
 
 What you do with a deleted message (reply, react, pin, ...) isn't sent, since Discord no longer has it. Deleting it
 clears it from the log. The log is only in memory and is gone when oncord restarts.

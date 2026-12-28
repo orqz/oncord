@@ -31,6 +31,7 @@ static const char *const ME_KIND[ME_KINDS] = {"message", "picture", "emoji", "te
 
 #define ME_MAX 224
 #define ME_SLOTS 224
+#define ME_BEFORE_REPORT 3
 
 enum {
     ME_ALWAYS,
@@ -121,6 +122,8 @@ static void me_reload(void) {
         if (field[8] && !strncmp(field[8], "top", 3)) {
             e->top = 1;
             if (field[8][3] == '/' && field[8][4]) e->group = kept(field[8] + 4);
+        } else if ((kind == ME_MESSAGE || kind == ME_SERVER) && field[8] && !strcmp(field[8], "danger")) {
+            e->top = ME_BEFORE_REPORT;
         } else if (field[8] && !strncmp(field[8], "by/", 3)) {
             e->by = kept(field[8] + 3);
         }
@@ -346,6 +349,8 @@ static struct me_rc *me_rc_new(const char *plugin, const char *action, const cha
 #define ME_ITEM 0x220             // sizeof(MenuItem)
 #define ME_PROPS_AT 0x20          // MenuItem::Action: its props
 #define ME_PROPS_SIZE 0x1f0
+#define ME_COLOR_AT (ME_PROPS_AT + 0x1ee)
+#define ME_COLOR_DANGER 2
 #define ME_ID_AT 0xc8             // an Action's id, a SmolStr: what MenuItem::with_id writes
 #define ME_CLICK_AT 0x10          // the Rc<dyn Fn> click handler (data, vtable); the word before it is 0
 #define ME_TAG_ACTION 2
@@ -430,6 +435,7 @@ static int me_menu_item(uint8_t *out, const struct me_item_fns *f, const struct 
     ((void **)(x + ME_CLICK_AT))[0] = rc;
     ((const void **)(x + ME_CLICK_AT))[1] = &ME_VTABLE;
     memcpy(x + ME_PROPS_AT, props, ME_PROPS_SIZE);
+    if (e->top == ME_BEFORE_REPORT) x[ME_COLOR_AT] = ME_COLOR_DANGER;
     CALL_OUT(f->with_id, y, x, e->id, strlen(e->id));
     if (e->icon != 0xffff) {
         CALL_OUT(f->with_icon, x, y, e->icon);
@@ -571,7 +577,7 @@ static size_t me_top_rows(struct me_vec *v, const struct me_item_fns *f, int kin
     size_t n = 0;
     for (size_t i = 0; i < me_n; i++) {
         struct me_entry *e = &me_list[i];
-        if (e->kind != kind || !e->top || !me_applies(e, id)) continue;
+        if (e->kind != kind || e->top != 1 || !me_applies(e, id)) continue;
         int again = 0;
         for (size_t k = 0; k < i && e->group && !again; k++)
             again = me_list[k].kind == kind && me_same(me_list[k].group, e->group) && me_applies(&me_list[k], id);
@@ -593,6 +599,15 @@ static void me_add_menu_items(struct me_vec *v, const struct me_item_fns *f, int
     uint64_t a, uint64_t b) {
     if (!v || !v->len || !native_on(gate)) return;
     uint64_t id = me_id_of(kind, a, b);
+    if (kind == ME_MESSAGE) {
+        struct me_sub d = {f, gate, a, b, kind, NULL};
+        size_t before = v->len;
+        if (me_rows(v, kind, a, b, ME_BEFORE_REPORT, NULL, ME_ITEM, f->grow, me_make_menu_item, &d)) {
+            size_t at = me_has(v, "report");
+            if (!at) at = me_has(v, "delete");
+            if (at) me_move(v, before, at - 1, ME_ITEM);
+        }
+    }
     size_t under = me_count(kind, id, 0);
     if (!under && !me_count(kind, id, 1)) return;
     buf line, item;

@@ -526,7 +526,7 @@ def in_server(gid):
 
 message_menu(NAME, "history", "Message Edit History", menu_history, icon="Clock", when=has_edits)
 message_menu(NAME, "highlight", "Toggle Deleted Highlight", menu_highlight, icon="Eye", when=is_deleted)
-message_menu(NAME, "clear", "Clear Message History", menu_clear, icon="PaperClock", when=has_history)
+message_menu(NAME, "clear", "Clear Message History", menu_clear, icon="PaperClock", when=has_history, danger=True)
 user_menu(
     NAME,
     "clear",
@@ -541,6 +541,7 @@ server_menu(
     "Clear Message Log",
     lambda gid: cleared_text(clear(in_server(gid))),
     when=lambda gid: bool(in_server(gid)),
+    danger=True,
 )
 
 if STATE.exists():
