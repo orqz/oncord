@@ -6,6 +6,10 @@
 #
 # Downloads the latest release, checks it against SHA256SUMS, sets it up beside ~/.local/share/oncord/app and swaps the
 # two. Run it again to update, or to go back from a beta. Nothing outside your home folder changes.
+#
+# On Linux you can choose another folder. oncord gets a folder "oncord" in it. Later runs and updates find it:
+#
+#   curl -fsSL https://oncord.dev/install.sh | bash -s -- --folder /mnt/games
 set -euo pipefail
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}/oncord
 DEST=$DATA/app
@@ -25,6 +29,8 @@ else
 fi
 OWN_PYTHON=0
 
+FOLDER="" BEFORE="" TOOL=""   # --folder, where oncord was, and what knows about folders
+
 fail() { echo "oncord: $1" >&2; exit 1; }
 
 # 1 if the release doesn't have it
@@ -38,11 +44,11 @@ fetch() {
   esac
 }
 
-# with the release's own, wherever it is now (swap moves it)
+# with the release's own, wherever it is now (mv and swap move it)
 run_python() {
   local folder
   if [[ $OWN_PYTHON == 1 ]]; then
-    for folder in "$NEW" "$DEST"; do
+    for folder in "$GOT/oncord" "$NEW" "$DEST"; do
       if [[ -x $folder/python/bin/python ]]; then "$folder/python/bin/python" -s "$@"; return; fi
     done
   fi
@@ -101,8 +107,55 @@ except (OSError, ValueError, AttributeError) as e:
 EOF
 }
 
+# A copy of core/install_folder.py, because folders change their names meanwhile. From this release, or from the
+# installed one if this release is older.
+get_folder_tool() {
+  local from module chosen
+  if [[ $(uname -s) == Darwin ]]; then return 0; fi
+  chosen=$(cat "$DATA/install-folder" 2>/dev/null || dirname "$(readlink -f "${XDG_BIN_HOME:-$HOME/.local/bin}/oncord")")
+  if [[ ! -f $DATA/install-folder && ! -f $chosen/.oncord-files ]]; then chosen=""; fi
+  for from in "$GOT/oncord" "$chosen"; do
+    if [[ ! -f $from/core/install_folder.py ]]; then continue; fi
+    mkdir "$GOT/tool"
+    for module in install_folder launcher discord_installs; do cp "$from/core/$module.py" "$GOT/tool/"; done
+    TOOL=$GOT/tool/install_folder.py
+    return 0
+  done
+  if [[ -n $FOLDER || -n $chosen ]]; then
+    fail "The newest normal version can't be in a folder of your choice yet. Nothing was changed."
+  fi
+}
+folder_tool() { [[ -z $TOOL ]] || run_python "$TOOL" "$@"; }
+
+# What is left beside it. An update that was cut short can have left the only copy there.
+clear_work() {
+  if [[ -n $TOOL ]]; then folder_tool clear "$DEST"; return; fi
+  if [[ ! -e $DEST && -d $WORK/old ]]; then mv "$WORK/old" "$DEST"; fi
+  rm -rf "$WORK"
+}
+
+# the one from before, where it was
+stay() {
+  if [[ -z $TOOL ]]; then return 0; fi
+  folder_tool record "$BEFORE"
+  if [[ ! $BEFORE -ef $DEST && -f $BEFORE/install.sh ]] && ! bash "$BEFORE/install.sh" --update --prepared; then
+    echo "oncord: couldn't connect the oncord in $BEFORE again" >&2
+  fi
+  folder_tool end
+}
+
 main() {
-  local c name version sums="" file="" prepared=""
+  local c name version sums="" file="" prepared="" able="" options=()
+  while [[ $# -gt 0 ]]; do
+    case $1 in
+      --folder) FOLDER=${2:-}; [[ -n $FOLDER ]] || fail "--folder needs a folder"; shift ;;
+      --folder=*) FOLDER=${1#*=}; [[ -n $FOLDER ]] || fail "--folder needs a folder" ;;
+      *) options+=("$1") ;;
+    esac
+    shift
+  done
+  set -- ${options[@]+"${options[@]}"}   # bash 3.2 on macOS
+  if [[ -n $FOLDER && $(uname -s) == Darwin ]]; then fail "--folder works on Linux only"; fi
   for c in $NEED; do
     command -v "$c" >/dev/null || fail "please install '$c' first"
   done
@@ -143,9 +196,22 @@ main() {
   exec 9>"$DATA/update.lock"
   local lock='import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
   if [[ $OWN_PYTHON == 1 ]]; then "$GOT/oncord/python/bin/python" -s -c "$lock"; else python3 -c "$lock"; fi
-  rm -rf "$WORK"   # an install that was cut short
-  trap 'rm -rf "$GOT" "$WORK"' EXIT
+  get_folder_tool
+  if [[ -n $TOOL ]]; then
+    folder_tool finish || true   # a move that was cut short
+    able=able
+    if [[ ! -f $GOT/oncord/core/install_folder.py ]]; then able=older; fi
+    BEFORE=$(folder_tool current) || exit 1
+    DEST=$(folder_tool where "$FOLDER" $able) || exit 1
+    WORK=$DEST.oncord-update
+    if [[ $DEST != "$DATA/app" ]]; then echo "oncord: installing in $DEST"; fi
+  fi
+  clear_work   # an install that was cut short
+  trap 'clear_work || true; rm -rf "$GOT"' EXIT
+  folder_tool relist "$DEST"
+  folder_tool begin "$BEFORE" "$DEST"
   mkdir "$WORK"
+  NEW=$WORK/oncord
   mv "$GOT/oncord" "$NEW"
 
   # releases up to v0.2.1 can only be set up in their final place
@@ -153,20 +219,31 @@ main() {
     bash "$NEW/install.sh" --prepare "$DEST"
     prepared=--prepared
   fi
+  if [[ ! -f $NEW/.oncord-files ]]; then folder_tool carry "$DEST" "$NEW"; fi
   leave_betas
   sync   # a power cut must not leave the new names with empty files
+  if [[ -n $TOOL ]]; then rmdir "$DEST" 2>/dev/null || true; fi   # only if it's empty
   if [[ -d $DEST ]]; then
     swap
+    folder_tool record "$DEST"
     if ! bash "$DEST/install.sh" $prepared "$@"; then   # e.g. --no-inject
       swap
+      stay
       fail "setting up the new version failed, so the one you had is back"
     fi
   else
     mv "$NEW" "$DEST"
-    bash "$DEST/install.sh" $prepared "$@"
+    folder_tool record "$DEST"
+    if ! bash "$DEST/install.sh" $prepared "$@"; then
+      if [[ $DEST == "$DATA/app" && ( -z $TOOL || $BEFORE == "$DEST" ) ]]; then exit 1; fi
+      mv "$DEST" "$NEW"
+      stay
+      fail "setting up oncord in $DEST failed. Nothing changed there."
+    fi
   fi
   # what the installer app leaves when it is cut short: it would put that old copy back
-  rm -rf "$DEST.old" "$DEST.new" "$DEST.done"
+  if [[ $DEST == "$DATA/app" ]]; then rm -rf "$DEST.old" "$DEST.new" "$DEST.done"; fi
+  folder_tool finish || echo "oncord: the old oncord is still in $BEFORE" >&2
 }
 
 main "$@"

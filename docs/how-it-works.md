@@ -88,12 +88,14 @@ oncord doesn't work with Discord Canary yet: its Phoenix is a new build almost e
   processor in their name have no Python: oncord up to v0.2.5 downloads those.
 - On Linux and macOS an update is all or nothing: it's set up in a folder beside the old one, then the two change places. If
   anything fails, you have the version you had. `oncord update` in a terminal does the same.
-- On Linux oncord is in `~/.local/share/oncord/app`. **Change** in the installer puts it elsewhere. It
-  gets a folder `oncord` in the one you choose. Updates and later installs find it there, and choosing another folder moves it.
-  Choose `~/.local/share` to go back. Only the program moves: the logs and the proxy's key stay in `~/.local/share/oncord`, your
-  settings in `~/.config/oncord`.
+- On Linux oncord is in `~/.local/share/oncord/app`. **Change** in the installer puts it elsewhere, and so does the terminal:
+  `curl -fsSL https://oncord.dev/install.sh | bash -s -- --folder /mnt/games`. It gets a folder `oncord` in the one you choose.
+  Updates and later installs find it there, and choosing another folder moves it. Choose `~/.local/share` to go back. Only the
+  program moves: the logs and the proxy's key stay in `~/.local/share/oncord`, your settings in `~/.config/oncord`.
 - What oncord put into a chosen folder is listed in its `.oncord-files`. An update keeps everything else there, and so does
   uninstalling. While the folder's disk isn't connected, Discord opens without oncord.
+- `~/.local/share/oncord/app` itself is oncord's own folder: installing again replaces all of it. Only a git checkout there is never
+  replaced.
 - A move is noted in `~/.local/share/oncord/install-moving` first, so the next install finishes one that was cut short. If something
   is mounted inside oncord's folder, nothing is installed, updated or removed until it's unmounted.
 - Releases before v0.2.9 only work in the default folder. In a chosen one, a beta stays until a newer normal version is out.

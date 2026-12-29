@@ -181,10 +181,17 @@ def clear(folder):
         shutil.rmtree(work, ignore_errors=True)
 
 
+def _not_git(folder):
+    if is_default(folder) and (folder / ".git").exists():
+        raise Refused(f"The oncord in {folder} is a git checkout, so it stays as it is. Update it with: oncord update")
+
+
 def choose(chosen):
     folder = place(chosen)
     if same(folder, current()):
         folder = current()  # by its other path nothing would move
+    else:
+        _not_git(folder)
     if any(c == "\\" or not c.isprintable() for c in str(folder)):
         raise Refused("This folder's name has a character that shortcuts can't hold. Choose another folder.")
     if not is_default(folder):
@@ -471,6 +478,7 @@ def where(chosen, able=True):
     now = current()
     ready(now)
     folder = choose(chosen) if chosen else now
+    _not_git(folder)
     if not able and not is_default(folder):
         raise Refused(f"{NOT_YET} Nothing was changed.")
     if not chosen and not is_default(now):

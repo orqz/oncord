@@ -47,6 +47,7 @@ install_options() {
         case $1 in
             --prepare) PREPARE=${2:?oncord: --prepare needs a folder}; shift ;;
             --prepared) PREPARED=1 ;;
+            --folder*) echo "oncord: this copy stays in $PWD. To choose a folder, use the command on oncord.dev/install" >&2; exit 1 ;;
         esac
         shift
     done
