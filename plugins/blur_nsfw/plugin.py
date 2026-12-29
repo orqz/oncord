@@ -10,6 +10,7 @@ import re
 import threading
 import time
 
+import oncord_api
 import oncord_guilds
 import open_channel
 from files import write_atomic
@@ -60,6 +61,7 @@ FILE = data_dir() / "blur-nsfw.json"
 KEEP_ANSWERS = 3000
 KNOWN = 200_000  # channels
 CHECK_AGAIN = 7 * 24 * 3600  # seconds
+OPEN_MESSAGES = 50
 SETTLE = 0.3  # seconds Phoenix gets to take a message in before it's sent a changed one
 
 nsfw = Recent(KNOWN)
@@ -70,6 +72,7 @@ dms = Recent(KNOWN)  # DMs and group DMs: never NSFW, never asked for
 answers = {}  # channel id -> [nsfw or None, parent id or None, when Discord said so], also in FILE
 waiting = collections.defaultdict(dict)  # channel id -> {message id: (message, its own FILES, blurred?, when)}
 changed = Recent(500)  # message id -> (channel id, server id, its own FILES) of what Phoenix has blurred
+shown = Recent(500)  # the same, of what show_all() took the blur from
 lock = threading.RLock()
 lookups = Lookups(lock)
 
@@ -253,12 +256,38 @@ def show_all():
     with lock:
         waiting.clear()  # all of them are in `changed` too
         found = list(changed.items())
+        for mid, was in found:
+            shown[mid] = was
         changed.clear()
     for mid, (cid, gid, own) in found:
         update = {"id": mid, "channel_id": cid, **own}
         if gid:
             update["guild_id"] = gid
         send_event("MESSAGE_UPDATE", update)
+
+
+def blur_again():
+    """Switched on: what show_all() showed, and what the open channel got while we were off."""
+    with lock:
+        found = [{"id": mid, "channel_id": cid, "guild_id": gid, **own} for mid, (cid, gid, own) in shown.items()]
+        shown.clear()
+    cid = open_channel.current()
+    if cid and not is_dm(cid) and not ignored(cid) and (is_nsfw(cid) is None or outdated(cid)):
+        resolve(cid)
+    if cid and not is_dm(cid) and blurred(cid):
+        status, msgs = api("GET", f"/channels/{cid}/messages?limit={OPEN_MESSAGES}")
+        if status == 200:
+            msgs = top_messages(msgs)
+            newer = {str(m["id"]) for m in msgs}
+            found = [m for m in found if m["id"] not in newer]
+            gid = (oncord_guilds.channel(cid) or {}).get("guild_id")
+            keys = ("id", "channel_id", *FILES)  # the rest may have been changed by other plugins
+            found += [{k: m[k] for k in keys if k in m} | {"guild_id": gid} for m in msgs if pictures(m)]
+    for msg in found:
+        if not msg["guild_id"]:
+            del msg["guild_id"]
+        if oncord_api.hooks["plugin_enabled"](NAME) and handle(msg):
+            send_event("MESSAGE_UPDATE", msg)
 
 
 def copied(data):
@@ -326,6 +355,7 @@ def on_switch(on):
     if on:  # channels may have changed while we weren't looking
         for answer in answers.values():
             answer[2] = 0
+        threading.Thread(target=blur_again, daemon=True, name="oncord-blurnsfw-on").start()
     else:
         show_all()
 

@@ -264,6 +264,64 @@ def test_switched_off():
     print("BlurNSFW switched off ok")
 
 
+def test_switched_on_again():
+    """Blurs what it showed when it was switched off, and what came since in the open channel."""
+    b = P["BlurNSFW"]
+    turn_on("BlurNSFW")
+    for d in (b.changed, b.shown, b.waiting):
+        d.clear()
+    b.open_channel.reset()
+
+    def msg(mid, cid, author="3"):
+        files = [{"id": "5", "filename": "pic.png", "flags": 0}]
+        return message(mid, cid, "hello", author, "a", attachments=files)
+
+    asked = []
+    b.api = FakeApi(
+        {
+            "/channels/960/messages?limit=50": (200, [msg("962", "960"), msg("963", "960", ME), msg("961", "960")]),
+            "/channels/960": (200, {"id": "960", "type": 0, "nsfw": True, "guild_id": "9"}),
+            "/channels/970": (200, {"id": "970", "type": 0, "nsfw": True, "guild_id": "9"}),
+            "/channels/980": (200, {"id": "980", "type": 0, "nsfw": False, "guild_id": "9"}),
+        },
+        asked,
+        record=PATH,
+        fresh=True,
+    )
+    channels = [{"id": "960", "type": 0, "nsfw": True}, {"id": "970", "type": 0, "nsfw": True}]
+    dispatch("GUILD_CREATE", {"id": "9", "channels": [*channels, {"id": "980", "type": 0, "nsfw": False}]})
+    for mid, cid in (("950", "960"), ("961", "960"), ("971", "970"), ("981", "980")):
+        dispatch("MESSAGE_CREATE", dict(msg(mid, cid), guild_id="9"))
+    go_to("960")
+    b.on_switch(False)
+    b.on_switch(False)
+    n = len(sent)
+    b.on_switch(True)
+    wait_until(lambda: len(sent) >= n + 4)
+    time.sleep(0.1)
+    got = {d["id"]: d for _e, d in sent[n:]}
+    assert set(got) == {"950", "971", "962", "961"} and len(sent) == n + 4, (
+        "not your own, nor one that isn't restricted"
+    )
+    for d in got.values():
+        assert d["attachments"][0]["filename"] == "SPOILER_pic.png" and d["guild_id"] == "9", d
+        assert "content" not in d, "other plugins may have changed that"
+    n = len(sent)
+    b.on_switch(False)
+    assert {d["id"]: d["attachments"][0]["filename"] for _e, d in sent[n:]} == dict.fromkeys(got, "pic.png")
+
+    # the open channel isn't restricted: its messages aren't asked for
+    b.shown.clear()
+    go_to("980")
+    asked.clear()
+    n = len(sent)
+    b.on_switch(True)
+    time.sleep(0.3)
+    assert asked == [] and len(sent) == n, asked
+    print("BlurNSFW switched on again ok")
+
+
 if __name__ == "__main__":
     test_parity_blur_nsfw()
     test_switched_off()
+    test_switched_on_again()
