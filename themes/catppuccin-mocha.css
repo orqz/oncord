@@ -1,0 +1,38 @@
+/**
+ * @name Catppuccin Mocha
+ * @description Catppuccin Mocha (dark) for oncord
+ * @source https://github.com/catppuccin/palette (MIT License)
+ */
+
+--background-primary: #1e1e2e;       /* Base - chat and member list */
+--background-secondary: #181825;     /* Mantle - server and channel lists */
+--background-tertiary: #11111b;      /* Crust - app frame */
+--background-secondary-alt: #181825; /* account panel and Settings */
+--background-floating: #45475a;      /* Surface1 - menus and profiles */
+--channeltextarea-background: #313244; /* Surface0 - chat bar */
+--deprecated-card-bg: #313244;
+--input-background: #313244;
+
+--text-normal: #cdd6f4;              /* Text */
+--header-primary: #cdd6f4;
+--header-secondary: #a6adc8;         /* Subtext0 */
+--text-muted: #a6adc8;
+--text-secondary: #a6adc8;
+--interactive-normal: #bac2de;       /* Subtext1 */
+--interactive-hover: #cdd6f4;
+--interactive-active: #ffffff;
+--channels-default: #a6adc8;
+
+--brand-experiment: #89b4fa;         /* buttons and links - change the accent here */
+--brand-500: #89b4fa;                /* keep this the same as above */
+
+--background-modifier-hover: #ffffff14;
+--background-modifier-selected: #ffffff1f;
+--background-mentioned: #f9e2af26;   /* Yellow tint */
+--background-mentioned-hover: #f9e2af33;
+
+--status-positive: #a6e3a1;          /* Green */
+--status-online: #a6e3a1;
+--status-idle: #f9e2af;              /* Yellow */
+--status-dnd: #f38ba8;               /* Red */
+--status-offline: #6c7086;           /* Overlay0 */

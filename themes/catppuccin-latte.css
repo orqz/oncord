@@ -1,0 +1,38 @@
+/**
+ * @name Catppuccin Latte
+ * @description Catppuccin Latte (light) for oncord
+ * @source https://github.com/catppuccin/palette (MIT License)
+ */
+
+--background-primary: #eff1f5;       /* Base - chat and member list */
+--background-secondary: #e6e9ef;     /* Mantle - server and channel lists */
+--background-tertiary: #dce0e8;      /* Crust - app frame */
+--background-secondary-alt: #e6e9ef; /* account panel and Settings */
+--background-floating: #bcc0cc;      /* Surface1 - menus and profiles */
+--channeltextarea-background: #ccd0da; /* Surface0 - chat bar */
+--deprecated-card-bg: #ccd0da;
+--input-background: #ccd0da;
+
+--text-normal: #4c4f69;              /* Text */
+--header-primary: #4c4f69;
+--header-secondary: #6c6f85;         /* Subtext0 */
+--text-muted: #6c6f85;
+--text-secondary: #6c6f85;
+--interactive-normal: #5c5f77;       /* Subtext1 */
+--interactive-hover: #4c4f69;
+--interactive-active: #4c4f69;
+--channels-default: #6c6f85;
+
+--brand-experiment: #1e66f5;         /* buttons and links - change the accent here */
+--brand-500: #1e66f5;                /* keep this the same as above */
+
+--background-modifier-hover: #4c4f6914;
+--background-modifier-selected: #4c4f691f;
+--background-mentioned: #df8e1d26;   /* Yellow tint */
+--background-mentioned-hover: #df8e1d33;
+
+--status-positive: #40a02b;          /* Green */
+--status-online: #40a02b;
+--status-idle: #df8e1d;              /* Yellow */
+--status-dnd: #d20f39;               /* Red */
+--status-offline: #9ca0b0;           /* Overlay0 */

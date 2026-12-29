@@ -1,0 +1,38 @@
+/**
+ * @name Catppuccin Frappé
+ * @description Catppuccin Frappé (muted dark) for oncord
+ * @source https://github.com/catppuccin/palette (MIT License)
+ */
+
+--background-primary: #303446;       /* Base - chat and member list */
+--background-secondary: #292c3c;     /* Mantle - server and channel lists */
+--background-tertiary: #232634;      /* Crust - app frame */
+--background-secondary-alt: #292c3c; /* account panel and Settings */
+--background-floating: #51576d;      /* Surface1 - menus and profiles */
+--channeltextarea-background: #414559; /* Surface0 - chat bar */
+--deprecated-card-bg: #414559;
+--input-background: #414559;
+
+--text-normal: #c6d0f5;              /* Text */
+--header-primary: #c6d0f5;
+--header-secondary: #a5adce;         /* Subtext0 */
+--text-muted: #a5adce;
+--text-secondary: #a5adce;
+--interactive-normal: #b5bfe2;       /* Subtext1 */
+--interactive-hover: #c6d0f5;
+--interactive-active: #ffffff;
+--channels-default: #a5adce;
+
+--brand-experiment: #8caaee;         /* buttons and links - change the accent here */
+--brand-500: #8caaee;                /* keep this the same as above */
+
+--background-modifier-hover: #ffffff14;
+--background-modifier-selected: #ffffff1f;
+--background-mentioned: #e5c89026;   /* Yellow tint */
+--background-mentioned-hover: #e5c89033;
+
+--status-positive: #a6d189;          /* Green */
+--status-online: #a6d189;
+--status-idle: #e5c890;              /* Yellow */
+--status-dnd: #e78284;               /* Red */
+--status-offline: #737994;           /* Overlay0 */
