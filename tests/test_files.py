@@ -63,6 +63,7 @@ def test_slow_reader_keeps_new_settings():
 
 def test_broken_settings_are_kept():
     oncord.CONFIG.write_text('{"plugins": {"Mine": true')
+    settings_store._last["good"] = None  # as at a start
     oncord.set_plugin("Other", True)
     assert json.loads(oncord.CONFIG.read_text(encoding="utf-8"))["plugins"] == {"Other": True}
     assert "Mine" in oncord.CONFIG.with_name("settings.broken.json").read_text(encoding="utf-8")
@@ -85,6 +86,7 @@ def test_a_part_of_the_wrong_kind_is_kept():
 
 def test_unreadable_settings_are_left_alone():
     oncord.CONFIG.write_text(json.dumps({"plugins": {"Mine": True}}))
+    oncord.settings()
 
     def refuse(action, seconds=0):
         raise PermissionError(13, "in use")

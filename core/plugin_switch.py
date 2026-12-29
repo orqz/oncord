@@ -67,6 +67,9 @@ def watch_file():
     if _known is None:
         _known = _switches(settings_store.settings())
         settings_store.on_change(_look)
+        settings_store.on_broken(_look_broken)
+        if not settings_store.have_good():
+            tell_broken(at_start=True)
 
 
 def _look(data):
@@ -86,6 +89,37 @@ def _tell_plugins():
             if _known.get(name) != on and name not in _switching:
                 _known[name] = on
                 _switched(name, on)
+
+
+BROKEN_SETTLE = 3.0  # seconds
+_mistake = {"timer": None}
+
+
+def _look_broken():
+    if _mistake["timer"] is not None:
+        _mistake["timer"].cancel()
+    _mistake["timer"] = t = threading.Timer(BROKEN_SETTLE, tell_broken)
+    t.daemon = True
+    t.start()
+
+
+def tell_broken(at_start=False):
+    """Tells the user about a mistake in settings.json. Returns the text, or None."""
+    try:
+        settings_store.read_settings()
+        return None
+    except OSError:
+        return None
+    except ValueError as e:
+        line = f" (line {e.lineno})" if hasattr(e, "lineno") else ""
+    text = f"There's a mistake in settings.json{line}. "
+    if settings_store.have_good():
+        text += "oncord uses your last settings until it's fixed."
+    else:
+        text += "oncord started without your settings. Fix it before you switch anything on."
+    if notices.DESKTOP_ALERTS:
+        notices.later("oncord", text) if at_start else notices.notify(text)
+    return text
 
 
 # hooks that only affect what comes next

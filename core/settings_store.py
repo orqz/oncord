@@ -2,9 +2,9 @@
 """settings.json. The settings window, the native page and the user all change it, so call settings() each time
 instead of keeping a copy."""
 
+import copy
 import json
 import locale
-import os
 import shutil
 import threading
 import time
@@ -33,15 +33,51 @@ def read_settings(before_mending=None):
             if data[name] and before_mending:
                 before_mending(name)
             data[name] = {}
+    _last["good"] = copy.deepcopy(data)
     return data
 
 
+# good: what the file held when it could last be read, None if it never could since oncord started. told: the version of
+# the file whose mistake is in the log.
+_last = {"good": None, "told": None}
+_on_broken = []
+
+
+def on_broken(fn):
+    """Calls fn() once for each version of the file that can't be read."""
+    _on_broken.append(fn)
+    return fn
+
+
+def have_good():
+    return _last["good"] is not None
+
+
+def _last_good():
+    return copy.deepcopy(_last["good"]) if have_good() else {"plugins": {}}
+
+
+def _version():
+    try:
+        st = CONFIG.stat()
+        return st.st_mtime_ns, st.st_size, st.st_ino
+    except OSError:
+        return None
+
+
 def load_settings():
+    """The last good settings while the file is broken, the defaults if there were none. The file stays as it is."""
     try:
         return read_settings()
     except Exception as e:
-        log.error("settings.json is broken (%s), using defaults", e)
-        return {"plugins": {}}
+        version = _version()
+        if version is None or version != _last["told"]:
+            _last["told"] = version
+            using = "the last good settings" if have_good() else "defaults"
+            log.error("settings.json is broken (%s), using %s until it's repaired", e, using)
+            for fn in _on_broken:
+                fn()
+        return _last_good()
 
 
 _write_lock = threading.Lock()
@@ -51,23 +87,26 @@ def _broken():
     return CONFIG.with_name("settings.broken.json")
 
 
-def _keep_copy(name):
-    log.error('settings.json: "%s" should hold {...}: kept as %s, starting that part anew', name, _broken().name)
-    retry(lambda: shutil.copy2(CONFIG, _broken()))
+def _keep_copy(name=None):
+    if name:
+        log.error('settings.json: "%s" should hold {...}: kept as %s, starting that part anew', name, _broken().name)
+    if CONFIG.stat().st_size:  # an empty one mustn't replace a copy that holds something
+        retry(lambda: shutil.copy2(CONFIG, _broken()))
 
 
 def edit_settings(change):
     """change(data) edits the dict in place, under a lock. A broken file is kept as settings.broken.json, also if only
-    a part is; one that can't be read at all is left alone (OSError)."""
+    a part is, and the change goes into the last good settings. One that can't be read at all is left alone (OSError)."""
     with _write_lock:
         try:
             data = read_settings(_keep_copy)
         except ValueError as e:
-            log.error("settings.json is broken (%s): kept as %s, starting a new one", e, _broken().name)
-            retry(lambda: os.replace(CONFIG, _broken()))
-            data = {"plugins": {}}
+            log.error("settings.json is broken (%s): kept as %s, writing the last good settings", e, _broken().name)
+            _keep_copy()
+            data = _last_good()
         change(data)
         write_atomic(CONFIG, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        _last["good"] = copy.deepcopy(data)
 
 
 def save_config(plugin, cfg):
@@ -103,11 +142,7 @@ def on_change(fn):
 def settings():
     """The same dict until they change."""
     with _read_lock:
-        try:
-            st = CONFIG.stat()
-            stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
-        except FileNotFoundError:
-            stamp = None
+        stamp = _version()
         fresh = stamp is not None and abs(time.time_ns() - stamp[0]) < FRESH
         if stamp != _cache["stamp"] or fresh:
             first = _cache["stamp"] is _NEVER

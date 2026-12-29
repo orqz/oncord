@@ -40,9 +40,11 @@ def test_keeps_changes_made_in_discord():
 
 
 def test_keeps_a_broken_file():
+    CONFIG.write_text(json.dumps({"plugins": {"Mine": True}}))
+    settings_store.load_settings()  # as the window does when it opens
     CONFIG.write_text('{"plugins": {"Mine": true')
     window.on_plugin(True, "B")
-    assert saved() == {"plugins": {"B": True}}
+    assert saved() == {"plugins": {"Mine": True, "B": True}}
     assert "Mine" in CONFIG.with_name("settings.broken.json").read_text(encoding="utf-8")
 
 
