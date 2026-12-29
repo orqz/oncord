@@ -229,6 +229,7 @@ def start():
     theme_share.start()
     own_plugins.start()
     colours.start()
+    plugin_switch.watch_file()
     oncord_native.start(settings_store.settings_mtime)
     themes.start()
     if themes_off:

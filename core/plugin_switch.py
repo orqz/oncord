@@ -22,16 +22,70 @@ def set_plugin(name, on):
     with user_context():
         if own_plugins.switch(name, on):
             return
+    _switching.append(name)
+    try:
+        if settings_store.settings().get("plugins", {}).get(name) is not on:  # a shared theme has saved it already
+            settings_store.edit_settings(lambda data: data.setdefault("plugins", {}).update({name: on}))
+            settings_store.settings()  # so _look() is asked now, and leaves this one to us
+        if _known is not None:
+            _known[name] = bool(on)
+    finally:
+        _switching.remove(name)
+    _switched(name, bool(on))
+
+
+def _switched(name, on):
     plugin_loader.resume(name)
-    if settings_store.settings().get("plugins", {}).get(name) is not on:  # a shared theme has saved it already
-        settings_store.edit_settings(lambda data: data.setdefault("plugins", {}).update({name: on}))
     log.info("%s turned %s", name, "on" if on else "off")
     plugin = plugin_loader.find(name)
     if plugin is not None:
         with user_context():
-            plugin_loader.call(plugin, "on_switch", bool(on))
+            plugin_loader.call(plugin, "on_switch", on)
     if hasattr(plugin, "on_send"):
         resend_presence()  # it may change your presence
+
+
+# Switches changed in settings.json itself, by hand or from a backup
+SETTLE = 0.5  # seconds: an editor may write the file in parts
+_known = None  # NAME -> on, as the plugins were last told
+_switching = []  # names set_plugin() is busy with
+_looking = threading.Lock()
+
+
+def _switches(data):
+    """The user's own plugins aren't in it: own_plugins looks after them."""
+    wanted = data.get("plugins", {})
+    return {
+        p.NAME: bool(wanted.get(p.NAME, getattr(p, "ENABLED_BY_DEFAULT", False)))
+        for p in list(plugin_loader.PLUGINS)
+        if not own_guard.is_own(p)
+    }
+
+
+def watch_file():
+    global _known
+    if _known is None:
+        _known = _switches(settings_store.settings())
+        settings_store.on_change(_look)
+
+
+def _look(data):
+    if any(_known.get(name) != on and name not in _switching for name, on in _switches(data).items()):
+        t = threading.Timer(SETTLE, _tell_plugins)
+        t.daemon = True
+        t.start()
+
+
+def _tell_plugins():
+    with _looking:
+        try:
+            now = _switches(settings_store.read_settings())
+        except (OSError, ValueError):  # half written or broken: nobody switched anything
+            return
+        for name, on in now.items():
+            if _known.get(name) != on and name not in _switching:
+                _known[name] = on
+                _switched(name, on)
 
 
 # hooks that only affect what comes next
