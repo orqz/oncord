@@ -8,6 +8,8 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import urllib.error
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,6 +18,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "installer"))
 import oncord_installer as oi
 import windows_processes
+
+REAL_RUN_WEBVIEW = oi.run_webview  # a test replaces it
 
 
 class Now:
@@ -116,6 +120,69 @@ def test_checksums():
         oi.urllib.request.urlopen = kept
 
 
+def test_window_without_a_page():
+    """No WebView2, or one that never shows the page: the simple window. One that works stays."""
+
+    class Event(list):
+        def __iadd__(self, handler):
+            self.append(handler)
+            return self
+
+        def set(self, *args):
+            return [handler(*args) for handler in self]
+
+    def opened(renderer, page_after=None, closed_after=None):
+        """What happened: "simple" for the simple window, "closed" for a window that oncord closed."""
+        happened, gone = [], threading.Event()
+        window = SimpleNamespace(
+            events=SimpleNamespace(loaded=Event(), initialized=Event(), shown=Event()),
+            destroy=lambda: (happened.append("closed"), gone.set()),
+            evaluate_js=lambda js: happened.append("used"),
+        )
+
+        def start():
+            if False in window.events.initialized.set(renderer):
+                return
+            window.events.shown.set()
+            if page_after is not None:
+                gone.wait(page_after)
+                window.events.loaded.set()
+                window.api.run("nothing we know")
+            gone.wait(closed_after)
+
+        def create_window(title, js_api, **kw):
+            window.api = js_api
+            return window
+
+        sys.modules["webview"] = SimpleNamespace(create_window=create_window, start=start)
+        oi.run_app()
+        return happened
+
+    simple = []
+    kept = oi.run_webview, oi.run_tk, oi.WINDOWS, oi.PAGE_SECONDS, oi.Api._show, oi.Api._check_latest
+    oi.run_webview, oi.run_tk, oi.WINDOWS, oi.PAGE_SECONDS = REAL_RUN_WEBVIEW, lambda: simple.append(1), True, 0.3
+    oi.Api._show = oi.Api._check_latest = lambda self: None
+    try:
+        assert opened("mshtml") == [] and len(simple) == 1, "no window opened before the simple one"
+        assert opened("edgechromium") == ["closed"] and len(simple) == 2
+        assert opened("edgechromium", page_after=0, closed_after=0.8) == [] and len(simple) == 2, "it works: it stays"
+        assert opened("edgechromium", closed_after=0.05) == [] and len(simple) == 2, "the user closed it"
+        time.sleep(0.5)
+        assert len(simple) == 2
+
+        # a page that comes after we gave up can't start anything beside the simple window
+        api = oi.Api()
+        ran = []
+        api._backend = SimpleNamespace(install=lambda *a: ran.append(1))
+        assert api._belongs_to("simple") and not api._belongs_to("page")
+        api.run("install")
+        api.get_phoenix()
+        assert not api._busy and not ran
+    finally:
+        oi.run_webview, oi.run_tk, oi.WINDOWS, oi.PAGE_SECONDS, oi.Api._show, oi.Api._check_latest = kept
+        del sys.modules["webview"]
+
+
 def test_closing_discord():
     """A button closes Discord, by exact names."""
     closed = []
@@ -180,5 +247,6 @@ def test_windows_processes():
 if __name__ == "__main__":
     test_windows_processes()
     test_checksums()
+    test_window_without_a_page()
     test_closing_discord()
     test_installer_window()

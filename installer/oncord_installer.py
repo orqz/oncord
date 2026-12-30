@@ -747,6 +747,7 @@ class Api:
 
     def __init__(self):
         self._window = None
+        self._owner, self._deciding = None, threading.Lock()
         self._busy = False
         self._latest = "checking"  # "checking", a version, or None (couldn't ask)
         self._offline = None
@@ -754,6 +755,13 @@ class Api:
         self._backend = Backend(
             log=lambda line: self._js("log", line), step=lambda text, pct=None: self._js("step", text, pct)
         )
+
+    def _belongs_to(self, who):
+        """The first to ask gets this window: "page" once it has loaded, or "simple" when it took too long. So a
+        window that works is never closed, and a page that comes too late does nothing."""
+        with self._deciding:
+            self._owner = self._owner or who
+            return self._owner == who
 
     def _js(self, fn, *args):
         if self._window:
@@ -769,6 +777,8 @@ class Api:
         self._show()
 
     def refresh(self):
+        if not self._belongs_to("page"):
+            return
         if self._latest in ("checking", None) and not self._checking:
             self._checking, self._latest = True, "checking"
             threading.Thread(target=self._check_latest, daemon=True).start()
@@ -803,7 +813,7 @@ class Api:
         )
 
     def run(self, action):
-        if self._busy or action not in ("install", "repair", "uninstall"):
+        if self._busy or action not in ("install", "repair", "uninstall") or not self._belongs_to("page"):
             return
         self._busy = True
         self._js("log", f"--- {action}")
@@ -827,7 +837,7 @@ class Api:
 
     def get_phoenix(self, answer=""):
         """answer: "" at first, "close" once the user agreed to close Discord, "force" if it had to be ended."""
-        if self._busy:
+        if self._busy or not self._belongs_to("page"):
             return
         self._busy = True
 
@@ -872,6 +882,13 @@ class Api:
         self._window.destroy()
 
 
+class NoPage(Exception):
+    pass
+
+
+PAGE_SECONDS = 20  # a slow PC's first WebView2 can need a while
+
+
 def run_webview():
     import webview
 
@@ -886,7 +903,28 @@ def run_webview():
         background_color=BG,
     )
     api._window.events.loaded += api.refresh
-    webview.start()
+    if not WINDOWS:
+        return webview.start()
+
+    # Without WebView2 pywebview takes the old Internet Explorer, which can't show our page. False: no window opens
+    engines = []
+    api._window.events.initialized += lambda renderer: engines.append(renderer) or renderer != "mshtml"
+
+    def look():
+        if api._belongs_to("simple"):
+            api._window.destroy()
+
+    timer = threading.Timer(PAGE_SECONDS, look)
+    timer.daemon = True
+    api._window.events.shown += timer.start
+    try:
+        webview.start()
+    finally:
+        timer.cancel()
+    if "mshtml" in engines:
+        raise NoPage("there is no WebView2")
+    if api._owner == "simple":
+        raise NoPage(f"its page didn't load in {PAGE_SECONDS} s")
 
 
 def run_app():
