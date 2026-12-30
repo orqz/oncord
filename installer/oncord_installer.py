@@ -1088,7 +1088,7 @@ class TkWindow:
         self.install_b = self.button("Install oncord", lambda: self.start("Install oncord", self.backend.install))
         self.repair_b = self.button("Reinstall", lambda: self.start("Reinstall", self.backend.repair))
         self.refresh_b = self.button("Refresh", self.refresh)
-        self.remove_b = self.button("Uninstall", lambda: self.start("Uninstall", self.backend.uninstall), primary=False)
+        self.remove_b = self.button("Uninstall", self.uninstall, primary=False)
 
     def button(self, text, command, primary=True):
         b = self.tk.Button(
@@ -1195,6 +1195,14 @@ class TkWindow:
             self.events.put(("done", None))
 
         threading.Thread(target=work, daemon=True).start()
+
+    def uninstall(self):
+        from tkinter import messagebox
+
+        # the same words as in ui.html. A Mac doesn't show a title
+        text = "Discord closes, and opens normally again after that."
+        if messagebox.askokcancel("Uninstall", "Remove oncord?", detail=text, parent=self.root):
+            self.start("Uninstall", self.backend.uninstall)
 
     def get_phoenix(self, force=False):
         from tkinter import messagebox

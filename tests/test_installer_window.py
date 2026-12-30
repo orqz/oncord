@@ -13,6 +13,7 @@ import time
 import urllib.error
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "installer"))
@@ -183,6 +184,26 @@ def test_window_without_a_page():
         del sys.modules["webview"]
 
 
+def test_simple_window_asks_before_uninstalling():
+    asked, started = [], []
+    answer = False
+
+    def askokcancel(title, message, detail="", parent=None):
+        asked.append((message, detail))
+        return answer
+
+    window = SimpleNamespace(root=None, backend=SimpleNamespace(uninstall=1), start=lambda *a: started.append(a))
+    box = SimpleNamespace(askokcancel=askokcancel)
+    with mock.patch.dict(sys.modules, {"tkinter": SimpleNamespace(messagebox=box), "tkinter.messagebox": box}):
+        oi.TkWindow.uninstall(window)
+        assert len(asked) == 1 and not started, "Cancel: nothing happens"
+        answer = True
+        oi.TkWindow.uninstall(window)
+        assert started == [("Uninstall", 1)]
+    page = (ROOT / "installer" / "ui.html").read_text(encoding="utf-8")
+    assert all(f'"{words}"' in page for words in asked[0]), "both windows ask the same"
+
+
 def test_closing_discord():
     """A button closes Discord, by exact names."""
     closed = []
@@ -248,5 +269,6 @@ if __name__ == "__main__":
     test_windows_processes()
     test_checksums()
     test_window_without_a_page()
+    test_simple_window_asks_before_uninstalling()
     test_closing_discord()
     test_installer_window()
