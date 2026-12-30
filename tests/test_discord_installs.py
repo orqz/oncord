@@ -93,6 +93,35 @@ def test_boot_state_when_the_folder_cannot_be_listed():
             assert di.used() is None, "a damaged boot-state is not a build"
 
 
+def test_launch_services_when_nothing_can_be_read():
+    """macOS doesn't let other apps look in Discord's folder or read its files: LaunchServices still knows the
+    phoenix-<version> apps that ran there."""
+    on("mac")
+    add("mac", STABLE, "2.0.9")
+    new = add("mac", STABLE, "2.0.102170")
+    ptb = add("mac", PTB, "2.0.5")
+    paths = [
+        "/Applications/Discord.app",
+        str(new),
+        str(di.folder(STABLE) / "phoenix-2.0.199999/Discord.app"),  # gone from disk, still in the list
+        str(Path("/Users/someone/Library/Application Support/discord/phoenix-2.0.9/Discord.app")),  # not this home
+        str(ptb),
+    ]
+    asked = []
+
+    def osascript(cmd, **kw):
+        asked.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "\n".join(paths).encode(), b"")
+
+    denied = mock.patch.object(Path, "glob", lambda self, pattern: iter(()))
+    with denied, mock.patch.object(di.subprocess, "run", osascript):
+        assert di.used() == STABLE and [p for _, p in di.phoenixes(STABLE)] == [new]
+        assert [p for _, p in di.phoenixes(PTB)] == [ptb], "each Discord only gets its own folder"
+        assert asked[0][:3] == ["osascript", "-l", "JavaScript"] and asked[0][-1].startswith("com.hnc.")
+    with denied, mock.patch.object(di.subprocess, "run", side_effect=OSError("no osascript")):
+        assert di.used() is None, "a folder it can't read is still none"
+
+
 def test_windows_shortcuts():
     home = on("windows")
     menu = home / "Roaming/Microsoft/Windows/Start Menu/Programs/Discord Inc"

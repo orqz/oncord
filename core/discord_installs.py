@@ -7,6 +7,7 @@ import json
 import os
 import plistlib
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -71,9 +72,58 @@ def _boot_version(root):
     return version if isinstance(version, str) and re.fullmatch(r"\d+(\.\d+)+", version) else None
 
 
+def _mac_bundle_id(discord):
+    """The id macOS files this Discord under: its app in /Applications says it, else as Discord names it."""
+    for apps in (Path("/Applications"), Path.home() / "Applications"):
+        try:
+            info = plistlib.loads((apps / f"{discord.label}.app/Contents/Info.plist").read_bytes())
+        except (OSError, ValueError):
+            continue
+        bundle = info.get("CFBundleIdentifier") if isinstance(info, dict) else None
+        if isinstance(bundle, str) and bundle:
+            return bundle
+    return "com.hnc." + discord.program
+
+
+LAUNCH_SERVICES = r"""
+ObjC.import("AppKit");
+ObjC.import("CoreServices");
+ObjC.bindFunction("LSCopyApplicationURLsForBundleIdentifier", ["id", ["id", "id*"]]);
+function run(argv) {
+    const found = $.LSCopyApplicationURLsForBundleIdentifier(argv[0], null);
+    const out = [];
+    for (let i = 0; found && i < found.count; i++) out.push(ObjC.unwrap(found.objectAtIndex(i).path));
+    return out.join("\n");
+}"""
+
+
+def _launch_services(discord, root):
+    """The phoenix-* folders in Discord's folder that macOS's LaunchServices knows. macOS doesn't let other apps
+    read or list the folder, and LaunchServices remembers every Discord.app that ran: its answer needs no
+    permission."""
+    try:
+        done = subprocess.run(
+            ["osascript", "-l", "JavaScript", "-e", LAUNCH_SERVICES, _mac_bundle_id(discord)],
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if done.returncode:
+        return []
+    builds = []
+    for path in done.stdout.decode("utf-8", "replace").splitlines():
+        app = Path(path)
+        if app.name == f"{discord.label}.app" and app.parent.parent == root and app.parent.name.startswith("phoenix-"):
+            builds.append(app.parent)
+    return builds
+
+
 def _builds(discord):
     """Its phoenix-* folders, best first. macOS doesn't let other apps look in Discord's folder, and a folder it
-    won't show looks empty: phoenix/boot-state names the build that is there then."""
+    won't show looks empty: phoenix/boot-state names the build that is there then, and when even that can't be
+    read (the launcher started from its icon), LaunchServices says where Discord.app ran."""
     root = folder(discord)
     try:
         builds = list(root.glob("phoenix-*"))
@@ -81,6 +131,8 @@ def _builds(discord):
         builds = []
     if not builds and (version := _boot_version(root)):
         builds = [root / f"phoenix-{version}"]
+    if not builds and MAC:
+        builds = _launch_services(discord, root)
     return sorted(builds, key=version_key, reverse=True)
 
 

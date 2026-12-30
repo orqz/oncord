@@ -80,6 +80,33 @@ phoenix_boot() {
     [ -z "$version" ] || echo "$1/phoenix-$version"
 }
 
+# The id macOS files a Discord under: its app in /Applications says it, else as Discord names it ("com.hnc.DiscordCanary").
+discord_bundle_id() {   # $1: its name (Discord, Discord PTB), $2: what to say when no app gives one
+    local app id
+    for app in "/Applications/$1.app" "$HOME/Applications/$1.app"; do
+        id=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Contents/Info.plist" 2>/dev/null) ||
+            continue
+        [ -z "$id" ] || { echo "$id"; return 0; }
+    done
+    echo "$2"
+}
+
+# The Discord.app paths LaunchServices knows under a bundle id. macOS doesn't let other apps look in Discord's folder
+# or read its files there; LaunchServices remembers every Discord.app that ran, phoenix-<version> ones included,
+# and its answer needs no permission.
+phoenix_ls_apps() {   # $1: bundle id
+    osascript -l JavaScript -e '
+ObjC.import("AppKit");
+ObjC.import("CoreServices");
+ObjC.bindFunction("LSCopyApplicationURLsForBundleIdentifier", ["id", ["id", "id*"]]);
+function run(argv) {
+    const found = $.LSCopyApplicationURLsForBundleIdentifier(argv[0], null);
+    const out = [];
+    for (let i = 0; found && i < found.count; i++) out.push(ObjC.unwrap(found.objectAtIndex(i).path));
+    return out.join("\n");
+}' "$1" 2>/dev/null || true
+}
+
 # A Discord before the recorded one has Phoenix now: its shortcuts open oncord from here on, and the
 # other's are as they were.
 move_shortcuts() {

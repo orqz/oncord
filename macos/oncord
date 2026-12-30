@@ -44,22 +44,31 @@ app_version() { /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "
 find_phoenix() {
     if [ -n "${ONCORD_PHOENIX:-}" ]; then echo "${ONCORD_PHOENIX%/}"; return; fi
     local best="" bestv="" app v key name dir boot apps support="$HOME/Library/Application Support"
+
+    consider() {   # the better of this app and the best so far
+        is_phoenix "$1" || return 0
+        v=$(app_version "$1") || return 0
+        if [ -z "$best" ] || [ "$(printf '%s\n%s\n' "$bestv" "$v" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" = "$v" ]; then
+            best=$1 bestv=$v
+        fi
+    }
     for key in $(discords_to_try "$support"); do
         case $key in stable) name="Discord" ;; ptb) name="Discord PTB" ;; canary) name="Discord Canary" ;; esac
         dir=$support/$(discord_data "$key")
-        # Discord downloads each version to its own folder
+        # Discord downloads each version to its own folder. macOS doesn't let other apps look in Discord's folder
+        # or read its files there, so where the globs find nothing, the build that last booted (its
+        # phoenix/boot-state) and the ones LaunchServices knows are tried too.
         boot=$(phoenix_boot "$dir")
         apps=()
         [ -z "$boot" ] || apps+=("$boot/$name.app")
         apps+=("$dir"/phoenix-*/"$name.app" "$dir"/phoenix-*/*/"$name.app" \
                "/Applications/$name.app" "$HOME/Applications/$name.app")
-        for app in "${apps[@]}"; do
-            is_phoenix "$app" || continue
-            v=$(app_version "$app") || continue
-            if [ -z "$best" ] || [ "$(printf '%s\n%s\n' "$bestv" "$v" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" = "$v" ]; then
-                best=$app; bestv=$v
-            fi
-        done
+        for app in "${apps[@]}"; do consider "$app"; done
+        if [ -z "$best" ]; then
+            while IFS= read -r app; do
+                case $app in "$dir"/phoenix-*/"$name.app") consider "$app" ;; esac
+            done <<<"$(phoenix_ls_apps "$(discord_bundle_id "$name" "com.hnc.${name// /}")")"
+        fi
         [ -z "$best" ] || break
     done
     echo "$best"
