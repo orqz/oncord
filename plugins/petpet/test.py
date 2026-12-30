@@ -7,7 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, features
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tests"))
 from parity_common import P, menu, turn_on
@@ -26,9 +26,9 @@ def test_parity_petpet():
     def newest():
         return max(pp.DATA.glob("*.gif"), key=lambda p: (p.stat().st_mtime_ns, len(p.name), p.name))
 
-    def png(colour, size=(64, 64)):
+    def png(colour, size=(64, 64), kind="PNG"):
         buf = io.BytesIO()
-        Image.new("RGB", size, colour).save(buf, "PNG")
+        Image.new("RGB", size, colour).save(buf, kind)
         return buf.getvalue()
 
     fetched = []
@@ -98,6 +98,14 @@ def test_parity_petpet():
     for wrong in ({}, {"user": "8", "url": link}, {"url": "file:///etc/hostname"}):
         assert pp.command("1", wrong).startswith(("Pick a person", "The address has to")), wrong
     assert len(fetched) == before
+
+    # a link can lead to anything: only the kinds of pictures that the file window offers are read
+    for kind in ("JPEG", "GIF", "WEBP", "BMP", *["AVIF"] * features.check("avif")):
+        WEB[link] = png((30, 200, 30), kind=kind)
+        assert pp.command("1", {"url": link}) == "Your GIF is ready.", kind
+    WEB[link] = png((30, 200, 30), kind="TIFF")
+    assert pp.command("1", {"url": link}).startswith("petpet failed: cannot identify image")
+    before = len(fetched)
 
     # a file on this PC: nothing is downloaded or uploaded
     picked = Path(tempfile.mkdtemp()) / "cat.PNG"

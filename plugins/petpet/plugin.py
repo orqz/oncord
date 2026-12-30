@@ -39,6 +39,7 @@ SIZE, SMALLEST, BIGGEST = 128, 32, 512  # px
 MAX_AVATAR = 20 * 1024 * 1024  # bytes
 DATA = data_dir() / "petpet"
 PICTURES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".bmp")
+KINDS = ("PNG", "JPEG", "GIF", "WEBP", "AVIF", "BMP")  # the same, as Pillow calls them
 
 jobs = threading.Lock()  # one GIF at a time
 
@@ -166,7 +167,7 @@ def make(uid=None, link=None, size=SIZE, delay=DELAY, path=None):
             from PIL import Image
 
             data = read(path) if path else download(link, timeout=15, limit=MAX_AVATAR, anywhere=True)
-            with Image.open(io.BytesIO(data)) as im:
+            with Image.open(io.BytesIO(data), formats=KINDS) as im:
                 im.draft("RGB", (2048, 2048))  # a huge JPEG is read smaller
                 gif = make_gif(im, size, delay)
             path = save(gif)
