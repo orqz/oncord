@@ -196,8 +196,11 @@ Section "oncord" SecMain
     ${If} $R9 == ""
     ${AndIf} ${Silent}   ; maybe nobody is there to answer: the box closes by itself after a minute, and the setup ends
       StrCpy $R8 "oncord couldn't be updated: Windows didn't let it replace its files. Your antivirus may be blocking one.$\r$\n$\r$\nThe version you had is back. You can get the new one from oncord.dev."
+      ; With Discord open, MB_TOPMOST alone leaves the box behind it. One that belongs to a topmost window
+      ; stays in front: this window is never shown. WS_EX_TOPMOST, WS_POPUP
+      System::Call 'user32::CreateWindowExW(i 8, w "STATIC", w "oncord", i 0x80000000, i 0, i 0, i 0, i 0, p 0, p 0, p 0, p 0) p.R7'
       ; MB_ICONEXCLAMATION, MB_SETFOREGROUND, MB_TOPMOST
-      System::Call 'user32::MessageBoxTimeoutW(p 0, t R8, t "oncord", i 0x50030, i 0, i 60000)'
+      System::Call 'user32::MessageBoxTimeoutW(p R7, t R8, t "oncord", i 0x50030, i 0, i 60000)'
     ${EndIf}
     Abort
   ${EndIf}

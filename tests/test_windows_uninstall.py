@@ -63,6 +63,7 @@ assert "$R9 < 20000" in failed and failed.index("Goto try_again") < failed.index
 asks = failed.index("${AndIfNot} ${Silent}")
 assert asks < failed.index("MB_RETRYCANCEL") < failed.index("Call Relaunch") < failed.index("MessageBoxTimeoutW")
 assert "MB_TOPMOST|MB_SETFOREGROUND" in failed and "i 60000)" in failed
+assert failed.index("CreateWindowExW(i 8,") < failed.index("MessageBoxTimeoutW(p R7"), "or it is behind Discord"
 move = script[script.index("!macro MoveAway") : script.index("!macro PutBack")]
 assert '${OrIfNot} ${FileExists} "$INSTDIR\\${ITEM}"' in move, "a file that is gone isn't waited for"
 assert "SetOverwrite try" in main and "WriteRegStr" not in main[: main.index("Abort")]
