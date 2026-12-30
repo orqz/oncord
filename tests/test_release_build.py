@@ -78,6 +78,8 @@ assert starts == "  workflow_dispatch:\n", "a merge into dev must not publish an
 assert set(jobs["beta"]["needs"]) == {"checks", "number"} and jobs["beta"]["uses"].endswith("/release.yml")
 assert jobs["checks"] == {**jobs["checks"], "uses": "./.github/workflows/checks.yml"}
 assert "macos-latest" not in workflows["checks.yml"], "GitHub often has no Mac free, and a beta waits for these"
+assert "pull_request" in loaded["checks.yml"]["on"], "a pull request from a fork has no other checks here"
+assert not any("pull_request_target" in text for text in workflows.values()), "it would give a fork's code our secrets"
 for job, about in release["jobs"].items():
     if "VERSION" in runs({"jobs": {job: about}}) or job in ("windows-arm64", "windows"):
         assert about["steps"][1]["run"] == 'echo "$BETA" > VERSION', job
