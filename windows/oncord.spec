@@ -42,7 +42,16 @@ launcher = Analysis(
     [str(ROOT / "windows" / "oncord.py")],
     pathex=[str(CORE)],
     # windows\oncord.py loads these by name (core_module). The rest of core\ would pull in mitmproxy.
-    hiddenimports=["launcher", "discord_installs", "updater", "proxy_args", "discord_window", "paths", "files"],
+    hiddenimports=[
+        "launcher",
+        "discord_installs",
+        "updater",
+        "proxy_args",
+        "discord_window",
+        "windows_programs",
+        "paths",
+        "files",
+    ],
 )
 
 

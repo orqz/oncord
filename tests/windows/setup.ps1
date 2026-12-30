@@ -20,6 +20,22 @@ $kept = "$env:USERPROFILE\.config\oncord\settings.json", "$env:USERPROFILE\.conf
 Start-Process -Wait (Resolve-Path $Setup) "/S"
 if (-not (Test-Path "$app\oncord.exe")) { throw "the setup installed nothing" }
 
+# an update ends the proxy in its folder, also where an older oncord had it, and no other one. PowerShell stands for them
+$other = "$env:TEMP\oncord-test-other"
+New-Item -ItemType Directory -Force $other | Out-Null
+$stay = "-NoProfile", "-Command", "Start-Sleep", "600"
+$proxies = foreach ($folder in "$app\proxy", $other) {
+    Copy-Item "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" "$folder\oncord-proxy.exe"
+    Start-Process -PassThru -WindowStyle Hidden "$folder\oncord-proxy.exe" $stay
+}
+Start-Sleep 2
+$p = Start-Process -Wait -PassThru (Resolve-Path $Setup) "/S"
+if ($p.ExitCode) { throw "update with an open proxy: exit $($p.ExitCode)" }
+if (-not $proxies[0].HasExited) { throw "the update left its own old proxy open" }
+if ($proxies[1].HasExited) { throw "the update closed another folder's proxy" }
+$proxies[1].Kill(); $proxies[1].WaitForExit()
+Remove-Item -Recurse -Force $other
+
 # an update while Discord has oncord.dll loaded, twice: the new one is written, the old one moves away
 $load = {
     param($path)

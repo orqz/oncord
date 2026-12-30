@@ -63,17 +63,6 @@ def test_arm():
     if real:
         assert win_launcher.pe_machine(real) == 0xAA64, hex(win_launcher.pe_machine(real) or 0)
 
-    # Windows: tasklist answers in the console's code page. Its 0x81 is a German ü, and nothing in cp1252
-    run = subprocess.run
-    for answer, ids in ((b"INFORMATION: ausgef\x81hrt.", set()), (b'"Discord.exe","12","Console","1","9 K"', {"12"})):
-        prints = [sys.executable, "-c", f"import sys; sys.stdout.buffer.write({answer!r})"]
-        fake = lambda _cmd, prints=prints, **kw: run(prints, **{**kw, "encoding": "cp1252"})  # noqa: E731
-        with (
-            mock.patch.object(subprocess, "run", fake),
-            mock.patch.object(subprocess, "CREATE_NO_WINDOW", 0, create=True),
-        ):
-            assert win_launcher.tasklist() == ids, answer
-
     updater.windows_arm64 = lambda: True
     assert updater.asset_names("windows")[0] == "oncord-update-windows-arm64.exe"
     assert "oncord-update-windows.exe" in updater.asset_names("windows")  # older releases have no ARM64 one

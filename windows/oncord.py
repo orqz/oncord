@@ -118,38 +118,28 @@ def open_normally():
     return False
 
 
-def tasklist(*args):
-    try:
-        out = subprocess.run(
-            ["tasklist", "/fo", "csv", "/nh", *args],
-            capture_output=True,
-            text=True,
-            errors="replace",  # its messages are in Windows' language and the console's code page
-            creationflags=subprocess.CREATE_NO_WINDOW,
-            timeout=10,
-        ).stdout
-    except (OSError, subprocess.SubprocessError):
-        return set()
-    return {line.split('","')[1] for line in out.splitlines() if line.count('","') >= 1}
+def programs():
+    return core_module("windows_programs")
+
+
+def running(name):
+    return programs().running(name) or set()
 
 
 def discord_with_oncord(name):
     """Process IDs, also of one whose DLL an update has renamed."""
-    ours = set()
-    for _inject, dll in HOOKS.values():
-        ours |= tasklist("/m", dll, "/fi", f"imagename eq {name}")
-    return ours
+    return {pid for pid in running(name) if programs().loads(pid, OUR_DLLS)}
 
 
 def discord_without_oncord(name):
     """Phoenix and the normal Discord open only once: a new one hands over to the running one and quits."""
-    return bool(tasklist("/FI", f"IMAGENAME eq {name}") - discord_with_oncord(name))
+    return any(not programs().loads(pid, OUR_DLLS) for pid in running(name))
 
 
 def open_with_oncord():
     """One is the rule; after a move from Canary to the normal Discord it can be two."""
     names = [d.program + ".exe" for d in core_module("discord_installs").ALL]
-    return [name for name in names if tasklist("/FI", f"IMAGENAME eq {name}") and discord_with_oncord(name)]
+    return [name for name in names if discord_with_oncord(name)]
 
 
 # The hook pair for each kind of Phoenix. DLL and injector must match its CPU type: the x64 Phoenix emulated
@@ -159,6 +149,7 @@ HOOKS = {
     MACHINE_X64: ("oncord-inject.exe", "oncord.dll"),
     MACHINE_ARM64: ("oncord-inject-arm64.exe", "oncord-arm64.dll"),
 }
+OUR_DLLS = {dll for _inject, dll in HOOKS.values()}
 
 
 def pe_machine(path):
@@ -231,44 +222,18 @@ def someone_opened_discord():
         (DATA / "update" / "opened").touch()
 
 
-def our_session():
-    """tasklist's filter for the programs of whoever is signed in here, as another user can have oncord open too. It
-    takes the number in every language. Empty if Windows doesn't say."""
-    if sys.platform != "win32":
-        return ()
-    import ctypes
-    from ctypes import wintypes
-
-    session = wintypes.DWORD()
-    if not ctypes.WinDLL("kernel32").ProcessIdToSessionId(os.getpid(), ctypes.byref(session)):
-        return ()
-    return "/fi", f"session eq {session.value}"
-
-
 def proxy_ports():
     """Where your oncord's proxy listens, also one that isn't ready yet. None if Windows doesn't say."""
     image_name = Path(proxy_cmd()[0]).with_suffix(".exe").name
-    pids = tasklist("/fi", f"imagename eq {image_name}", *our_session())
+    pids = programs().running(image_name)
     if not pids:
-        return set() if tasklist("/fi", f"pid eq {os.getpid()}") else None
+        return pids
     if image_name != "oncord-proxy.exe":  # from the source: other Python programs have the same name
         try:
-            pids &= {(core_module("paths").config_dir() / "native-ready").read_text(encoding="utf-8").strip()}
-        except (OSError, UnicodeError):
+            pids &= {int((core_module("paths").config_dir() / "native-ready").read_text(encoding="utf-8"))}
+        except (OSError, ValueError):
             return None
-    try:
-        rows = subprocess.check_output(
-            ["netstat", "-ano", "-p", "tcp"], creationflags=subprocess.CREATE_NO_WINDOW, timeout=5
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    ports = set()
-    for line in rows.splitlines():
-        fields = line.split()
-        if len(fields) == 5 and fields[2] == b"0.0.0.0:0" and fields[1].startswith(b"127.0.0.1:"):
-            if fields[4].decode("ascii", "replace") in pids:
-                ports.add(int(fields[1].split(b":")[1]))
-    return ports
+    return programs().listening_ports(pids)
 
 
 def proxy_runs():
@@ -298,71 +263,6 @@ def proxy_answers(seconds=15):
 
 
 LEFT_OPEN = " If Discord doesn't open now, end it in Task Manager and open it again."
-
-
-def end_child(parent, name):
-    """Ends the program called name that parent, a Popen that has ended, had started. No other one: somebody can have
-    opened Discord meanwhile. False if Windows doesn't say which it is; then nothing is ended."""
-    if sys.platform != "win32":
-        return False
-    import ctypes
-    from ctypes import wintypes
-
-    class Process(ctypes.Structure):  # PROCESSENTRY32W
-        _fields_ = [
-            ("size", wintypes.DWORD),
-            ("usage", wintypes.DWORD),
-            ("pid", wintypes.DWORD),
-            ("heap", ctypes.c_size_t),
-            ("module", wintypes.DWORD),
-            ("threads", wintypes.DWORD),
-            ("parent", wintypes.DWORD),
-            ("priority", wintypes.LONG),
-            ("flags", wintypes.DWORD),
-            ("exe", wintypes.WCHAR * 260),
-        ]
-
-    k = ctypes.WinDLL("kernel32")
-    k.CreateToolhelp32Snapshot.restype = k.OpenProcess.restype = wintypes.HANDLE
-    k.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
-    k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Process)]
-    k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-    k.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(ctypes.c_uint64)] * 4
-    k.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
-    k.CloseHandle.argtypes = [wintypes.HANDLE]
-
-    def since(process):
-        times = [ctypes.c_uint64() for _ in range(4)]
-        return times[0].value if k.GetProcessTimes(process, *map(ctypes.byref, times)) else 0
-
-    found = k.CreateToolhelp32Snapshot(2, 0)  # TH32CS_SNAPPROCESS
-    if found in (None, ctypes.c_void_p(-1).value):
-        return False
-    children = []
-    try:
-        p = Process(size=ctypes.sizeof(Process))
-        more = k.Process32FirstW(found, ctypes.byref(p))
-        if not more:
-            return False
-        while more:
-            if p.parent == parent.pid and p.exe.lower() == name.lower():
-                children.append(p.pid)
-            more = k.Process32NextW(found, ctypes.byref(p))
-    finally:
-        k.CloseHandle(found)
-    began, sure = since(int(parent._handle)), True
-    for pid in children:
-        process = k.OpenProcess(0x1001, False, pid)  # PROCESS_TERMINATE, PROCESS_QUERY_LIMITED_INFORMATION
-        try:
-            born = since(process) if process else 0
-            if not (began and born):
-                sure = False
-            elif born >= began:  # an older one's parent had the same number once
-                sure = bool(k.TerminateProcess(process, 1)) and sure
-        finally:
-            if process:
-                k.CloseHandle(process)
-    return sure
 
 
 def available_port(port):
@@ -417,7 +317,7 @@ def start_proxy():
 def _start_proxy():
     global PORT
     if proxy_runs():
-        # only oncord-proxy.exe can be ended by its name, and not under a Discord that is open
+        # only oncord-proxy.exe can be ended, and not under a Discord that is open
         if proxy_answers() or open_with_oncord() or Path(proxy_cmd()[0]).name != "oncord-proxy.exe":
             return
         stop_proxy()
@@ -443,10 +343,9 @@ def _start_proxy():
 
 def launch_proxy(ready):
     cmd = proxy_cmd() + core_module("proxy_args").mitmdump_args(CONFDIR, PORT)
-    flags = subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS
     with open(DATA / "proxy.log", "ab") as log:
         offset = log.tell()
-        child = start(cmd, stdout=log, stderr=log, stdin=subprocess.DEVNULL, creationflags=flags)
+        child = start(cmd, stdout=log, stderr=log, stdin=subprocess.DEVNULL, creationflags=subprocess.DETACHED_PROCESS)
     for _ in range(100):  # at most 10 s, then Discord starts anyway with the previous state
         if child.poll() is not None:
             with open(DATA / "proxy.log", "rb") as log:
@@ -473,8 +372,18 @@ def ca_bundle():
     return ca
 
 
+def inside(path, folder):
+    """path: of a program, "" if Windows doesn't say."""
+    try:
+        return bool(path) and Path(path).resolve().is_relative_to(Path(folder).resolve())
+    except OSError:
+        return False
+
+
 def stop_proxy():
-    subprocess.run(["taskkill", "/F", "/IM", "oncord-proxy.exe"], creationflags=subprocess.CREATE_NO_WINDOW)
+    """Only the one in this oncord's folder. From the source it's a Python, which ends by itself without Discord."""
+    for pid in running("oncord-proxy.exe"):
+        programs().end(pid, lambda path: inside(path, ROOT))
 
 
 def drop_replaced(name="Discord.exe"):
@@ -485,7 +394,7 @@ def drop_replaced(name="Discord.exe"):
             old.unlink()
     for old in ROOT.glob("proxy.*.old"):
         shutil.rmtree(old, ignore_errors=True)
-    return any(ROOT.glob("oncord*.dll.*.old")) and bool(tasklist("/FI", f"IMAGENAME eq {name}"))
+    return any(ROOT.glob("oncord*.dll.*.old")) and bool(running(name))
 
 
 UPDATED = (
@@ -496,14 +405,23 @@ UPDATED = (
 
 
 def discord_closes(name):
-    """False if it's still there after 10 s."""
-    subprocess.run(
-        ["taskkill", "/F", "/T", "/IM", name],
-        capture_output=True,
-        creationflags=subprocess.CREATE_NO_WINDOW,
-    )
+    """Discord and only that, not every program of this name. False if it's still there after 10 s."""
+    installs = core_module("discord_installs")
+    discord = installs.of_program(name)
+    override = os.environ.get("ONCORD_PHOENIX")
+    folders = [installs.folder(discord), *(folder for folder, _ in installs.phoenixes(discord))]
+    folders += [Path(override).parent] if override else []
+
+    def is_discord(pid, path):
+        return programs().loads(pid, OUR_DLLS) or any(inside(path, folder) for folder in folders)
+
+    def left():
+        return [pid for pid in running(name) if is_discord(pid, programs().path(pid))]
+
+    for pid in left():
+        programs().end(pid, lambda path, pid=pid: is_discord(pid, path))
     for _ in range(50):
-        if not tasklist("/FI", f"IMAGENAME eq {name}"):
+        if not left():
             return True
         time.sleep(0.2)
     return False
@@ -690,7 +608,7 @@ def open_phoenix(phoenix, name):
     if code == 1 and inject.exists():  # it said why (windows/inject.c)
         open_without_oncord(phoenix, name)
     elif code and not discord_with_oncord(name):  # an antivirus ended it
-        sure = end_child(started, name)  # the Discord it had started but not let run yet
+        sure = programs().end_child(started, name)  # the Discord it had started but not let run yet
         raise Broken(BLOCKED.format(inject.name) + ("" if sure else LEFT_OPEN))
 
 

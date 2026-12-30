@@ -77,13 +77,28 @@ def _core_imports(name, seen):
 
 def test_run_on_their_own():
     """The launchers run these without a virtual environment, or without the rest of core/."""
-    assert _core_imports("launcher", set()) == {"launcher", "discord_installs"}
-    assert _core_imports("install_folder", set()) == {"install_folder", "launcher", "discord_installs"}
+    assert _core_imports("launcher", set()) == {"launcher", "discord_installs", "windows_shortcuts"}
+    assert _core_imports("install_folder", set()) == {
+        "install_folder",
+        "launcher",
+        "discord_installs",
+        "windows_shortcuts",
+    }
     assert _core_imports("proxy_args", set()) == {"proxy_args"}
-    updater = {"updater", "paths", "git_update", "install_folder", "launcher", "discord_installs", "web"}
+    updater = {
+        "updater",
+        "paths",
+        "git_update",
+        "install_folder",
+        "launcher",
+        "discord_installs",
+        "web",
+        "windows_shortcuts",
+    }
     assert _core_imports("updater", set()) == updater  # oncord.exe has no mitmproxy
     assert _core_imports("update_command", set()) == {"update_command", *updater}
     assert _core_imports("discord_window", set()) == {"discord_window"}
+    assert _core_imports("windows_programs", set()) == {"windows_programs"}
 
 
 def test_logo_comes_along():

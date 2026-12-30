@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from own_processes import only_ours
@@ -172,8 +173,11 @@ def windows_tests():
         ran.append(cmd)
         return type("P", (), {"wait": staticmethod(lambda: 0)})
 
-    fake = {"CREATE_NO_WINDOW": 0, "run": staticmethod(lambda *a, **kw: None), "Popen": staticmethod(popen)}
-    win.subprocess = type("S", (), fake)
+    win.subprocess = type("S", (), {"DETACHED_PROCESS": 0, "Popen": staticmethod(popen)})
+    # core/windows_programs.py, with a Discord that doesn't let itself be ended
+    program = str(tmp / "Discord/phoenix-2.0.9/Discord.exe")
+    windows = SimpleNamespace(loads=lambda pid, dlls: False, path=lambda pid: program, end=lambda pid, is_it: False)
+    win.programs = lambda: windows
     win.time = type("T", (), {"sleep": staticmethod(lambda s: None)})
     win.fail, win.port_open = fail, lambda: False
     installs = win.core_module("discord_installs")
@@ -184,7 +188,7 @@ def windows_tests():
 
     def main(*args, open_=()):
         ran.clear()
-        win.tasklist = lambda *a: set(open_)
+        windows.running = lambda name: set() if name == "oncord-proxy.exe" else set(open_)
         sys.argv = ["oncord.exe", *args]
         try:
             win.main()

@@ -21,7 +21,7 @@ def use_system_certificates():
 
 
 def crashed(code):
-    """An error status like 0xC0000005. taskkill's is 1, and 0xC000013A is Ctrl+C or signing out."""
+    """An error status like 0xC0000005. One that was ended has 1, and 0xC000013A is Ctrl+C or signing out."""
     return code & 0xFFFFFFFF >= 0xC0000000 and code & 0xFFFFFFFF != 0xC000013A
 
 

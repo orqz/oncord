@@ -136,13 +136,16 @@ MimeType=x-scheme-handler/discord;
         subprocess.run([str(REPO / "oncord"), "uninject"], env=env, check=True, capture_output=True)
         assert not (home / ".local/bin/discord").exists()
 
-    # Windows: shortcuts are fake .lnk files holding JSON; the real ones go through PowerShell
+    # Windows: shortcuts are fake .lnk files holding JSON; the real ones go through core/windows_shortcuts.py
 
     class FakeLinks:
         def read(self, path):
             return json.loads(Path(path).read_text(encoding="utf-8"))
 
+        writes = 0
+
         def write(self, path, target, args, icon, workdir):
+            self.writes += 1
             Path(path).write_text(json.dumps({"target": target, "args": args, "icon": icon, "workdir": workdir}))
 
     class FakeRun:
@@ -199,6 +202,13 @@ MimeType=x-scheme-handler/discord;
     assert launcher.load_manifest()["autostart"] == discord_run
     launcher.refresh()
     assert launcher.load_manifest()["autostart"] == discord_run
+    # a start at which nothing has changed writes nothing
+    files = [start, desk, launcher.manifest_path(), launcher.data_dir() / "launcher-chosen"]
+    for f in files:
+        os.utime(f, (1, 1))
+    writes = launcher.LINKS.writes
+    launcher.refresh()
+    assert launcher.LINKS.writes == writes and {f.stat().st_mtime for f in files} == {1}
 
     launcher.uninject()
     assert start.read_text(encoding="utf-8") == original and desk.read_text(encoding="utf-8") == original
@@ -229,9 +239,24 @@ MimeType=x-scheme-handler/discord;
     launcher.uninject()
 
     if sys.platform == "win32":  # a real shortcut, of somebody with a ü in their name
-        links, lnk, target = launcher.PowerShellLinks(), win / "Discord.lnk", r"C:\Users\Jürgen\Discord\Update.exe"
+        links, lnk, target = launcher.ShellLinks(), win / "Discord.lnk", r"C:\Users\Jürgen\Discord\Update.exe"
         links.write(lnk, target, "--processStart Discord.exe", target + ",0", "C:\\")
-        assert links.read(lnk)["target"] == target, links.read(lnk)
+        made = {
+            "target": target,
+            "args": "--processStart Discord.exe",
+            "icon": target + ",0",
+            "workdir": "C:\\",
+        }
+        assert links.read(lnk) == made, links.read(lnk)
+        links.write(lnk, r"C:\o\oncord.exe", "", r"C:\o\app.ico,2", r"C:\o")  # over the one that is there
+        assert links.read(lnk)["target"] == r"C:\o\oncord.exe" and links.read(lnk)["args"] == "", links.read(lnk)
+        assert links.read(lnk)["icon"] == r"C:\o\app.ico,2", links.read(lnk)
+        try:
+            links.read(win / "none.lnk")
+        except OSError:
+            pass
+        else:
+            raise AssertionError("no such shortcut")
 
     # macOS: the Dock's settings as a plist in memory
     import plistlib

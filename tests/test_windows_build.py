@@ -62,7 +62,7 @@ def test_what_the_launcher_loads_by_name():
     """PyInstaller only packs what it is told about these, so oncord.exe wouldn't start without the rest."""
     used = set(re.findall(r'core_module\("(\w+)"\)', (ROOT / "windows/oncord.py").read_text(encoding="utf-8")))
     build = (ROOT / "windows/oncord.spec").read_text(encoding="utf-8")
-    listed = re.search(r'hiddenimports=(\["launcher".*?\])', build)[1]
+    listed = re.search(r'hiddenimports=(\[\s*"launcher".*?\])', build, re.S)[1]
     assert used and used <= set(re.findall(r"\w+", listed)), used
     names = ", ".join(sorted(used))
     code = f"import sys; sys.path.insert(0, sys.argv[1]); import {names}; assert 'logs' not in sys.modules"

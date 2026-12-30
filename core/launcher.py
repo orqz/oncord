@@ -55,13 +55,15 @@ def load_manifest():
 
 def save_manifest(entries, autostart=None, discord=STABLE):
     path = manifest_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
     data = {"version": 1, "files": entries}
     if discord != STABLE:
         data["discord"] = discord.key
     if autostart:
         data["autostart"] = autostart  # Discord's own "open on startup" command
+    if path.exists() and data == load_manifest():  # nothing changed, as at most starts
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
     tmp.write_text(json.dumps(data, indent=2) + "\n")
     tmp.replace(path)
 
@@ -243,51 +245,21 @@ def _status_linux():
     return "injected", [str(p) for p in files]
 
 
-class PowerShellLinks:
-    """.lnk shortcuts through WScript.Shell (no pywin32)."""
-
-    _READ = (
-        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:ONCORD_LNK);"
-        "$j=ConvertTo-Json @{target=$s.TargetPath;args=$s.Arguments;"
-        "icon=$s.IconLocation;workdir=$s.WorkingDirectory};"
-        # ü as \u00fc: PowerShell prints in the console's code page, Python reads in another one
-        r"[regex]::Replace($j,'[^\x00-\x7f]',{param($c) '\u{0:x4}' -f [int][char]$c.Value})"
-    )
-    _WRITE = (
-        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:ONCORD_LNK);"
-        "$s.TargetPath=$env:ONCORD_TARGET;$s.Arguments=$env:ONCORD_ARGS;"
-        "$s.IconLocation=$env:ONCORD_ICON;$s.WorkingDirectory=$env:ONCORD_WORKDIR;"
-        "$s.Description='Discord with oncord';$s.WindowStyle=7;$s.Save()"
-    )
-
-    def _run(self, script, env):
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        return subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-            env=dict(os.environ, **env),
-            capture_output=True,
-            text=True,
-            creationflags=flags,
-            check=True,
-        ).stdout
+class ShellLinks:
+    """.lnk shortcuts."""
 
     def read(self, path):
-        return json.loads(self._run(self._READ, {"ONCORD_LNK": str(path)}))
+        import windows_shortcuts
+
+        return windows_shortcuts.read(path)
 
     def write(self, path, target, args, icon, workdir):
-        self._run(
-            self._WRITE,
-            {
-                "ONCORD_LNK": str(path),
-                "ONCORD_TARGET": target,
-                "ONCORD_ARGS": args,
-                "ONCORD_ICON": icon,
-                "ONCORD_WORKDIR": workdir,
-            },
-        )
+        import windows_shortcuts
+
+        windows_shortcuts.write(path, target, args, icon, workdir)
 
 
-LINKS = PowerShellLinks()
+LINKS = ShellLinks()
 
 
 class RunKey:
@@ -385,7 +357,9 @@ def _inject_windows(links=None, discord=STABLE):
         if not icon or icon.startswith(","):
             ico = discord_installs.folder(discord) / "app.ico"  # the icon of Discord's own shortcuts
             icon = f"{ico},0" if ico.exists() else f"{exe},0"
-        links.write(path, str(exe), "", icon, str(exe.parent))
+        ours = {"target": str(exe), "args": "", "icon": icon, "workdir": str(exe.parent)}
+        if any((info.get(key) or "").lower() != value.lower() for key, value in ours.items()):
+            links.write(path, **ours)
         done.append(entry)
     # taken over earlier, removed by Discord since
     for e in entries.values():
@@ -515,8 +489,9 @@ def _uninject_mac(dock=None):
 
 def _chosen():
     """So install.sh keeps the user's choice."""
-    data_dir().mkdir(parents=True, exist_ok=True)
-    (data_dir() / "launcher-chosen").touch()
+    if not (data_dir() / "launcher-chosen").exists():
+        data_dir().mkdir(parents=True, exist_ok=True)
+        (data_dir() / "launcher-chosen").touch()
 
 
 def inject(again=False):

@@ -97,6 +97,38 @@ Var Since
   !insertmacro ${STEP} "oncord-arm64.dll"
 !macroend
 
+; Only the proxy in the folder that is updated, wherever in it an older oncord had it.
+Function StopProxy
+  System::Store S
+  GetFullPathName /SHORT $R1 "$INSTDIR"
+  StrCpy $R1 "$R1\"
+  StrLen $R2 $R1
+  System::Call '*(i 556, i, i, i, i, i, i, i, i, &w260) p.R5'   ; PROCESSENTRY32W
+  System::Call 'kernel32::CreateToolhelp32Snapshot(i 2, i 0) p.R6'   ; TH32CS_SNAPPROCESS
+  System::Call 'kernel32::Process32FirstW(p R6, p R5) i.R7'
+  ${While} $R7 <> 0
+    System::Call '*$R5(i, i, i.R3, i, i, i, i, i, i, &w260.R4)'
+    ${If} $R4 == "oncord-proxy.exe"
+      System::Call 'kernel32::OpenProcess(i 0x1001, i 0, i R3) p.R8'   ; to ask for its path and to end it
+      ${If} $R8 <> 0
+        StrCpy $R4 ""
+        System::Call 'kernel32::QueryFullProcessImageNameW(p R8, i 0, w .R4, *i ${NSIS_MAX_STRLEN}) i.R9'
+        GetFullPathName /SHORT $R4 "$R4"
+        StrCpy $R4 $R4 $R2
+        ${If} $R9 <> 0
+        ${AndIf} $R4 == $R1
+          System::Call 'kernel32::TerminateProcess(p R8, i 1)'
+        ${EndIf}
+        System::Call 'kernel32::CloseHandle(p R8)'
+      ${EndIf}
+    ${EndIf}
+    System::Call 'kernel32::Process32NextW(p R6, p R5) i.R7'
+  ${EndWhile}
+  System::Call 'kernel32::CloseHandle(p R6)'
+  System::Free $R5
+  System::Store L
+FunctionEnd
+
 ; the launcher started us for an update
 Function Relaunch
   ${GetParameters} $R0
@@ -119,8 +151,7 @@ Section "oncord" SecMain
   Pop $Since
   try_again:
   ; the old proxy must let go of its files
-  nsExec::Exec 'taskkill /F /IM oncord-proxy.exe'
-  Pop $R9
+  Call StopProxy
   StrCpy $Failed 0
   StrCpy $Old 0
   ${Do}   ; a number that no leftover has

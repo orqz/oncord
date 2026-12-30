@@ -344,7 +344,7 @@ win.subprocess = type(
         "Popen": staticmethod(lambda cmd, **kw: started.append(cmd) or SimpleNamespace(poll=lambda: None)),
     },
 )
-win.tasklist = lambda *args: set()  # Windows doesn't say what runs
+win.programs = lambda: SimpleNamespace(running=lambda name: None)  # Windows doesn't say what runs
 win.DATA, win.CONFDIR, win.PORT = tmp / "win", tmp / "win" / "mitmproxy", port
 win.ROOT = tmp / "winroot"
 win.ROOT.mkdir(parents=True)

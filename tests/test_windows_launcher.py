@@ -19,6 +19,7 @@ from unittest.mock import patch
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "core"))
 import discord_window
+import windows_programs
 
 import discord_installs
 import updater
@@ -197,27 +198,44 @@ def ends_after(*used):
 
 
 class Windows:
-    """tasklist, taskkill and Popen. programs: {program: does it have oncord.dll?}"""
+    """core/windows_programs.py and Popen. programs: {program: does it have oncord.dll?}"""
 
-    CREATE_NO_WINDOW = DETACHED_PROCESS = DEVNULL = 0
+    DETACHED_PROCESS = DEVNULL = 0
 
     pid, exit, blocked = 40, 0, ()  # of oncord-inject.exe; the programs that can't start
     ends_with = {}  # what oncord-inject.exe leaves open, as programs
+    sure = True
 
     def __init__(self, **programs):
         self.open = {f"{name}.exe": ours for name, ours in programs.items()}
-        self.started, self.killed = [], []
+        self.started, self.killed, self.children = [], [], []
 
-    def run(self, cmd, **_kw):
-        if cmd[0] == "taskkill":
-            self.killed.append(cmd[-1])
-            self.open.pop(cmd[-1], None)
-            return None
-        name = cmd[-1].split(" eq ")[1]
-        there = name in self.open and (
-            "/m" not in cmd or (self.open[name] and cmd[cmd.index("/m") + 1] == "oncord.dll")
-        )
-        return SimpleNamespace(stdout=f'"{name}","{len(name)}","Console","1","9 K"\n' if there else "INFO: none\n")
+    def running(self, name):
+        return {len(name)} if name in self.open else set()
+
+    def _name(self, pid):
+        return next(name for name in self.open if len(name) == pid)
+
+    def loads(self, pid, dlls):
+        return self.open[self._name(pid)] and "oncord.dll" in dlls
+
+    def path(self, pid):
+        name = self._name(pid)
+        return str(self.root / name if name == "oncord-proxy.exe" else discord_folder(name) / "phoenix-2.0.9" / name)
+
+    def listening_ports(self, _pids):
+        return set()
+
+    def end(self, pid, is_it):
+        if not is_it(self.path(pid)):
+            return False
+        self.killed.append(self._name(pid))
+        del self.open[self._name(pid)]
+        return True
+
+    def end_child(self, parent, name):
+        self.children.append((parent.pid, name))
+        return self.sure
 
     def Popen(self, cmd, **_kw):
         if Path(cmd[0]).name in self.blocked:
@@ -227,13 +245,21 @@ class Windows:
         return SimpleNamespace(pid=self.pid, wait=lambda: self.open.update(self.ends_with) or self.exit)
 
 
+def discord_folder(name):
+    return discord_installs.folder(discord_installs.of_program(name))
+
+
 def test_proxy_port():
     win = load("oncord")
     win.DATA = tmp / "ports"
     win.proxy_answers = lambda: True
     ready = win.DATA / "native-ready"
     attempts = []
-    win.tasklist = lambda *args: {"1"} if "pid" in args[1] else set()  # no proxy runs
+    runs, listens = set(), set()  # no proxy
+    windows = SimpleNamespace(
+        running=lambda name: runs, listening_ports=lambda pids: listens if pids == {123} else set()
+    )
+    win.programs = lambda: windows
 
     def spawn(cmd, stdout, **kwargs):
         attempts.append(int(cmd[cmd.index("--mode") + 1].split("@")[1]))
@@ -267,16 +293,15 @@ def test_proxy_port():
         assert len(attempts) == 2 and busy.getsockname()[1] not in attempts
         assert win.PORT == attempts[-1] == proxy.getsockname()[1] and win.port_open()
         win.proxy_cmd = lambda: ["oncord-proxy.exe"]
-        win.tasklist = lambda *args: {"123"}
         selected = win.PORT
+        runs, listens = {123}, {selected}
         win.PORT = busy.getsockname()[1]
-        win.subprocess.check_output = lambda *a, **kw: f"TCP 127.0.0.1:{selected} 0.0.0.0:0 LISTENING 123".encode()
         win.start_proxy()
         assert win.PORT == selected and len(attempts) == 2
         # opened twice with the port taken: the second one waits, then uses the first one's
         win.PORT = busy.getsockname()[1]
-        answer, waits = win.subprocess.check_output, []
-        win.subprocess.check_output = lambda *a, **kw: answer() if waits else b""
+        waits = []
+        windows.listening_ports = lambda pids: listens if waits else set()
 
         @contextlib.contextmanager
         def first_one_ends():
@@ -292,11 +317,11 @@ def test_proxy_port():
         win.start_proxy()
         assert win.PORT == selected and len(attempts) == 2
         # Windows doesn't say: whoever answers on the port is ours
-        win.tasklist = lambda *args: set()
+        runs = None
         win.start_proxy()
         assert win.PORT == selected and len(attempts) == 2
-        # tasklist works and there is no proxy, so it's another program's port
-        win.tasklist = lambda *args: {"1"} if "pid" in args[1] else set()
+        # there is no proxy, so it's another program's port
+        runs = set()
         assert win.proxy_ports() == set() and not win.proxy_runs()
 
 
@@ -342,16 +367,51 @@ def test_own_port():
         assert load("oncord").PORT == 50123 and os.environ["ONCORD_PORT"] == "50123"
 
 
-def test_other_user():
-    """Another user's proxy isn't yours: only tasklist's rows of this session count, starting ones too."""
-    win = load("oncord")
+def test_listening_ports():
+    here, everywhere = int.from_bytes(bytes((127, 0, 0, 1)), sys.byteorder), 0
+    rows = [(here, 47443, 10), (here, 50000, 20), (everywhere, 50001, 20)]
+    table = [len(rows)]
+    for address, port, pid in rows:
+        table += [2, address, int.from_bytes(port.to_bytes(2, "big"), sys.byteorder), 0, 0, pid]
+    assert windows_programs._ports(table, {20}) == {50000}
+    if sys.platform != "win32":
+        assert windows_programs.listening_ports({1}) is None and windows_programs.running("x.exe") is None
+        return
+    with socket.socket() as mine:
+        mine.bind(("127.0.0.1", 0))
+        assert windows_programs.listening_ports({os.getpid()}) == set()
+        mine.listen()
+        assert windows_programs.listening_ports({os.getpid()}) == {mine.getsockname()[1]}
+        assert windows_programs.listening_ports({0}) == set()
+
+
+def test_this_program():
+    """Windows' own answers about the Python that runs this."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+
+    me, path = os.getpid(), windows_programs.path(os.getpid())
+    assert Path(path).is_file() and me in windows_programs.running(Path(path).name.upper())
+    assert windows_programs.running("nobody-has-this.exe") == set()
+    assert windows_programs.loads(me, {"kernel32.dll"}) and not windows_programs.loads(me, {"oncord.dll"})
     asked = []
-    win.proxy_cmd = lambda: ["oncord-proxy.exe"]
-    win.our_session = lambda: ("/fi", "session eq 2")
-    win.tasklist = lambda *args: asked.append(args) or ({"20"} if "session eq 2" in args else {"10", "20"})
-    lines = "TCP 127.0.0.1:47443 0.0.0.0:0 LISTENING 10\nTCP 127.0.0.1:50000 0.0.0.0:0 LISTENING 20\n"
-    win.subprocess = SimpleNamespace(CREATE_NO_WINDOW=0, check_output=lambda *a, **k: lines.encode())
-    assert win.proxy_ports() == {50000} and "imagename eq oncord-proxy.exe" in asked[0]
+    assert not windows_programs.end(me, lambda path: asked.append(path)) and asked == [path]
+    assert ctypes.sizeof(ctypes.c_void_p) == 8
+
+
+def test_stops_only_its_own_proxy():
+    win = load("oncord")
+    win.ROOT = tmp / "own"
+    win.ROOT.mkdir()
+    paths = {1: str(win.ROOT / "oncord-proxy.exe"), 2: str(tmp / "own-too" / "oncord-proxy.exe"), 3: ""}
+    ended = []
+    win.programs = lambda: SimpleNamespace(
+        running=lambda name: set(paths) if name == "oncord-proxy.exe" else set(),
+        end=lambda pid, is_it: is_it(paths[pid]) and ended.append(pid),
+    )
+    win.stop_proxy()
+    assert ended == [1], ended
 
 
 def test_proxy_start():
@@ -441,9 +501,8 @@ def test_blocked_program():
 def test_ends_only_its_own_child():
     """Three programs with one name: the one that the ended program had started, a stranger, and one whose parent is
     another program that ended."""
-    win = load("oncord")
     if sys.platform != "win32":
-        assert win.end_child(None, "Discord.exe") is False
+        assert windows_programs.end_child(None, "Discord.exe") is False
         return
     python = getattr(sys, "_base_executable", sys.executable)  # a venv's own only starts that one
     sleeps = [python, "-c", "import time; time.sleep(120)"]
@@ -454,24 +513,24 @@ def test_ends_only_its_own_child():
         return p, p.communicate()[0].strip()
 
     def runs(pid):
-        return bool(win.tasklist("/fi", f"pid eq {pid}"))
+        return int(pid) in windows_programs.running(Path(python).name)
 
     stranger = subprocess.Popen(sleeps)
     (first, child), (second, other) = start_and_end(), start_and_end()
     try:
         assert first.returncode == 5 and runs(child) and runs(other)
         name = Path(python).name
-        assert win.end_child(first, "Discord.exe") is True and runs(child), "another name"
-        assert win.end_child(first, name.upper()) is True
+        assert windows_programs.end_child(first, "Discord.exe") is True and runs(child), "another name"
+        assert windows_programs.end_child(first, name.upper()) is True
         for _ in range(50):
             if not runs(child):
                 break
             time.sleep(0.1)
         assert not runs(child) and runs(other) and stranger.poll() is None
-        assert win.end_child(first, name) is True, "nothing left"
+        assert windows_programs.end_child(first, name) is True, "nothing left"
     finally:
         stranger.kill()
-        win.end_child(second, name)
+        windows_programs.end_child(second, name)
 
 
 def test_canary():
@@ -501,6 +560,7 @@ def test_canary():
 
     def run(windows, *args):
         win.subprocess, sys.argv = windows, ["oncord.exe", *args]
+        windows.root, win.programs = win.ROOT, lambda: windows
         updater.subprocess = windows
         asked.clear()
         return leaves(win.main)
@@ -510,7 +570,8 @@ def test_canary():
         for recorded in (None, "canary"):  # do Canary's shortcuts open oncord?
             if recorded:
                 (win.DATA / "launcher.json").write_text('{"discord": "canary"}')
-            w = Windows(Discord=False, DiscordCanary=True)
+            proxy_too = {"oncord-proxy": False}
+            w = Windows(Discord=False, DiscordCanary=True, **proxy_too)
             assert run(w, "restart") is None and w.started == [start], (w.started, asked)
             assert w.env["ONCORD_PORT"] == str(win.PORT) and w.env["ONCORD_PORT_AUTO"] == "1"
             with patch.dict(os.environ, ONCORD_PORT=str(win.PORT)):  # set by the user
@@ -525,12 +586,12 @@ def test_canary():
                 old.rmdir()
             w = Windows(DiscordCanary=False)
             assert run(w) == 1 and "running without oncord" in asked[0] and not w.killed and not w.started
-            answer[0], w = 1, Windows(Discord=False, DiscordCanary=True)
+            answer[0], w = 1, Windows(Discord=False, DiscordCanary=True, **proxy_too)
             assert run(w, "uninstall") == 0 and asked == [win.UNINSTALL]
             assert w.killed == ["DiscordCanary.exe", "oncord-proxy.exe"] and w.open == {"Discord.exe": False}
-            answer[0], w = 2, Windows(DiscordPTB=False, DiscordCanary=True)
+            answer[0], w = 2, Windows(DiscordPTB=False, DiscordCanary=True, **proxy_too)
             assert run(w, "uninstall") == 2 and not w.killed
-            w = Windows(Discord=False, DiscordPTB=False)
+            w = Windows(Discord=False, DiscordPTB=False, **proxy_too)
             assert run(w, "uninstall") == 0 and not asked and w.killed == ["oncord-proxy.exe"]
             w = Windows(Discord=True, DiscordCanary=True, DiscordPTB=False)
             assert run(w, "uninstall", "quiet") == 0 and w.open == {"DiscordPTB.exe": False}
@@ -574,18 +635,17 @@ def test_canary():
         assert run(w) is None and w.started == [start, normal] and not asked
         # an antivirus ended it: before Discord ran, or when it already did
         told = [win.BLOCKED.format(inject.name) + without]
+        # somebody can have opened a Discord meanwhile: none is ended by its name
         unsure = [win.BLOCKED.format(inject.name) + win.LEFT_OPEN + without]
         for ours, sure, opened, said in (
             (False, True, [start, normal], told),
             (False, False, [start, normal], unsure),
             (True, True, [start], []),
         ):
-            w, asked_for = Windows(), []
-            w.exit, w.ends_with = 5, {exe.name: ours}
-            win.end_child = lambda parent, name, sure=sure, seen=asked_for: seen.append((parent.pid, name)) or sure
+            w = Windows()
+            w.exit, w.ends_with, w.sure = 5, {exe.name: ours}, sure
             assert run(w) == (1 if said else None) and w.started == opened, w.started
-            assert asked_for == ([(w.pid, exe.name)] if said else []) and asked == said, (asked_for, asked)
-            # somebody can have opened a Discord meanwhile: none is ended by its name
+            assert w.children == ([(w.pid, exe.name)] if said else []) and asked == said, (w.children, asked)
             assert not w.killed and exe.name in w.open, w.killed
 
         del os.environ["ONCORD_CANARY"]
@@ -646,6 +706,9 @@ if __name__ == "__main__":
     test_repair()
     test_uninstall()
     test_proxy_port()
+    test_listening_ports()
+    test_this_program()
+    test_stops_only_its_own_proxy()
     test_proxy_start()
     test_blocked_program()
     test_ends_only_its_own_child()
