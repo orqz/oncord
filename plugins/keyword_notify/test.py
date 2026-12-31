@@ -37,6 +37,15 @@ def test_keyword_notify():
     said("phoenix", channel_id="50", guild_id="5")
     assert notes[-1] == "bob wrote Phoenix in #general, Home: phoenix", notes
 
+    set_setting(N, "people", "41, @Alice")
+    notes.clear()
+    said("hello", author={"id": "41", "username": "carol"})
+    said("hi", author={"id": "43", "username": "alice"})
+    said("the phoenix", author={"id": "43", "username": "alice"})
+    said("hello", author={"id": "44", "username": "dan", "global_name": "Alice"})
+    said("hello", author={"id": "41", "bot": True})
+    assert notes == ["carol wrote: hello", "alice wrote: hi", "alice wrote Phoenix: the phoenix"], notes
+
     oncord_api.save_config(N, {"keywords": ["old", "c++"], "words": "new"})
     assert kn.keywords() == ["old", "c++", "new"]
     assert oncord_api.config(N) == {"words": "old, c++, new"}
