@@ -50,7 +50,11 @@ enum {
     ACT_LEVEL = 0x7900,        // + channel * 16 + place on the bar
     ACT_PART = 0x7a00,         // + a part of Discord, as in COLOUR_PARTS
     ACT_EDITING = 0x7a10,
-    ACT_END = 0x7a11
+    ACT_PICK_CLOSE = 0x7a1f,
+    ACT_PICK_OPEN = 0x7a20,    // + setting's place among its plugin's settings
+    ACT_PICK_RM = 0x7b00,      // + setting * PICK_STRIDE + selected bot
+    ACT_PICK_ADD = 0x9d80,     // + setting * PICK_STRIDE + shown suggestion
+    ACT_END = 0xc000
 };
 #define SETTING 0x14000   // + its index (plugins from 0, OPTION + an option's)
 #define DRIFT_STEP_MS 100

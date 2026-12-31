@@ -131,7 +131,9 @@ SETTINGS = define_settings(NAME, {
 if SETTINGS.store.logEdits: ...
 ```
 
-The types are `bool`, `select`, `string`, `number` and `color` (six hex digits, `"2a1f3d"`; Settings shows a colour picker).
+The types are `bool`, `select`, `picker`, `string`, `number` and `color` (six hex digits, `"2a1f3d"`; Settings shows a colour picker).
+A `picker` is a searchable list with add and remove buttons. Its `options` returns `(value, label, icon url)` triples, and its
+value is a comma-separated list of chosen values.
 `button` (its `options` are buttons, `on_click` gets the clicked one's value), `info` (only a text) and `add` (a field for something new, which `set` gets) save nothing. For a list
 that changes, such as saved commands, `define_settings(NAME, defs, more=fn)`: see `core/plugin_settings.py`.
 They show up in Settings by themselves. In a port, use Vencord's setting names and defaults, and your own words.

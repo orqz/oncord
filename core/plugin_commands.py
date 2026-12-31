@@ -32,7 +32,7 @@ def _rows_of(p):
     s, rows = plugin_settings(p), []
     for key, d, value in s.items() if s else ():
         kind = "select" if d["type"] == "button" else d["type"]  # to the page: choices, none of them chosen
-        options = [(v, name) for v, name in s.options(d)]
+        options = [tuple(option) for option in s.options(d)]
         rows.append((p.NAME, key, kind, value, d.get("label", key), d.get("description", ""), options))
     return rows
 

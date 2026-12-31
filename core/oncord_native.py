@@ -238,6 +238,14 @@ def _write_state():
     lines += [_info_line(*shown) for shown in hooks["plugin_info"]()]
     for plugin, key, typ, value, label, desc, choices in hooks["plugin_settings"]():
         shown = (1 if value else 0) if typ == "bool" else value
+        encoded = []
+        for choice in choices:
+            if len(choice) == 3:
+                v, name, icon = choice
+                encoded.append(f"{clean(v)}={clean(name)}={clean(icon)}")
+            else:
+                v, name = choice
+                encoded.append(f"{clean(v)}={clean(name)}")
         lines.append(
             _line(
                 SETTING,
@@ -247,7 +255,7 @@ def _write_state():
                 shown,
                 label,
                 desc,
-                "|".join(f"{clean(v)}={clean(name)}" for v, name in choices),
+                "|".join(encoded),
             )
         )
     lines += [_line(ABOUT, line) for line in hooks["about"]()]

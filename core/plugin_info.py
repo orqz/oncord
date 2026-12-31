@@ -48,10 +48,10 @@ def page_description(plugin):
     text = getattr(plugin, "DESCRIPTION", "")
     if getattr(plugin, "HOW", None):
         text += f". {plugin.HOW}"
-    if getattr(plugin, "SETUP", None):
-        text += f". To start, {plugin.SETUP}"
     if getattr(plugin, "AUTHOR", None):
         text += f". Made by {plugin.AUTHOR}"
+    if getattr(plugin, "SETUP", None):
+        text += f". To start, {plugin.SETUP}"
     return text
 
 

@@ -4,6 +4,18 @@
 static int svg_hooked;
 #define PLUG_ICON "ExperimentalPineappleHouse"
 #define LOGO_PATH "oncord/logo.svg"   // made up: the svg hook serves LOGO_SVG for it
+#define CHEVRON_PATH "oncord/chevron.svg"
+#define CHEVRON_UP_PATH "oncord/chevron-up.svg"
+#define X_PATH "oncord/x.svg"
+static const char CHEVRON_SVG[] =
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"20\" fill=\"none\" viewBox=\"0 0 24 24\">"
+    "<path fill=\"#000\" d=\"M3.3 8.3a1 1 0 0 1 1.4 0l7.3 7.29 7.3-7.3a1 1 0 1 1 1.4 1.42l-8 8a1 1 0 0 1-1.4 0l-8-8a1 1 0 0 1 0-1.42Z\"/></svg>";
+static const char CHEVRON_UP_SVG[] =
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"20\" fill=\"none\" viewBox=\"0 0 24 24\">"
+    "<path fill=\"#000\" transform=\"rotate(180 12 12)\" d=\"M3.3 8.3a1 1 0 0 1 1.4 0l7.3 7.29 7.3-7.3a1 1 0 1 1 1.4 1.42l-8 8a1 1 0 0 1-1.4 0l-8-8a1 1 0 0 1 0-1.42Z\"/></svg>";
+static const char X_SVG[] =
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" fill=\"none\" viewBox=\"0 0 24 24\">"
+    "<path fill=\"#000\" d=\"M19.3 20.7a1 1 0 0 0 1.4-1.4L13.42 12l7.3-7.3a1 1 0 0 0-1.42-1.4L12 10.58l-7.3-7.3a1 1 0 0 0-1.4 1.42L10.58 12l-7.3 7.3a1 1 0 1 0 1.42 1.4L12 13.42l7.3 7.3Z\"/></svg>";
 static const char PLUG_SVG[] =
     "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\">"
     "<path fill=\"#000\" d=\"M8 2a1 1 0 0 1 1 1v4h6V3a1 1 0 1 1 2 0v4h1.5A1.5 1.5 0 0 1 20 8.5V11a7 7 0 0 1-6 6.93"
@@ -45,8 +57,14 @@ static const struct {
 static const struct str *our_svg(const char *p, size_t n) {
     static const char plug[] = "icons/" PLUG_ICON ".svg";
     static const struct str PLUG = {PLUG_SVG, sizeof PLUG_SVG - 1}, LOGO = {LOGO_SVG, sizeof LOGO_SVG - 1};
+    static const struct str CHEVRON = {CHEVRON_SVG, sizeof CHEVRON_SVG - 1};
+    static const struct str CHEVRON_UP = {CHEVRON_UP_SVG, sizeof CHEVRON_UP_SVG - 1};
+    static const struct str X = {X_SVG, sizeof X_SVG - 1};
     if (n == sizeof plug - 1 && !memcmp(p, plug, n)) return &PLUG;
     if (n == sizeof LOGO_PATH - 1 && !memcmp(p, LOGO_PATH, n)) return &LOGO;
+    if (n == sizeof CHEVRON_PATH - 1 && !memcmp(p, CHEVRON_PATH, n)) return &CHEVRON;
+    if (n == sizeof CHEVRON_UP_PATH - 1 && !memcmp(p, CHEVRON_UP_PATH, n)) return &CHEVRON_UP;
+    if (n == sizeof X_PATH - 1 && !memcmp(p, X_PATH, n)) return &X;
     static struct str media;   // UI thread only
     for (size_t i = 0; i < sizeof MEDIA_ICONS / sizeof *MEDIA_ICONS; i++) {
         size_t k = strlen(MEDIA_ICONS[i].name);

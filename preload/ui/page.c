@@ -81,6 +81,7 @@ static size_t ntypes;
 static const char *shown_type = "";   // "": all
 #define OWN_TYPE "Your plugins"       // the type of the user's own (core/own_plugins.py)
 static long editing = -1;       // the setting whose field is being typed in, or -1
+static long pick_open = -1;     // the picker setting whose bot list is open, or -1
 static const char *edit_text = "";
 // What those two numbers stand for: the proxy may write a table with other plugins while a field is
 // open, and Save must not go to another one.
@@ -126,6 +127,8 @@ static void page_reset(void) {
     open_plugin = -1;
     asking = "";
     editing = -1;
+    pick_open = -1;
+    edit_text = "";
     all_news = 0;
     if (colour_part_first < 2) colour_part_first = 0;
     else if (oncord_tab == TAB_THEMES) colour_part_first = 1;
@@ -135,6 +138,7 @@ static void page_reset(void) {
 static void page_left(void) {
     name_page(0);
     search = shown_type = asking = "";
+    pick_open = -1;
 }
 
 static void page_load(void) {
@@ -184,6 +188,162 @@ static int next_choice(const char **p, char *value, size_t vn, char *label, size
     return 1;
 }
 
+#define PICK_STRIDE 64
+
+static int next_pick(const char **p, char *value, size_t vn, char *label, size_t ln, char *icon, size_t in) {
+    if (!**p) return 0;
+    const char *s = *p;
+    size_t n = strcspn(s, "|");
+    const char *end = s + n, *eq = NULL;
+    for (const char *q = s; q < end; q++)
+        if (*q == '=') {
+            eq = q;
+            break;
+        }
+    size_t vlen = eq ? (size_t)(eq - s) : n;
+    snprintf(value, vn, "%.*s", (int)vlen, s);
+    whole_chars(value);
+    const char *ls = eq ? eq + 1 : end, *mid = NULL;
+    for (const char *q = ls; q < end; q++)
+        if (*q == '=') {
+            mid = q;
+            break;
+        }
+    size_t llen = mid ? (size_t)(mid - ls) : (size_t)(end - ls);
+    snprintf(label, ln, "%.*s", (int)llen, ls);
+    whole_chars(label);
+    size_t ilen = mid ? (size_t)(end - mid - 1) : 0;
+    snprintf(icon, in, "%.*s", (int)ilen, mid ? mid + 1 : end);
+    whole_chars(icon);
+    *p = s + n + (s[n] == '|');
+    return 1;
+}
+
+static int pick_next_token(const char **p, char *out, size_t n) {
+    const char *s = *p;
+    while (*s == ' ' || *s == ',' || *s == '\t') s++;
+    if (!*s) {
+        *p = s;
+        return 0;
+    }
+    const char *b = s;
+    while (*s && *s != ' ' && *s != ',' && *s != '\t') s++;
+    snprintf(out, n, "%.*s", (int)(s - b), b);
+    whole_chars(out);
+    *p = s;
+    return 1;
+}
+
+static int pick_has(const char *list, const char *id) {
+    const char *p = list ? list : "";
+    char tok[128];
+    while (pick_next_token(&p, tok, sizeof tok))
+        if (!strcmp(tok, id)) return 1;
+    return 0;
+}
+
+static int pick_find_choice(const struct setting *s, const char *id, char *label, size_t ln, char *icon, size_t in) {
+    const char *p = s->choices;
+    char value[128], l[256], ico[512];
+    while (next_pick(&p, value, sizeof value, l, sizeof l, ico, sizeof ico))
+        if (!strcmp(value, id)) {
+            snprintf(label, ln, "%s", l);
+            snprintf(icon, in, "%s", ico);
+            return 1;
+        }
+    return 0;
+}
+
+static int pick_choice_at(const struct setting *s, size_t want, char *out, size_t on) {
+    const char *p = s->choices;
+    char value[128], label[256], icon[512];
+    size_t k = 0;
+    while (next_pick(&p, value, sizeof value, label, sizeof label, icon, sizeof icon))
+        if (k++ == want) {
+            snprintf(out, on, "%s", value);
+            return 1;
+        }
+    return 0;
+}
+
+static void pick_append(char *out, size_t *len, size_t cap, const char *tok) {
+    size_t n = strlen(tok);
+    size_t need = (*len ? 1 : 0) + n;
+    if (*len + need + 1 > cap) return;
+    if (*len) out[(*len)++] = ',';
+    memcpy(out + *len, tok, n);
+    *len += n;
+    out[*len] = 0;
+}
+
+static void pick_add(size_t si, const char *id) {
+    const struct setting *s = &ui_settings[si];
+    if (pick_has(s->value, id)) return;
+    char out[4096];
+    size_t len = 0;
+    out[0] = 0;
+    const char *p = s->value ? s->value : "";
+    char tok[128];
+    while (pick_next_token(&p, tok, sizeof tok)) pick_append(out, &len, sizeof out, tok);
+    pick_append(out, &len, sizeof out, id);
+    set_setting(si, out);
+}
+
+static void pick_remove(size_t si, size_t want) {
+    const struct setting *s = &ui_settings[si];
+    char out[4096];
+    size_t len = 0, k = 0;
+    int changed = 0;
+    out[0] = 0;
+    const char *p = s->value ? s->value : "";
+    char tok[128];
+    while (pick_next_token(&p, tok, sizeof tok)) {
+        if (k++ == want) {
+            changed = 1;
+            continue;
+        }
+        pick_append(out, &len, sizeof out, tok);
+    }
+    if (changed) set_setting(si, out);
+}
+
+static void pick_remove_id(size_t si, const char *id) {
+    const struct setting *s = &ui_settings[si];
+    char out[4096];
+    size_t len = 0;
+    int changed = 0;
+    out[0] = 0;
+    const char *p = s->value ? s->value : "";
+    char tok[128];
+    while (pick_next_token(&p, tok, sizeof tok)) {
+        if (!strcmp(tok, id)) {
+            changed = 1;
+            continue;
+        }
+        pick_append(out, &len, sizeof out, tok);
+    }
+    if (changed) set_setting(si, out);
+}
+
+static size_t pick_local(size_t si) {
+    const char *plugin = ui_settings[si].plugin;
+    size_t n = 0;
+    for (size_t i = 0; i < si && i < ui_nsettings; i++)
+        if (!strcmp(ui_settings[i].plugin, plugin)) n++;
+    return n;
+}
+
+static size_t pick_setting(size_t local) {
+    const char *plugin = open_plugin >= 0 && (size_t)open_plugin < nplugins ? plugins[open_plugin].name : "";
+    size_t n = 0;
+    for (size_t i = 0; i < ui_nsettings; i++)
+        if (!strcmp(ui_settings[i].plugin, plugin)) {
+            if (n == local) return i;
+            n++;
+        }
+    return ui_nsettings;
+}
+
 #define NEWS_MS 3000
 #define SETTINGS_NEWS_MS 8000
 static long long clicked_at = -NEWS_MS;
@@ -193,8 +353,9 @@ static void take_msg(uint64_t *m) {
     clicked_at = oncord_now_ms();
     size_t index = (uint32_t)m[0] - VIEW_MSG;
     size_t act = index - BUTTON_MSG;
+    if (pick_open >= 0 && act != ACT_PICK_CLOSE && !(act >= ACT_PICK_OPEN && act < ACT_END)) pick_open = -1;
     if (index >= BUTTON_MSG + ACT_BACK && index < BUTTON_MSG + ACT_END) {
-        if (act == ACT_BACK) open_plugin = -1, editing = -1, asking = "";
+        if (act == ACT_BACK) open_plugin = -1, editing = -1, pick_open = -1, asking = "", edit_text = "";
         else if (act == ACT_NEWS) all_news = !all_news;
         else if (act == ACT_RISK_YES || act == ACT_RISK_NO) risk_answer(act == ACT_RISK_YES);
         else if (act >= ACT_SHOW && act < ACT_SHOW + NSHOWN) shown_plugins = act - ACT_SHOW;
@@ -204,16 +365,56 @@ static void take_msg(uint64_t *m) {
             open_plugin = (long)(act - ACT_OPEN);
             open_name = plugins[open_plugin].name;
             editing = -1;
+            pick_open = -1;
+            edit_text = "";
         } else if (act >= ACT_EDIT && act < ACT_SAVE && act - ACT_EDIT < ui_nsettings) {
             const struct setting *s = &ui_settings[act - ACT_EDIT];
-            int colour = !strcmp(s->type, "color"), close = colour && editing == (long)(act - ACT_EDIT);
-            editing = close ? -1 : (long)(act - ACT_EDIT);
-            edit_plugin = s->plugin;
-            edit_key = s->key;
-            edit_text = s->value;
-            if (colour) colour_open();
+            int picker = !strcmp(s->type, "picker");
+            if (picker) {
+                editing = editing == (long)(act - ACT_EDIT) ? -1 : (long)(act - ACT_EDIT);
+                edit_plugin = s->plugin;
+                edit_key = s->key;
+                edit_text = "";
+                pick_open = -1;
+            } else {
+                int colour = !strcmp(s->type, "color"), close = colour && editing == (long)(act - ACT_EDIT);
+                editing = close ? -1 : (long)(act - ACT_EDIT);
+                edit_plugin = s->plugin;
+                edit_key = s->key;
+                edit_text = s->value;
+                pick_open = -1;
+                if (colour) colour_open();
+            }
         } else if (act == ACT_EDITING) {
             if (EDIT_CAN) EDIT_START();
+        } else if (act == ACT_PICK_CLOSE) {
+            pick_open = -1;
+            edit_text = "";
+        } else if (act >= ACT_PICK_OPEN && act < ACT_PICK_RM) {
+            size_t si = pick_setting(act - ACT_PICK_OPEN);
+            if (si < ui_nsettings && !strcmp(ui_settings[si].type, "picker")) {
+                pick_open = pick_open == (long)si ? -1 : (long)si;
+                edit_text = "";
+                if (pick_open >= 0) {
+                    editing = (long)si;
+                    edit_plugin = ui_settings[si].plugin;
+                    edit_key = ui_settings[si].key;
+                }
+            }
+        } else if (act >= ACT_PICK_ADD) {
+            size_t off = act - ACT_PICK_ADD, local = off / PICK_STRIDE, ci = off % PICK_STRIDE;
+            size_t si = pick_setting(local);
+            if (si < ui_nsettings && !strcmp(ui_settings[si].type, "picker")) {
+                char value[128];
+                if (pick_choice_at(&ui_settings[si], ci, value, sizeof value)) {
+                    if (pick_has(ui_settings[si].value, value)) pick_remove_id(si, value);
+                    else pick_add(si, value);
+                }
+            }
+        } else if (act >= ACT_PICK_RM) {
+            size_t off = act - ACT_PICK_RM, local = off / PICK_STRIDE, ci = off % PICK_STRIDE;
+            size_t si = pick_setting(local);
+            if (si < ui_nsettings && !strcmp(ui_settings[si].type, "picker")) pick_remove(si, ci);
         } else if (act >= ACT_PART) {
             colour_part_open(act - ACT_PART);
         } else if (act >= ACT_COLOUR) {
@@ -223,6 +424,7 @@ static void take_msg(uint64_t *m) {
         } else if (act >= ACT_SAVE && act - ACT_SAVE < ui_nsettings) {
             if (editing == (long)(act - ACT_SAVE)) set_setting((size_t)editing, edit_text);
             editing = -1;
+            pick_open = -1;
         } else if (act >= ACT_CHOICE && act < ACT_OPEN) {
             size_t si = (act - ACT_CHOICE) / 16, ci = (act - ACT_CHOICE) % 16;
             const char *c = si < ui_nsettings ? ui_settings[si].choices : "";
@@ -290,7 +492,10 @@ static int search_msg(void **msg) {
         long i = typing_in();
         if (i < 0) search = t;
         else if (!strcmp(ui_settings[i].type, "color")) colour_typed((size_t)i, t);
-        else edit_text = t;
+        else if (!strcmp(ui_settings[i].type, "picker")) {
+            edit_text = t;
+            pick_open = i;
+        } else edit_text = t;
     }
     return 1;
 }
@@ -552,6 +757,249 @@ static void *view_input_raw(const char *id, const char *value, const char *place
     return ((void *(*)(void *))at(INPUT_NODE))(c);
 }
 
+static uint32_t pick_colour(const char *token, uint32_t fallback, void *style) {
+    return (uint32_t)colour_of_token(token, (long)fallback, style) << 8 | 0xff;
+}
+
+static void *view_svg_path(const char *path, float side, uint32_t rgba) {
+    if (!svg_hooked || !fits(B, SVG_NEW_STR) || !fits(B, SVG_CHILD)) return NULL;
+    buf svg;
+#ifdef __APPLE__
+    typedef struct {
+        uint8_t b[0x38];
+    } made;
+    *(made *)svg = ((made (*)(const char *, size_t, float))at(SVG_NEW_STR))(path, strlen(path), side);
+#else
+    CALL_OUT((svg_new_fn)at(SVG_NEW_STR), svg, path, strlen(path), side);
+#endif
+    *(uint32_t *)(svg + 8) = 1;
+    *(uint32_t *)(svg + 0xc) = rgba;
+    void *tile = DO(JUSTIFY_CENTER, DO(ITEMS_CENTER, ROW(NEW())));
+    tile = DO(FLEX_NONE, F(SIZE, tile, side));
+    return ((svg_child_fn)at(SVG_CHILD))(tile, svg);
+}
+
+static void *pick_face(const char *url, float side) {
+    if (!url[0]) return NULL;
+    void *pic = view_picture(ui_str(url), side, 0);
+    if (!pic) return NULL;
+    if (have_looks()) pic = F(SIZE, pic, side);
+    if (have_looks() && fits(B, ROUNDED)) pic = F(ROUNDED, pic, side / 2);
+    return DO(FLEX_NONE, DO(OVERFLOW_HIDDEN, pic));
+}
+
+static void *pick_bot_row(const char *label, const char *id, const char *icon, void *right, void *style) {
+    void *row = GAP(DO(ITEMS_CENTER, ROW(NEW())), ZOOMED(12));
+    void *face = pick_face(icon, ZOOMED(36));
+    row = ADD_FIXED(row, face ? face : DO(FLEX_NONE, F(SIZE, NEW(), ZOOMED(36))));
+    void *words = GAP(COL(NEW()), ZOOMED(1));
+    words = ADD(words, view_heading_as(ui_str(label), SUBHEADING_STYLE, style));
+    words = ADD(words, DESC(ui_str(id)));
+    row = ADD(row, F(MIN_W, DO(FLEX_1, words), 0));
+    if (right) row = ADD_FIXED(row, DO(FLEX_NONE, right));
+    if (have_looks()) row = F(PAD, row, ZOOMED(4));
+    return row;
+}
+
+static uint8_t *pick_node_style(void *node) {
+    if (!fits(B, NODE_STYLE)) return NULL;
+    return ((uint8_t *(*)(void **))at(NODE_STYLE))(&node);
+}
+
+static void pick_px(uint8_t *s, size_t offset, float px) {
+    uint32_t tag = 0;
+    memcpy(s + offset, &tag, 4);
+    memcpy(s + offset + 4, &px, 4);
+}
+
+static int pick_place_over(void *node, float top, float height) {
+    uint8_t *s = pick_node_style(node);
+    if (!s) return 0;
+    s[0x275] = 1;
+    pick_px(s, 0x1c8, top);
+    pick_px(s, 0x1c8 + 8, 0);
+    pick_px(s, 0x1c8 + 24, 0);
+    pick_px(s, 0x1e8 + 8, height);
+    s[0x270 + 1] = 3;
+    return 1;
+}
+
+static int pick_place_box(void *node, float top, float right, float width, float height) {
+    uint8_t *s = pick_node_style(node);
+    if (!s) return 0;
+    s[0x275] = 1;
+    pick_px(s, 0x1c8, top);
+    pick_px(s, 0x1c8 + 8, right);
+    pick_px(s, 0x1e8, width);
+    pick_px(s, 0x1e8 + 8, height);
+    return 1;
+}
+
+static int pick_place_right(void *node, float top, float right, float side) {
+    return pick_place_box(node, top, right, side, side);
+}
+
+static int pick_fill_row(void *node) {
+    uint8_t *s = pick_node_style(node);
+    if (!s) return 0;
+    s[0x275] = 1;
+    pick_px(s, 0x1c8, 0);
+    pick_px(s, 0x1c8 + 8, 0);
+    pick_px(s, 0x1c8 + 16, 0);
+    pick_px(s, 0x1c8 + 24, 0);
+    return 1;
+}
+
+static void pick_spacer(void *node, float height) {
+    uint8_t *s = pick_node_style(node);
+    if (s) pick_px(s, 0x1f0, height);
+}
+
+static void *pick_panel(void *content, void *style) {
+    if (!have_looks()) return content;
+    content = F(PAD, content, ZOOMED(8));
+    content = F(ROUNDED, content, ZOOMED(10));
+    content = U(BORDER_COLOR, DO(BORDER_1, content), pick_colour("border-subtle", 0x1c1c20, style));
+    return U(BG, content, pick_colour("background-surface-high", 0x28282d, style));
+}
+
+static void *pick_click_layer(void *row, const char *id, int action, void *style) {
+    void *button = view_button_sized(MEDIUM, id, " ", BARE, NULL, action, style);
+    if (!pick_fill_row(button)) return row;
+    void *wrap = COL(NEW());
+    wrap = ADD_FIXED(wrap, row);
+    wrap = ADD_FIXED(wrap, button);
+    return wrap;
+}
+
+static void *pick_x_button(const char *id, int action, void *style) {
+    void *box = DO(JUSTIFY_CENTER, DO(ITEMS_CENTER, ROW(NEW())));
+    if (have_looks()) {
+        box = DO(FLEX_NONE, F(SIZE, box, ZOOMED(28)));
+        box = F(ROUNDED, U(BG, box, 0x2e2e33ff), ZOOMED(6));
+    }
+    uint32_t ink = pick_colour("interactive-icon-default", 0xb5bac1, style);
+    void *x = view_svg_path(X_PATH, ZOOMED(16), ink);
+    if (!x) x = view_heading_as("x", SUBHEADING_STYLE, style);
+    box = ADD_FIXED(box, DO(FLEX_NONE, x));
+    void *hit = view_button_sized(SMALL, id, " ", BARE, NULL, action, style);
+    if (!pick_fill_row(hit)) return box;
+    void *wrap = COL(NEW());
+    wrap = ADD_FIXED(wrap, box);
+    wrap = ADD_FIXED(wrap, hit);
+    return wrap;
+}
+
+static void *view_picker_setting(size_t i, void *style) {
+    const struct setting *s = &ui_settings[i];
+    void *words = GAP(COL(NEW()), 2);
+    words = ADD(words, view_heading_as(s->label, SUBHEADING_STYLE, style));
+    if (s->desc[0]) words = ADD(words, DESC(s->desc));
+    int open = editing == (long)i;
+    int dropped = open && pick_open == (long)i;
+    void *head = GAP(DO(FLEX_WRAP, DO(ITEMS_CENTER, ROW(NEW()))), ZOOMED(12));
+    head = ADD_FIXED(head, F(MIN_W, DO(FLEX_1, words), ZOOMED(160)));
+    if (s->choices[0]) {
+        char bid[160];
+        snprintf(bid, sizeof bid, "oncord-pick-toggle-%zu", i);
+        void *btn = view_button(ui_str(bid), open ? "Done" : "Edit", open ? 0 : 1, NULL, ACT_EDIT + (int)i, style);
+        head = ADD_FIXED(head, DO(FLEX_NONE, btn));
+    }
+    void *r = GAP(COL(NEW()), ZOOMED(8));
+    r = ADD(r, head);
+    if (!s->choices[0]) {
+        r = ADD(r, DESC("Open the slash command menu once so oncord can see your authorized bots"));
+        return r;
+    }
+    if (!open) return r;
+
+    size_t local = pick_local(i);
+    void *stack = GAP(COL(NEW()), ZOOMED(8));
+    char iid[160];
+    snprintf(iid, sizeof iid, "oncord-pick-search-%zu", i);
+    void *field = view_input(ui_str(iid), edit_text, dropped ? "Search bots" : "Select a bot", style);
+    void *combo = COL(NEW());
+    combo = ADD(combo, field ? field : NEW());
+    uint32_t ink = pick_colour("interactive-icon-default", 0xb5bac1, style);
+    void *arrow = view_svg_path(dropped ? CHEVRON_UP_PATH : CHEVRON_PATH, ZOOMED(20), ink);
+    if (!arrow) arrow = DO(ITEMS_CENTER, view_heading_as(dropped ? "^" : "v", SUBHEADING_STYLE, style));
+    if (pick_place_right(arrow, ZOOMED(12), ZOOMED(12), ZOOMED(20))) combo = ADD_FIXED(combo, arrow);
+    if (!dropped) {
+        snprintf(iid, sizeof iid, "oncord-pick-open-%zu", i);
+        void *hit = view_button_sized(MEDIUM, ui_str(iid), " ", BARE, NULL, ACT_PICK_OPEN + (int)local, style);
+        if (pick_fill_row(hit)) combo = ADD_FIXED(combo, hit);
+    } else {
+        snprintf(iid, sizeof iid, "oncord-pick-close-%zu", i);
+        void *hit = view_button_sized(MEDIUM, ui_str(iid), " ", BARE, NULL, ACT_PICK_OPEN + (int)local, style);
+        if (pick_place_box(hit, 0, 0, ZOOMED(40), ZOOMED(44))) combo = ADD_FIXED(combo, hit);
+    }
+    stack = ADD(stack, combo);
+
+    void *selected = GAP(COL(NEW()), ZOOMED(8));
+    const char *sp = s->value ? s->value : "";
+    char tok[128];
+    size_t k = 0, shown_sel = 0;
+    while (pick_next_token(&sp, tok, sizeof tok)) {
+        char label[256] = "", icon[512] = "";
+        if (!pick_find_choice(s, tok, label, sizeof label, icon, sizeof icon)) snprintf(label, sizeof label, "App %s", tok);
+        void *remove = NULL;
+        if (k < PICK_STRIDE) {
+            char xid[160];
+            snprintf(xid, sizeof xid, "oncord-pick-rm-%zu-%zu", i, k);
+            remove = pick_x_button(ui_str(xid), ACT_PICK_RM + (int)(local * PICK_STRIDE + k), style);
+        }
+        selected = ADD(selected, pick_bot_row(label, tok, icon, remove, style));
+        shown_sel++;
+        k++;
+    }
+    if (shown_sel) stack = ADD(stack, selected);
+
+    if (dropped) {
+        void *drop = GAP(COL(NEW()), ZOOMED(8));
+        size_t shown = 0, choice_i = 0;
+        const char *cp = s->choices;
+        char value[128], label[256], icon[512];
+        while (next_pick(&cp, value, sizeof value, label, sizeof label, icon, sizeof icon)) {
+            size_t this_choice = choice_i++;
+            if (this_choice >= PICK_STRIDE) break;
+            if (edit_text[0] && !matches(label, edit_text) && !matches(value, edit_text)) continue;
+            int selected_here = pick_has(s->value, value);
+            char aid[160];
+            snprintf(aid, sizeof aid, "oncord-pick-add-%zu-%zu", i, this_choice);
+            int action = ACT_PICK_ADD + (int)(local * PICK_STRIDE + this_choice);
+            void *check = NULL;
+            if (selected_here) {
+                char cid[160];
+                snprintf(cid, sizeof cid, "oncord-pick-check-%zu-%zu", i, this_choice);
+                check = view_button_sized(MEDIUM, ui_str(cid), "", BARE, "CheckmarkLarge", action, style);
+            }
+            void *row = pick_bot_row(label, value, icon, check, style);
+            drop = ADD(drop, pick_click_layer(row, ui_str(aid), action, style));
+            shown++;
+        }
+        if (!shown) drop = ADD(drop, DESC(edit_text[0] ? "No authorized bots match" : "No bots available"));
+        size_t rows = shown ? shown : 1;
+        if (rows > 10) rows = 10;
+        float row_h = ZOOMED(52), panel_h = rows * row_h + ZOOMED(16) - ZOOMED(8);
+        if (!shown) panel_h = ZOOMED(44);
+        drop = pick_panel(drop, style);
+        if (pick_place_over(drop, ZOOMED(46), panel_h)) {
+            float used = shown_sel ? shown_sel * ZOOMED(52) : 0;
+            float extra = panel_h + ZOOMED(8) - used;
+            if (extra > 0) {
+                void *space = NEW();
+                pick_spacer(space, extra);
+                stack = ADD(stack, space);
+            }
+            stack = ADD(stack, drop);
+        } else {
+            stack = ADD(stack, drop);
+        }
+    }
+    r = ADD(r, stack);
+    return r;
+}
+
 // The user's own plugins, the proxy's order (core/plugin_info.py), then any other. A chosen one
 // that is gone shows all again.
 static void find_types(void) {
@@ -681,6 +1129,10 @@ static void *view_plugin_settings(size_t pi, void *style) {
             rows[n++] = view_colour_setting(i, style);
             continue;
         }
+        if (!strcmp(s->type, "picker")) {
+            rows[n++] = view_picker_setting(i, style);
+            continue;
+        }
         void *r = ADD(GAP(COL(NEW()), 8), NEW());   // the empty node: a step down from the row above
         void *words = GAP(COL(NEW()), 2);
         words = ADD(words, view_heading_as(s->label, SUBHEADING_STYLE, style));
@@ -726,6 +1178,10 @@ static void *view_plugin_settings(size_t pi, void *style) {
             r = ADD(r, line);
         }
         rows[n++] = r;
+    }
+    if (pick_open >= 0) {
+        void *hit = view_button_sized(MEDIUM, "oncord-pick-backdrop", " ", BARE, NULL, ACT_PICK_CLOSE, style);
+        if (pick_fill_row(hit)) page = ADD_FIXED(page, hit);
     }
     return ADD(page, view_section(p->label, NULL, view_group(rows, n), style));
 }

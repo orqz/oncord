@@ -146,8 +146,9 @@ static int colour_part_first;
 #define EDIT_START() ((void)0)
 """
     + function(STRINGS, "whole_chars")
+    + between(PAGE, "static int next_choice", "static long long clicked_at")
     + "\n"
-    + "\n".join(function(PAGE, f) for f in ("page_left", "next_choice", "take_msg", "find_types", "plugin_matches"))
+    + "\n".join(function(PAGE, f) for f in ("page_left", "take_msg", "find_types", "plugin_matches"))
     + r"""
 static void click(int act) {
     uint64_t m[7] = {VIEW_MSG + BUTTON_MSG + (uint64_t)act};

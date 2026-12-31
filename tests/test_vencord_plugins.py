@@ -25,6 +25,7 @@ OWN = {
     "OneAccountOnline",
     "QuickCSS",
     "SilenceUsers",
+    "SlashCommandPriority",
     "Streaks",
 }
 WITHOUT_PORT = {"built in", "not needed", "not in oncord"}

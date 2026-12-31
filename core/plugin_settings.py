@@ -14,7 +14,7 @@ import re
 
 from host import config, save_keys
 
-TYPES = ("bool", "select", "string", "number", "color", "button", "info", "add")
+TYPES = ("bool", "select", "picker", "string", "number", "color", "button", "info", "add")
 
 
 def read_colour(text):
@@ -44,7 +44,7 @@ class PluginSettings:
             if d["type"] == "color":
                 d["default"] = read_colour(d["default"])
                 d["options"] = [("default", d["default"])]  # the page's Reset
-            if d["type"] == "select" and not callable(d["options"]):
+            if d["type"] in ("select", "picker") and not callable(d["options"]):
                 d["options"] = [tuple(o) for o in d["options"]]
         self.name = name
         self.defs = defs
