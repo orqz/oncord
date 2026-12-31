@@ -76,12 +76,16 @@ def _remember_authorized(apps):
         save_keys(NAME, {"authorizedApps": updated})
 
 
+def _label(text):
+    return str(text).replace("|", "\uff5c").replace("=", "\uff1d")
+
+
 def _options(key):
     known = {entry["id"]: entry for entry in _entries("authorizedApps")}
     for entry in _entries(key):
         known.setdefault(entry["id"], entry)
     entries = sorted(known.values(), key=lambda entry: (entry["name"].casefold(), entry["id"]))
-    return [(entry["id"], entry["name"], _icon_url(entry)) for entry in entries]
+    return [(entry["id"], _label(entry["name"]), _icon_url(entry)) for entry in entries]
 
 
 def _text(key):
@@ -115,7 +119,7 @@ SETTINGS = define_settings(
         "priorityApps": {
             "type": "picker",
             "label": "Priority bots",
-            "description": "Bots ranked first in slash command suggestions",
+            "description": "Bots ranked first in slash command suggestions after restarting Discord",
             "default": [],
             "options": lambda: _options("priorityApps"),
             "get": lambda: _text("priorityApps"),
@@ -124,7 +128,7 @@ SETTINGS = define_settings(
         "hiddenApps": {
             "type": "picker",
             "label": "Hidden bots",
-            "description": "Bots left out of the slash command suggestions",
+            "description": "Bots left out of slash command suggestions after restarting Discord",
             "default": [],
             "options": lambda: _options("hiddenApps"),
             "get": lambda: _text("hiddenApps"),

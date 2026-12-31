@@ -162,6 +162,10 @@ def test_authorized_bots():
     assert [(entry["id"], entry["name"]) for entry in oncord_api.config(NAME)["priorityApps"]] == [("500", "App 500")]
     assert ("500", "App 500") in [(value, label) for value, label, _icon in row("priorityApps")[6]]
 
+    oncord_api.save_config(NAME, {"authorizedApps": [{"id": "700", "name": "Bad|Name=Here", "icon": None}]})
+    options = row("priorityApps")[6]
+    assert [(value, label) for value, label, _icon in options] == [("700", "Bad\uff5cName\uff1dHere")]
+
 
 if __name__ == "__main__":
     test_parity_slash_command_priority()

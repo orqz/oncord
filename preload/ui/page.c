@@ -254,15 +254,17 @@ static int pick_find_choice(const struct setting *s, const char *id, char *label
     return 0;
 }
 
-static int pick_choice_at(const struct setting *s, size_t want, char *out, size_t on) {
+static int pick_filtered_choice(const struct setting *s, size_t want, const char *query, char *out, size_t on) {
     const char *p = s->choices;
     char value[128], label[256], icon[512];
     size_t k = 0;
-    while (next_pick(&p, value, sizeof value, label, sizeof label, icon, sizeof icon))
+    while (next_pick(&p, value, sizeof value, label, sizeof label, icon, sizeof icon)) {
+        if (query[0] && !matches(label, query) && !matches(value, query)) continue;
         if (k++ == want) {
             snprintf(out, on, "%s", value);
             return 1;
         }
+    }
     return 0;
 }
 
@@ -279,19 +281,24 @@ static void pick_append(char *out, size_t *len, size_t cap, const char *tok) {
 static void pick_add(size_t si, const char *id) {
     const struct setting *s = &ui_settings[si];
     if (pick_has(s->value, id)) return;
-    char out[4096];
+    size_t cap = (s->value ? strlen(s->value) : 0) + strlen(id) + 2;
+    char *out = malloc(cap);
+    if (!out) return;
     size_t len = 0;
     out[0] = 0;
     const char *p = s->value ? s->value : "";
     char tok[128];
-    while (pick_next_token(&p, tok, sizeof tok)) pick_append(out, &len, sizeof out, tok);
-    pick_append(out, &len, sizeof out, id);
+    while (pick_next_token(&p, tok, sizeof tok)) pick_append(out, &len, cap, tok);
+    pick_append(out, &len, cap, id);
     set_setting(si, out);
+    free(out);
 }
 
 static void pick_remove(size_t si, size_t want) {
     const struct setting *s = &ui_settings[si];
-    char out[4096];
+    size_t cap = (s->value ? strlen(s->value) : 0) + 1;
+    char *out = malloc(cap);
+    if (!out) return;
     size_t len = 0, k = 0;
     int changed = 0;
     out[0] = 0;
@@ -302,14 +309,17 @@ static void pick_remove(size_t si, size_t want) {
             changed = 1;
             continue;
         }
-        pick_append(out, &len, sizeof out, tok);
+        pick_append(out, &len, cap, tok);
     }
     if (changed) set_setting(si, out);
+    free(out);
 }
 
 static void pick_remove_id(size_t si, const char *id) {
     const struct setting *s = &ui_settings[si];
-    char out[4096];
+    size_t cap = (s->value ? strlen(s->value) : 0) + 1;
+    char *out = malloc(cap);
+    if (!out) return;
     size_t len = 0;
     int changed = 0;
     out[0] = 0;
@@ -320,9 +330,10 @@ static void pick_remove_id(size_t si, const char *id) {
             changed = 1;
             continue;
         }
-        pick_append(out, &len, sizeof out, tok);
+        pick_append(out, &len, cap, tok);
     }
     if (changed) set_setting(si, out);
+    free(out);
 }
 
 static size_t pick_local(size_t si) {
@@ -406,7 +417,7 @@ static void take_msg(uint64_t *m) {
             size_t si = pick_setting(local);
             if (si < ui_nsettings && !strcmp(ui_settings[si].type, "picker")) {
                 char value[128];
-                if (pick_choice_at(&ui_settings[si], ci, value, sizeof value)) {
+                if (pick_filtered_choice(&ui_settings[si], ci, edit_text, value, sizeof value)) {
                     if (pick_has(ui_settings[si].value, value)) pick_remove_id(si, value);
                     else pick_add(si, value);
                 }
@@ -863,13 +874,16 @@ static void *pick_panel(void *content, void *style) {
     return U(BG, content, pick_colour("background-surface-high", 0x28282d, style));
 }
 
-static void *pick_click_layer(void *row, const char *id, int action, void *style) {
+static void *pick_click_layer(void *row, const char *id, int action, const char *fallback, void *style) {
     void *button = view_button_sized(MEDIUM, id, " ", BARE, NULL, action, style);
-    if (!pick_fill_row(button)) return row;
-    void *wrap = COL(NEW());
-    wrap = ADD_FIXED(wrap, row);
-    wrap = ADD_FIXED(wrap, button);
-    return wrap;
+    if (pick_fill_row(button)) {
+        void *wrap = COL(NEW());
+        wrap = ADD_FIXED(wrap, row);
+        wrap = ADD_FIXED(wrap, button);
+        return wrap;
+    }
+    void *visible = view_button_sized(SMALL, id, fallback, GREY, NULL, action, style);
+    return ADD_FIXED(row, DO(FLEX_NONE, visible));
 }
 
 static void *pick_x_button(const char *id, int action, void *style) {
@@ -883,7 +897,7 @@ static void *pick_x_button(const char *id, int action, void *style) {
     if (!x) x = view_heading_as("x", SUBHEADING_STYLE, style);
     box = ADD_FIXED(box, DO(FLEX_NONE, x));
     void *hit = view_button_sized(SMALL, id, " ", BARE, NULL, action, style);
-    if (!pick_fill_row(hit)) return box;
+    if (!pick_fill_row(hit)) return view_button_sized(SMALL, id, "", GREY, "XSmall", action, style);
     void *wrap = COL(NEW());
     wrap = ADD_FIXED(wrap, box);
     wrap = ADD_FIXED(wrap, hit);
@@ -961,12 +975,12 @@ static void *view_picker_setting(size_t i, void *style) {
         char value[128], label[256], icon[512];
         while (next_pick(&cp, value, sizeof value, label, sizeof label, icon, sizeof icon)) {
             size_t this_choice = choice_i++;
-            if (this_choice >= PICK_STRIDE) break;
             if (edit_text[0] && !matches(label, edit_text) && !matches(value, edit_text)) continue;
+            if (shown >= PICK_STRIDE) break;
             int selected_here = pick_has(s->value, value);
             char aid[160];
             snprintf(aid, sizeof aid, "oncord-pick-add-%zu-%zu", i, this_choice);
-            int action = ACT_PICK_ADD + (int)(local * PICK_STRIDE + this_choice);
+            int action = ACT_PICK_ADD + (int)(local * PICK_STRIDE + shown);
             void *check = NULL;
             if (selected_here) {
                 char cid[160];
@@ -974,7 +988,7 @@ static void *view_picker_setting(size_t i, void *style) {
                 check = view_button_sized(MEDIUM, ui_str(cid), "", BARE, "CheckmarkLarge", action, style);
             }
             void *row = pick_bot_row(label, value, icon, check, style);
-            drop = ADD(drop, pick_click_layer(row, ui_str(aid), action, style));
+            drop = ADD(drop, pick_click_layer(row, ui_str(aid), action, selected_here ? "Remove" : "Add", style));
             shown++;
         }
         if (!shown) drop = ADD(drop, DESC(edit_text[0] ? "No authorized bots match" : "No bots available"));

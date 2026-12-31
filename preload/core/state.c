@@ -260,7 +260,7 @@ static FILE *requests_open(void) {
 
 // (closure, new value, window, app). The closure is the switch's index: plugins from 0, options
 // from OPTION.
-#define OPTION 0x10000
+#define OPTION 0x1c000
 static void on_toggle(size_t *index, uint32_t checked, void *window, void *app) {
     (void)window;
     (void)app;

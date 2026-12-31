@@ -202,6 +202,37 @@ int main(int argc, char **argv) {
 )
 
 
+OPTION_TEST = (
+    TYPES[: TYPES.index("int main(")]
+    + r"""
+static void option_click(size_t i, int on) {
+    uint64_t m[7] = {VIEW_MSG + OPTION + i, (uint64_t)on};
+    take_msg(m);
+}
+int main(int argc, char **argv) {
+    snprintf(state_path, sizeof state_path, "%s", argv[1]);
+    snprintf(requests_path, sizeof requests_path, "%s.req", argv[1]);
+    load_state();
+    option_click(0, 1);
+    printf("%d\n", state_ui()->op[0].on);
+    return 0;
+}
+"""
+)
+
+
+def test_option_messages_toggle():
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        st = pathlib.Path(d) / "native-state.txt"
+        st.write_text("@auto_update\t0\tUpdate automatically\tx\n")
+        out = run(OPTION_TEST, st)
+        if out is None:
+            return
+        req = (pathlib.Path(d) / "native-state.txt.req").read_text(encoding="utf-8")
+    assert out.strip() == "1", out
+    assert re.fullmatch(r"&\d+\n@auto_update\t1\n", req), req
+
+
 def test_types():
     from core.plugin_info import CATEGORIES
 
@@ -430,6 +461,7 @@ def test_news_on_the_open_page():
 
 
 if __name__ == "__main__":
+    test_option_messages_toggle()
     test_page_state()
     test_types()
     test_risky_plugins_ask_first()
