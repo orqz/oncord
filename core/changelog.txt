@@ -1,5 +1,11 @@
 # What's new in each version, newest first. The Updater page shows the
 # lines under the running version. One change per line, short.
+v0.3.0
+New: Experiments, opens Discord's hidden pages (thanks mrtacoguy01).
+Mac: the oncord icon works on the newest macOS (thanks B4iter).
+Linux: pick your own folder in the terminal (thanks skolus).
+petpet: only opens pictures (thanks Mynamesdsuper).
+Lots of bug fixes.
 v0.2.9
 New: CursorBuddy, a cat or your own picture follows your mouse.
 New: SilenceUsers, people you pick can't ping you in servers any more.

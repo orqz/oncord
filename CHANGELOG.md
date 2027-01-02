@@ -4,6 +4,14 @@ What changed in each oncord release, newest first. This file is generated from
 `core/changelog.txt` (the list the Updater page shows) by `tools/gen_docs.py`:
 edit that file, then run the script.
 
+## [v0.3.0](https://github.com/orqz/oncord/releases/tag/v0.3.0)
+
+- New: Experiments, opens Discord's hidden pages (thanks mrtacoguy01).
+- Mac: the oncord icon works on the newest macOS (thanks B4iter).
+- Linux: pick your own folder in the terminal (thanks skolus).
+- petpet: only opens pictures (thanks Mynamesdsuper).
+- Lots of bug fixes.
+
 ## [v0.2.9](https://github.com/orqz/oncord/releases/tag/v0.2.9)
 
 - New: CursorBuddy, a cat or your own picture follows your mouse.
