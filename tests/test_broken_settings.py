@@ -33,6 +33,16 @@ def copy():
     return settings_store.CONFIG.with_name("settings.broken.json")
 
 
+def alone(test):
+    """Plugins read the settings in the background: they wait, so they never see a file that is half written."""
+
+    def run():
+        with settings_store._read_lock:
+            test()
+
+    return run
+
+
 def start(what):
     """A fresh folder, and oncord as at its start."""
     settings_store.CONFIG = Path(tempfile.mkdtemp()) / "settings.json"
@@ -43,6 +53,7 @@ def start(what):
     return settings_store.settings()
 
 
+@alone
 def test_last_good_settings_stay():
     for text in BROKEN:
         good = start(GOOD)
@@ -61,6 +72,7 @@ def test_last_good_settings_stay():
         assert settings_store.settings() == now and len(errors) == 2
 
 
+@alone
 def test_a_change_while_it_is_broken():
     for text in BROKEN:
         start(GOOD)
@@ -75,6 +87,7 @@ def test_a_change_while_it_is_broken():
         assert json.loads(on_disk()) == {**want, "config": {"PinDMs": {"a": 1, "b": 2}}}
 
 
+@alone
 def test_a_failed_change_leaves_the_file():
     start(GOOD)
     write(BROKEN[0])
@@ -93,6 +106,7 @@ def test_a_failed_change_leaves_the_file():
     assert on_disk() == BROKEN[0] and settings_store.settings() == GOOD
 
 
+@alone
 def test_a_start_with_a_broken_file():
     for text in BROKEN:
         assert start(text) == {"plugins": {}} and on_disk() == text and not copy().exists()
