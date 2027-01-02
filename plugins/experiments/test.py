@@ -14,6 +14,10 @@ def test_experiments():
     ready = dispatch("READY", {"user": {"id": ME, "flags": 64, "public_flags": 64}, "users": [{"id": "7", "flags": 0}]})
     assert ready["user"]["flags"] == 65 and ready["user"]["public_flags"] == 64 and ready["users"][0]["flags"] == 0
 
+    assert dispatch("USER_UPDATE", {"id": ME, "flags": 64})["flags"] == 65, "also after you changed your profile"
+    assert dispatch("USER_UPDATE", {"id": "7", "flags": 0})["flags"] == 0, "only you"
+    assert "flags" not in dispatch("USER_UPDATE", {"id": ME})
+
     turn_on()
     assert "flags" not in send("PATCH", "/api/v9/users/@me", {"flags": 65, "bio": "x"})[1]
 

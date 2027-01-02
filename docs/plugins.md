@@ -45,7 +45,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | **ImageLink** | Keeps the link of a picture visible when it's the whole message | [imageLink](https://github.com/Vendicated/Vencord/tree/main/src/plugins/imageLink) | native, restart |
 | **ImageZoom** | Shows a lens while you hold the mouse button on an open picture. The mouse wheel gets closer, with Shift the lens grows | [imageZoom](https://github.com/Vendicated/Vencord/tree/main/src/plugins/imageZoom) | native, restart |
 | **JumpToTop** | Adds a button at the top of a channel that jumps to its first message | [jumpToTop](https://github.com/Vendicated/Vencord/tree/main/src/plugins/jumpToTop) | native |
-| **KeywordNotify** | Tells you when someone writes one of your keywords |  | first add your keywords in its settings |
+| **KeywordNotify** | Tells you about your keywords, and about messages from people you pick |  | first add your keywords or people in its settings |
 | **MentionAvatars** | Shows avatars and role icons in mentions | [mentionAvatars](https://github.com/Vendicated/Vencord/tree/main/src/plugins/mentionAvatars) | native |
 | **MessageClickActions** | Starts an edit or a reply when you double click a message | [messageClickActions](https://github.com/Vendicated/Vencord/tree/main/src/plugins/messageClickActions) | native |
 | **MessageLatency** | Shows which messages took long to arrive | [messageLatency](https://github.com/Vendicated/Vencord/tree/main/src/plugins/messageLatency) | native |
@@ -217,7 +217,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | Plugin | What it does | Original | Notes |
 |---|---|---|---|
 | **ContextMenuAPI** | Lets plugins add to the menus of people, servers, roles, groups and channels | [ContextMenuAPI](https://github.com/Vendicated/Vencord/blob/main/src/plugins/_api/contextMenu.ts) | native, on by default |
-| **Experiments** | Enables Discord's Staff, Experiments and Developer Options pages | [experiments](https://github.com/Vendicated/Vencord/tree/main/src/plugins/experiments) |  |
+| **Experiments** | ⚠ **RISKY:** Opens pages made for Discord's staff, and a switch there can break your Discord. Enables Discord's Staff, Experiments and Developer Options pages | [experiments](https://github.com/Vendicated/Vencord/tree/main/src/plugins/experiments) | restart |
 | **MessageButtonsAPI** | Lets plugins add buttons to messages and notes under them | [MessagePopoverAPI](https://github.com/Vendicated/Vencord/blob/main/src/plugins/_api/messagePopover.ts) | native, on by default |
 | **MessageMenuAPI** | Lets plugins add entries to the menu of a message | [ContextMenuAPI](https://github.com/Vendicated/Vencord/blob/main/src/plugins/_api/contextMenu.ts) | native, on by default |
 | **ViewRaw** | Shows the raw data of messages, and copies that of people, servers and roles | [viewRaw](https://github.com/Vendicated/Vencord/tree/main/src/plugins/viewRaw) |  |

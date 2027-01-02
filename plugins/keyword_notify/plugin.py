@@ -8,8 +8,8 @@ import oncord_guilds
 from oncord_api import ONCORD_USER_ID, config, define_settings, my_id, notify, save_config, who
 
 NAME = "KeywordNotify"
-DESCRIPTION = "Tells you when someone writes one of your keywords"
-SETUP = "add your keywords in its settings"
+DESCRIPTION = "Tells you about your keywords, and about messages from people you pick"
+SETUP = "add your keywords or people in its settings"
 CATEGORY = "Chat"
 RESTART_NEEDED = False
 
