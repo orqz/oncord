@@ -51,6 +51,7 @@ too, also for a data plugin. Settings have Vencord's names, and its defaults unl
 | [directFileDownload](https://github.com/Vendicated/Vencord/tree/main/src/plugins/directFileDownload.desktop) | DirectFileDownload | native | Files go to Downloads, with a message when they're saved. Pictures and videos still open in the browser. |
 | [dontRoundMyTimestamps](https://github.com/Vendicated/Vencord/tree/main/src/plugins/dontRoundMyTimestamps) | DontRoundMyTimestamps | native | The same. |
 | [editUsers](https://github.com/Vendicated/Vencord/tree/main/src/plugins/editUsers) | EditUsers | native | The window has the name, picture and name colour (in chat only); no banner, pronouns or tags in it. |
+| [experiments](https://github.com/Vendicated/Vencord/tree/main/src/plugins/experiments) | Experiments | data | Enables Phoenix's Staff, Experiments and Developer Options pages via the local user flags. |
 | [expressionManager](https://github.com/Vendicated/Vencord/tree/main/src/plugins/expressionManager) | ExpressionManager | data | Five emojis at a time. In the menu of an emoji or a message with a sticker, after a question. Not for reactions, and not for Discord's own moving stickers. |
 | [fakeNitro](https://github.com/Vendicated/Vencord/tree/main/src/plugins/fakeNitro) | FakeNitro | native | Emojis and stickers only, sent as links to their pictures, and such links shown as what they are. The rest of it is left out. |
 | [fakeProfileThemes](https://github.com/Vendicated/Vencord/tree/main/src/plugins/fakeProfileThemes) | FakeProfileThemes | data | The two colours and the copy button are in its settings, not beside Discord's profile editor, and there is no preview. |
@@ -233,4 +234,4 @@ pretend Discord:
 spotifyCrack is left out on purpose, because it gets round a paid feature. So do the parts of fakeNitro that unlock something for
 real (streams, themes). Sending a link to a picture anyone can open doesn't.
 
-These are only useful in a web page: arRPC.web, betterSettings, betterYoutubeEmbeds, consoleJanitor, consoleShortcuts, crashHandler, devCompanion, experiments, f8break, fixCodeblockGap, fixSpotifyEmbeds, noDeepLinks, noDevtoolsWarning, reactErrorDecoder, startupTimings, themeAttributes, vencordToolbox, webContextMenus, webKeybinds, webPWA, webScreenShare, webScreenShareFixes.
+These are only useful in a web page: arRPC.web, betterSettings, betterYoutubeEmbeds, consoleJanitor, consoleShortcuts, crashHandler, devCompanion, f8break, fixCodeblockGap, fixSpotifyEmbeds, noDeepLinks, noDevtoolsWarning, reactErrorDecoder, startupTimings, themeAttributes, vencordToolbox, webContextMenus, webKeybinds, webPWA, webScreenShare, webScreenShareFixes.

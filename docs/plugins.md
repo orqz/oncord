@@ -217,6 +217,7 @@ In the notes, "native" means that it needs oncord's native part, which works on 
 | Plugin | What it does | Original | Notes |
 |---|---|---|---|
 | **ContextMenuAPI** | Lets plugins add to the menus of people, servers, roles, groups and channels | [ContextMenuAPI](https://github.com/Vendicated/Vencord/blob/main/src/plugins/_api/contextMenu.ts) | native, on by default |
+| **Experiments** | Enables Discord's Staff, Experiments and Developer Options pages | [experiments](https://github.com/Vendicated/Vencord/tree/main/src/plugins/experiments) |  |
 | **MessageButtonsAPI** | Lets plugins add buttons to messages and notes under them | [MessagePopoverAPI](https://github.com/Vendicated/Vencord/blob/main/src/plugins/_api/messagePopover.ts) | native, on by default |
 | **MessageMenuAPI** | Lets plugins add entries to the menu of a message | [ContextMenuAPI](https://github.com/Vendicated/Vencord/blob/main/src/plugins/_api/contextMenu.ts) | native, on by default |
 | **ViewRaw** | Shows the raw data of messages, and copies that of people, servers and roles | [viewRaw](https://github.com/Vendicated/Vencord/tree/main/src/plugins/viewRaw) |  |
