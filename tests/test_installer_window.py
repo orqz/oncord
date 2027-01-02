@@ -228,6 +228,9 @@ def test_closing_discord():
 
     oi.subprocess.run, kept = lambda cmd, **kw: ran.append(cmd) or Nothing, oi.subprocess.run
     oi.phoenix_download.phoenix_pids = lambda others: [7]
+    # a Mac looks for Discord with a command of its own
+    asks_macos = mock.patch.object(oi.discord_installs, "_launch_services", return_value=[])
+    asks_macos.start()
     try:
         for oi.WINDOWS, oi.MAC, names in (
             (
@@ -244,6 +247,7 @@ def test_closing_discord():
             assert all(oi.WINDOWS or "-x" in cmd or "oncord" in cmd[-1] or cmd[0] == "kill" for cmd in ran), ran
         assert ended == [1, 3], ended
     finally:
+        asks_macos.stop()
         oi.subprocess.run = kept
         oi.WINDOWS, oi.MAC = sys.platform == "win32", sys.platform == "darwin"
 

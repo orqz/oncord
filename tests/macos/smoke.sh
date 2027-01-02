@@ -134,7 +134,8 @@ for name in about plugins switch themes updater backup; do
         ONCORD_NATIVE_SHOWCASE_OPEN=$open bash macos/oncord >/dev/null
     shown=0
     for _ in $(seq 60); do
-        tail -n +"$((from + 1))" "$DATA/phoenix.log" | grep -q "showcase: oncord's page" && { shown=1; break; }
+        # not grep -q: it stops early, and with pipefail tail's broken pipe counts as not found
+        tail -n +"$((from + 1))" "$DATA/phoenix.log" | grep "showcase: oncord's page" >/dev/null && { shown=1; break; }
         sleep 1
     done
     tail -n +"$((from + 1))" "$DATA/phoenix.log" | grep -E 'showcase|native page|platforms' || true
